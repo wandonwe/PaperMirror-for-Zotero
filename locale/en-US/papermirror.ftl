@@ -69,6 +69,7 @@ papermirror-prefs-cache = Cache & privacy
 papermirror-prefs-cache-refresh = Refresh size
 papermirror-prefs-cache-clear = Clear all cached translations
 papermirror-prefs-privacy-note = Bring your own key (BYOK). Text is sent only to the provider configured above. No telemetry is collected. API keys are stored in the system credential store, never in the cache or logs.
+papermirror-prefs-local-only-note = When on, every request may only go to this computer (localhost), including Test connection and diagnostics. Cloud providers and the free Bing / Google engines stop working; cached translations still show. Use it with a model served on this machine.
 papermirror-prefs-advanced = Advanced
 papermirror-prefs-about = About
 papermirror-prefs-about-byok = PaperMirror never ships or shares developer API keys; you must configure your own.
