@@ -44,7 +44,9 @@ export function looksTranslated(source: string, translated: string, targetLang: 
 	// Reject it wherever it comes from — fresh, page cache, segment store.
 	if (STAND_IN_LEAD.test(t) && !STAND_IN_LEAD.test(source.trim())) return false;
 	if (!/^zh/i.test(targetLang)) {
-		return true;
+		// 5.2 (审核 C-P2-2): a Chinese source is translated to English by default.
+		// A model that sends the Chinese back unchanged used to pass and be cached.
+		return !untranslatedCjk(source, t);
 	}
 	// A provider that preserves paragraph boundaries can be validated locally:
  // an unchanged byline must not dominate the language score of translated prose.
@@ -140,6 +142,24 @@ export function looksTranslated(source: string, translated: string, targetLang: 
 		return false;
 	}
 	return true;
+}
+
+const CJK = /[\u3400-\u9fff\uf900-\ufaff]/g;
+
+/**
+ * A non-Chinese target answered in Chinese (5.2, 审核 C-P2-2): the source is
+ * mostly CJK prose (≥6 characters) and the answer is still more than half
+ * CJK — an echo or a half-translation, not English. Names, symbols and
+ * numbers have no CJK and never trip it.
+ */
+export function untranslatedCjk(source: string, translated: string): boolean {
+	const srcCjk = (source.match(CJK) ?? []).length;
+	if (srcCjk < 6) return false;
+	const srcLatin = (source.match(/[A-Za-z]/g) ?? []).length;
+	if (srcCjk < srcLatin) return false;
+	const cjk = (translated.match(CJK) ?? []).length;
+	const latin = (translated.match(/[A-Za-z]/g) ?? []).length;
+	return cjk > 0 && cjk >= latin;
 }
 
 /**

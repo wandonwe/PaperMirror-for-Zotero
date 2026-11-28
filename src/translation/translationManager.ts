@@ -1,4 +1,5 @@
 import { policyStampFor } from './promptPolicies';
+import { contentIssue, keepsLiterals } from './contentPreservation';
 import { productNameCells, tableHeadersByBlock, type TableHeaders } from './tableCellContext';
 import { numericPowerIssue, isNumericPowerLiteral } from './numericPowers';
 import { technicalUnitIssue, isTechnicalUnitLiteral } from './technicalUnits';
@@ -1378,9 +1379,15 @@ export class TranslationManager {
 					if (!pb.reg.ok(t.translatedText)) continue;
 					const restored = pb.reg.restore(t.translatedText);
 					if (technicalUnitIssue(pb.block.sourceText, restored) || numericPowerIssue(pb.block.sourceText, restored)) continue;
-					// Same acceptance as the first translation for a reference: authors,
-					// journal and numbers stay as written.
-					if (pb.block.isReference && !looksTranslated(pb.block.sourceText, restored, target, { isReference: true })) continue;
+					// 5.2 (审核 C-P1-1): the shorter text goes through the same acceptance as
+					// the first translation — an English "compression" is not a translation —
+					// and must keep every number and negation of the source.
+					if (!looksTranslated(pb.block.sourceText, restored, target, { isReference: pb.block.isReference })) continue;
+					const lost = contentIssue(pb.block.sourceText, restored, target);
+					if (lost) {
+						logger.info(MODULE, `Page ${pageIndex + 1}: compress result for ${t.id} rejected (${lost})`);
+						continue;
+					}
 					const previous = state.translations.get(t.id);
 					// Only accept a genuinely shorter retry; equal/longer output
 					// cannot help it fit and would burn the result for nothing.
@@ -3308,8 +3315,13 @@ export class TranslationManager {
 						glossary: this.glossaryFor([block.sourceText]),
 						plain: true
 					}, signal);
+					// 5.2 (审核 C-P1-2): without masks nothing protects the P values, CIs and
+					// citations, so every literal the masks guarded must still be there
+					// verbatim, and no number or negation may be lost.
 					const bareHit = bare.translations.find(t =>
-						looksTranslated(block.sourceText, t.translatedText, target, { isReference: block.isReference, keepAsName: run.nameCellIds.has(block.id) }));
+						looksTranslated(block.sourceText, t.translatedText, target, { isReference: block.isReference, keepAsName: run.nameCellIds.has(block.id) })
+						&& keepsLiterals(pb.reg.entries.map(e => e.original), t.translatedText)
+						&& !contentIssue(block.sourceText, t.translatedText, target));
 					if (bareHit) {
 						state.translations.set(block.id, bareHit.translatedText);
 						run.results.push({ id: block.id, translatedText: bareHit.translatedText });

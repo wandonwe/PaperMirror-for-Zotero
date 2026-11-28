@@ -192,8 +192,8 @@ test('scrolling does not cancel an in-flight compress for a still-wanted page', 
 			// Slow compress round: hold it open so setCurrentPage races it.
 			await new Promise<void>(r => { release = r; });
 			compressAborted = signal.aborted;
-			// Genuinely shorter than the original — the manager accepts it.
-			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '短译' })) };
+			// Genuinely shorter than the original and keeps its numbers (5.2) — the manager accepts it.
+			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '第0页第0段' })) };
 		}
 		return plain(request, signal);
 	};
@@ -206,10 +206,10 @@ test('scrolling does not cancel an in-flight compress for a still-wanted page', 
 	release();
 	const accepted = await compress;
 	assert.equal(compressAborted, false, 'page-0-compress must survive setCurrentPage(0)');
-	assert.equal(accepted.get('page-0-block-0'), '短译', 'the shorter retry is returned to the caller');
+	assert.equal(accepted.get('page-0-block-0'), '第0页第0段', 'the shorter retry is returned to the caller');
 	assert.equal(
 		manager.getPageState(0)!.translations.get('page-0-block-0'),
-		'短译',
+		'第0页第0段',
 		'the budgeted re-translation landed in page state'
 	);
 	manager.dispose();
