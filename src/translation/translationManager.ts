@@ -704,6 +704,7 @@ export class TranslationManager {
 	 * 不等待** —— 任务立刻交还槽位,而 resetAllAndWait / dispose 仍能等到它。
 	 */
 	private pendingWrites = new Set<Promise<void>>();
+	private freshSegments = false;
 	private pageWrites = new WeakMap<PageTranslationState, symbol>();
 	private disposed = false;
 	private currentPage = 0;
@@ -1958,6 +1959,14 @@ export class TranslationManager {
 	 * isScheduled 挡回,当前页不会自动重翻(用户表现: 换了服务商,当前页一直
 	 * 停在旧译文或原文,得手动点圆环)。
 	 */
+	/**
+	 * 5.2: from now until this manager is disposed, no page reuses a segment-store
+	 * translation; fresh results still overwrite the store. Set by 「清缓存重译全文」.
+	 */
+	requireFreshSegments(): void {
+		this.freshSegments = true;
+	}
+
 	async resetAllAndWait(): Promise<void> {
 		this.restoreEpoch++; this.displayRestores.clear(); this.requestedContent.clear(); this.continuityReads.clear();
 		await this.scheduler.cancelAllAndWait();
@@ -2173,10 +2182,14 @@ export class TranslationManager {
 		}
 	}
 
-	async ensurePage(pageIndex: number, priority: number, options?: { bypassCache?: boolean; bypassSegments?: boolean; foreground?: boolean }): Promise<void> {
+	async ensurePage(pageIndex: number, priority: number, requested?: { bypassCache?: boolean; bypassSegments?: boolean; foreground?: boolean }): Promise<void> {
 		if (this.disposed) {
 			return;
 		}
+		// 5.2 (审核 D-02): after 「清缓存重译全文」 every page of this document
+		// re-requests its segments instead of taking them back from the shared
+		// store — otherwise the "re-translation" returned the same old text.
+		const options = this.freshSegments ? { ...requested, bypassSegments: true } : requested;
   const cancelEpoch = this.pageCancelEpochs.get(pageIndex) ?? 0;
 		const jobKey = `page-${pageIndex}`;
 		// 「正在解绕的僵尸」必须先于所有早退判据识别出来 (2.5.8)。cancel() 对

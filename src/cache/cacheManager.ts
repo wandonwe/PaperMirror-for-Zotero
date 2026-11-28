@@ -31,6 +31,14 @@ const MODULE = 'cache';
  */
 const writeQueues = new Map<string, Promise<void>>();
 
+/**
+ * 清空代际 (5.2, 审核 D-05): clearAll() bumps it. A write that was queued or
+ * already holding its merge base before the clear sees a different generation
+ * when its turn comes and gives up — it used to recreate the deleted
+ * directory and write the whole old shared store back.
+ */
+let clearGeneration = 0;
+
 function enqueueWrite(path: string, job: () => Promise<void>): Promise<void> {
 	const prev = writeQueues.get(path) ?? Promise.resolve();
 	const next = prev.then(job, job); // 前一次失败也不能卡死队列
@@ -164,9 +172,11 @@ export async function writePage(parts: CacheKeyParts, translations: TranslatedBl
 		translations
 	};
 	let persisted = false;
+	const generation = clearGeneration;
 	await enqueueWrite(path, async () => {
 		const startedAt = Date.now();
 		try {
+			if (generation !== clearGeneration) return; // cleared meanwhile (D-05)
 			if (dir) {
 				await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
 				await chmodBestEffort(dir, 0o700);
@@ -400,7 +410,9 @@ async function flushSegments(path: string): Promise<void> {
 	pendingSegments.delete(path);
 	const { context, entries, resolve } = p;
 	const dir = PathUtils.parent(path);
+	const generation = clearGeneration;
 	await enqueueWrite(path, async () => {
+		if (generation !== clearGeneration) return; // cleared before this flush ran (D-05)
 		const startedAt = Date.now();
 		try {
 			// 合并基底的读取失败分类 (2.0.7, 审核 P2-1): 只有内容确认损坏
@@ -432,6 +444,8 @@ async function flushSegments(path: string): Promise<void> {
 				logger.info(MODULE, `Segment store trimmed: dropped ${drop} least-recently-used entries (cap ${maxSegmentEntries})`);
 			}
 			const entry: CachedSegments = { schemaVersion: CACHE_SCHEMA_VERSION, context, segments };
+			// The merge base was read before a clear that happened while we waited.
+			if (generation !== clearGeneration) return;
 			if (dir) {
 				await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
 				await chmodBestEffort(dir, 0o700);
@@ -590,9 +604,13 @@ export async function clearAttachmentAllVersions(attachmentKey: string): Promise
 }
 
 export async function clearAll(): Promise<void> {
+	clearGeneration++; // queued writes give up (D-05)
 	dropPendingSegments(); // 全清前丢弃全部未落盘 pending
 	dropStoreCache();
+	// A write already past its generation check finishes first, then everything goes.
+	await Promise.all([...writeQueues.values()]);
 	await IOUtils.remove(cacheRootDir(), { recursive: true, ignoreAbsent: true });
+	dropStoreCache();
 }
 
 /**

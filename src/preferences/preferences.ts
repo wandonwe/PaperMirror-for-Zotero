@@ -17,6 +17,7 @@
  *   - provider-change auto-fill of Base URL placeholder + default model
  */
 
+import { confirmDestructive } from '../utils/confirmDestructive';
 import {
 	normalizePerfMode,
 	normalizeGlobalMax,
@@ -1001,12 +1002,26 @@ interface PaperMirrorPublicAPI {
 			}
 		}
 		wire('papermirror-cache-refresh', () => void refreshCacheSize());
+		// 5.2 (审核 G1): clearing every cached translation of every document is
+		// not undoable and costs a new request per page — ask first, and say so.
 		wire('papermirror-cache-clear', () => {
 			void (async () => {
+				if (!(await confirmClearAll())) return;
 				await api()?.cache.clearAll();
 				await refreshCacheSize();
 			})();
 		});
+		async function confirmClearAll(): Promise<boolean> {
+			const size = cacheSize?.value && cacheSize.value !== '…' && cacheSize.value !== '?' ? cacheSize.value : '';
+			const l10n = (document as Document & { l10n?: { formatValue(id: string, args?: Record<string, string>): Promise<string> } }).l10n;
+			const text = async (id: string, fallback: string): Promise<string> => {
+				try { return (await l10n?.formatValue(id, { size: size || '—' })) || fallback; }
+				catch { return fallback; }
+			};
+			const title = await text('papermirror-prefs-cache-clear-confirm-title', '清除全部翻译缓存');
+			const body = await text('papermirror-prefs-cache-clear-confirm', `将删除所有文献的全部译文缓存${size ? `(${size})` : ''}。此操作不可撤销,之后打开的每一页都会重新请求翻译。确定继续?`);
+			return confirmDestructive(document.defaultView, title, body);
+		}
 		void refreshCacheSize();
 
 		Zotero.debug('[PaperMirror] preference pane initialised');

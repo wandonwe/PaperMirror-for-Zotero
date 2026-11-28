@@ -62,6 +62,7 @@ import * as adapter from './zoteroReaderAdapter';
 import type { ReaderLike, PageRender } from './zoteroReaderAdapter';
 import { LruCache } from '../util/lru';
 import { watchAutoExplainSelection, type AutoExplanationWatcher } from './autoExplainSelection';
+import { confirmDestructive } from '../utils/confirmDestructive';
 
 const MODULE = 'readerSession';
 
@@ -2587,17 +2588,12 @@ export class ReaderSession {
 	 * 页面+段落缓存并从头重译,已翻译内容会丢失。
 	 */
 	private confirmClearCacheRetranslate(): void {
-		let ok = true;
-		try {
-			const prompt = (Services as unknown as { prompt?: { confirm(parent: unknown, title: string, text: string): boolean } }).prompt;
-			const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
-			ok = prompt ? prompt.confirm(win, '清缓存重译全文',
-				'将清除本文档的全部页面与段落缓存并从头重译,已翻译内容会丢失。确定继续?') : true;
-		}
-		catch {
-			ok = true; // 无法弹确认时不阻断(退化为直接执行)
-		}
-		if (ok) {
+		// 5.2 (审核 D-02): the text says what happens — the shared segment store is
+		// not deleted, but no segment is taken from it for this document. A prompt
+		// that cannot be shown no longer means yes.
+		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
+		if (confirmDestructive(win, '清缓存重译全文',
+			'将清除本文档的页面缓存,并对每一段重新请求翻译(不复用已有的段落译文),现有译文会被新译文替换。确定继续?')) {
 			void this.retranslateAll();
 		}
 	}
@@ -2637,6 +2633,7 @@ export class ReaderSession {
 		// 用户明确要求丢弃的译文复活,并被紧接着的 normal 运行当段落命中复用,
 		// 「强制全量」不成立。resetAllAndWait 与 quiesceThenReconfigure 同构。
 		await this.manager.resetAllAndWait();
+		this.manager.requireFreshSegments();
  this.resetPageArchive();
 		if (this.destroyed) {
 			return;
