@@ -653,7 +653,7 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
   // that independently positioned word instead of dropping it with the imprint.
   const at=l.items.findIndex(i=>isPublisherBoilerplateLine(i.text));
   const prefix=at>0?l.items.slice(0,at):[];
-  if(prefix.length===1 && /^[a-z][A-Za-z-]+[.!?]$/.test(prefix[0]!.text.trim()))
+  if(keepsProsePrefix(prefix))
    return [{items:prefix,rect:rectOf(prefix),fontSize:sizeOf(prefix)}];
   return [];
  });
@@ -758,6 +758,21 @@ function rejoinGlossaryRows(lines: SpanLine[]): void {
  * section number, decide ("4. Discussion" has a bold "4." too, but a regular
  * "2." before a bold word still counts). Undefined weights read as regular.
  */
+/**
+ * The items before a copyright / reprint item on the same baseline (5.2,
+ * 审核 B-N1): body text that ends a sentence there ("…image resolution
+ * across all scanners." then "© 2020 …") is kept; furniture before the
+ * imprint (a journal name, a DOI fragment) is not. Before 5.2 only a single
+ * one-word item survived, so a six-word end of an abstract vanished.
+ */
+export function keepsProsePrefix(prefix: SpanItem[]): boolean {
+	if (!prefix.length) return false;
+	const text = prefix.map(i => i.text).join(' ').replace(/\s+/g, ' ').trim();
+	if (isPublisherBoilerplateLine(text)) return false;
+	if (!/[.!?;:)\]”’"]$/.test(text)) return false;
+	return /\b[a-z][a-z-]{1,}\b/.test(text) && !/^(?:doi|https?:|www\.)/i.test(text);
+}
+
 export function lineIsBold(line: SpanLine): boolean {
 	let bold = 0, regular = 0;
 	for (const it of line.items) {

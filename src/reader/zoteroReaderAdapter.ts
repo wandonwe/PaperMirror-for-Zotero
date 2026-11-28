@@ -586,7 +586,8 @@ fontRepair.resolvedFonts=fonts.size;
 		return {
 			items, fontRepair,
 			pageWidth: view ? Number(view[2]) - Number(view[0]) : 612,
-			pageHeight: view ? Number(view[3]) - Number(view[1]) : 792
+			pageHeight: view ? Number(view[3]) - Number(view[1]) : 792,
+			...(originOf(view) ? { origin: originOf(view) } : {})
 		};
 	}
 	catch (e) {
@@ -616,7 +617,7 @@ export async function getTextContentItemsLight(reader: ReaderLike, pageIndex: nu
 			if (box) items.push({ text: it.str, rect: box.rect, ...(box.fontSize ? { fontSize: box.fontSize } : {}) });
 		}
 		const view = Array.isArray(page.view) && page.view.length >= 4 ? page.view : null;
-		return { items, pageWidth: view ? Number(view[2]) - Number(view[0]) : 612, pageHeight: view ? Number(view[3]) - Number(view[1]) : 792 };
+		return { items, pageWidth: view ? Number(view[2]) - Number(view[0]) : 612, pageHeight: view ? Number(view[3]) - Number(view[1]) : 792, ...(originOf(view) ? { origin: originOf(view) } : {}) };
 	}
 	catch (e) {
 		logger.debug(MODULE, `getTextContentItemsLight(${pageIndex}) failed`, e);
@@ -890,6 +891,15 @@ export interface TextLayerPage {
 	items: TextLayerItem[];
 	pageWidth: number;
 	pageHeight: number;
+	/** 5.2 (审核 B-N2): crop box origin [view[0], view[1]] when not (0, 0); items stay in user space. */
+	origin?: [number, number];
+}
+
+/** Crop box origin of a pdf.js view box, or undefined at (0, 0). */
+function originOf(view: ArrayLike<unknown> | null | undefined): [number, number] | undefined {
+	if (!view || view.length < 4) return undefined;
+	const x = Number(view[0]), y = Number(view[1]);
+	return Number.isFinite(x) && Number.isFinite(y) && (x !== 0 || y !== 0) ? [x, y] : undefined;
 }
 
 function pageViewOf(reader: ReaderLike, pageIndex: number): any {
@@ -1113,7 +1123,8 @@ export function getTextLayerItems(reader: ReaderLike, pageIndex: number): TextLa
 			pageWidth = Number(viewBox[2]) - Number(viewBox[0]);
 			pageHeight = Number(viewBox[3]) - Number(viewBox[1]);
 		}
-		return { items, pageWidth, pageHeight };
+		const cropOrigin = originOf(viewBox);
+		return { items, pageWidth, pageHeight, ...(cropOrigin ? { origin: cropOrigin } : {}) };
 	}
 	catch (e) {
 		logger.debug(MODULE, `getTextLayerItems(${pageIndex}) failed`, e);

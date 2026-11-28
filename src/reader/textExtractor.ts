@@ -34,6 +34,7 @@ import { structureTableCells } from './tableStructure';
 import * as adapter from './zoteroReaderAdapter';
 import type { ReaderLike } from './zoteroReaderAdapter';
 import { validatePageIR, type PageParser } from '../ir/documentIR';
+import { normalizeItems } from './pageOrigin';
 
 const MODULE = 'textExtractor';
 
@@ -995,7 +996,9 @@ export class TextExtractor implements PageParser {
 					}
 				};
 				await Promise.all(Array.from({ length: Math.min(4, indices.length) }, worker));
-				const style = buildSampledDocumentStyle(indices, pages, count);
+				// 5.2 (审核 B-N2): the style's gutters and furniture are judged on
+				// origin-normalised pages, the same space the structure layer uses.
+				const style = buildSampledDocumentStyle(indices, pages.map(p => ({ ...p, items: normalizeItems(p.items, p.origin) })), count);
 				this.documentStyle = style;
 				this.documentStyleState = 'ready';
 				if (style.bodyFontSize > 0) this.bodyFontSize = style.bodyFontSize;

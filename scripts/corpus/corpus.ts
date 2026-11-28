@@ -24,8 +24,9 @@ import { textContentItemRect } from '../../src/reader/zoteroReaderAdapter';
 import { isBoldFontName } from '../../src/reader/paragraphHeuristics';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from '../../src/reader/documentStyle';
 import { borderGrid, borderGrids, segmentsFromOperatorList, type BorderGrid, type Segment } from '../../src/reader/tableBorders';
+import { normalizeItems } from '../../src/reader/pageOrigin';
 
-interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1 }
+interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1; origins?: 1 }
 const EDGES = process.argv.includes('--edges');
 interface BlockPrint { id: string; mode: string; ref: boolean; text: string }
 interface PagePrint { page: number; blocks: BlockPrint[] }
@@ -41,7 +42,7 @@ async function readSpans(pdf: string, cacheDir: string): Promise<DocSpans> {
 	if (existsSync(cache)) {
 		const cached = JSON.parse(readFileSync(cache, 'utf8')) as DocSpans;
 		// 5.1: caches written before font weights were recorded are re-read.
-		if (cached.weights) return cached;
+		if (cached.weights && cached.origins) return cached;
 	}
 	const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
 	const pdfDoc = await getDocument({ data: new Uint8Array(readFileSync(pdf)), useSystemFonts: true, verbosity: 0 }).promise;
@@ -62,9 +63,11 @@ async function readSpans(pdf: string, cacheDir: string): Promise<DocSpans> {
 			const r = textContentItemRect(raw.transform, raw.width);
 			if (r) items.push({ text: raw.str, rect: r.rect, fontSize: r.fontSize, ...(raw.fontName && bold.has(raw.fontName) ? { bold: true } : {}) });
 		}
-		pages.push({ items, pageWidth: vp.width, pageHeight: vp.height });
+		// 5.2: crop box origin, as the plugin's adapter reports it (view[0], view[1]).
+		const [ox, oy] = (page.view ?? [0, 0]) as number[];
+		pages.push({ items, pageWidth: vp.width, pageHeight: vp.height, ...(ox || oy ? { origin: [ox!, oy!] as [number, number] } : {}) });
 	}
-	const out: DocSpans = { doc, pages, weights: 1 };
+	const out: DocSpans = { doc, pages, weights: 1, origins: 1 };
 	writeFileSync(cache, JSON.stringify(out));
 	return out;
 }
@@ -93,6 +96,8 @@ async function readEdges(pdf: string, cacheDir: string): Promise<Segment[][]> {
  *   style:  全篇样式(documentStyle)给出,与翻页顺序无关。
  */
 const CONTEXT = arg('context') ?? 'style';
+/** 5.2: --no-origin reproduces the pre-5.2 handling of a crop box origin (for comparison). */
+const NO_ORIGIN = process.argv.includes('--no-origin');
 function contextFor(pageIndex: number, style: DocumentStyle, startedSoFar: boolean) {
 	if (CONTEXT === 'legacy') {
 		// 正文字号:插件的 prime() 取当前页中位字号,与全篇统计相近 —— 用同一个值,
@@ -114,14 +119,14 @@ function contextFor(pageIndex: number, style: DocumentStyle, startedSoFar: boole
 function printDoc(spans: DocSpans): PagePrint[] {
 	// 5.1: the plugin samples long documents; so does the corpus tool.
 	const sample = documentStyleSample(spans.pages.length);
-	const style = buildSampledDocumentStyle(sample, sample.map(i => spans.pages[i]!), spans.pages.length);
+	const style = buildSampledDocumentStyle(sample, sample.map(i => spans.pages[i]!).map(p => (NO_ORIGIN ? p : { ...p, items: normalizeItems(p.items, p.origin) })), spans.pages.length);
 	const prints: PagePrint[] = [];
 	let started = false;
 	spans.pages.forEach((page, pageIndex) => {
 		const segs = spans.edges?.[pageIndex];
 		const grids: { grid?: BorderGrid | null; grids?: BorderGrid[] } = segs?.length
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) } : {};
-		const result = structureSpanPage(page, { ...contextFor(pageIndex, style, started), ...grids });
+		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids });
 		started ||= result.referencesStarted;
 		prints.push({
 			page: pageIndex + 1,
