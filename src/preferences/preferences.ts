@@ -18,6 +18,7 @@
  */
 
 import { confirmDestructive } from '../utils/confirmDestructive';
+import { onActivate } from '../utils/onActivate';
 import {
 	normalizePerfMode,
 	normalizeGlobalMax,
@@ -927,11 +928,8 @@ interface PaperMirrorPublicAPI {
 				}
 			})();
 		};
-		const wire = (id: string, handler: () => void): void => {
-			const el = byId(id);
-			el?.addEventListener('command', handler);
-			el?.addEventListener('click', handler);
-		};
+		// 5.2: one press = one call (a XUL button fires both command and click).
+		const wire = (id: string, handler: () => void): void => onActivate(byId(id), handler);
 		wire('papermirror-test-connection', runTest);
 
 		// ---- glossary --------------------------------------------------------
