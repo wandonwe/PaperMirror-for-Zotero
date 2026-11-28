@@ -24,7 +24,7 @@ import { getProvider, listProviders } from '../translation/providers/registry';
 import { buildPool, pickProviderForPage, routeProviderForPage, fastestProvider, rankProvidersForPage, poolLanePlan, prefetchWindowFor, normalizePerfMode, normalizeGlobalMax, DEFAULT_PERF_MODE, GLOBAL_MAX_DEFAULT, type ProviderCapability } from '../translation/providerPool';
 import { endpointHost, supportsCharBudget } from '../translation/providers/types';
 import { canExplain, explainText, parseExplanationSections, type ExplanationSection } from '../translation/explainer';
-import { TranslationManager, type ManagerEvents, type PageTranslationState, type TranslateHooks, type TranslationDeps } from '../translation/translationManager';
+import { TranslationManager, displayTranslations, type ManagerEvents, type PageTranslationState, type TranslateHooks, type TranslationDeps } from '../translation/translationManager';
 import { PROMPT_VERSION } from '../translation/promptBuilder';
 import { PageLedger } from './pageLedger';
 import { joinPlacementOutcome } from './diagnosticsJoin';
@@ -1722,7 +1722,9 @@ export class ReaderSession {
 			try {
 				built = buildStrictPage(doc, {
 					blocks: state.blocks,
-					translations: state.translations,
+					// 5.2: layout-compressed texts show here only; the key stays the full text's.
+					translations: displayTranslations(state),
+					contentKey: pageContentKey(state.blocks, state.translations),
 					pageIndex,
 					render,
 					imageRectsPdf: this.imageRects.get(pageIndex) ?? undefined,
@@ -1895,19 +1897,18 @@ export class ReaderSession {
 			return;
 		}
 		const budgetCapable = supportsCharBudget(getProvider(this.providerForPage(pageIndex)));
+		// 5.2: shrink first (keeps every word); compress only what shrinking cannot fit.
 		const plan = planStrictRetry(remaining, {
+			shrink: ids => shrinkStrictBlocks(element, ids),
 			roundsFor: id => this.compressRounds.get(id) ?? 0,
 			maxRounds: 2,
 			budgetCapable
 		});
 
-		// (2)+(3): blocks that get no (more) budgeted retry — shrink, then abandon.
-		if (plan.shrink.length) {
-			const still = shrinkStrictBlocks(element, plan.shrink);
-			if (still.length) {
-				revertStrictBlocks(element, still);
-				logger.info(MODULE, `page ${pageIndex + 1}: ${still.length} block(s) kept original (no fit within fixed geometry)`);
-			}
+		// Blocks with no fit and no (more) budgeted retry keep the original.
+		if (plan.revert.length) {
+			revertStrictBlocks(element, plan.revert);
+			logger.info(MODULE, `page ${pageIndex + 1}: ${plan.revert.length} block(s) kept original (no fit within fixed geometry)`);
 		}
 
 		// (1): budgeted compress for the rest — at most one page-level request
@@ -1932,7 +1933,7 @@ export class ReaderSession {
 			}
 			return;
 		}
-		this.runStrictCompress(pageIndex, element, remaining, plan.compress, token, live, this.manager);
+		this.runStrictCompress(pageIndex, element, remaining.filter(u => plan.compress.includes(u.id)), plan.compress, token, live, this.manager);
 	}
 
 	/**

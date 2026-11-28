@@ -97,24 +97,25 @@ test('an old page-cache write cannot mark a newer paragraph replacement as durab
  } finally {firstWrite.resolve();segmentWrite.resolve();m.dispose();}
 });
 
-test('older persistence cannot authorise eviction while a compressed replacement is pending or failed',async()=>{
+test('5.2: a layout-compressed text never writes the cache, so it cannot race the full translation\'s write',async()=>{
+ // Before 5.2 the compressed text replaced the full one and was persisted; an
+ // older full-text write could then mark the page saved. Now only the full
+ // translation is ever persisted and the shorter text is display-only.
  const initialWrite=deferred<void>(), initialStarted=deferred<void>();
- const compressedWrite=deferred<void>(), compressedStarted=deferred<void>();
  let writes=0,requests=0;
  const m=manager(deps({writeCache:async()=>{
-  if(++writes===1){initialStarted.resolve();await initialWrite.promise;return true;}
-  compressedStarted.resolve();await compressedWrite.promise;return false;
+  writes++;initialStarted.resolve();await initialWrite.promise;return true;
  },translateRequest:async request=>({translations:request.blocks.map(b=>({id:b.id,
   translatedText:++requests===1?'Initiale traduction beaucoup plus longue.':'Courte.'}))})}));
  try {
   const initial=m.ensurePage(0,10);await initialStarted.promise;
-  const compression=m.compressBlocks(0,[{id:'b0',maxChars:10}]);await compressedStarted.promise;
-  assert.equal(m.getPageState(0)?.translations.get('b0'),'Courte.');
+  const compression=await m.compressBlocks(0,[{id:'b0',maxChars:10}]);
+  assert.equal(compression.get('b0'),'Courte.','the live page gets the shorter text');
+  assert.equal(m.getPageState(0)?.translations.get('b0'),'Initiale traduction beaucoup plus longue.','the full text stays in the page state');
   initialWrite.resolve();await initial;
-  assert.equal(m.getPageState(0)?.cached,false,'older success cannot mark the pending replacement saved');
-  compressedWrite.resolve();await compression;
-  assert.equal(m.getPageState(0)?.cached,false,'failed compressed persistence keeps the only copy in memory');
- } finally {initialWrite.resolve();compressedWrite.resolve();m.dispose();}
+  assert.equal(writes,1,'the compressed text was not written');
+  assert.equal(m.getPageState(0)?.cached,true,'the full translation is what was saved');
+ } finally {initialWrite.resolve();m.dispose();}
 });
 
 test('5.0: provisional translations are shown and page-cached with a flag, never put in the segment store', async()=>{
@@ -150,7 +151,7 @@ test('5.0: a cached provisional row is restored as provisional and stays out of 
  } finally {m.dispose();}
 });
 
-test('5.0 审核: 临时标记挂在页状态上 —— 压缩重译的临时译文带标记进页缓存、不进段落库;单段重译拿到正式译文后撤销标记', async()=>{
+test('5.0 审核 / 5.2: 临时标记挂在页状态上 —— 压缩重译的稿子不进页缓存、不进段落库;单段重译拿到正式译文后撤销标记', async()=>{
  let pageWrites=0;const segWrites:string[]=[];let mode:'provisional'|'final'|'shortProv'='provisional';
  const m=manager(deps({
   writeCache:async()=>{pageWrites++;return true;},
@@ -168,8 +169,8 @@ test('5.0 审核: 临时标记挂在页状态上 —— 压缩重译的临时译
   mode='shortProv';
   const shorter=await m.compressBlocks(0,[{id:'b0',maxChars:20}]);
   assert.equal(shorter.get('b0'),'Courte colonne.');
-  assert.ok(pageWrites>=1,'压缩后的临时译文带标记写页缓存');
-  assert.deepEqual(segWrites,[],'但不写段落库');
+  assert.equal(pageWrites,1,'5.2: 压缩稿只用于显示,不写页缓存');
+  assert.deepEqual(segWrites,[],'也不写段落库');
   const before=pageWrites;
   mode='final';
   assert.equal(await m.retranslateBlock(0,'b0'),true);

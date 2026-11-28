@@ -100,3 +100,30 @@ test('unmasked plain recovery must keep the masked statistics (审核 C-P1-2)', 
 	assert.equal(await run('校正后各组之间的差异在最终模型中仍然显著(P < 0.01)[4]。'), undefined, 'P value changed');
 	assert.equal(await run('校正后各组之间的差异在最终模型中仍然显著(P<0.05)[4]。'), '校正后各组之间的差异在最终模型中仍然显著(P<0.05)[4]。');
 });
+
+test('a layout-compressed text is display-only: page state, page cache and segment store keep the full text (5.2 ②)', async () => {
+	const { displayTranslations } = await import('../../src/translation/translationManager');
+	const blocks: SourceBlock[] = [{ id: 'b', pageIndex: 0, order: 0, type: 'paragraph', sourceText: SRC }];
+	const SHORT = '治疗组死亡率未降(12.4% vs 15.0%),230人失访。';
+	let reply = FULL;
+	const cacheWrites: string[] = [], segmentWrites: string[] = [];
+	const d = deps(blocks, () => reply);
+	d.writeCache = async (_p, _blocks, rows) => { cacheWrites.push(...rows.map(r => r.translatedText)); return true; };
+	d.writeSegments = async (_p, rows) => { segmentWrites.push(...rows.map(r => r.translatedText)); };
+	const m = new TranslationManager(d, { onPageUpdate: () => {} }, { prefetch: false, delayFn: async () => {} });
+	try {
+		await m.ensurePage(0, 10);
+		await (m as unknown as { flushPendingWrites(): Promise<void> }).flushPendingWrites();
+		reply = SHORT;
+		assert.equal((await m.compressBlocks(0, [{ id: 'b', maxChars: 30 }])).get('b'), SHORT, 'returned for the live page');
+		await (m as unknown as { flushPendingWrites(): Promise<void> }).flushPendingWrites();
+		const state = m.getPageState(0)!;
+		assert.equal(state.translations.get('b'), FULL, 'article flow, export and copy keep the full text');
+		assert.equal(displayTranslations(state).get('b'), SHORT, 'the in-place view shows the shorter text');
+		assert.ok(!cacheWrites.includes(SHORT) && !segmentWrites.includes(SHORT), 'nothing compressed is persisted');
+		// A later full translation of the block supersedes the compressed one.
+		state.translations.set('b', FULL + '另');
+		assert.equal(displayTranslations(state).get('b'), FULL + '另');
+	}
+	finally { m.dispose(); }
+});

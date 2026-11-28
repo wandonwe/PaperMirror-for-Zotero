@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TranslationManager, looksContextBleed, looksTranslated, untranslatedLatinWords, type PageTranslationState, type TranslationDeps } from '../../src/translation/translationManager';
+import { TranslationManager, displayTranslations, looksContextBleed, looksTranslated, untranslatedLatinWords, type PageTranslationState, type TranslationDeps } from '../../src/translation/translationManager';
 import { DEFAULT_CHUNK_BUDGET } from '../../src/translation/segmenter';
 import type { GlossaryRule, SourceBlock, TranslationRequest, TranslationResponse } from '../../src/types/models';
 
@@ -207,10 +207,11 @@ test('scrolling does not cancel an in-flight compress for a still-wanted page', 
 	const accepted = await compress;
 	assert.equal(compressAborted, false, 'page-0-compress must survive setCurrentPage(0)');
 	assert.equal(accepted.get('page-0-block-0'), '第0页第0段', 'the shorter retry is returned to the caller');
+	// 5.2: display-only — the in-place view shows it, the full text stays in the state.
 	assert.equal(
-		manager.getPageState(0)!.translations.get('page-0-block-0'),
+		displayTranslations(manager.getPageState(0)!).get('page-0-block-0'),
 		'第0页第0段',
-		'the budgeted re-translation landed in page state'
+		'the budgeted re-translation landed in the page view'
 	);
 	manager.dispose();
 });

@@ -354,6 +354,11 @@ export function annexCandidateBoxes(
 export interface StrictPageInput {
 	blocks: SourceBlock[];
 	translations: Map<string, string>;
+	/**
+	 * 5.2: the page's content key when `translations` carries display-only
+	 * compressed texts — the key stays that of the full translations.
+	 */
+	contentKey?: string;
 	pageIndex: number;
 	render: adapter.PageRender;
 	/** Real image rectangles (PDF user space) — hard no-mask/no-text zones. */
@@ -587,7 +592,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	const BITMAP_SCALE = bitmapScaleFor(pageWidthPx, pageHeightPx);
 
 	const page = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
- page.setAttribute('data-pm-content-key', pageContentKey(input.blocks, input.translations));
+ page.setAttribute('data-pm-content-key', input.contentKey ?? pageContentKey(input.blocks, input.translations));
 	page.className = 'pm-repage';
 	page.setAttribute('data-pm-strict', 'true');
 	page.setAttribute('data-pm-page', String(input.pageIndex));
@@ -2220,29 +2225,33 @@ export function applyCompressedStrict(element: HTMLElement, updates: Map<string,
 }
 
 /**
- * The retry plan for a set of unfit blocks: which get a budgeted compress
- * round (only budget-capable engines, only blocks with rounds left) and which
- * fall through to the shrink/revert stage. Pure — unit-tested directly.
+ * The retry plan for a set of unfit blocks (5.2, 审核 C-P1-1): first the
+ * font-shrink ladder, which keeps every word; only the blocks it cannot fit
+ * get a budgeted compress round (budget-capable engines, rounds left), and the
+ * rest revert to the original. Compressing first used to trade content for
+ * room that a slightly smaller font would have found. Pure apart from the
+ * `shrink` callback — unit-tested directly.
  */
 export interface RetryPlan {
+	/** Fitted by the shrink ladder. */
+	shrunk: string[];
 	compress: string[];
-	shrink: string[];
+	/** No fit and no budgeted retry left: keep the original. */
+	revert: string[];
 }
 export function planStrictRetry(
 	unfit: UnfitBlock[],
-	opts: { roundsFor: (id: string) => number; maxRounds: number; budgetCapable: boolean }
+	opts: { shrink: (ids: string[]) => string[]; roundsFor: (id: string) => number; maxRounds: number; budgetCapable: boolean }
 ): RetryPlan {
-	const compress: string[] = [];
-	const shrink: string[] = [];
-	for (const u of unfit) {
-		if (opts.budgetCapable && opts.roundsFor(u.id) < opts.maxRounds) {
-			compress.push(u.id);
-		}
-		else {
-			shrink.push(u.id);
-		}
+	const ids = unfit.map(u => u.id);
+	const still = new Set(ids.length ? opts.shrink(ids) : []);
+	const plan: RetryPlan = { shrunk: ids.filter(id => !still.has(id)), compress: [], revert: [] };
+	for (const id of ids) {
+		if (!still.has(id)) continue;
+		if (opts.budgetCapable && opts.roundsFor(id) < opts.maxRounds) plan.compress.push(id);
+		else plan.revert.push(id);
 	}
-	return { compress, shrink };
+	return plan;
 }
 
 export function revertStrictBlocks(element: HTMLElement, ids: string[]): void {

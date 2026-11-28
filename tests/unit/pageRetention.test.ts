@@ -118,12 +118,15 @@ test('network, segment-hit, paragraph retry and compression only permit eviction
    await manager.ensurePage(0,10);
    if(path==='paragraph')assert.equal(await manager.retranslateBlock(0,'b0'),true);
    if(path==='compression')assert.equal((await manager.compressBlocks(0,[{id:'b0',maxChars:10}])).get('b0'),'Courte.');
-   assert.equal(writes,path==='paragraph'||path==='compression'?2:1,path);
-   assert.equal(manager.getPageState(0)?.cached,saved,path);
+   // 5.2: a compressed text is display-only — only the full translation is written,
+   // so the page is as durable as its first write.
+   const durable=path==='compression'?true:saved;
+   assert.equal(writes,path==='paragraph'?2:1,path);
+   assert.equal(manager.getPageState(0)?.cached,durable,path);
    if(path==='segments')assert.equal(requests,0,'an all-segment cache hit needs no provider request');
    await manager.ensurePage(5,10);manager.setCurrentPage(5);
-   assert.equal(manager.getPageState(0)?.evicted===true,saved,`${path}: only durable content can be evicted`);
-   assert.equal(manager.getPageState(0)?.translations.size,saved?0:1,`${path}: failed storage retains its unique translation`);
+   assert.equal(manager.getPageState(0)?.evicted===true,durable,`${path}: only durable content can be evicted`);
+   assert.equal(manager.getPageState(0)?.translations.size,durable?0:1,`${path}: failed storage retains its unique translation`);
   } finally {manager.dispose();}
  }
 });

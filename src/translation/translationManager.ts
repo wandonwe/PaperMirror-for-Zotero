@@ -81,6 +81,19 @@ export function blockSegmentHash(block: Pick<SourceBlock, 'sourceText' | 'contin
 	return stamp ? fnv1a64(`${base}\u0001${stamp}`) : base;
 }
 
+/**
+ * What the in-place page view shows (5.2): the full translation, or the shorter
+ * compressed text where the layout asked for one and the full text is unchanged.
+ */
+export function displayTranslations(state: Pick<PageTranslationState, 'translations' | 'compressed'>): Map<string, string> {
+	if (!state.compressed?.size) return state.translations;
+	const out = new Map(state.translations);
+	for (const [id, c] of state.compressed) {
+		if (state.translations.get(id) === c.full) out.set(id, c.text);
+	}
+	return out;
+}
+
 export function hasShownProvisional(state: Pick<PageTranslationState, 'provisional' | 'translations'>): boolean {
 	for (const id of state.provisional ?? []) {
 		if (state.translations.has(id)) return true;
@@ -324,6 +337,12 @@ export interface PageTranslationState {
 	 * 挂在页状态上而不是单次运行上: 压缩重译、单段重译、续跑都要看到它。
 	 */
 	provisional?: Set<string>;
+	/**
+	 * 5.2 (审核 C-P1-1 / E-1): 版面压缩重译的更短译文,只给原位排版显示用。
+	 * 完整译文留在 translations 里,文章流、导出、复制、缓存和段落库都用它;
+	 * 压缩稿不落盘。记下它压缩的是哪一版完整译文 —— 那一段被重译后自动失效。
+	 */
+	compressed?: Map<string, { full: string; text: string }>;
 	/** 最近一次验收拒绝的原因 (仅原因码,无文本): validator | placeholder。 */
 	rejectReasons?: Map<string, string>;
 	rejectHistory?: Map<string, string[]>;
@@ -1047,6 +1066,7 @@ export class TranslationManager {
 			// 而少掉几页;卸的只是 blocks(每块带行矩形数组)与 translations。
 			state.blocks = [];
 			state.translations = new Map();
+			state.compressed = undefined;
 			state.keepOrigin = undefined;
 			state.rejectReasons = undefined;
 			state.rejectHistory = undefined;
@@ -1388,53 +1408,23 @@ export class TranslationManager {
 						logger.info(MODULE, `Page ${pageIndex + 1}: compress result for ${t.id} rejected (${lost})`);
 						continue;
 					}
-					const previous = state.translations.get(t.id);
+					const full = state.translations.get(t.id);
+					const previous = displayTranslations(state).get(t.id);
 					// Only accept a genuinely shorter retry; equal/longer output
 					// cannot help it fit and would burn the result for nothing.
-					if (previous !== undefined && restored.length >= previous.length) {
+					if (full === undefined || (previous !== undefined && restored.length >= previous.length)) {
 						continue;
 					}
-					state.translations.set(t.id, restored);
+					// 5.2 (审核 C-P1-1 / E-1): the shorter text is for this page view only.
+					// It no longer replaces the full translation in the page state, the
+					// page cache or the segment store — the article flow, export and the
+					// next session all keep the full text.
+					(state.compressed ??= new Map()).set(t.id, { full, text: restored });
 					accepted.set(t.id, restored);
 				}
-				// 5.0 审核: 压缩结果同样可能是分栏降级的临时译文;临时的不进缓存。
-				noteProvisionalIn(state, { translations: [], provisionalIds: [...marked] }, accepted.keys());
+				if (marked.size) logger.debug(MODULE, `Page ${pageIndex + 1}: ${marked.size} provisional compress result(s)`);
 				if (accepted.size) {
-					// 孤儿 compress 不落盘 (2.0.7, 审核 P2-2): 压缩请求可飞 120s,
-					// 期间用户可能已「刷新本页」—— 新运行接管该页并写入了新缓存。
-					// 此闭包捕获的是**旧** state: 若它已不是当前状态,写盘会用旧
-					// 译文覆写刷新后的页面缓存与段落库(写队列串行、后写者胜),
-					// 表现为「反复刷新反复回退」。
-					if (this.pages.get(pageIndex) !== state) {
-						logger.debug(MODULE, `Page ${pageIndex + 1}: compress finished after supersession; not persisted`);
-						return;
-					}
-					logger.info(MODULE, `Page ${pageIndex + 1}: ${accepted.size} block(s) re-translated shorter under budget`);
-					const all: TranslatedBlock[] = pageCacheRows(state, state.blocks);
-					// Only a COMPLETE page enters the page cache (审核 P1): this
-					// path can run while some blocks are keep-origin — writing the
-					// partial set used to freeze the page as a cache entry that hit
-					// and went straight to done with those blocks left in English.
-					const complete = state.blocks.every(b =>
-						b.translationMode === 'preserve' || state.translations.has(b.id));
-					if (complete) {
-						await this.persistPage(state, all);
-					}
-					// The SHORTER (fitting) version replaces the long one in the
-					// segment store too, so a 普通刷新 does not resurrect a
-					// translation that already failed placement once.
-					if (this.deps.writeSegments) {
-						const byId = new Map(blocks.map(b => [b.id, b]));
-						// 同上 (2.5.9): 压缩任务跑在**前台 lane** 上,更不该拿
-						// 槽位去等落盘。
-						this.trackWrite(this.deps.writeSegments(pageIndex, [...accepted]
-							.filter(([id]) => byId.has(id) && !state.provisional?.has(id))
-							.map(([id, text]) => ({
-								hash: blockSegmentHash(byId.get(id)!, source, target),
-								translatedText: text
-							}))
-						));
-					}
+					logger.info(MODULE, `Page ${pageIndex + 1}: ${accepted.size} block(s) re-translated shorter under budget (display only)`);
 				}
 			}, { foreground: true, lane: this.laneFor(pageIndex) }); // compress serves the VISIBLE page's layout
 		}

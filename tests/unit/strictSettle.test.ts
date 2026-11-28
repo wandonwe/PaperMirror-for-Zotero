@@ -124,19 +124,36 @@ test('planStrictRetry routes budget-capable, in-budget blocks to compress', () =
 	];
 	const rounds = new Map<string, number>([['a', 0], ['b', 2], ['c', 1]]);
 	const plan = planStrictRetry(unfit, {
+		shrink: ids => ids,
 		roundsFor: id => rounds.get(id) ?? 0,
 		maxRounds: 2,
 		budgetCapable: true
 	});
-	assert.deepEqual(plan.compress.sort(), ['a', 'c'], 'b has spent its 2 rounds → shrink');
-	assert.deepEqual(plan.shrink, ['b']);
+	assert.deepEqual(plan.compress.sort(), ['a', 'c'], 'b has spent its 2 rounds → original');
+	assert.deepEqual(plan.revert, ['b']);
 });
 
-test('planStrictRetry sends everything to shrink when the engine ignores budgets', () => {
+test('planStrictRetry keeps the original when the engine ignores budgets', () => {
 	const unfit: UnfitBlock[] = [{ id: 'a', maxChars: 40 }, { id: 'b', maxChars: 40 }];
-	const plan = planStrictRetry(unfit, { roundsFor: () => 0, maxRounds: 2, budgetCapable: false });
+	const plan = planStrictRetry(unfit, { shrink: ids => ids, roundsFor: () => 0, maxRounds: 2, budgetCapable: false });
 	assert.deepEqual(plan.compress, []);
-	assert.deepEqual(plan.shrink, ['a', 'b']);
+	assert.deepEqual(plan.revert, ['a', 'b']);
+});
+
+test('planStrictRetry shrinks before it compresses (5.2, 审核 C-P1-1)', () => {
+	// A block a smaller font can fit keeps its full translation: no compress request.
+	const unfit: UnfitBlock[] = [{ id: 'fits-smaller', maxChars: 40 }, { id: 'too-long', maxChars: 40 }];
+	const shrinkCalls: string[][] = [];
+	const plan = planStrictRetry(unfit, {
+		shrink: ids => { shrinkCalls.push(ids); return ids.filter(id => id === 'too-long'); },
+		roundsFor: () => 0,
+		maxRounds: 2,
+		budgetCapable: true
+	});
+	assert.deepEqual(shrinkCalls, [['fits-smaller', 'too-long']], 'shrink is tried on every unfit block first');
+	assert.deepEqual(plan.shrunk, ['fits-smaller']);
+	assert.deepEqual(plan.compress, ['too-long']);
+	assert.deepEqual(plan.revert, []);
 });
 
 test('applyCompressedStrict delegates to pmApplyCompressed', () => {
