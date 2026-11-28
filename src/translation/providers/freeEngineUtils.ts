@@ -10,6 +10,8 @@
  * Pure module (unit-tested).
  */
 
+import { abbreviation } from '../sentenceBoundaries';
+
 export function escapeHTML(unsafe: string): string {
 	return unsafe
 		.replace(/&/g, '&amp;')
@@ -161,11 +163,67 @@ export function joinTranslatedParts(parts: string[], targetLang: string): string
 	return parts.join(cjk ? '' : ' ');
 }
 
+const STOP = /[.!?。！？;；]/;
+const CJK_STOP = /[。！？；]/;
+const STOP_CLOSERS = /[)\]}'"”’»」』]/;
+
+/**
+ * Where a sentence ends (5.2, 审核 C-P1-3): after its punctuation and closing
+ * brackets/quotes, followed by whitespace (CJK stops need none). Never inside a
+ * decimal ("0.5"), after an abbreviation or initial ("et al.", "Fig. 2",
+ * "J. Smith") — the old split cut "(0.|5%)" into two requests and the halves
+ * came back as "0。5%".
+ */
+export function sentenceEnds(text: string): number[] {
+	const ends: number[] = [];
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i]!;
+		if (!STOP.test(c)) continue;
+		if (c === '.' && /\d/.test(text[i - 1] ?? '') && /\d/.test(text[i + 1] ?? '')) continue;
+		let end = i + 1;
+		while (end < text.length && (STOP_CLOSERS.test(text[end]!) || (STOP.test(text[end]!) && !CJK_STOP.test(c)))) end++;
+		if (!CJK_STOP.test(c) && end < text.length && !/\s/.test(text[end]!)) continue;
+		// "et al.⟦PM0⟧ reported …": a citation placeholder after the stop is not the next sentence.
+		if (c === '.' && abbreviation(text.slice(0, end) + text.slice(end).replace(/^\s*(?:⟦PM\d+⟧\s*)+/, ' '), i, end)) continue;
+		while (end < text.length && /\s/.test(text[end]!)) end++;
+		if (ends[ends.length - 1] !== end) ends.push(end);
+		i = end - 1;
+	}
+	return ends;
+}
+
+/** A cut at `at` must not split a surrogate pair or a ⟦…⟧ placeholder. */
+function safeCut(text: string, at: number): number {
+	const open = text.lastIndexOf('⟦', at - 1);
+	if (open >= 0 && text.indexOf('⟧', open) >= at) at = open;
+	const before = text.charCodeAt(at - 1);
+	if (at < text.length && before >= 0xd800 && before <= 0xdbff) at--;
+	return at;
+}
+
+/**
+ * The last whitespace in [from, to) to cut an over-long sentence at: not after
+ * a "." ("Fig. 2", "et al. 12"), not inside a placeholder. -1 when none.
+ */
+function softCut(text: string, from: number, to: number): number {
+	for (let k = to - 1; k > from; k--) {
+		if (!/\s/.test(text[k]!) || text[k - 1] === '.' || /\s/.test(text[k - 1]!)) continue;
+		if (safeCut(text, k + 1) !== k + 1) continue;
+		let end = k + 1;
+		while (end < to && /\s/.test(text[end]!)) end++;
+		return end;
+	}
+	return -1;
+}
+
 export function splitLongText(text: string, maxLen: number): string[] {
 	if (text.length <= maxLen) {
 		return [text];
 	}
-	const sentences = text.match(/[^.!?。!?;;]+[.!?。!?;;]*\s*/g) ?? [text];
+	const sentences: string[] = [];
+	let start = 0;
+	for (const end of sentenceEnds(text)) { sentences.push(text.slice(start, end)); start = end; }
+	if (start < text.length) sentences.push(text.slice(start));
 	const chunks: string[] = [];
 	let current = '';
 	for (const sentence of sentences) {
@@ -174,16 +232,15 @@ export function splitLongText(text: string, maxLen: number): string[] {
 				chunks.push(current);
 				current = '';
 			}
-			// 硬切不劈代理对 (2.0.9, 审核 P2-14): 数学正文常含星面字符
-			// (U+1D400 起的 𝑥、𝛽 等,占两个 UTF-16 单元)。按单元硬切落在
-			// 代理对中间会产生孤立代理 —— encodeURIComponent 对它直接抛
-			// URIError(非 PaperMirrorError),整页被包成不可重试的 UNKNOWN
-			// 永久失败。切点前一位是高位代理 (0xD800–0xDBFF) 时退一位。
+			// 句子本身超长: 先在最后一个空白处切(不切进数字、单词或占位符),
+			// 找不到空白才硬切。硬切不劈代理对 (2.0.9, 审核 P2-14) —— 孤立代理
+			// 会让 encodeURIComponent 抛 URIError、整页永久失败 —— 也不劈占位符。
 			for (let i = 0; i < sentence.length;) {
 				let end = Math.min(i + maxLen, sentence.length);
-				const beforeCut = sentence.charCodeAt(end - 1);
-				if (end < sentence.length && beforeCut >= 0xd800 && beforeCut <= 0xdbff) {
-					end--;
+				if (end < sentence.length) {
+					const space = softCut(sentence, i, end);
+					end = space > i + maxLen / 2 ? space : safeCut(sentence, end);
+					if (end <= i) end = Math.min(i + maxLen, sentence.length);
 				}
 				chunks.push(sentence.slice(i, end));
 				i = end;

@@ -4,6 +4,7 @@
  * provider payload: display/source blocks and their geometries remain intact.
  */
 import type { PlaceholderEntry, TranslationRequest, TranslationResponse } from '../types/models';
+import { abbreviation } from './sentenceBoundaries';
 
 type Block = TranslationRequest['blocks'][number];
 type Unit = NonNullable<Block['continuationUnit']>;
@@ -18,22 +19,7 @@ const MAX_EXTRA_CHARS = 16000;
 const MAX_CONTEXT_CHARS = 1800;
 const MAX_UNIT_CHARS = 4800;
 const CLOSERS = /[)\]}'"”’»」』⁰¹²³⁴⁵⁶⁷⁸⁹\uFFFC]/;
-const SENTENCE_STARTER = /^(?:A|An|The|This|That|These|Those|It|We|They|He|She|Our|However|Therefore|Furthermore|Moreover|Nevertheless|In|For|After|Before|When|No|Neither|All|There|Both|Each|Results|Methods|Conclusions?|Discussion)\b/;
 
-function abbreviation(text: string, index: number, end: number): boolean {
-	const after = text.slice(end).trimStart(), before = text.slice(0, index + 1);
-	if (!after) return false;
-	if (/^[A-Za-z]\./.test(text.slice(index + 1))) return true;
-	if (/\b(?:i\.e|e\.g|viz|cf|vs|resp)\.$/i.test(before)) return true;
-	if (/\b(?:figs?|eqs?|refs?|secs?|vols?|nos?|pp?|chaps?|arts?|apps?|suppl)\.$/i.test(before)
-		&& /^[([]?(?:[A-Z]?\d|[IVX]+\b|[A-Z]\b)/.test(after)) return true;
-	const name = !SENTENCE_STARTER.test(after)
-		&& /^(?:(?:[A-Z]\.)\s*)*(?:[A-Z][\p{Ll}\p{M}'’\-]+|(?:van|von|de|del|da|di)\s+[A-Z][\p{Ll}\p{M}'’\-]+)/u.test(after);
-	if (name && (/\b(?:Dr|Mr|Mrs|Ms|Prof|Sr|Jr|St)\.$/i.test(before) || /\b[A-Z]\.$/.test(before))) return true;
-	return /^[\p{Ll}\p{N},;:]/u.test(after)
-		&& (/\b(?:et\s+al|etc|approx|ca|Inc|Ltd|Co|Ph\.D|M\.D|B\.Sc|M\.Sc|D\.Phil)\.$/i.test(before)
-			|| /(?:\b[A-Za-z]\.){2,}$/.test(before));
-}
 
 /** Map readable characters back to atomic PM tokens and balanced style tags. */
 function visibleCharacters(text: string): VisibleChar[] | null {
