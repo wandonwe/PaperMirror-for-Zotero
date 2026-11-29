@@ -181,15 +181,17 @@ export interface CachedSegments {
 }
 
 export function segmentContextHash(parts: SegmentContextParts): string {
-	return fnv1a64([
-		parts.provider,
-		parts.model || 'default',
-		`v${parts.promptVersion}`,
-		parts.customPromptHash,
-		parts.glossaryHash,
-		parts.noTranslateHash,
-		parts.settingsHash
-	].join('\u0000'));
+	return fnv1a64(
+		[
+			parts.provider,
+			parts.model || 'default',
+			`v${parts.promptVersion}`,
+			parts.customPromptHash,
+			parts.glossaryHash,
+			parts.noTranslateHash,
+			parts.settingsHash
+		].join('\u0000')
+	);
 }
 
 export function segmentsFileName(parts: SegmentContextParts): string {
@@ -201,7 +203,5 @@ export function isValidCachedSegments(data: unknown, expectedContext: string): d
 		return false;
 	}
 	const d = data as CachedSegments;
-	return d.schemaVersion === CACHE_SCHEMA_VERSION
-		&& d.context === expectedContext
-		&& !!d.segments && typeof d.segments === 'object';
+	return d.schemaVersion === CACHE_SCHEMA_VERSION && d.context === expectedContext && !!d.segments && typeof d.segments === 'object';
 }

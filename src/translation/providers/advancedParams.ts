@@ -81,10 +81,16 @@ const ALWAYS_THINKS_PROVIDERS = new Set(['moonshot']);
 /** 我们的强度阶梯 → DeepSeek 的 none/low/high/max。 */
 function deepseekEffort(level: ReasoningLevel): string | null {
 	switch (level) {
-		case 'minimal': case 'low': return 'low';
-		case 'medium': case 'high': return 'high';
-		case 'xhigh': return 'max';
-		default: return null; // '' / disabled / auto → 不开思考
+		case 'minimal':
+		case 'low':
+			return 'low';
+		case 'medium':
+		case 'high':
+			return 'high';
+		case 'xhigh':
+			return 'max';
+		default:
+			return null; // '' / disabled / auto → 不开思考
 	}
 }
 
@@ -92,14 +98,10 @@ function deepseekEffort(level: ReasoningLevel): string | null {
  *  Excluded: 'openai' (gpt-5.x reasoning models accept only the default
  *  temperature) and 'openrouter' (auto-routing may land on such a model).
  *  An EXPLICIT user-set temperature is always sent regardless. */
-const DEFAULT_TEMP_PROVIDERS = new Set([
-	'deepseek', 'moonshot', 'qwen', 'zhipu', 'siliconflow', 'groq',
-	'ollama', 'openai-compatible', 'custom'
-]);
+const DEFAULT_TEMP_PROVIDERS = new Set(['deepseek', 'moonshot', 'qwen', 'zhipu', 'siliconflow', 'groq', 'ollama', 'openai-compatible', 'custom']);
 
 export function normalizeReasoning(v: string | undefined): ReasoningLevel {
-	return v === 'minimal' || v === 'low' || v === 'medium' || v === 'high' || v === 'xhigh'
-		|| v === 'disabled' || v === 'auto' ? v : '';
+	return v === 'minimal' || v === 'low' || v === 'medium' || v === 'high' || v === 'xhigh' || v === 'disabled' || v === 'auto' ? v : '';
 }
 
 /**
@@ -219,9 +221,7 @@ export function supportsReasoningControl(providerId: string): boolean {
  * 避免每次都先 400 再重试。仅按模型标记,不影响同供应商下真正的推理模型。
  */
 export function isReasoningEffortRejection(e: unknown): boolean {
-	return e instanceof PaperMirrorError
-		&& e.httpStatus === 400
-		&& (e.rejectedParam === 'reasoning_effort' || /reasoning_effort/i.test(e.message ?? ''));
+	return e instanceof PaperMirrorError && e.httpStatus === 400 && (e.rejectedParam === 'reasoning_effort' || /reasoning_effort/i.test(e.message ?? ''));
 }
 
 /**
@@ -263,8 +263,7 @@ export function normalizeEndpoint(url: string): string {
 	return (url || '').trim().toLowerCase().replace(/\/+$/, '');
 }
 
-const modelKey = (providerId: string, endpoint: string, model: string): string =>
-	JSON.stringify([providerId, normalizeEndpoint(endpoint), model]);
+const modelKey = (providerId: string, endpoint: string, model: string): string => JSON.stringify([providerId, normalizeEndpoint(endpoint), model]);
 
 /** Has this (provider, endpoint, model) already 400'd on reasoning_effort this session? */
 export function reasoningEffortUnsupported(providerId: string, endpoint: string, model: string): boolean {
@@ -299,7 +298,8 @@ export function isTemperatureRejection(e: unknown): boolean {
 	// 只匹配明确的「不支持该参数 / 只允许默认值」形态 (审核 P2) —— 单纯
 	// /temperature/ 会把用户输入越界值、类型错误等配置问题也静默吞掉。
 	return /temperature/i.test(msg)
-		&& /unsupported\s+value|only\s+the\s+default|does\s+not\s+support|unrecognized\s+request\s+argument|unknown\s+parameter|not\s+supported\s+with\s+this\s+model/i.test(msg);
+		&& /unsupported\s+value|only\s+the\s+default|does\s+not\s+support|unrecognized\s+request\s+argument|unknown\s+parameter|not\s+supported\s+with\s+this\s+model/i
+			.test(msg);
 }
 
 const temperatureUnsupportedModels = new Set<string>();

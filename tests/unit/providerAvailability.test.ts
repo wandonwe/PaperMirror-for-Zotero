@@ -14,22 +14,24 @@ test('全新安装: 只有两个免费引擎(当前为微软)', () => {
 });
 
 test('保存了密钥的服务商才列出,保持注册表顺序', () => {
-	const ids = configuredProviderIds({
-		providers, withKey: new Set(['deepl', 'openai', 'deepseek']), profiles: {}, current: 'bing-free'
-	});
+	const ids = configuredProviderIds({ providers, withKey: new Set(['deepl', 'openai', 'deepseek']), profiles: {}, current: 'bing-free' });
 	assert.deepEqual(ids, ['bing-free', 'google-free', 'openai', 'deepseek', 'deepl']);
 });
 
 test('只有模型/高级参数而没有密钥的服务商不列出', () => {
 	const ids = configuredProviderIds({
-		providers, withKey: new Set(), profiles: { gemini: { model: 'gemini-3.8-flash' }, anthropic: { reasoning: 'low' } }, current: 'bing-free'
+		providers,
+		withKey: new Set(),
+		profiles: { gemini: { model: 'gemini-3.8-flash' }, anthropic: { reasoning: 'low' } },
+		current: 'bing-free'
 	});
 	assert.ok(!ids.includes('gemini') && !ids.includes('anthropic'));
 });
 
 test('端点类: 填了 Base URL 才列出(custom 无需密钥)', () => {
 	const ids = configuredProviderIds({
-		providers, withKey: new Set(),
+		providers,
+		withKey: new Set(),
 		profiles: { custom: { apiBaseUrl: 'https://llm.example.org/v1' }, 'openai-compatible': { apiBaseUrl: '  ' } },
 		current: 'bing-free'
 	});

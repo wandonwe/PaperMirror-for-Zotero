@@ -69,7 +69,6 @@ const BRAND_SVGS: Record<string, string> = {
 
 const MODULE = 'translationPane';
 
-
 /**
  * 一页最多重试几次降级重建 (2.5.2)。够覆盖偶发失败(底图被淘汰、页刚被
  * PDF.js 销毁、字体未就绪),又不至于让确定性失败的页每 2.5 秒空转一次。
@@ -81,7 +80,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 // Icon paths copied from demo/index.html
 const ICON_PATHS = {
 	swap: 'm7 7-4 4 4 4M3 11h13M17 17l4-4-4-4M21 13H8',
-	settings: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.96 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 10 3.01V3h4v.08a1.7 1.7 0 0 0 1.03 1.53 1.7 1.7 0 0 0 1.88-.34l.06-.06L19.8 7l-.06.06a1.7 1.7 0 0 0-.34 1.88A1.7 1.7 0 0 0 20.96 10H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z',
+	settings:
+		'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 8.96 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3v-4h.08A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88L4.2 7l2.83-2.83.06.06a1.7 1.7 0 0 0 1.88.34A1.7 1.7 0 0 0 10 3.01V3h4v.08a1.7 1.7 0 0 0 1.03 1.53 1.7 1.7 0 0 0 1.88-.34l.06-.06L19.8 7l-.06.06a1.7 1.7 0 0 0-.34 1.88A1.7 1.7 0 0 0 20.96 10H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z',
 	close: 'm6 6 12 12M18 6 6 18',
 	refresh: 'M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7',
 	// 「术语」(2.10.2): 书本 —— 与其余图标同为 1.8 描边、无填充。
@@ -221,11 +221,7 @@ export interface SlotDecision {
  * 现在 'degraded' 像 false 一样自愈,区别只在画面:false 保持 ghost,
  * 'degraded' 先把原文画上(总比空白强),两者都排进退避重试。
  */
-export function nextSlotState(
-	result: PageRenderResult,
-	degradeTries: number,
-	now: number
-): SlotDecision {
+export function nextSlotState(result: PageRenderResult, degradeTries: number, now: number): SlotDecision {
 	if (result === false) {
 		// 现在画不了:保持 ghost,过一会儿再来 —— 绝不在同一页上空转。
 		return { state: 'empty', dirty: false, retryAt: now + 2500, tries: degradeTries };
@@ -390,7 +386,7 @@ export class TranslationPane {
 	private slotDegradeTries: number[] = [];
 	/** 增量显示: 每槽上次画上去的译文修订号与时刻 (2.8.2)。 */
 	private slotRenderedRevision: number[] = [];
- private finalPageKeys = new Map<number,string>();
+	private finalPageKeys = new Map<number, string>();
 	private slotPartialAt: number[] = [];
 	/** One render at a time; re-prioritised between renders. */
 	private ensureTimer: ReturnType<typeof setTimeout> | null = null;
@@ -409,8 +405,7 @@ export class TranslationPane {
 			// 保留窗口配套。
 			return { current: Math.max(first, Math.min(last, this.currentPage)), first, last, buffer: 1 };
 		},
-		needsRender: page => (this.slotState[page] === 'empty' || this.slotDirty[page] === true)
-			&& Date.now() >= (this.slotRetryAt[page] ?? 0),
+		needsRender: page => (this.slotState[page] === 'empty' || this.slotDirty[page] === true) && Date.now() >= (this.slotRetryAt[page] ?? 0),
 		anyWaiting: () => {
 			const [first, last] = this.visibleRange(1);
 			for (let i = first; i <= last && i >= 0; i++) {
@@ -484,25 +479,21 @@ export class TranslationPane {
 		this.build();
 		// The consolidated status capsule (same widget as 覆盖原文 mode). Ring →
 		// 刷新本页; the 刷新全部 button lives in the menu bar.
-		this.statusCapsule = new StatusCapsule(
-			() => ({ doc: this.doc, container: this.host }),
-			{
-				onCancel: () => this.callbacks.onCancelPage(), // 取消 = 真正停止翻译
-				onRetry: () => this.callbacks.onRefreshPage(),
-				onViewPartial: () => this.callbacks.onViewPartial(), // 查看保留原文
-				onDismiss: () => this.callbacks.onDismiss(), // × 关闭当前通知
-				onCollapsedChange: (c) => this.callbacks.onCollapsedChange(c), // 折叠状态上报会话
-				onRefreshRing: () => this.callbacks.onRefreshPage() // 圆环 = 刷新本页
-			},
-			(doc) => {
-				if (!doc.getElementById('pm-capsule-style')) {
-					const style = doc.createElementNS(HTML_NS, 'style') as HTMLStyleElement;
-					style.id = 'pm-capsule-style';
-					style.textContent = CAPSULE_CSS;
-					(doc.head ?? doc.documentElement).appendChild(style);
-				}
+		this.statusCapsule = new StatusCapsule(() => ({ doc: this.doc, container: this.host }), {
+			onCancel: () => this.callbacks.onCancelPage(), // 取消 = 真正停止翻译
+			onRetry: () => this.callbacks.onRefreshPage(),
+			onViewPartial: () => this.callbacks.onViewPartial(), // 查看保留原文
+			onDismiss: () => this.callbacks.onDismiss(), // × 关闭当前通知
+			onCollapsedChange: (c) => this.callbacks.onCollapsedChange(c), // 折叠状态上报会话
+			onRefreshRing: () => this.callbacks.onRefreshPage() // 圆环 = 刷新本页
+		}, (doc) => {
+			if (!doc.getElementById('pm-capsule-style')) {
+				const style = doc.createElementNS(HTML_NS, 'style') as HTMLStyleElement;
+				style.id = 'pm-capsule-style';
+				style.textContent = CAPSULE_CSS;
+				(doc.head ?? doc.documentElement).appendChild(style);
 			}
-		);
+		});
 	}
 
 	/** Rich per-page progress → the pane's status capsule (对照翻译 mode). */
@@ -628,9 +619,16 @@ export class TranslationPane {
 	/** Human label for a language code, for the in-bar menus. */
 	private static langLabel(code: string): string {
 		const MAP: Record<string, string> = {
-			'auto': '自动', 'en': 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文',
-			'ja': '日本語', 'ko': '한국어', 'fr': 'Français', 'de': 'Deutsch',
-			'es': 'Español', 'ru': 'Русский'
+			'auto': '自动',
+			'en': 'English',
+			'zh-CN': '简体中文',
+			'zh-TW': '繁體中文',
+			'ja': '日本語',
+			'ko': '한국어',
+			'fr': 'Français',
+			'de': 'Deutsch',
+			'es': 'Español',
+			'ru': 'Русский'
 		};
 		return MAP[code] ?? code;
 	}
@@ -772,13 +770,7 @@ export class TranslationPane {
 					onPick: () => this.callbacks.onPickProvider(choice.id)
 				}))
 			},
-			{
-				items: [{
-					label: this.strings.settings + '…',
-					checked: false,
-					onPick: () => this.callbacks.onOpenSettings()
-				}]
-			}
+			{ items: [{ label: this.strings.settings + '…', checked: false, onPick: () => this.callbacks.onOpenSettings() }] }
 		]);
 	}
 
@@ -860,17 +852,32 @@ export class TranslationPane {
 			case 'openai-compatible':
 			case 'custom': {
 				// No brand to borrow: a neutral endpoint glyph.
-				svg.append(tile('#3A4150'),
+				svg.append(
+					tile('#3A4150'),
 					node('circle', { cx: '8', cy: '8', r: '4.4', fill: 'none', stroke: '#fff', 'stroke-width': '1.1' }),
-					node('path', { d: 'M3.6 8h8.8M8 3.6c1.5 1.3 1.5 7.5 0 8.8M8 3.6c-1.5 1.3-1.5 7.5 0 8.8', fill: 'none', stroke: '#fff', 'stroke-width': '.9' })
+					node('path', {
+						d: 'M3.6 8h8.8M8 3.6c1.5 1.3 1.5 7.5 0 8.8M8 3.6c-1.5 1.3-1.5 7.5 0 8.8',
+						fill: 'none',
+						stroke: '#fff',
+						'stroke-width': '.9'
+					})
 				);
 				return svg;
 			}
 			default:
-				svg.append(tile('#5b6472'), node('text', {
-					x: '8', y: '8.5', fill: '#fff', 'text-anchor': 'middle', 'dominant-baseline': 'central',
-					'font-family': 'Inter, system-ui, sans-serif', 'font-weight': '700', 'font-size': '8'
-				}, (id[0] ?? '?').toUpperCase()));
+				svg.append(
+					tile('#5b6472'),
+					node('text', {
+						x: '8',
+						y: '8.5',
+						fill: '#fff',
+						'text-anchor': 'middle',
+						'dominant-baseline': 'central',
+						'font-family': 'Inter, system-ui, sans-serif',
+						'font-weight': '700',
+						'font-size': '8'
+					}, (id[0] ?? '?').toUpperCase())
+				);
 				return svg;
 		}
 	}
@@ -894,14 +901,10 @@ export class TranslationPane {
 		grad.appendChild(node('stop', { offset: '1', 'stop-color': '#6f6ce8' }));
 		defs.appendChild(grad);
 		svg.appendChild(defs);
-		svg.appendChild(node('path', {
-			d: 'M8 2.4H3.9A1.9 1.9 0 0 0 2 4.3v7.4a1.9 1.9 0 0 0 1.9 1.9H8Z',
-			fill: '#f7f8fa', stroke: 'rgba(0,0,0,.26)', 'stroke-width': '.6'
-		}));
-		svg.appendChild(node('path', {
-			d: 'M8 1.9h4.1A1.9 1.9 0 0 1 14 3.8v7.9a1.9 1.9 0 0 1-1.9 1.9H8Z',
-			fill: 'url(#pm-brand-grad)'
-		}));
+		svg.appendChild(
+			node('path', { d: 'M8 2.4H3.9A1.9 1.9 0 0 0 2 4.3v7.4a1.9 1.9 0 0 0 1.9 1.9H8Z', fill: '#f7f8fa', stroke: 'rgba(0,0,0,.26)', 'stroke-width': '.6' })
+		);
+		svg.appendChild(node('path', { d: 'M8 1.9h4.1A1.9 1.9 0 0 1 14 3.8v7.9a1.9 1.9 0 0 1-1.9 1.9H8Z', fill: 'url(#pm-brand-grad)' }));
 		svg.appendChild(node('rect', { x: '3.4', y: '4.25', width: '3', height: '1.13', rx: '.56', fill: '#1c1e24' }));
 		svg.appendChild(node('rect', { x: '3.4', y: '6.6', width: '3.4', height: '.88', rx: '.44', fill: '#9096a0' }));
 		svg.appendChild(node('circle', { cx: '9.5', cy: '3.1', r: '.58', fill: '#37c871' }));
@@ -994,12 +997,7 @@ export class TranslationPane {
 		// 刷新按钮 (2.3.8 恢复直达): 点击即「清缓存重译全文」(readerSession 侧
 		// 带确认对话框,破坏性动作不裸奔);悬停 tooltip 说明后果。轻量「修复
 		// 本页」仍在状态胶囊圆环上,不占菜单栏。
-		const refreshChip = this.iconButton(
-			ICON_PATHS.refresh,
-			this.strings.retranslate,
-			() => this.callbacks.onRetranslate(),
-			'pm-refresh'
-		);
+		const refreshChip = this.iconButton(ICON_PATHS.refresh, this.strings.retranslate, () => this.callbacks.onRetranslate(), 'pm-refresh');
 
 		// 操作层级 (2.10.0 重排, 2.10.2 调整)。实测:2.9.9 的工具栏挤到极限仍要
 		// **536px**,而窗格声明的最小宽度是 390px,`overflow: hidden` 把多出来的
@@ -1028,13 +1026,17 @@ export class TranslationPane {
 			return btn;
 		};
 		const explainButton = actionButton(
-			'pm-bar-action-explain', ICON_PATHS.explain,
-			this.strings.explainSelection, this.strings.explainTip,
+			'pm-bar-action-explain',
+			ICON_PATHS.explain,
+			this.strings.explainSelection,
+			this.strings.explainTip,
 			() => this.callbacks.onExplainSelection()
 		);
 		const termsButton = actionButton(
-			'pm-bar-action-terms', ICON_PATHS.terms,
-			this.strings.terms, this.strings.termsTip,
+			'pm-bar-action-terms',
+			ICON_PATHS.terms,
+			this.strings.terms,
+			this.strings.termsTip,
 			() => this.callbacks.onSaveTerms()
 		);
 		// 视图切换 (3.0.2)。`viewKindButton` 从 1b62d31 起只声明、从未创建 ——
@@ -1044,8 +1046,10 @@ export class TranslationPane {
 		// 3.0.3: 「更多」菜单里不再重复列出两种视图(用户:只留工具条按钮)——
 		// 同一个动作两个入口,菜单会越长越像杂物抽屉(2.10.2 的同一条理由)。
 		const viewKindButton = actionButton(
-			'pm-bar-action-view', ICON_PATHS.viewArticle,
-			this.strings.viewArticle, this.strings.viewArticle,
+			'pm-bar-action-view',
+			ICON_PATHS.viewArticle,
+			this.strings.viewArticle,
+			this.strings.viewArticle,
 			() => this.callbacks.onToggleViewKind(this.viewKind === 'page' ? 'article' : 'page')
 		);
 		this.viewKindButton = viewKindButton;
@@ -1084,7 +1088,6 @@ export class TranslationPane {
 		// Every notification — task, error AND transient success — now lives in
 		// the StatusCapsule. There is no separate bottom toast module anymore.
 		this.host.append(header, this.scroll);
-
 	}
 
 	// ---- scroll anchoring ---------------------------------------------------
@@ -1160,11 +1163,7 @@ export class TranslationPane {
 		// translationPane.css 的 .pm-lang-short),始终给完整可读的信息,
 		// 而不是把词切一半。两份都在 DOM 里,切换不触发任何重新测量。
 		const full = this.el('span', 'pm-lang-full');
-		full.append(
-			this.el('span', 'pm-lang-from', source),
-			this.el('i', 'pm-lang-arrow', '→'),
-			this.el('span', 'pm-lang-to', target)
-		);
+		full.append(this.el('span', 'pm-lang-from', source), this.el('i', 'pm-lang-arrow', '→'), this.el('span', 'pm-lang-to', target));
 		const short = this.el('span', 'pm-lang-short');
 		short.append(
 			this.el('span', 'pm-lang-from', shortLangLabel(source)),
@@ -1215,11 +1214,7 @@ export class TranslationPane {
 				this.callbacks.onAcceptPrivacy();
 			})
 		);
-		notice.append(
-			this.el('div', undefined, this.strings.privacyNotice),
-			this.el('div', 'pm-notice-host', `→ ${hostName}`),
-			actions
-		);
+		notice.append(this.el('div', undefined, this.strings.privacyNotice), this.el('div', 'pm-notice-host', `→ ${hostName}`), actions);
 		this.articleHost.before(notice);
 		this.privacyNoticeEl = notice;
 	}
@@ -1269,10 +1264,7 @@ export class TranslationPane {
 			card.setAttribute('aria-label', this.strings.explainTitle);
 			const head = this.el('div', 'pm-card-head');
 			const titles = this.el('div', 'pm-card-titles');
-			titles.append(
-				this.el('strong', undefined, this.strings.explainTitle),
-				this.el('small', 'pm-explain-passage', this.strings.explainSubtitle)
-			);
+			titles.append(this.el('strong', undefined, this.strings.explainTitle), this.el('small', 'pm-explain-passage', this.strings.explainSubtitle));
 			const closeBtn = this.el('button', 'pm-card-close', '×');
 			closeBtn.setAttribute('title', this.strings.close);
 			closeBtn.setAttribute('aria-label', this.strings.close);
@@ -1348,10 +1340,7 @@ export class TranslationPane {
 		}
 		const marker = this.el('div', 'pm-page-marker');
 		marker.setAttribute('data-pm-page', String(pageIndex));
-		marker.append(
-			this.el('span', undefined, `${this.strings.pagePrefix} ${pageIndex + 1} ${this.strings.pageSuffix}`.trim()),
-			this.el('i')
-		);
+		marker.append(this.el('span', undefined, `${this.strings.pagePrefix} ${pageIndex + 1} ${this.strings.pageSuffix}`.trim()), this.el('i'));
 		const status = this.el('div', 'pm-status-inline');
 		const blocksHost = this.el('div');
 		blocksHost.setAttribute('data-pm-page-host', String(pageIndex));
@@ -1418,7 +1407,7 @@ export class TranslationPane {
 		this.slotRetryAt = [];
 		this.slotDegradeTries = [];
 		this.slotRenderedRevision = [];
- this.finalPageKeys.clear();
+		this.finalPageKeys.clear();
 		this.slotPartialAt = [];
 		this.slotRenderSeq = [];
 		this.mounted.clear();
@@ -1469,7 +1458,7 @@ export class TranslationPane {
 	 * re-render costs real canvases.
 	 */
 	private observeResize(): void {
-		const view = this.doc.defaultView as (Window & { ResizeObserver?: new (cb: () => void) => { observe(el: Element): void; disconnect(): void } }) | null;
+		const view = this.doc.defaultView as (Window & { ResizeObserver?: new(cb: () => void) => { observe(el: Element): void; disconnect(): void } }) | null;
 		if (!view?.ResizeObserver || this.resizeObserver) {
 			return;
 		}
@@ -1598,7 +1587,7 @@ export class TranslationPane {
 		this.slotRetryAt = [];
 		this.slotDegradeTries = [];
 		this.slotRenderedRevision = [];
- this.finalPageKeys.clear();
+		this.finalPageKeys.clear();
 		this.slotPartialAt = [];
 		this.slotRenderSeq = [];
 		this.mounted.clear();
@@ -1618,11 +1607,7 @@ export class TranslationPane {
 			this.slotRenderedRevision.push(0);
 			this.slotPartialAt.push(0);
 			this.slotRenderSeq.push(0);
-			children.push(
-				this.el('div', 'pm-repage-page-label',
-					`${this.strings.pagePrefix} ${i + 1} ${this.strings.pageSuffix}`.trim()),
-				slot
-			);
+			children.push(this.el('div', 'pm-repage-page-label', `${this.strings.pagePrefix} ${i + 1} ${this.strings.pageSuffix}`.trim()), slot);
 		}
 		host.replaceChildren(...children);
 		this.scheduleEnsure();
@@ -1631,12 +1616,12 @@ export class TranslationPane {
 	private pdfPageGap = 4;
 
 	setPdfPageGap(gap: number | null): void {
-		if (gap === null || !Number.isFinite(gap) || gap < 0 || Math.abs(gap-this.pdfPageGap)<0.25) return;
-		const anchor=this.readingAnchor();
-		this.pdfPageGap=gap;
-		for (const slot of this.slots) slot.style.marginBottom=`${gap}px`;
+		if (gap === null || !Number.isFinite(gap) || gap < 0 || Math.abs(gap - this.pdfPageGap) < 0.25) return;
+		const anchor = this.readingAnchor();
+		this.pdfPageGap = gap;
+		for (const slot of this.slots) slot.style.marginBottom = `${gap}px`;
 		this.invalidatePageIndex();
-		if(anchor) this.setPdfScrollFraction(anchor.pageIndex,anchor.fraction);
+		if (anchor) this.setPdfScrollFraction(anchor.pageIndex, anchor.fraction);
 	}
 
 	private sizeSlot(slot: HTMLElement, pageIndex: number): void {
@@ -1650,10 +1635,7 @@ export class TranslationPane {
 	/** Placeholder shown before a page renders and after it is released. */
 	private makeGhost(pageIndex: number): HTMLElement {
 		const ghost = this.el('div', 'pm-repage-ghost');
-		ghost.append(
-			this.el('span', 'pm-bilingual-spinner'),
-			this.el('span', undefined, String(pageIndex + 1))
-		);
+		ghost.append(this.el('span', 'pm-bilingual-spinner'), this.el('span', undefined, String(pageIndex + 1)));
 		return ghost;
 	}
 
@@ -1844,7 +1826,7 @@ export class TranslationPane {
 				// 槽被回收 = 下次进入是一次全新的重建,降级预算随之复位。
 				this.slotDegradeTries[i] = 0;
 				this.slotRenderedRevision[i] = 0;
- this.finalPageKeys.delete(i);
+				this.finalPageKeys.delete(i);
 				this.slotPartialAt[i] = 0;
 				this.slots[i]!.replaceChildren(this.makeGhost(i));
 			}
@@ -1942,9 +1924,11 @@ export class TranslationPane {
 		if (this.viewKind === 'page') {
 			const revision = state.translationRevision ?? 0;
 			if (state.status === 'done') {
-    const key = pageContentKey(state.blocks,state.translations);
-    if (this.finalPageKeys.get(state.pageIndex) === key && this.slotState[state.pageIndex] === 'translated' && !this.slotDirty[state.pageIndex]) return;
-    this.finalPageKeys.set(state.pageIndex,key);
+				const key = pageContentKey(state.blocks, state.translations);
+				if (this.finalPageKeys.get(state.pageIndex) === key && this.slotState[state.pageIndex] === 'translated' && !this.slotDirty[state.pageIndex]) {
+					return;
+				}
+				this.finalPageKeys.set(state.pageIndex, key);
 				// 终态无条件重建,并记下最终修订号 —— 之后同一修订的重复通知
 				// 不会再触发一次重建。
 				this.slotRenderedRevision[state.pageIndex] = revision;
@@ -2114,8 +2098,8 @@ export class TranslationPane {
 		const kept = Array.from(
 			scope.querySelectorAll(
 				`[data-pm-page="${pageIndex}"] [data-pm-unfit="true"],`
-				+ ` [data-pm-page="${pageIndex}"][data-pm-unfit="true"],`
-				+ ` [data-pm-page="${pageIndex}"][data-pm-pending="true"]`
+					+ ` [data-pm-page="${pageIndex}"][data-pm-unfit="true"],`
+					+ ` [data-pm-page="${pageIndex}"][data-pm-pending="true"]`
 			)
 		) as HTMLElement[];
 		if (!kept.length) {
@@ -2176,8 +2160,7 @@ export class TranslationPane {
 			}
 			return;
 		}
-		const sections: [number, HTMLElement][] =
-			[...this.pages.entries()].map(([p, s]) => [p, s.blocksHost] as [number, HTMLElement]);
+		const sections: [number, HTMLElement][] = [...this.pages.entries()].map(([p, s]) => [p, s.blocksHost] as [number, HTMLElement]);
 		for (const [pageIndex, hostEl] of sections) {
 			const hostRect = hostEl.getBoundingClientRect();
 			if (hostRect.bottom > rect.top + 20 && hostRect.top < rect.bottom) {

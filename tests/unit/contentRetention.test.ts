@@ -21,7 +21,23 @@ test('短自然语言原样返回不算翻译成功 —— 标题/表头/否定�
 });
 
 test('数字、缩写、人名、单位原样返回可以通过 —— 不许把 CT/MRI 推进无效重试 (2.12.12)', () => {
-	for (const s of ['CT', 'MRI', 'PCCT (n=30)', '2018', 'p < 0.05', 'Powers WJ', 'J. Smith', 'Zhang W, Li M', 'Mei Li, Jun Wang, Hua Chen and Wei Zhang', 'AHA/ASA', '95% CI', 'n = 1,234', 'mg/dL', 'COVID-19', 'IIa']) {
+	for (const s of [
+		'CT',
+		'MRI',
+		'PCCT (n=30)',
+		'2018',
+		'p < 0.05',
+		'Powers WJ',
+		'J. Smith',
+		'Zhang W, Li M',
+		'Mei Li, Jun Wang, Hua Chen and Wei Zhang',
+		'AHA/ASA',
+		'95% CI',
+		'n = 1,234',
+		'mg/dL',
+		'COVID-19',
+		'IIa'
+	]) {
 		assert.equal(looksTranslated(s, s, 'zh-CN'), true, `"${s}" 原样保留是正当的`);
 	}
 });
@@ -68,7 +84,6 @@ test('3.0.0 起只有日期行、DOI 行按精确规则保留;书目标签与版
 	}
 });
 
-
 test('只有标识、没有自然语言的说明行仍可跳过:纯资助号/纯注册号 (2.12.12)', () => {
 	assert.equal(isMetadataBlock('Funding: Grant No. 30970805, 81400428.'), true);
 	assert.equal(isMetadataBlock('Trial registration: NCT01234567'), true);
@@ -104,8 +119,7 @@ test('排版只在**没有译文**时才按元数据规则跳过 —— 上游�
 	const src = readFileSync('src/ui/strictPageReplacement.ts', 'utf8');
 	const i = src.indexOf('for (const block of translatable)');
 	const loop = src.slice(i, i + 1600);
-	assert.ok(/if \(text === undefined && isMetadataBlock\(block\.sourceText\)\)/.test(loop),
-		'排版侧的元数据判定必须以"没有译文"为前提');
+	assert.ok(/if \(text === undefined && isMetadataBlock\(block\.sourceText\)\)/.test(loop), '排版侧的元数据判定必须以"没有译文"为前提');
 	assert.ok(!/if \(isMetadataBlock\(block\.sourceText\)\) \{/.test(loop), '不许退回无条件重判');
 });
 
@@ -151,11 +165,13 @@ test('classifyContent:自然语言一律翻译,标识保留并带原因,几何�
 	P('Downloaded from https://academic.oup.com/eurheartj by guest on 20 September 2024', 'watermark');
 	P('1234', 'marks');
 	P('Funding: Grant No. 30970805, 81400428.', 'identifier');
-	for (const s of ['Citation: Lu N, Di Y (2015) CT Perfusion in C6 Gliomas. PLoS ONE 10(3): e0121631.', 'Copyright © 2024 The Authors.', 'RESEARCH ARTICLE']) {
+	for (
+		const s of ['Citation: Lu N, Di Y (2015) CT Perfusion in C6 Gliomas. PLoS ONE 10(3): e0121631.', 'Copyright © 2024 The Authors.', 'RESEARCH ARTICLE']
+	) {
 		assert.equal(T(s).decision, 'translate', `3.0.0:拿不准就翻译 "${s.slice(0, 30)}"`);
 	}
 	// 每个 preserve 都必须带原因 —— "无提示缺失"是被禁止的。
-	for (const s of ['1234', 'doi:10.1093/x']) { assert.ok(T(s).reason, '保留必须带原因'); }
+	for (const s of ['1234', 'doi:10.1093/x']) assert.ok(T(s).reason, '保留必须带原因');
 });
 
 test('片段保护:邮箱、网址、DOI、注册号被掩蔽后原样还原 (2.12.13)', () => {
@@ -209,10 +225,17 @@ function charsFor(lines: { text: string; y: number }[]) {
 	for (const l of lines) {
 		const glyphs = [...l.text];
 		glyphs.forEach((g, i) => {
-			out.push({
-				c: g, rect: [10 + i * 5, l.y, 15 + i * 5, l.y + 10], fontSize: 10, fontName: 'Body',
-				spaceAfter: false, lineBreakAfter: false, paragraphBreakAfter: i === glyphs.length - 1
-			} as PdfChar);
+			out.push(
+				{
+					c: g,
+					rect: [10 + i * 5, l.y, 15 + i * 5, l.y + 10],
+					fontSize: 10,
+					fontName: 'Body',
+					spaceAfter: false,
+					lineBreakAfter: false,
+					paragraphBreakAfter: i === glyphs.length - 1
+				} as PdfChar
+			);
 		});
 	}
 	return out;
@@ -229,14 +252,23 @@ test('3.0.0:参考文献默认翻译(prefs.js 与运行时默认值一致)', () 
 
 test('3.0.0:整列多数是数据,不再把有词的格一并保留', async () => {
 	const { buildTableModel } = await import('../../src/reader/tableStructure');
-	const cell = (id: string, left: number, top: number, width: number, height: number, text: string) =>
-		({ id, box: { left, top, width, height }, text, fontSize: 8 });
+	const cell = (id: string, left: number, top: number, width: number, height: number, text: string) => ({
+		id,
+		box: { left, top, width, height },
+		text,
+		fontSize: 8
+	});
 	const members = [
-		cell('h0', 40, 10, 80, 12, 'Outcome'), cell('h1', 150, 10, 80, 12, 'Value'),
-		cell('r1-0', 40, 30, 80, 12, 'Mortality'), cell('r1-1', 150, 30, 80, 12, '12 ± 3'),
-		cell('r2-0', 40, 50, 80, 12, 'Stroke'), cell('r2-1', 150, 50, 80, 12, '4 ± 1'),
-		cell('r3-0', 40, 70, 80, 12, 'Bleeding'), cell('r3-1', 150, 70, 80, 12, '7 ± 2'),
-		cell('r4-0', 40, 90, 80, 12, 'Any adverse event'), cell('r4-1', 150, 90, 80, 12, 'Not reported')
+		cell('h0', 40, 10, 80, 12, 'Outcome'),
+		cell('h1', 150, 10, 80, 12, 'Value'),
+		cell('r1-0', 40, 30, 80, 12, 'Mortality'),
+		cell('r1-1', 150, 30, 80, 12, '12 ± 3'),
+		cell('r2-0', 40, 50, 80, 12, 'Stroke'),
+		cell('r2-1', 150, 50, 80, 12, '4 ± 1'),
+		cell('r3-0', 40, 70, 80, 12, 'Bleeding'),
+		cell('r3-1', 150, 70, 80, 12, '7 ± 2'),
+		cell('r4-0', 40, 90, 80, 12, 'Any adverse event'),
+		cell('r4-1', 150, 90, 80, 12, 'Not reported')
 	];
 	const model = buildTableModel(0, 0, { left: 40, top: 10, width: 200, height: 100 }, members);
 	const notReported = model.cells.find(c => c.memberIds.includes('r4-1'));
@@ -252,7 +284,14 @@ test('3.0.1:小型大写字的标题(文本层全小写)不许被当成碎片吸
 	const { structureTableCells } = await import('../../src/reader/tableStructure');
 	const { coalesceRegions } = await import('../../src/reader/regionCoalescer');
 	const d = JSON.parse(readFileSync('tests/fixtures/layout/goenka2016-p1.spans.json', 'utf8'));
-	const r = buildBlocksFromSpans(d.items, { pageIndex: 0, pageWidth: d.pageWidth, pageHeight: d.pageHeight, includeReferences: true, referencesAlreadyStarted: false, imageRectsPdf: [] });
+	const r = buildBlocksFromSpans(d.items, {
+		pageIndex: 0,
+		pageWidth: d.pageWidth,
+		pageHeight: d.pageHeight,
+		includeReferences: true,
+		referencesAlreadyStarted: false,
+		imageRectsPdf: []
+	});
 	const prose = coalesceRegions(structureTableCells(orderBlocksForReading(r.blocks), 0, 10).filter(b => b.translationMode === undefined), []);
 	const title = prose.find(b => /^image noise, cnr/i.test(b.sourceText.trim()));
 	assert.ok(title, '标题块存在');
@@ -263,10 +302,37 @@ test('3.0.1:小型大写字的标题(文本层全小写)不许被当成碎片吸
 
 test('3.0.1:微小碎片(≤12 字符,角标/引用号)仍可跨字号被吸收', async () => {
 	const { canAbsorb } = await import('../../src/reader/regionCoalescer');
-	const host = { id: 'h', pageIndex: 0, order: 0, type: 'paragraph', sourceText: 'Body text of a paragraph that ends here', fontSize: 10, column: 0, lineRectsPdf: [[50, 700, 300, 710]] } as never;
+	const host = {
+		id: 'h',
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
+		sourceText: 'Body text of a paragraph that ends here',
+		fontSize: 10,
+		column: 0,
+		lineRectsPdf: [[50, 700, 300, 710]]
+	} as never;
 	const tiny = { id: 't', pageIndex: 0, order: 1, type: 'paragraph', sourceText: '12', fontSize: 6, column: 0, lineRectsPdf: [[60, 690, 68, 698]] } as never;
-	const big = { id: 'b', pageIndex: 0, order: 2, type: 'paragraph', sourceText: 'image noise, cnr, and detectability of lesions', fontSize: 26, column: 0, lineRectsPdf: [[50, 660, 300, 690]] } as never;
-	const drifted = { id: 'd', pageIndex: 0, order: 3, type: 'paragraph', sourceText: 'ated light is isolated in the detector.', fontSize: 8, column: 0, lineRectsPdf: [[50, 686, 300, 696]] } as never;
+	const big = {
+		id: 'b',
+		pageIndex: 0,
+		order: 2,
+		type: 'paragraph',
+		sourceText: 'image noise, cnr, and detectability of lesions',
+		fontSize: 26,
+		column: 0,
+		lineRectsPdf: [[50, 660, 300, 690]]
+	} as never;
+	const drifted = {
+		id: 'd',
+		pageIndex: 0,
+		order: 3,
+		type: 'paragraph',
+		sourceText: 'ated light is isolated in the detector.',
+		fontSize: 8,
+		column: 0,
+		lineRectsPdf: [[50, 686, 300, 696]]
+	} as never;
 	assert.equal(canAbsorb(host, drifted), true, '8pt 续句进 10pt 段落照旧');
 	assert.equal(canAbsorb(host, tiny), true, '角标照旧吸收');
 	assert.equal(canAbsorb(host, big), false, '26pt 的长块不是 10pt 段落的碎片');

@@ -46,42 +46,76 @@ test('免费机翻引擎再快也不会顶替大模型', () => {
 
 function deps(overrides: Partial<TranslationDeps>): TranslationDeps {
 	return {
-		extractPage: async pageIndex => [{ id: `b${pageIndex}`, pageIndex, order: 0, type: 'paragraph', sourceText: 'An ordinary source paragraph for testing.' }],
-		readCache: async () => null, writeCache: async () => true,
+		extractPage:
+			async pageIndex => [{ id: `b${pageIndex}`, pageIndex, order: 0, type: 'paragraph', sourceText: 'An ordinary source paragraph for testing.' }],
+		readCache: async () => null,
+		writeCache: async () => true,
 		translateRequest: async request => ({ translations: request.blocks.map(b => ({ id: b.id, translatedText: 'Traduction complète.' })) }),
-		getLanguages: () => ({ source: 'en', target: 'fr' }), getDocumentTitle: () => '', getGlossary: () => [], useContext: () => false,
-		pageCount: () => 10, laneFor: () => 'openai', poolSize: () => 2, ...overrides
+		getLanguages: () => ({ source: 'en', target: 'fr' }),
+		getDocumentTitle: () => '',
+		getGlossary: () => [],
+		useContext: () => false,
+		pageCount: () => 10,
+		laneFor: () => 'openai',
+		poolSize: () => 2,
+		...overrides
 	};
 }
 
 test('当前页请求超时未回 → 备选引擎对冲,先回来的用,慢的被取消', async () => {
 	setHedgeAfterMs(20);
 	let slowAborted = false;
-	const m = new TranslationManager(deps({
-		hedgeProviderFor: (_p, current) => current === 'openai' ? 'deepseek' : '',
-		translateRequest: (request, signal, hooks) => {
-			if (hooks?.provider === 'deepseek') {
-				return Promise.resolve({ translations: request.blocks.map(b => ({ id: b.id, translatedText: 'Traduction rapide.' })) });
+	const m = new TranslationManager(
+		deps({
+			hedgeProviderFor: (_p, current) => current === 'openai' ? 'deepseek' : '',
+			translateRequest: (request, signal, hooks) => {
+				if (hooks?.provider === 'deepseek') {
+					return Promise.resolve({ translations: request.blocks.map(b => ({ id: b.id, translatedText: 'Traduction rapide.' })) });
+				}
+				return new Promise((_, reject) =>
+					signal.addEventListener('abort', () => {
+						slowAborted = true;
+						reject(Object.assign(new Error('cancelled'), { code: 'CANCELLED' }));
+					}, { once: true })
+				);
 			}
-			return new Promise((_, reject) => signal.addEventListener('abort', () => { slowAborted = true; reject(Object.assign(new Error('cancelled'), { code: 'CANCELLED' })); }, { once: true }));
-		}
-	}), { onPageUpdate: () => {} }, { prefetch: false, maxConcurrent: 2 });
+		}),
+		{ onPageUpdate: () => {} },
+		{ prefetch: false, maxConcurrent: 2 }
+	);
 	try {
 		await m.ensurePage(0, 10);
 		assert.equal(m.getPageState(0)!.translations.get('b0'), 'Traduction rapide.');
 		assert.equal(slowAborted, true);
-	} finally { m.dispose(); setHedgeAfterMs(8000); }
+	} finally {
+		m.dispose();
+		setHedgeAfterMs(8000);
+	}
 });
 
 test('主请求按时回来就不对冲;没有备选也不对冲', async () => {
 	setHedgeAfterMs(50);
 	let hedgeAsked = 0, calls = 0;
-	const m = new TranslationManager(deps({
-		hedgeProviderFor: () => { hedgeAsked++; return ''; },
-		translateRequest: async request => { calls++; return { translations: request.blocks.map(b => ({ id: b.id, translatedText: 'Traduction complète.' })) }; }
-	}), { onPageUpdate: () => {} }, { prefetch: false, maxConcurrent: 2 });
+	const m = new TranslationManager(
+		deps({
+			hedgeProviderFor: () => {
+				hedgeAsked++;
+				return '';
+			},
+			translateRequest: async request => {
+				calls++;
+				return { translations: request.blocks.map(b => ({ id: b.id, translatedText: 'Traduction complète.' })) };
+			}
+		}),
+		{ onPageUpdate: () => {} },
+		{ prefetch: false, maxConcurrent: 2 }
+	);
 	try {
 		await m.ensurePage(0, 10);
-		assert.equal(hedgeAsked, 0); assert.equal(calls, 1);
-	} finally { m.dispose(); setHedgeAfterMs(8000); }
+		assert.equal(hedgeAsked, 0);
+		assert.equal(calls, 1);
+	} finally {
+		m.dispose();
+		setHedgeAfterMs(8000);
+	}
 });

@@ -4,9 +4,7 @@ import { openaiChatURL, anthropicMessagesURL, deeplTranslateURL, normalizeOpenAI
 import { getProvider } from '../../src/translation/providers/registry';
 import type { ProviderSettings } from '../../src/types/models';
 
-const s = (apiBaseURL: string): ProviderSettings => ({
-	providerId: 'x', apiBaseURL, apiKey: '', model: '', timeoutMs: 1000
-});
+const s = (apiBaseURL: string): ProviderSettings => ({ providerId: 'x', apiBaseURL, apiKey: '', model: '', timeoutMs: 1000 });
 
 test('openaiChatURL: appends /v1 and /chat/completions when missing', () => {
 	assert.equal(openaiChatURL('', 'https://api.openai.com'), 'https://api.openai.com/v1/chat/completions');
@@ -20,10 +18,7 @@ test('openaiChatURL: never doubles /v1 on a version-suffixed base', () => {
 });
 
 test('openaiChatURL: never doubles /chat/completions, honours noV1Suffix', () => {
-	assert.equal(
-		openaiChatURL('https://x.example/v1/chat/completions', 'https://x.example'),
-		'https://x.example/v1/chat/completions'
-	);
+	assert.equal(openaiChatURL('https://x.example/v1/chat/completions', 'https://x.example'), 'https://x.example/v1/chat/completions');
 	assert.equal(
 		openaiChatURL('', 'https://generativelanguage.googleapis.com/v1beta/openai', true),
 		'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
@@ -51,10 +46,7 @@ test('provider.endpointFor reflects the real transport URL', () => {
 	assert.equal(getProvider('anthropic').endpointFor!(s('')), 'https://api.anthropic.com/v1/messages');
 	assert.equal(getProvider('deepl').endpointFor!(s('')), 'https://api.deepl.com/v2/translate');
 	// Gemini: NATIVE generateContent endpoint, model in the path.
-	assert.equal(
-		getProvider('gemini').endpointFor!(s('')),
-		'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent'
-	);
+	assert.equal(getProvider('gemini').endpointFor!(s('')), 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent');
 	// A custom base flows straight through the same builder.
 	assert.equal(getProvider('openai').endpointFor!(s('https://mirror.example/v1')), 'https://mirror.example/v1/chat/completions');
 });

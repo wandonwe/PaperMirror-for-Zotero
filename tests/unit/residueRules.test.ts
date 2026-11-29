@@ -50,8 +50,10 @@ test('truncation: a long source answered with a stub is rejected', () => {
 });
 
 test('hasMixedCopiedResidue: Chinese-dominant output with a copied English tail', () => {
-	const source = 'The contrast enhancement increases proportionally with iodine concentration. For a given voltage the proportionality of contrast enhancement to iodine concentration is near constant across scanners and patients alike.';
-	const half = '对比增强随碘浓度成比例增加。 For a given voltage the proportionality of contrast enhancement to iodine concentration is near constant across scanners and patients alike.';
+	const source =
+		'The contrast enhancement increases proportionally with iodine concentration. For a given voltage the proportionality of contrast enhancement to iodine concentration is near constant across scanners and patients alike.';
+	const half =
+		'对比增强随碘浓度成比例增加。 For a given voltage the proportionality of contrast enhancement to iodine concentration is near constant across scanners and patients alike.';
 	const full = '对比增强随碘浓度成比例增加。在给定电压下,对比增强与碘浓度的比例关系在不同扫描仪和患者之间近乎恒定。';
 	assert.equal(hasMixedCopiedResidue(source, half), true);
 	assert.equal(hasMixedCopiedResidue(source, full), false);
@@ -64,7 +66,8 @@ test('surfaceSimilarity sanity: identical=1, unrelated≈0', () => {
 });
 
 test('formulaRiskScore: definition sentence with embedded formulas routes slow', () => {
-	const source = 'The attenuation coefficient, denoted as $\\mu(E)$, is defined as $I = I_0 e^{-\\mu d}$ where $I_0$ is the incident intensity and $d$ stands for the material thickness measured along the beam path in this model.';
+	const source =
+		'The attenuation coefficient, denoted as $\\mu(E)$, is defined as $I = I_0 e^{-\\mu d}$ where $I_0$ is the incident intensity and $d$ stands for the material thickness measured along the beam path in this model.';
 	const { text, placeholders } = protectFormulas(source);
 	assert.ok(placeholders.length >= 4, `expected ≥4 placeholders, got ${placeholders.length}`);
 	assert.ok(formulaRiskScore(text, placeholders.length) >= 6);

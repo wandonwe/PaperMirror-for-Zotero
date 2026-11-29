@@ -86,8 +86,8 @@ function endsHyphenated(text: string): boolean {
 }
 
 export function canMerge(a: SourceBlock, b: SourceBlock, obstacles: Rect[] = []): boolean {
- if (a.sourceRegion?.id !== b.sourceRegion?.id) return false;
- if (semanticBoundary(a.sourceText, b.sourceText)) return false;
+	if (a.sourceRegion?.id !== b.sourceRegion?.id) return false;
+	if (semanticBoundary(a.sourceText, b.sourceText)) return false;
 	if (!!a.imageTextRegionPdf !== !!b.imageTextRegionPdf) return false;
 	if (!isBodyBlock(a) || !isBodyBlock(b)) {
 		return false;
@@ -97,8 +97,7 @@ export function canMerge(a: SourceBlock, b: SourceBlock, obstacles: Rect[] = [])
 	// block.column was ignored — one bad union rect then poisoned every later
 	// geometric test on the page). Stamps don't mutate when regions grow, so
 	// this check stays correct after any number of merges.
-	if (typeof a.column === 'number' && typeof b.column === 'number'
-		&& a.column >= 0 && b.column >= 0 && a.column !== b.column) {
+	if (typeof a.column === 'number' && typeof b.column === 'number' && a.column >= 0 && b.column >= 0 && a.column !== b.column) {
 		return false;
 	}
 	const ra = unionRect(a.lineRectsPdf as Rect[]);
@@ -107,7 +106,7 @@ export function canMerge(a: SourceBlock, b: SourceBlock, obstacles: Rect[] = [])
 		return false;
 	}
 	// 边框硬屏障: a figure between the two regions separates them for good.
-	if (obstacleBetween(ra, rb, [...obstacles,...(a.layoutBarriersPdf??[]),...(b.layoutBarriersPdf??[])])) {
+	if (obstacleBetween(ra, rb, [...obstacles, ...(a.layoutBarriersPdf ?? []), ...(b.layoutBarriersPdf ?? [])])) {
 		return false;
 	}
 	// b must sit BELOW a (PDF y grows upward): a's bottom edge above b's top.
@@ -179,9 +178,7 @@ export function mergeTwo(a: SourceBlock, b: SourceBlock): SourceBlock {
 		const lastIdx = aGroups.length - 1;
 		const [bFirst, ...bRest] = bGroups;
 		regionParagraphs = [
-			...aGroups.map((g, i) => i === lastIdx
-				? { lineRectsPdf: [...g.lineRectsPdf, ...(bFirst?.lineRectsPdf ?? [])], fontSize: g.fontSize }
-				: g),
+			...aGroups.map((g, i) => i === lastIdx ? { lineRectsPdf: [...g.lineRectsPdf, ...(bFirst?.lineRectsPdf ?? [])], fontSize: g.fontSize } : g),
 			...bRest.map(g => ({ lineRectsPdf: [...g.lineRectsPdf], fontSize: g.fontSize }))
 		];
 	}
@@ -189,7 +186,7 @@ export function mergeTwo(a: SourceBlock, b: SourceBlock): SourceBlock {
 		...a,
 		sourceText: joined,
 		...((a.layoutBarriersPdf?.length || b.layoutBarriersPdf?.length)
-			? {layoutBarriersPdf:[...new Map([...(a.layoutBarriersPdf??[]),...(b.layoutBarriersPdf??[])].map(r=>[r.join(','),r])).values()]}
+			? { layoutBarriersPdf: [...new Map([...(a.layoutBarriersPdf ?? []), ...(b.layoutBarriersPdf ?? [])].map(r => [r.join(','), r])).values()] }
 			: {}),
 		regionParagraphs,
 		// Provenance: the group keeps the ids of every fragment it absorbed —
@@ -197,12 +194,14 @@ export function mergeTwo(a: SourceBlock, b: SourceBlock): SourceBlock {
 		memberIds: [...(a.memberIds ?? [a.id]), ...(b.memberIds ?? [b.id])],
 		// 字形级公式字面量随合并累积 (glyphFormula, pdf2zh/BabelDOC 移植) —
 		// 丢了它们,掩蔽就退化回文本正则。
-		...((a.formulaRuns?.length || b.formulaRuns?.length)
-			? { formulaRuns: [...new Set([...(a.formulaRuns ?? []), ...(b.formulaRuns ?? [])])] }
-			: {}),
+		...((a.formulaRuns?.length || b.formulaRuns?.length) ? { formulaRuns: [...new Set([...(a.formulaRuns ?? []), ...(b.formulaRuns ?? [])])] } : {}),
 		// 样式跨度同理随合并累积 (styleRuns, BabelDOC RichTextPlaceholder 思想)。
 		...((a.styleRuns?.length || b.styleRuns?.length)
-			? { styleRuns: [...(a.styleRuns ?? []), ...(b.styleRuns ?? [])].filter((r, i, all) => all.findIndex(x => x.text === r.text && x.style === r.style) === i) }
+			? {
+				styleRuns: [...(a.styleRuns ?? []), ...(b.styleRuns ?? [])].filter((r, i, all) =>
+					all.findIndex(x => x.text === r.text && x.style === r.style) === i
+				)
+			}
 			: {}),
 		// Representative size follows the LONGER text, not blindly the first
 		// fragment — fragment one may carry a drop cap or lead-in styling.
@@ -212,10 +211,8 @@ export function mergeTwo(a: SourceBlock, b: SourceBlock): SourceBlock {
 			? {
 				x: Math.min(a.boundingBox.x, b.boundingBox.x),
 				y: Math.min(a.boundingBox.y, b.boundingBox.y),
-				width: Math.max(a.boundingBox.x + a.boundingBox.width, b.boundingBox.x + b.boundingBox.width)
-					- Math.min(a.boundingBox.x, b.boundingBox.x),
-				height: Math.max(a.boundingBox.y + a.boundingBox.height, b.boundingBox.y + b.boundingBox.height)
-					- Math.min(a.boundingBox.y, b.boundingBox.y)
+				width: Math.max(a.boundingBox.x + a.boundingBox.width, b.boundingBox.x + b.boundingBox.width) - Math.min(a.boundingBox.x, b.boundingBox.x),
+				height: Math.max(a.boundingBox.y + a.boundingBox.height, b.boundingBox.y + b.boundingBox.height) - Math.min(a.boundingBox.y, b.boundingBox.y)
 			}
 			: a.boundingBox ?? b.boundingBox
 	};
@@ -260,16 +257,15 @@ export function isShard(block: SourceBlock): boolean {
  * geometry only has to say "same column, adjacent-ish".
  */
 export function canAbsorb(host: SourceBlock, shard: SourceBlock, obstacles: Rect[] = []): boolean {
- if (host.sourceRegion?.id !== shard.sourceRegion?.id) return false;
- if (semanticBoundary(host.sourceText, shard.sourceText)) return false;
+	if (host.sourceRegion?.id !== shard.sourceRegion?.id) return false;
+	if (semanticBoundary(host.sourceText, shard.sourceText)) return false;
 	if (!!host.imageTextRegionPdf !== !!shard.imageTextRegionPdf) return false;
 	if (!isBodyBlock(host) || !host.lineRectsPdf?.length || !shard.lineRectsPdf?.length) {
 		return false;
 	}
 	// Column stamps are authoritative here too — the 40% overlap test failed
 	// open across the gutter once a host's union rect had grown full-width.
-	if (typeof host.column === 'number' && typeof shard.column === 'number'
-		&& host.column >= 0 && shard.column >= 0 && host.column !== shard.column) {
+	if (typeof host.column === 'number' && typeof shard.column === 'number' && host.column >= 0 && shard.column >= 0 && host.column !== shard.column) {
 		return false;
 	}
 	const rh = unionRect(host.lineRectsPdf as Rect[]);
@@ -278,7 +274,7 @@ export function canAbsorb(host: SourceBlock, shard: SourceBlock, obstacles: Rect
 	// above it is not a torn-off prefix, even when their font sizes match.
 	if (/^[•▪◦‣]\s/.test(host.sourceText.trim()) && rs[1] >= rh[3] - 0.01) return false;
 
-	if (obstacleBetween(rh, rs, [...obstacles,...(host.layoutBarriersPdf??[]),...(shard.layoutBarriersPdf??[])])) {
+	if (obstacleBetween(rh, rs, [...obstacles, ...(host.layoutBarriersPdf ?? []), ...(shard.layoutBarriersPdf ?? [])])) {
 		return false;
 	}
 	// Same column at a relaxed 40%, or the shard sits inside the host's span.
@@ -299,8 +295,7 @@ export function canAbsorb(host: SourceBlock, shard: SourceBlock, obstacles: Rect
 	// 「bilateral ICA disease. In patients…」(8.5pt 正文, 小写开头) 紧跟在 7pt 的
 	// 图注正文下面, 大 21%, 被图注整段吸收: 正文译文落进图注, 正文位置留白。
 	// 续句与宿主同段同字号; 角标/小型大写只会让碎片**更小**。收到 1.1 倍。
-	if (fh > 0 && fs > 0 && shard.sourceText.trim().length > 12
-		&& (fs > fh * 1.1 || Math.abs(fh - fs) > Math.max(fh, fs) * 0.4)) {
+	if (fh > 0 && fs > 0 && shard.sourceText.trim().length > 12 && (fs > fh * 1.1 || Math.abs(fh - fs) > Math.max(fh, fs) * 0.4)) {
 		return false;
 	}
 	// Vertically adjacent or overlapping, up to 3em apart either way.
@@ -316,9 +311,11 @@ export function canAbsorb(host: SourceBlock, shard: SourceBlock, obstacles: Rect
 	// 排在 8.5pt 正文段「ECA-derived …」的上方, 被它当碎片向下吸收。向下吸收的依据是
 	// 碎片的句子流进宿主; 碎片自己已经收句、宿主又以大写另起一句、字号还差 10% 以上,
 	// 两者之间没有任何文本联系 —— 是两个版面区域。
-	if (fh > 0 && fs > 0 && shard.sourceText.trim().length > 12
+	if (
+		fh > 0 && fs > 0 && shard.sourceText.trim().length > 12
 		&& Math.abs(fh - fs) > Math.max(fh, fs) * 0.1 && rs[1] >= rh[3] - em * 0.5
-		&& endsSentence(shard.sourceText) && /^\p{Lu}/u.test(host.sourceText.trim())) {
+		&& endsSentence(shard.sourceText) && /^\p{Lu}/u.test(host.sourceText.trim())
+	) {
 		return false;
 	}
 	return gap <= em * 3;
@@ -345,8 +342,8 @@ export function canAbsorb(host: SourceBlock, shard: SourceBlock, obstacles: Rect
  * 之间,所以这里对整页扫描,每轮取「紧贴在 host 下方」的那一块。
  */
 export function canMergeCaption(host: SourceBlock, next: SourceBlock, obstacles: Rect[] = []): boolean {
- if (host.sourceRegion?.id !== next.sourceRegion?.id) return false;
- if (semanticBoundary(host.sourceText, next.sourceText)) return false;
+	if (host.sourceRegion?.id !== next.sourceRegion?.id) return false;
+	if (semanticBoundary(host.sourceText, next.sourceText)) return false;
 	if (!!host.imageTextRegionPdf !== !!next.imageTextRegionPdf) return false;
 	// 只有 caption 能当宿主;只有 paragraph/list 会是题注尾巴的误分类形态。
 	if (host.type !== 'caption') {
@@ -363,13 +360,12 @@ export function canMergeCaption(host: SourceBlock, next: SourceBlock, obstacles:
 		return false;
 	}
 	// 列戳同样是权威的(与 canMerge 一致): 只在两侧都有真列号时才否决。
-	if (typeof host.column === 'number' && typeof next.column === 'number'
-		&& host.column >= 0 && next.column >= 0 && host.column !== next.column) {
+	if (typeof host.column === 'number' && typeof next.column === 'number' && host.column >= 0 && next.column >= 0 && host.column !== next.column) {
 		return false;
 	}
 	const rh = unionRect(host.lineRectsPdf as Rect[]);
 	const rn = unionRect(next.lineRectsPdf as Rect[]);
-	if (obstacleBetween(rh, rn, [...obstacles,...(host.layoutBarriersPdf??[]),...(next.layoutBarriersPdf??[])])) {
+	if (obstacleBetween(rh, rn, [...obstacles, ...(host.layoutBarriersPdf ?? []), ...(next.layoutBarriersPdf ?? [])])) {
 		return false;
 	}
 	const em = Math.max(host.fontSize ?? 8, 6);
@@ -389,8 +385,7 @@ export function canMergeCaption(host: SourceBlock, next: SourceBlock, obstacles:
 	const gap = rh[1] - rn[3];
 	// A multi-line narrow column below a wide caption is a new region.
 	// Caption tail lines may be short, but do not authorize swallowing prose.
-	if (next.lineRectsPdf.length >= 2 && rn[2] - rn[0] < (rh[2] - rh[0]) * 0.65
-		&& gap > em * 0.8) return false;
+	if (next.lineRectsPdf.length >= 2 && rn[2] - rn[0] < (rh[2] - rh[0]) * 0.65 && gap > em * 0.8) return false;
 	if (gap < -em * 1.2 || gap > em * 1.9) {
 		return false;
 	}
@@ -483,9 +478,5 @@ export function coalesceRegions(blocks: SourceBlock[], obstacles: Rect[] = []): 
 		}
 	}
 	// Re-number so ids stay unique and ordered after merging.
-	return out.map((block, index) => ({
-		...block,
-		id: `page-${block.pageIndex}-region-${index}`,
-		order: index
-	}));
+	return out.map((block, index) => ({ ...block, id: `page-${block.pageIndex}-region-${index}`, order: index }));
 }

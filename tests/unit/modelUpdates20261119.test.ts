@@ -9,7 +9,14 @@ import { getProvider } from '../../src/translation/providers/registry';
 import type { ProviderSettings } from '../../src/types/models';
 
 /** 5.0: 各引擎按 2026-11-19 官方文档更新 (docs/LLM-PROVIDERS-2026-11-19.md)。 */
-const settings = (model: string, more: Partial<ProviderSettings> = {}): ProviderSettings => ({ providerId: 'x', model, apiBaseURL: '', apiKey: '', timeoutMs: 1000, ...more });
+const settings = (model: string, more: Partial<ProviderSettings> = {}): ProviderSettings => ({
+	providerId: 'x',
+	model,
+	apiBaseURL: '',
+	apiKey: '',
+	timeoutMs: 1000,
+	...more
+});
 
 test('Claude Haiku 5.5 用 adaptive/disabled,绝不发 budget_tokens 或 temperature', () => {
 	const off = advancedBody(settings('claude-haiku-5-5'), 4096);

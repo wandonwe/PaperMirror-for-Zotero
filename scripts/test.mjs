@@ -16,11 +16,7 @@ const outDir = join(root, 'build', 'tests');
 async function main() {
 	rmSync(outDir, { recursive: true, force: true });
 	mkdirSync(outDir, { recursive: true });
-	const entries = testDirs.flatMap(dir =>
-		readdirSync(dir)
-			.filter(f => f.endsWith('.test.ts'))
-			.map(f => join(dir, f))
-	);
+	const entries = testDirs.flatMap(dir => readdirSync(dir).filter(f => f.endsWith('.test.ts')).map(f => join(dir, f)));
 	if (!entries.length) {
 		console.error('No test files found.');
 		process.exit(1);

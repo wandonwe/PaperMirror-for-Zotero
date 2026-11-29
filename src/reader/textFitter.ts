@@ -47,14 +47,7 @@ export function sameColumn(a: CssBox, b: CssBox, ratio = COLUMN_OVERLAP_RATIO): 
  */
 export const MAX_GROWTH_RATIO = 2.2;
 
-export function availableHeight(
-	box: CssBox,
-	obstacles: CssBox[],
-	pageHeight: number,
-	mode: FitMode,
-	minGap = 3,
-	maxGrowthRatio = MAX_GROWTH_RATIO
-): number {
+export function availableHeight(box: CssBox, obstacles: CssBox[], pageHeight: number, mode: FitMode, minGap = 3, maxGrowthRatio = MAX_GROWTH_RATIO): number {
 	if (mode === 'strict') {
 		return box.height;
 	}
@@ -80,10 +73,7 @@ export function availableHeight(
  */
 export function fontSizeBounds(boxHeight: number, lineCount: number, minSize = 4): { min: number; max: number } {
 	const perLine = boxHeight / Math.max(1, lineCount);
-	return {
-		min: minSize,
-		max: Math.max(minSize, Math.min(30, perLine * 0.82))
-	};
+	return { min: minSize, max: Math.max(minSize, Math.min(30, perLine * 0.82)) };
 }
 
 /**
@@ -143,12 +133,7 @@ export const TYPE_LADDER: TypeStep[] = [
  * `width` wide. Used by tests and by the pre-pass that decides whether a box
  * needs the ladder at all; the renderer still measures for real.
  */
-export function estimateHeight(
-	charCount: number,
-	fontSize: number,
-	width: number,
-	step: TypeStep
-): number {
+export function estimateHeight(charCount: number, fontSize: number, width: number, step: TypeStep): number {
 	const advance = fontSize * (1 + step.letterSpacingEm);
 	const perLine = Math.max(1, Math.floor(width / Math.max(1, advance)));
 	const lines = Math.ceil(charCount / perLine);
@@ -157,10 +142,5 @@ export function estimateHeight(
 
 /** Boxes that would overlap after expansion — used to bail out safely. */
 export function overlaps(a: CssBox, b: CssBox): boolean {
-	return !(
-		a.left + a.width <= b.left
-		|| b.left + b.width <= a.left
-		|| a.top + a.height <= b.top
-		|| b.top + b.height <= a.top
-	);
+	return !(a.left + a.width <= b.left || b.left + b.width <= a.left || a.top + a.height <= b.top || b.top + b.height <= a.top);
 }

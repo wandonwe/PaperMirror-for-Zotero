@@ -77,8 +77,12 @@ test('higher priority runs first', async () => {
 		await new Promise(r => setTimeout(r, 10));
 		order.push('block');
 	});
-	const low = scheduler.enqueue('low', 1, async () => { order.push('low'); });
-	const high = scheduler.enqueue('high', 50, async () => { order.push('high'); });
+	const low = scheduler.enqueue('low', 1, async () => {
+		order.push('low');
+	});
+	const high = scheduler.enqueue('high', 50, async () => {
+		order.push('high');
+	});
 	await Promise.all([block, low, high]);
 	assert.deepEqual(order, ['block', 'high', 'low']);
 });
@@ -87,14 +91,17 @@ test('isQueued is true only while WAITING, false once running', async () => {
 	const scheduler = new RequestScheduler({ maxConcurrent: 1, delayFn: noDelay });
 	let release!: () => void;
 	const running = scheduler.enqueue('run', 10, async () => {
-		await new Promise<void>(r => { release = r; });
+		await new Promise<void>(r => {
+			release = r;
+		});
 	});
 	const waiting = scheduler.enqueue('wait', 1, async () => 'w');
 	assert.equal(scheduler.isQueued('run'), false, 'the active job is not "queued"');
 	assert.equal(scheduler.isScheduled('run'), true, 'but it IS scheduled');
 	assert.equal(scheduler.isQueued('wait'), true, 'the waiting job is queued');
 	release();
-	await running; await waiting;
+	await running;
+	await waiting;
 });
 
 test('promote raises a queued job so it runs next', async () => {
@@ -104,8 +111,12 @@ test('promote raises a queued job so it runs next', async () => {
 		await new Promise(r => setTimeout(r, 10));
 		order.push('block');
 	});
-	const a = scheduler.enqueue('a', 5, async () => { order.push('a'); });
-	const b = scheduler.enqueue('b', 1, async () => { order.push('b'); });
+	const a = scheduler.enqueue('a', 5, async () => {
+		order.push('a');
+	});
+	const b = scheduler.enqueue('b', 1, async () => {
+		order.push('b');
+	});
 	// b was lowest; promote it above a — it must now run before a.
 	scheduler.promote('b', 900);
 	await Promise.all([block, a, b]);
@@ -129,7 +140,9 @@ test('reservedForeground keeps a slot free so the current page never waits', asy
 	await new Promise(r => setTimeout(r, 5));
 	// Only ONE background job may be active at once (cap = 2 - 1).
 	assert.equal(running.size, 1, 'background is capped to leave the reserved slot free');
-	const fg = scheduler.enqueue('fg', 900, async () => { fgStarted = true; }, { foreground: true });
+	const fg = scheduler.enqueue('fg', 900, async () => {
+		fgStarted = true;
+	}, { foreground: true });
 	await new Promise(r => setTimeout(r, 5));
 	assert.equal(fgStarted, true, 'the foreground page started at once, not after a prefetch finished');
 	await Promise.all([bg1, bg2, fg]);
@@ -141,16 +154,14 @@ test('per-lane caps: each provider lane runs independently up to its own cap', a
 	scheduler.configureLanes({ A: 1, B: 2 });
 	const active = new Map<string, number>([['A', 0], ['B', 0]]);
 	const peak = new Map<string, number>([['A', 0], ['B', 0]]);
-	const hold = (key: string, lane: string) => scheduler.enqueue(key, 1, async () => {
-		active.set(lane, (active.get(lane) ?? 0) + 1);
-		peak.set(lane, Math.max(peak.get(lane) ?? 0, active.get(lane) ?? 0));
-		await new Promise(r => setTimeout(r, 20));
-		active.set(lane, (active.get(lane) ?? 0) - 1);
-	}, { lane });
-	await Promise.all([
-		hold('a1', 'A'), hold('a2', 'A'), hold('a3', 'A'),
-		hold('b1', 'B'), hold('b2', 'B'), hold('b3', 'B')
-	]);
+	const hold = (key: string, lane: string) =>
+		scheduler.enqueue(key, 1, async () => {
+			active.set(lane, (active.get(lane) ?? 0) + 1);
+			peak.set(lane, Math.max(peak.get(lane) ?? 0, active.get(lane) ?? 0));
+			await new Promise(r => setTimeout(r, 20));
+			active.set(lane, (active.get(lane) ?? 0) - 1);
+		}, { lane });
+	await Promise.all([hold('a1', 'A'), hold('a2', 'A'), hold('a3', 'A'), hold('b1', 'B'), hold('b2', 'B'), hold('b3', 'B')]);
 	assert.equal(peak.get('A'), 1, 'lane A never exceeds its cap of 1');
 	assert.equal(peak.get('B'), 2, 'lane B never exceeds its cap of 2');
 });
@@ -160,9 +171,18 @@ test('a busy lane never blocks a page on another lane (pool parallelism)', async
 	scheduler.configureLanes({ A: 1, B: 1 });
 	const started: string[] = [];
 	let releaseA!: () => void;
-	scheduler.enqueue('a1', 10, async () => { started.push('a1'); await new Promise<void>(r => { releaseA = r; }); }, { lane: 'A' });
-	scheduler.enqueue('a2', 9, async () => { started.push('a2'); }, { lane: 'A' }); // queued behind a1 (lane full)
-	scheduler.enqueue('b1', 1, async () => { started.push('b1'); }, { lane: 'B' }); // different lane → runs now
+	scheduler.enqueue('a1', 10, async () => {
+		started.push('a1');
+		await new Promise<void>(r => {
+			releaseA = r;
+		});
+	}, { lane: 'A' });
+	scheduler.enqueue('a2', 9, async () => {
+		started.push('a2');
+	}, { lane: 'A' }); // queued behind a1 (lane full)
+	scheduler.enqueue('b1', 1, async () => {
+		started.push('b1');
+	}, { lane: 'B' }); // different lane → runs now
 	await new Promise(r => setTimeout(r, 5));
 	assert.ok(started.includes('a1') && started.includes('b1'), 'other-lane page runs while lane A is busy');
 	assert.ok(!started.includes('a2'), 'same-lane page waits for its lane');
@@ -176,15 +196,20 @@ test('foreground lane keeps a slot for the current page', async () => {
 	scheduler.configureLanes({ L: 2 });
 	scheduler.setForegroundLane('L');
 	const running = new Set<string>();
-	const hold = (k: string, fg: boolean) => scheduler.enqueue(k, fg ? 900 : 1, async () => {
-		running.add(k); await new Promise(r => setTimeout(r, 30)); running.delete(k);
-	}, { lane: 'L', foreground: fg });
+	const hold = (k: string, fg: boolean) =>
+		scheduler.enqueue(k, fg ? 900 : 1, async () => {
+			running.add(k);
+			await new Promise(r => setTimeout(r, 30));
+			running.delete(k);
+		}, { lane: 'L', foreground: fg });
 	const bg1 = hold('bg1', false);
 	const bg2 = hold('bg2', false);
 	await new Promise(r => setTimeout(r, 5));
 	assert.equal(running.size, 1, 'background capped at laneCap-1 on the foreground lane');
 	let fgStarted = false;
-	const fg = scheduler.enqueue('cur', 900, async () => { fgStarted = true; }, { lane: 'L', foreground: true });
+	const fg = scheduler.enqueue('cur', 900, async () => {
+		fgStarted = true;
+	}, { lane: 'L', foreground: true });
 	await new Promise(r => setTimeout(r, 5));
 	assert.equal(fgStarted, true, 'the current page starts into the reserved lane slot at once');
 	await Promise.all([bg1, bg2, fg]);
@@ -263,7 +288,7 @@ test('cancelAndWait: 返回后 isScheduled 为假, 同 key 可立即重排', asy
 		return 'done';
 	}).catch(() => 'cancelled');
 
-	for (let i = 0; i < 100 && !scheduler.isScheduled('page-7'); i++) { await new Promise(r => setTimeout(r, 0)); }
+	for (let i = 0; i < 100 && !scheduler.isScheduled('page-7'); i++) await new Promise(r => setTimeout(r, 0));
 	assert.equal(scheduler.isScheduled('page-7'), true, '任务应已在运行');
 
 	await scheduler.cancelAndWait('page-7');
@@ -288,7 +313,7 @@ test('对比: 裸 cancel() 之后任务可能仍在 active(说明为何需要 ca
 		});
 		return 'x';
 	}).catch(() => 'cancelled');
-	for (let i = 0; i < 100 && !scheduler.isScheduled('page-9'); i++) { await new Promise(r => setTimeout(r, 0)); }
+	for (let i = 0; i < 100 && !scheduler.isScheduled('page-9'); i++) await new Promise(r => setTimeout(r, 0));
 	scheduler.cancel('page-9');
 	// 同步紧随其后:此刻任务尚未解绕完
 	assert.equal(scheduler.isScheduled('page-9'), true, 'cancel 后同步检查仍为真 —— 正是竞态来源');
@@ -300,17 +325,19 @@ test('对比: 裸 cancel() 之后任务可能仍在 active(说明为何需要 ca
 test('cancelAllAndWait: 全部任务解绕后才返回', async () => {
 	const scheduler = new RequestScheduler({ maxConcurrent: 3, maxRetries: 0, delayFn: () => Promise.resolve() });
 	const releases: (() => void)[] = [];
-	const ps = ['a', 'b', 'c'].map(k => scheduler.enqueue(k, 0, async (signal: AbortSignal) => {
-		await new Promise<void>((resolve, reject) => {
-			releases.push(resolve);
-			signal.addEventListener('abort', () => reject(new Error('aborted')));
-		});
-		return k;
-	}).catch(() => 'cancelled'));
-	for (let i = 0; i < 100 && scheduler.activeCount < 3; i++) { await new Promise(r => setTimeout(r, 0)); }
+	const ps = ['a', 'b', 'c'].map(k =>
+		scheduler.enqueue(k, 0, async (signal: AbortSignal) => {
+			await new Promise<void>((resolve, reject) => {
+				releases.push(resolve);
+				signal.addEventListener('abort', () => reject(new Error('aborted')));
+			});
+			return k;
+		}).catch(() => 'cancelled')
+	);
+	for (let i = 0; i < 100 && scheduler.activeCount < 3; i++) await new Promise(r => setTimeout(r, 0));
 	await scheduler.cancelAllAndWait();
 	assert.equal(scheduler.activeCount, 0, '返回时不得还有运行中的任务');
-	for (const r of releases) { r(); }
+	for (const r of releases) r();
 	await Promise.all(ps);
 	scheduler.dispose();
 });
@@ -324,7 +351,9 @@ test('cap 为 1 的前台 lane 仍然允许后台任务启动 (2.5.8)', async ()
 	scheduler.configureLanes({ free: { min: 1, initial: 1, max: 1 } });
 	scheduler.setForegroundLane('free');
 	let started = false;
-	const job = scheduler.enqueue('page-5', 1, async () => { started = true; }, { lane: 'free', foreground: false });
+	const job = scheduler.enqueue('page-5', 1, async () => {
+		started = true;
+	}, { lane: 'free', foreground: false });
 	await new Promise(r => setTimeout(r, 5));
 	assert.equal(scheduler.laneCap('free'), 1);
 	assert.equal(started, true, '容量为 1 的 lane 没有"多留一个"的余地,保留槽在这里无意义');
@@ -336,9 +365,12 @@ test('cap ≥ 2 时前台保留槽照旧生效 (2.5.8 不放松原有保护)', a
 	scheduler.configureLanes({ L: 2 });
 	scheduler.setForegroundLane('L');
 	const running = new Set<string>();
-	const hold = (k: string) => scheduler.enqueue(k, 1, async () => {
-		running.add(k); await new Promise(r => setTimeout(r, 30)); running.delete(k);
-	}, { lane: 'L', foreground: false });
+	const hold = (k: string) =>
+		scheduler.enqueue(k, 1, async () => {
+			running.add(k);
+			await new Promise(r => setTimeout(r, 30));
+			running.delete(k);
+		}, { lane: 'L', foreground: false });
 	const bg1 = hold('bg1');
 	const bg2 = hold('bg2');
 	await new Promise(r => setTimeout(r, 5));
@@ -352,7 +384,9 @@ test('isAbortedActive 把"正在解绕的僵尸"与"真在跑"分开 (2.5.8)', a
 	const scheduler = new RequestScheduler({ maxConcurrent: 2, delayFn: noDelay });
 	let release!: () => void;
 	const job = scheduler.enqueue('page-3', 1, async (signal) => {
-		await new Promise<void>(r => { release = r; });
+		await new Promise<void>(r => {
+			release = r;
+		});
 		if (signal.aborted) {
 			throw new PaperMirrorError('CANCELLED', 'aborted');
 		}
@@ -366,7 +400,7 @@ test('isAbortedActive 把"正在解绕的僵尸"与"真在跑"分开 (2.5.8)', a
 	assert.equal(scheduler.isAbortedActive('page-3'), true, '但它已经是僵尸了');
 
 	release();
-	await job.catch(() => { /* 预期被取消 */ });
+	await job.catch(() => {/* 预期被取消 */});
 	assert.equal(scheduler.isScheduled('page-3'), false, '解绕完就离开 active');
 	assert.equal(scheduler.isAbortedActive('page-3'), false);
 });
@@ -375,7 +409,9 @@ test('cancelAndWait 之后同名任务可以立刻重新排期 (2.5.8)', async (
 	const scheduler = new RequestScheduler({ maxConcurrent: 2, delayFn: noDelay });
 	let release!: () => void;
 	const first = scheduler.enqueue('page-3', 1, async () => {
-		await new Promise<void>(r => { release = r; });
+		await new Promise<void>(r => {
+			release = r;
+		});
 	});
 	await new Promise(r => setTimeout(r, 5));
 	scheduler.cancel('page-3');
@@ -384,6 +420,8 @@ test('cancelAndWait 之后同名任务可以立刻重新排期 (2.5.8)', async (
 	await waited;
 	await first.catch(() => {});
 	let reran = false;
-	await scheduler.enqueue('page-3', 1, async () => { reran = true; });
+	await scheduler.enqueue('page-3', 1, async () => {
+		reran = true;
+	});
 	assert.equal(reran, true, '僵尸让位之后,这一页必须能重新排上');
 });

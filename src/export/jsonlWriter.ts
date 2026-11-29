@@ -63,9 +63,7 @@ export class LineWriter {
 			this.linesWritten++;
 		}
 		catch (e) {
-			throw e instanceof ExportStageError
-				? e
-				: new ExportStageError(stage, `failed to write the ${stage} line`, { cause: e });
+			throw e instanceof ExportStageError ? e : new ExportStageError(stage, `failed to write the ${stage} line`, { cause: e });
 		}
 	}
 }

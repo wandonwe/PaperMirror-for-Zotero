@@ -30,8 +30,7 @@ test('selectInkObstacleBlocks 与 geometric 过滤严格互补 (2.8.14: 表题�
 	];
 	const picked = selectInkObstacleBlocks(blocks).map(b => b.id);
 	assert.deepEqual(picked, ['ref'], '恰好是被 geometric 排除(isReference)且有几何的块');
-	assert.ok(!picked.includes('tbl'),
-		'表题现在进替换流水线 —— 留在遮挡物里就成了"自己挡自己",扩边与审计会当场否掉它');
+	assert.ok(!picked.includes('tbl'), '表题现在进替换流水线 —— 留在遮挡物里就成了"自己挡自己",扩边与审计会当场否掉它');
 });
 
 test('互补性由构造保证: 两个集合的并集恰是有几何的块,交集为空 (2.8.14)', () => {
@@ -47,8 +46,7 @@ test('互补性由构造保证: 两个集合的并集恰是有几何的块,交�
 	const geometric = blocks.filter(b => !(b.isReference && b.translationMode === 'preserve') && !!b.lineRectsPdf?.length).map(b => b.id);
 	const ink = selectInkObstacleBlocks(blocks).map(b => b.id);
 	assert.deepEqual(geometric.filter(id => ink.includes(id)), [], '交集必须为空');
-	assert.deepEqual([...geometric, ...ink].sort(), blocks.map(b => b.id).sort(),
-		'并集必须覆盖每一个有几何的块 —— 漏掉的块既不会被替换,也不会被避让');
+	assert.deepEqual([...geometric, ...ink].sort(), blocks.map(b => b.id).sort(), '并集必须覆盖每一个有几何的块 —— 漏掉的块既不会被替换,也不会被避让');
 });
 
 test('P2-14: 参考文献墨迹截断右向扩展(此前扩展对它失明)', () => {
@@ -65,20 +63,12 @@ test('P2-14: 几何审计看得见压住参考文献墨迹的已提交块', () =
 	const originalBox = { left: 100, top: 100, width: 200, height: 40 };
 	const grownBox = { left: 100, top: 100, width: 200, height: 120 }; // 下扩后
 	const refInk = { id: 'ref-1', box: { left: 100, top: 150, width: 200, height: 60 } };
-	const violations = auditPlacedBoxes(
-		[{ id: 'blk', box: grownBox, originalBox }],
-		{ images: [], preserved: [refInk] },
-		1000, 1000
-	);
+	const violations = auditPlacedBoxes([{ id: 'blk', box: grownBox, originalBox }], { images: [], preserved: [refInk] }, 1000, 1000);
 	assert.equal(violations.length, 1);
 	assert.equal(violations[0]!.kind, 'occludes-preserved');
 	assert.equal(violations[0]!.otherId, 'ref-1');
 	// 原盒没有压住时不报(added 相对 originalBox 计算,幂等)。
-	const clean = auditPlacedBoxes(
-		[{ id: 'blk', box: originalBox, originalBox }],
-		{ images: [], preserved: [refInk] },
-		1000, 1000
-	);
+	const clean = auditPlacedBoxes([{ id: 'blk', box: originalBox, originalBox }], { images: [], preserved: [refInk] }, 1000, 1000);
 	assert.equal(clean.length, 0);
 });
 
@@ -95,7 +85,6 @@ test('P2-15: 图像准入阈值对齐遮罩硬裁剪 —— 旧 15% 容差带内
 	assert.equal(overlapsImageInk(box, [{ left: 500, top: 500, width: 50, height: 50 }]), false);
 	assert.equal(overlapsImageInk({ left: 0, top: 0, width: 0, height: 0 }, [img10]), false);
 });
-
 
 // ---- 3.1.7: 压图准入按行矩形,不按联合盒 (McCollough 2023 p2/p6/p7 真机) --------
 //
@@ -127,7 +116,9 @@ test('3.1.7:真正的图内文字 —— 行落在图里 → 拒绝', () => {
 });
 
 test('3.1.7:严格页的准入用行面积比例,联合盒只在没有行矩形时兜底', () => {
-	const src = readFileSync(join(process.cwd(), 'src/ui/strictPageReplacement.ts'), 'utf8')
-		.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+	const src = readFileSync(join(process.cwd(), 'src/ui/strictPageReplacement.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(
+		/(^|[^:])\/\/.*$/gm,
+		'$1'
+	);
 	assert.match(src, /lineBoxesPx\.length \? imageInkFraction\(lineBoxesPx, imageBoxes\) > 0\.02 : overlapsImageInk\(box, imageBoxes\)/);
 });

@@ -13,11 +13,14 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const [,,file,pageS,outName,modArg] = process.argv;
-if (!file || !pageS || !outName) { console.error('用法: dump-rawops.mjs <pdf> <页号> <输出名> [模块URL]'); process.exit(1); }
+const [, , file, pageS, outName, modArg] = process.argv;
+if (!file || !pageS || !outName) {
+	console.error('用法: dump-rawops.mjs <pdf> <页号> <输出名> [模块URL]');
+	process.exit(1);
+}
 const mod = modArg ?? 'pdfjs-dist/legacy/build/pdf.mjs';
 const { getDocument, OPS } = await import(mod);
-const doc = await getDocument({ data:new Uint8Array(readFileSync(file)), useSystemFonts:false }).promise;
+const doc = await getDocument({ data: new Uint8Array(readFileSync(file)), useSystemFonts: false }).promise;
 const page = await doc.getPage(Number(pageS));
 const vp = page.getViewport({ scale: 1 });
 const { fnArray, argsArray } = await page.getOperatorList();
@@ -29,14 +32,25 @@ const ser = (v) => {
 };
 const out = {
 	pdfjs: (await import(mod)).version ?? 'unknown',
-	page: Number(pageS), width: vp.width, height: vp.height,
-	ops: { constructPath: OPS.constructPath, save: OPS.save, restore: OPS.restore, transform: OPS.transform,
-	       moveTo: OPS.moveTo, lineTo: OPS.lineTo, curveTo: OPS.curveTo, closePath: OPS.closePath, rectangle: OPS.rectangle },
+	page: Number(pageS),
+	width: vp.width,
+	height: vp.height,
+	ops: {
+		constructPath: OPS.constructPath,
+		save: OPS.save,
+		restore: OPS.restore,
+		transform: OPS.transform,
+		moveTo: OPS.moveTo,
+		lineTo: OPS.lineTo,
+		curveTo: OPS.curveTo,
+		closePath: OPS.closePath,
+		rectangle: OPS.rectangle
+	},
 	fnArray: Array.from(fnArray),
-	argsArray: Array.from(fnArray, (fn,i) => KEEP.has(fn) ? ser(argsArray[i]) : null)
+	argsArray: Array.from(fnArray, (fn, i) => KEEP.has(fn) ? ser(argsArray[i]) : null)
 };
-const dir = join(root,'tests','fixtures','layout');
-mkdirSync(dir,{recursive:true});
+const dir = join(root, 'tests', 'fixtures', 'layout');
+mkdirSync(dir, { recursive: true });
 const p = join(dir, `${outName}.rawops.json`);
 writeFileSync(p, JSON.stringify(out));
-console.log(`写出 ${p}  ops=${out.fnArray.length}  constructPath=${out.fnArray.filter(f=>f===OPS.constructPath).length}  pdfjs=${out.pdfjs}`);
+console.log(`写出 ${p}  ops=${out.fnArray.length}  constructPath=${out.fnArray.filter(f => f === OPS.constructPath).length}  pdfjs=${out.pdfjs}`);

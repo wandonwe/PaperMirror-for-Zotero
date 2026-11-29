@@ -6,13 +6,24 @@ import { validateResponse } from '../../src/translation/responseValidator';
 
 function sourceRequest(): TranslationRequest {
 	return {
-		sourceLanguage: 'en', targetLanguage: 'zh-CN', documentTitle: 'Complete source sentences', previousContext: '',
+		sourceLanguage: 'en',
+		targetLanguage: 'zh-CN',
+		documentTitle: 'Complete source sentences',
+		previousContext: '',
 		blocks: [
-			{ id: 'first-parent', type: 'paragraph', text: 'the first component. A separate complete statement.',
-				continuationContext: { before: 'The result included', after: '' } },
+			{
+				id: 'first-parent',
+				type: 'paragraph',
+				text: 'the first component. A separate complete statement.',
+				continuationContext: { before: 'The result included', after: '' }
+			},
 			{ id: 'ordinary-parent', type: 'paragraph', text: 'A complete independent paragraph.' },
-			{ id: 'last-parent', type: 'paragraph', text: 'The final observation was not',
-				continuationContext: { before: '', after: 'detected in the cohort.' } }
+			{
+				id: 'last-parent',
+				type: 'paragraph',
+				text: 'The final observation was not',
+				continuationContext: { before: '', after: 'detected in the cohort.' }
+			}
 		]
 	};
 }

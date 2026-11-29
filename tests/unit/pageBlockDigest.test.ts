@@ -22,9 +22,7 @@ const SRC = 'UNPUBLISHED_MANUSCRIPT_SENTINEL_TEXT';
 const TGT = '未发表稿件译文哨兵';
 
 function block(id: string, over: Partial<SourceBlock> = {}): SourceBlock {
-	return {
-		id, pageIndex: 0, order: 0, type: 'paragraph', sourceText: SRC, ...over
-	} as SourceBlock;
+	return { id, pageIndex: 0, order: 0, type: 'paragraph', sourceText: SRC, ...over } as SourceBlock;
 }
 
 function source(over: Partial<DigestSource> = {}): DigestSource {
@@ -32,29 +30,25 @@ function source(over: Partial<DigestSource> = {}): DigestSource {
 }
 
 test('三种去向: 译出 / 有意保留原文 / 没译成 (2.8.5 P0)', () => {
-	const rows = digestRows(source({
-		blocks: [
-			block('b0'),
-			block('b1', { translationMode: 'preserve' }),
-			block('b2')
-		],
-		translations: new Map([['b0', TGT]])
-	}));
+	const rows = digestRows(source({ blocks: [block('b0'), block('b1', { translationMode: 'preserve' }), block('b2')], translations: new Map([['b0', TGT]]) }));
 	assert.deepEqual(rows.map(r => r.outcome), ['translated', 'preserved', 'untranslated']);
-	assert.deepEqual(rows.map(r => r.chars), [SRC.length, SRC.length, SRC.length],
-		'只记字符数,不记内容');
+	assert.deepEqual(rows.map(r => r.chars), [SRC.length, SRC.length, SRC.length], '只记字符数,不记内容');
 	// preserve 块(数据单元格、公式等)是**有意**不翻译 —— 报成 untranslated
 	// 会把一张全是数字的表算成"整页翻译失败"。
 	assert.equal(rows[1]!.outcome, 'preserved');
 });
 
 test('摘要只收枚举,原文与译文一个字都进不来 (2.8.5 P0)', () => {
-	const digest = buildPageDigest(source({
-		blocks: [block('b0'), block('b1')],
-		translations: new Map([['b0', TGT]]),
-		keepOrigin: new Map([['b1', 'repeated-failure']]),
-		rejectReasons: new Map([['b1', 'validator']])
-	}), 7, 3);
+	const digest = buildPageDigest(
+		source({
+			blocks: [block('b0'), block('b1')],
+			translations: new Map([['b0', TGT]]),
+			keepOrigin: new Map([['b1', 'repeated-failure']]),
+			rejectReasons: new Map([['b1', 'validator']])
+		}),
+		7,
+		3
+	);
 	const json = JSON.stringify(digest);
 	assert.ok(!json.includes(SRC), '摘要绝不能含原文');
 	assert.ok(!json.includes(TGT), '摘要绝不能含译文');
@@ -67,27 +61,32 @@ test('摘要只收枚举,原文与译文一个字都进不来 (2.8.5 P0)', () =>
 test('译出的块不带 keepOrigin / lastReject —— 那是它没译成时的旧账 (2.8.5 P0)', () => {
 	// 同一块可能先被拒过、重试后译成了。终态是 translated,就不该再挂着拒绝原因,
 	// 否则诊断里会出现一批"既译出了又被拒了"的自相矛盾行。
-	const rows = digestRows(source({
-		blocks: [block('b0')],
-		translations: new Map([['b0', TGT]]),
-		keepOrigin: new Map([['b0', 'unrecovered']]),
-		rejectReasons: new Map([['b0', 'placeholder']])
-	}));
+	const rows = digestRows(
+		source({
+			blocks: [block('b0')],
+			translations: new Map([['b0', TGT]]),
+			keepOrigin: new Map([['b0', 'unrecovered']]),
+			rejectReasons: new Map([['b0', 'placeholder']])
+		})
+	);
 	assert.equal(rows[0]!.outcome, 'translated');
 	assert.equal(rows[0]!.keepOrigin, undefined);
 	assert.equal(rows[0]!.lastReject, undefined);
 });
 
 test('诊断行沿用 2.3.7 的 state 口径,keepOrigin 另列一栏 (2.8.5 P0)', () => {
-	const rows = diagnosticRows(digestRows(source({
-		blocks: [block('b0'), block('b1', { translationMode: 'preserve' }), block('b2'), block('b3')],
-		translations: new Map([['b0', TGT]]),
-		keepOrigin: new Map([['b2', 'unrecovered']]),
-		rejectReasons: new Map([['b3', 'plain-ascii']])
-	})));
+	const rows = diagnosticRows(
+		digestRows(
+			source({
+				blocks: [block('b0'), block('b1', { translationMode: 'preserve' }), block('b2'), block('b3')],
+				translations: new Map([['b0', TGT]]),
+				keepOrigin: new Map([['b2', 'unrecovered']]),
+				rejectReasons: new Map([['b3', 'plain-ascii']])
+			})
+		)
+	);
 	// 下游 (joinPlacementOutcome / baseline-report.mjs) 按这四种取值读,不能改。
-	assert.deepEqual(rows.map(r => r.state),
-		['translated', 'preserved', 'unrecovered', 'untranslated']);
+	assert.deepEqual(rows.map(r => r.state), ['translated', 'preserved', 'unrecovered', 'untranslated']);
 	assert.equal(rows[2]!.keepOrigin, 'unrecovered', '原因另外显式列一栏,便于机读');
 	assert.equal(rows[0]!.keepOrigin, undefined);
 	assert.equal(rows[3]!.lastReject, 'plain-ascii');
@@ -121,11 +120,11 @@ test('被卸过的页在诊断里仍有逐块明细,且与卸之前逐字相同 
 	const cache = new Map<number, { id: string; translatedText: string }[]>();
 	const deps: TranslationDeps = {
 		extractPage: async (pageIndex) => makeBlocks(pageIndex, 3),
-		translateRequest: async (request) => ({
-			translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' }))
-		}),
+		translateRequest: async (request) => ({ translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })) }),
 		readCache: async (pageIndex) => cache.get(pageIndex) ?? null,
-		writeCache: async (pageIndex, _blocks, translations) => { cache.set(pageIndex, translations); },
+		writeCache: async (pageIndex, _blocks, translations) => {
+			cache.set(pageIndex, translations);
+		},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
 		getDocumentTitle: () => 'Doc',
 		getGlossary: () => [],
@@ -134,8 +133,7 @@ test('被卸过的页在诊断里仍有逐块明细,且与卸之前逐字相同 
 		isPageInUse: () => false,
 		extractPathOf: () => 'chars'
 	};
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} },
-		{ prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 5 });
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 5 });
 
 	await manager.ensurePage(0, 10);
 	manager.setCurrentPage(0);
@@ -164,17 +162,21 @@ test('被卸过的页在诊断里仍有逐块明细,且与卸之前逐字相同 
 });
 
 test('从没抽过的页标 none,不冒充"这页没有可译内容" (2.8.5 P0)', () => {
-	const manager = new TranslationManager({
-		extractPage: async () => [],
-		translateRequest: async () => ({ translations: [] }),
-		readCache: async () => null,
-		writeCache: async () => {},
-		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
-		getDocumentTitle: () => 'Doc',
-		getGlossary: () => [],
-		useContext: () => true,
-		pageCount: () => 3
-	}, { onPageUpdate: () => {} }, { prefetch: false });
+	const manager = new TranslationManager(
+		{
+			extractPage: async () => [],
+			translateRequest: async () => ({ translations: [] }),
+			readCache: async () => null,
+			writeCache: async () => {},
+			getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
+			getDocumentTitle: () => 'Doc',
+			getGlossary: () => [],
+			useContext: () => true,
+			pageCount: () => 3
+		},
+		{ onPageUpdate: () => {} },
+		{ prefetch: false }
+	);
 	manager.setCurrentPage(0);
 	for (const page of pagesOf(manager)) {
 		assert.notEqual(page.blockSource, 'digest');
@@ -184,25 +186,17 @@ test('从没抽过的页标 none,不冒充"这页没有可译内容" (2.8.5 P0)'
 
 // ---- 接线的结构闸 -----------------------------------------------------------
 
-test('摘要必须在卸载现场、清空之前拍下 (结构性回归闸, 2.8.5)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	const evict = src.slice(src.indexOf('private evictColdPages()'), src.indexOf('private pageInUse('));
-	assert.ok(/state\.blockDigest = buildPageDigest\([\s\S]*?state\.blocks = \[\];/.test(evict),
-		'必须先拍摘要再清空 —— 清空之后 blocks 与两个 Map 都没了,拍不出来');
-	assert.ok(/state\.blockDigest = buildPageDigest\([\s\S]*?state\.keepOrigin = undefined;/.test(evict),
-		'keepOrigin/rejectReasons 也要在清空前进摘要');
-	// 活块与摘要必须共用同一个判定函数,否则两套口径迟早漂移。
-	assert.ok(/blocks: diagnosticRows\(s\.blocks\.length \? digestRows\(s\) : \(s\.blockDigest\?\.blocks \?\? \[\]\)\)/.test(src),
-		'诊断导出必须让活块与摘要走同一条判定路径');
-});
+// 「摘要必须在卸载现场、清空之前拍下」 is covered by the behaviour test above
+// (被卸过的页在诊断里仍有逐块明细,且与卸之前逐字相同); source-text check removed (5.2, AH-3).
 
 test('宿主把抽取路径接上了 (结构性回归闸, 2.8.5)', () => {
 	const session = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	assert.ok(/extractPathOf: pageIndex => this\.extractor\.extractPathFor\(pageIndex\)/.test(session),
-		'诊断里的 extractPath 必须来自抽取器实际走通的那条路径');
+	assert.ok(
+		/extractPathOf: pageIndex => this\.extractor\.extractPathFor\(pageIndex\)/.test(session),
+		'诊断里的 extractPath 必须来自抽取器实际走通的那条路径'
+	);
 	const extractor = readFileSync(join(process.cwd(), 'src/reader/textExtractor.ts'), 'utf8');
 	for (const path of ['chars', 'text-layer', 'plain-text', 'rendered-recovery', 'empty']) {
-		assert.ok(extractor.includes(`this.pathByPage.set(pageIndex, '${path}')`),
-			`抽取路径 ${path} 的出口必须记路径 —— 漏一个就会把上一次的路径当成这次的`);
+		assert.ok(extractor.includes(`this.pathByPage.set(pageIndex, '${path}')`), `抽取路径 ${path} 的出口必须记路径 —— 漏一个就会把上一次的路径当成这次的`);
 	}
 });

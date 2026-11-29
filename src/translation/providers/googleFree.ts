@@ -13,15 +13,7 @@
 
 import type { ProviderSettings, TranslationRequest, TranslationResponse, ValidationResult } from '../../types/models';
 import { PaperMirrorError } from '../../types/models';
-import {
-	calcGoogleTk,
-	cleanGoogleAnnotatedText,
-	escapeHTML,
-	joinTranslatedParts,
-	mapGoogleLang,
-	runPool,
-	splitLongText
-} from './freeEngineUtils';
+import { calcGoogleTk, cleanGoogleAnnotatedText, escapeHTML, joinTranslatedParts, mapGoogleLang, runPool, splitLongText } from './freeEngineUtils';
 import { requestJSON } from './httpClient';
 import type { TranslateOptions, TranslationProvider } from './types';
 
@@ -153,10 +145,7 @@ export const googleFreeProvider: TranslationProvider = {
 	async validateConfiguration(settings: ProviderSettings): Promise<ValidationResult> {
 		try {
 			const started = Date.now();
-			const result = await translateBatch(
-				[{ blockId: 't', pieceIndex: 0, q: escapeHTML('Hello world') }],
-				'en', 'zh-CN', settings, undefined
-			);
+			const result = await translateBatch([{ blockId: 't', pieceIndex: 0, q: escapeHTML('Hello world') }], 'en', 'zh-CN', settings, undefined);
 			const text = result.get('t')?.[0] ?? '';
 			return { ok: text.length > 0, httpStatus: 200, modelAvailable: true, elapsedMs: Date.now() - started };
 		}
@@ -191,15 +180,11 @@ export const googleFreeProvider: TranslationProvider = {
 			}
 		}
 		return {
-			translations: request.blocks
-				.filter(b => merged.has(b.id))
-				.map(b => ({
-					id: b.id,
-					// P3 (2.0.10): CJK 目标语言空串拼接,切点不再留句中空格。
-					translatedText: joinTranslatedParts(merged.get(b.id) ?? [], tl)
-						.replace(/\s*\n\n\s*/g, '\n\n')
-						.trim()
-				}))
+			translations: request.blocks.filter(b => merged.has(b.id)).map(b => ({
+				id: b.id,
+				// P3 (2.0.10): CJK 目标语言空串拼接,切点不再留句中空格。
+				translatedText: joinTranslatedParts(merged.get(b.id) ?? [], tl).replace(/\s*\n\n\s*/g, '\n\n').trim()
+			}))
 		};
 	}
 };

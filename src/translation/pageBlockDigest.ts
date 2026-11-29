@@ -60,9 +60,7 @@ export interface DigestSource {
 export function digestRows(state: DigestSource): BlockDigestRow[] {
 	return state.blocks.map(block => {
 		const translated = state.translations.has(block.id);
-		const outcome: BlockOutcome = translated
-			? 'translated'
-			: block.translationMode === 'preserve' ? 'preserved' : 'untranslated';
+		const outcome: BlockOutcome = translated ? 'translated' : block.translationMode === 'preserve' ? 'preserved' : 'untranslated';
 		const keepOrigin = translated ? undefined : state.keepOrigin?.get(block.id);
 		const lastReject = translated ? undefined : state.rejectReasons?.get(block.id);
 		return {

@@ -62,15 +62,9 @@ test('prose-looking row labels inside the region are swallowed with it', () => {
 });
 
 test('a small cluster is only a table when a Table caption anchors it', () => {
-	const loneCells = [
-		item('a', '12 ± 3', 60, 200),
-		item('b', '14 ± 2', 140, 200)
-	];
+	const loneCells = [item('a', '12 ± 3', 60, 200), item('b', '14 ± 2', 140, 200)];
 	assert.equal(detectTableRegions(loneCells, 10).regions.length, 0, 'two stray cells alone are not a table');
-	const withCaption = [
-		...loneCells,
-		item('cap', 'Table 2. Baseline characteristics', 60, 180, 220, 12, 'table')
-	];
+	const withCaption = [...loneCells, item('cap', 'Table 2. Baseline characteristics', 60, 180, 220, 12, 'table')];
 	assert.equal(detectTableRegions(withCaption, 10).regions.length, 1, 'a Table caption anchors them');
 });
 
@@ -198,9 +192,7 @@ test('isTableCaptionAnchor: 标题形态锚定,正文指代不锚定 (2.6.0)', (
 
 /** 一张 3 列文本定义表: 标签列窄、描述列宽、行顶跨列对齐。 */
 function textTableItems(): GuardItem[] {
-	const items: GuardItem[] = [
-		item('cap', 'Table 2: Definition of Terms Used in This Review', 54, 80, 300, 12, 'table')
-	];
+	const items: GuardItem[] = [item('cap', 'Table 2: Definition of Terms Used in This Review', 54, 80, 300, 12, 'table')];
 	const rows = [110, 150, 190, 230];
 	rows.forEach((y, r) => {
 		items.push(item(`lab${r}`, 'Iodine maps', 54, y, 70, 11));
@@ -216,8 +208,7 @@ test('标题锚定: 无数字种子的文本表被收进 textRegions (2.6.0, rad
 	assert.equal(regions.length, 0, 'no numeric seeds — the old path finds nothing');
 	assert.equal(textRegions.length, 1, 'the caption-anchored pass finds the text table');
 	for (let r = 0; r < 4; r++) {
-		assert.ok(excluded.has(`lab${r}`) && excluded.has(`d1-${r}`) && excluded.has(`b1-${r}`),
-			`row ${r} cells excluded`);
+		assert.ok(excluded.has(`lab${r}`) && excluded.has(`d1-${r}`) && excluded.has(`b1-${r}`), `row ${r} cells excluded`);
 	}
 	assert.ok(!excluded.has('cap'), 'the caption itself stays a caption block');
 });
@@ -225,9 +216,7 @@ test('标题锚定: 无数字种子的文本表被收进 textRegions (2.6.0, rad
 test('标题锚定: 悬空标题下的双栏正文一个块也不收 (网格验收兜底)', () => {
 	// "Table 2" 的表在下一页 —— 标题下是普通双栏正文: 每栏行宽 ≈ 半区宽,
 	// 没有窄标签列,验收必须拒绝。
-	const items: GuardItem[] = [
-		item('cap', 'Table 2: Continued on the Next Page', 54, 80, 300, 12, 'table')
-	];
+	const items: GuardItem[] = [item('cap', 'Table 2: Continued on the Next Page', 54, 80, 300, 12, 'table')];
 	for (let r = 0; r < 6; r++) {
 		items.push(item(`L${r}`, 'left column body prose line with many ordinary words here', 54, 110 + r * 13, 230, 11));
 		items.push(item(`R${r}`, 'right column body prose line with many ordinary words too', 310, 110 + r * 13, 230, 11));
@@ -344,7 +333,13 @@ test('相邻栏的统计密集整行不当种子, 也不按 rowAligned 收入 (w
 	items.push(colItem('l1', 'Prose line of the left column below the table here.', 50, 600, 190, 0));
 	items.push(colItem('l2', 'Another prose line of the left column below the table.', 50, 612, 190, 0));
 	// 右栏正文: 与表行同高的整行, 统计密集 (过得了 looksTabularSeed), 栏范围 256–486。
-	const stats = ['5/28; χ² = 16.258, P <0.001]. Similarly,', '20/28; χ² = 4.383, P =0.031]. For large', '26/28] than EID-CT [71.4% (95% CI: 52.9%', '(95% CI: 82.3%, 99.4%); 27/28] and EID-C', 'CI: 77.4%-98.0%); 26/28; χ² = 0.352, P ='];
+	const stats = [
+		'5/28; χ² = 16.258, P <0.001]. Similarly,',
+		'20/28; χ² = 4.383, P =0.031]. For large',
+		'26/28] than EID-CT [71.4% (95% CI: 52.9%',
+		'(95% CI: 82.3%, 99.4%); 27/28] and EID-C',
+		'CI: 77.4%-98.0%); 26/28; χ² = 0.352, P ='
+	];
 	// 右栏从 256 起: 与区域右缘 (240) 只隔 16pt —— 落在规则 (b) 的 2em 贴边范围内。
 	stats.forEach((t, i) => items.push(colItem(`body${i}`, t, 256, 400 + i * 12, 230, 1)));
 	items.push(colItem('body-short', 'Similarly, PCD', 256, 460, 60, 1)); // 短行, 同高贴边

@@ -34,6 +34,7 @@ import { structureTableCells } from './tableStructure';
 import * as adapter from './zoteroReaderAdapter';
 import type { ReaderLike } from './zoteroReaderAdapter';
 import { validatePageIR, type PageParser } from '../ir/documentIR';
+import { normalizeItems } from './pageOrigin';
 
 const MODULE = 'textExtractor';
 
@@ -58,16 +59,13 @@ class ExtractTimeout extends Error {}
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
 		const timer = setTimeout(() => reject(new ExtractTimeout(`${label} timed out after ${ms} ms`)), ms);
-		promise.then(
-			(value) => {
-				clearTimeout(timer);
-				resolve(value);
-			},
-			(error) => {
-				clearTimeout(timer);
-				reject(error);
-			}
-		);
+		promise.then((value) => {
+			clearTimeout(timer);
+			resolve(value);
+		}, (error) => {
+			clearTimeout(timer);
+			reject(error);
+		});
 	});
 }
 
@@ -132,8 +130,8 @@ export interface ExtractInputs {
  * "等 PDFWorker"与"等文本层渲染"分开 —— 不分开就只能猜。
  */
 export interface ExtractPhases {
- fontRepair?: adapter.TextLayerPage['fontRepair'];
- structureCacheHit?: boolean;
+	fontRepair?: adapter.TextLayerPage['fontRepair'];
+	structureCacheHit?: boolean;
 	obstaclesMs: number;
 	/**
 	 * 2.12.6 边框取证的可观测性。上一版把网格接进了建格却**没有任何遥测**,
@@ -171,7 +169,7 @@ export interface ExtractPhases {
 	 * 空数组,图表屏障一路靠亮度网格兜底。补上 waive 之后这个数应该从 0 变正。
 	 */
 	imageRects?: number;
- imageBackground?: adapter.ImageBackgroundDiagnostics;
+	imageBackground?: adapter.ImageBackgroundDiagnostics;
 	/** 推出的列数(边界数 - 1);-1 = 推不出网格。 */
 	gridCols?: number;
 	/** 推出的行数(边界数 - 1);-1 = 推不出网格。 */
@@ -204,11 +202,11 @@ export interface ExtractPhases {
 }
 
 export class TextExtractor implements PageParser {
- private structureCache=new StructureCache();
- private extracting=new Map<string,Promise<SourceBlock[]>>();
- private structureKey(pageIndex:number):string {
-  return JSON.stringify(['structure-4.5.0',pageIndex,this.currentExtractInputs(pageIndex)]);
- }
+	private structureCache = new StructureCache();
+	private extracting = new Map<string, Promise<SourceBlock[]>>();
+	private structureKey(pageIndex: number): string {
+		return JSON.stringify(['structure-4.5.0', pageIndex, this.currentExtractInputs(pageIndex)]);
+	}
 
 	private reader: ReaderLike;
 	private includeReferences: boolean;
@@ -354,10 +352,7 @@ export class TextExtractor implements PageParser {
 	 */
 	private logGrouping(pageIndex: number, sourceBlockCount: number, groupCount: number): void {
 		const ratio = sourceBlockCount > 0 ? groupCount / sourceBlockCount : 1;
-		logger.info(
-			MODULE,
-			`Page ${pageIndex + 1} grouping: ${sourceBlockCount} fragment(s) → ${groupCount} unit(s) (ratio ${ratio.toFixed(2)})`
-		);
+		logger.info(MODULE, `Page ${pageIndex + 1} grouping: ${sourceBlockCount} fragment(s) → ${groupCount} unit(s) (ratio ${ratio.toFixed(2)})`);
 		if (sourceBlockCount >= 40 && ratio > 0.85) {
 			logger.warn(
 				MODULE,
@@ -376,11 +371,7 @@ export class TextExtractor implements PageParser {
 			this.primedPageData = null; // one-shot: re-translate must re-read fresh
 			return cached;
 		}
-		return withTimeout(
-			adapter.getPageData(this.reader, pageIndex),
-			PAGE_DATA_TIMEOUT_MS,
-			`getPageData(page ${pageIndex + 1})`
-		);
+		return withTimeout(adapter.getPageData(this.reader, pageIndex), PAGE_DATA_TIMEOUT_MS, `getPageData(page ${pageIndex + 1})`);
 	}
 
 	/** Figure rects for a page (best-effort, cached; never throws). */
@@ -401,7 +392,7 @@ export class TextExtractor implements PageParser {
 		const phases = this.phasesByPage.get(pageIndex);
 		if (phases) {
 			phases.imageRects = rects.length;
-   phases.imageBackground = adapter.getImageBackgroundDiagnostics(this.reader,pageIndex);
+			phases.imageBackground = adapter.getImageBackgroundDiagnostics(this.reader, pageIndex);
 		}
 		return rects;
 	}
@@ -418,7 +409,7 @@ export class TextExtractor implements PageParser {
 		if (cached !== undefined) {
 			const phases = this.phasesByPage.get(pageIndex);
 			const saved = this.gridPhases.get(pageIndex);
-			if (phases && saved) { Object.assign(phases, saved); }
+			if (phases && saved) Object.assign(phases, saved);
 			return cached;
 		}
 		const started = Date.now();
@@ -461,8 +452,10 @@ export class TextExtractor implements PageParser {
 			phases.gridRows = grid ? grid.rows.length - 1 : -1;
 			if (grid) {
 				phases.gridRegion = [
-					Math.round(grid.region.left), Math.round(grid.region.top),
-					Math.round(grid.region.left + grid.region.width), Math.round(grid.region.top + grid.region.height)
+					Math.round(grid.region.left),
+					Math.round(grid.region.top),
+					Math.round(grid.region.left + grid.region.width),
+					Math.round(grid.region.top + grid.region.height)
 				];
 			}
 		}
@@ -473,10 +466,24 @@ export class TextExtractor implements PageParser {
 		{
 			const phases = this.phasesByPage.get(pageIndex);
 			if (phases) {
-				const keys = ['gridMs', 'edgeSegments', 'edgeOps', 'edgeByCode', 'edgeByShape', 'edgeSkipped', 'edgeRealOps',
-					'edgeShapeUnknown', 'edgeNewShape', 'edgeUnpainted', 'gridCount', 'gridCols', 'gridRows', 'gridRegion'] as const;
+				const keys = [
+					'gridMs',
+					'edgeSegments',
+					'edgeOps',
+					'edgeByCode',
+					'edgeByShape',
+					'edgeSkipped',
+					'edgeRealOps',
+					'edgeShapeUnknown',
+					'edgeNewShape',
+					'edgeUnpainted',
+					'gridCount',
+					'gridCols',
+					'gridRows',
+					'gridRegion'
+				] as const;
 				const saved: Partial<ExtractPhases> = {};
-				for (const k of keys) { if (phases[k] !== undefined) { (saved as Record<string, unknown>)[k] = phases[k]; } }
+				for (const k of keys) if (phases[k] !== undefined) (saved as Record<string, unknown>)[k] = phases[k];
 				this.gridPhases.set(pageIndex, saved);
 			}
 		}
@@ -495,8 +502,8 @@ export class TextExtractor implements PageParser {
 				logger.warn(
 					MODULE,
 					`Page ${pageIndex + 1} IR violations (${violations.length}): `
-					+ violations.slice(0, 5).map(v => `${v.invariant}[${v.blockId ?? '-'}] ${v.detail}`).join('; ')
-					+ (violations.length > 5 ? ' …' : '')
+						+ violations.slice(0, 5).map(v => `${v.invariant}[${v.blockId ?? '-'}] ${v.detail}`).join('; ')
+						+ (violations.length > 5 ? ' …' : '')
 				);
 			}
 		}
@@ -505,25 +512,32 @@ export class TextExtractor implements PageParser {
 		}
 	}
 
- async extractPage(pageIndex: number): Promise<SourceBlock[]> {
-  // 5.0: 全篇样式先就位(或等到超时),再算结构键 —— 键里的参考文献状态和
-  // 正文字号都取自它,先算键会拿旧取法的值去命中缓存。
-  await this.awaitDocumentStyle();
-  const key=this.structureKey(pageIndex),hit=this.structureCache.get(key);
-  if(hit){this.inputsByPage.set(pageIndex,this.currentExtractInputs(pageIndex));const phases=this.phasesByPage.get(pageIndex);if(phases)phases.structureCacheHit=true;return hit;}
-  const running=this.extracting.get(key);
-  if(running)return JSON.parse(JSON.stringify(await running)) as SourceBlock[];
-  const work=this.extractPageUncached(pageIndex);
-  this.extracting.set(key,work);
-  try {
-   const blocks=await work,path=this.pathByPage.get(pageIndex);
-   // DOM text layers may still be changing. Cache only PDF-coordinate sources.
-   // A late path list must be allowed to refine marker ownership on revisit.
-   if(blocks.length&&(path==='chars'||path==='text-content')&&this.legendSegments.has(pageIndex))this.structureCache.put(key,blocks);
-   return blocks;
-  } finally {if(this.extracting.get(key)===work)this.extracting.delete(key);}
- }
- private async extractPageUncached(pageIndex: number): Promise<SourceBlock[]> {
+	async extractPage(pageIndex: number): Promise<SourceBlock[]> {
+		// 5.0: 全篇样式先就位(或等到超时),再算结构键 —— 键里的参考文献状态和
+		// 正文字号都取自它,先算键会拿旧取法的值去命中缓存。
+		await this.awaitDocumentStyle();
+		const key = this.structureKey(pageIndex), hit = this.structureCache.get(key);
+		if (hit) {
+			this.inputsByPage.set(pageIndex, this.currentExtractInputs(pageIndex));
+			const phases = this.phasesByPage.get(pageIndex);
+			if (phases) phases.structureCacheHit = true;
+			return hit;
+		}
+		const running = this.extracting.get(key);
+		if (running) return JSON.parse(JSON.stringify(await running)) as SourceBlock[];
+		const work = this.extractPageUncached(pageIndex);
+		this.extracting.set(key, work);
+		try {
+			const blocks = await work, path = this.pathByPage.get(pageIndex);
+			// DOM text layers may still be changing. Cache only PDF-coordinate sources.
+			// A late path list must be allowed to refine marker ownership on revisit.
+			if (blocks.length && (path === 'chars' || path === 'text-content') && this.legendSegments.has(pageIndex)) this.structureCache.put(key, blocks);
+			return blocks;
+		} finally {
+			if (this.extracting.get(key) === work) this.extracting.delete(key);
+		}
+	}
+	private async extractPageUncached(pageIndex: number): Promise<SourceBlock[]> {
 		// 2.8.7: 先把这次抽取实际依赖的可变输入拍下来 —— 事后重解析时逐项比对,
 		// 变了就把结构比对结论降为 unverifiable,不拿"碰巧相等"当证据。
 		this.inputsByPage.set(pageIndex, this.currentExtractInputs(pageIndex));
@@ -560,10 +574,7 @@ export class TextExtractor implements PageParser {
 			// 是**立刻失败或立刻返回空**。而路径 1 是唯一**不依赖页面渲染**的抽取
 			// 方式:它能用,整条"等文本层渲染"的时序难题就绕过去了。所以它为什么
 			// 不出活,是眼下最值得问的一个问题,而现有日志一个字都没有。
-			this.noteCharsOutcome(pageIndex,
-				!Array.isArray(pageData.chars) ? 'no-chars-array'
-					: pageData.chars.length === 0 ? 'empty-chars'
-						: null);
+			this.noteCharsOutcome(pageIndex, !Array.isArray(pageData.chars) ? 'no-chars-array' : pageData.chars.length === 0 ? 'empty-chars' : null);
 			// 扫描件/坏字体页检测 (参照 BabelDOC midend/detect_scanned_file.py 的
 			// 思想): char 流大半是未解码的 (cid:N) 时,buildBlocks 只会产出乱码
 			// 块并送去翻译烧请求 —— 按"无可用文本"处理,落到文本层路径,那边
@@ -592,7 +603,15 @@ export class TextExtractor implements PageParser {
 				// Canonical reading order BEFORE coalescing: row-wise streams
 				// interleave the columns, and the coalescer only merges adjacent
 				// blocks — without this, one-line shreds never rejoin.
-				const structured = structureTableCells(orderBlocksForReading(result.blocks), pageIndex, this.bodyFontSize || 10, this.noTranslateSafe(), (await this.gridFor(pageIndex, pageHeight), this.allBorderGrids.get(pageIndex)), true, pageHeight);
+				const structured = structureTableCells(
+					orderBlocksForReading(result.blocks),
+					pageIndex,
+					this.bodyFontSize || 10,
+					this.noTranslateSafe(),
+					(await this.gridFor(pageIndex, pageHeight), this.allBorderGrids.get(pageIndex)),
+					true,
+					pageHeight
+				);
 				result.blocks = finalizePageRegions(structured, pageHeight, obstacles);
 				this.logGrouping(pageIndex, sourceBlockCount, result.blocks.length);
 				if (result.blocks.length) {
@@ -616,8 +635,7 @@ export class TextExtractor implements PageParser {
 			// 2.9.6: `EXTRACTION_FAILED` 太笼统了 —— 真机 98/98 页全落在它上面,
 			// 而"调用抛错"与"这个 API 根本不存在"是两件修法完全不同的事。
 			// 这里补一个**同步、不发 RPC** 的探针,直接看方法在不在。
-			this.noteCharsOutcome(pageIndex,
-				`threw:${failureKind(e)}/${adapter.probePageDataApi(this.reader)}`);
+			this.noteCharsOutcome(pageIndex, `threw:${failureKind(e)}/${adapter.probePageDataApi(this.reader)}`);
 			logger.warn(MODULE, `getPageData path failed for page ${pageIndex}; trying the text layer`, e);
 		}
 		// 走通与走不通都记 —— 走不通的那趟正是"白付的往返",它的耗时才是问题。
@@ -673,8 +691,7 @@ export class TextExtractor implements PageParser {
 		// 重试。真机 19 页里有 6 页栽在这上面 —— 而导出时那几页重解析出了
 		// 12–14 个块、约 200 个 span,证明文字一直都在。
 		if (!adapter.textLayerExists(this.reader, pageIndex)) {
-			throw new PaperMirrorError('EXTRACTION_FAILED',
-				`第 ${pageIndex + 1} 页的文字层尚未渲染,稍后重试。`, { retryable: true });
+			throw new PaperMirrorError('EXTRACTION_FAILED', `第 ${pageIndex + 1} 页的文字层尚未渲染,稍后重试。`, { retryable: true });
 		}
 		if (await this.documentHasText(pageIndex)) {
 			this.pathByPage.set(pageIndex, 'empty');
@@ -769,9 +786,13 @@ export class TextExtractor implements PageParser {
 	 */
 	private async extractFromTextContent(pageIndex: number, obstacles: [number, number, number, number][] = []): Promise<SourceBlock[] | null> {
 		try {
-			const page = await adapter.getTextContentItems(this.reader, pageIndex,
-				reason => this.noteOutcome(this.textContentOutcome, this.textContentNoted, pageIndex, reason));
-			const phases=this.phasesByPage.get(pageIndex);if(phases && page?.fontRepair)phases.fontRepair=page.fontRepair;
+			const page = await adapter.getTextContentItems(
+				this.reader,
+				pageIndex,
+				reason => this.noteOutcome(this.textContentOutcome, this.textContentNoted, pageIndex, reason)
+			);
+			const phases = this.phasesByPage.get(pageIndex);
+			if (phases && page?.fontRepair) phases.fontRepair = page.fontRepair;
 			const grid = page ? await this.gridFor(pageIndex, page.pageHeight) : null;
 			return this.blocksFromSpanPage(pageIndex, page, obstacles, 'getTextContent', grid);
 		}
@@ -809,11 +830,13 @@ export class TextExtractor implements PageParser {
 			referencesAlreadyStarted: this.referencesAlreadyStarted(pageIndex),
 			bodyFontSize: this.bodyFontSize,
 			knownGutters: this.documentStyle?.columnGutters ?? [],
-			...(this.documentStyle ? {
-				referencesStartHere: this.documentStyle.referenceRanges.some(([a]) => a === pageIndex),
-				paragraphIndent: this.documentStyle.paragraphIndent,
-				furniture: this.documentStyle.furniture
-			} : {}),
+			...(this.documentStyle ?
+				{
+					referencesStartHere: this.documentStyle.referenceRanges.some(([a]) => a === pageIndex),
+					paragraphIndent: this.documentStyle.paragraphIndent,
+					furniture: this.documentStyle.furniture
+				} :
+				{}),
 			noTranslate: this.noTranslateSafe(),
 			obstacles,
 			grid,
@@ -827,7 +850,7 @@ export class TextExtractor implements PageParser {
 			const phases2 = this.phasesByPage.get(pageIndex);
 			if (phases2) {
 				phases2.gridInside = result.blocks.filter(b => {
-					if (!b.boundingBox) { return false; }
+					if (!b.boundingBox) return false;
 					const cx = b.boundingBox.x + b.boundingBox.width / 2;
 					const cy = b.boundingBox.y + b.boundingBox.height / 2;
 					return columnOfX(grid, cx) >= 0 && rowOfTop(grid, cy) >= 0;
@@ -855,11 +878,7 @@ export class TextExtractor implements PageParser {
 			return null;
 		}
 		try {
-			this.fullText = await withTimeout(
-				adapter.getFullTextInfo(itemID),
-				PAGE_DATA_TIMEOUT_MS * 2,
-				'PDFWorker.getFullText'
-			);
+			this.fullText = await withTimeout(adapter.getFullTextInfo(itemID), PAGE_DATA_TIMEOUT_MS * 2, 'PDFWorker.getFullText');
 			return this.fullText;
 		}
 		catch (e) {
@@ -899,20 +918,14 @@ export class TextExtractor implements PageParser {
 			return true;
 		}
 		const count = adapter.getPageCount(this.reader);
-		const samples = [0, Math.floor(count / 2), count - 1]
-			.filter(p => p >= 0 && p < count && p !== originPage)
-			.filter((p, i, a) => a.indexOf(p) === i)
+		const samples = [0, Math.floor(count / 2), count - 1].filter(p => p >= 0 && p < count && p !== originPage).filter((p, i, a) => a.indexOf(p) === i)
 			.slice(0, 2);
 		for (const page of samples) {
 			if (adapter.hasRenderedTextLayer(this.reader, page)) {
 				return true;
 			}
 			try {
-				const { pageData } = await withTimeout(
-					adapter.getPageData(this.reader, page),
-					PAGE_DATA_TIMEOUT_MS,
-					`getPageData(sample ${page + 1})`
-				);
+				const { pageData } = await withTimeout(adapter.getPageData(this.reader, page), PAGE_DATA_TIMEOUT_MS, `getPageData(sample ${page + 1})`);
 				if (pageData.chars.length > 10) {
 					return true;
 				}
@@ -928,11 +941,7 @@ export class TextExtractor implements PageParser {
 	async diagnose(pageIndex: number): Promise<PathReport[]> {
 		const reports: PathReport[] = [];
 		try {
-			const { pageData, pageWidth, pageHeight } = await withTimeout(
-				adapter.getPageData(this.reader, pageIndex),
-				PAGE_DATA_TIMEOUT_MS,
-				'getPageData'
-			);
+			const { pageData, pageWidth, pageHeight } = await withTimeout(adapter.getPageData(this.reader, pageIndex), PAGE_DATA_TIMEOUT_MS, 'getPageData');
 			reports.push({
 				path: 'getPageData',
 				ok: pageData.chars.length > 0,
@@ -961,9 +970,7 @@ export class TextExtractor implements PageParser {
 			reports.push({
 				path: 'PDFWorker',
 				ok: !!info && info.text.trim().length > 0,
-				detail: info
-					? `${info.text.length} chars over ${info.extractedPages}/${info.totalPages} pages (no page delimiters)`
-					: 'unavailable'
+				detail: info ? `${info.text.length} chars over ${info.extractedPages}/${info.totalPages} pages (no page delimiters)` : 'unavailable'
 			});
 		}
 		catch (e) {
@@ -995,11 +1002,18 @@ export class TextExtractor implements PageParser {
 					}
 				};
 				await Promise.all(Array.from({ length: Math.min(4, indices.length) }, worker));
-				const style = buildSampledDocumentStyle(indices, pages, count);
+				// 5.2 (审核 B-N2): the style's gutters and furniture are judged on
+				// origin-normalised pages, the same space the structure layer uses.
+				const style = buildSampledDocumentStyle(indices, pages.map(p => ({ ...p, items: normalizeItems(p.items, p.origin) })), count);
 				this.documentStyle = style;
 				this.documentStyleState = 'ready';
 				if (style.bodyFontSize > 0) this.bodyFontSize = style.bodyFontSize;
-				logger.info(MODULE, `Document style: body ${style.bodyFontSize}pt, references ${style.referenceRanges.map(([a, b]) => `p${a + 1}-p${b + 1}`).join(', ') || 'none'} (${indices.length === count ? count : `${indices.length} of ${count}`} pages, ${Date.now() - startedAt} ms)`);
+				logger.info(
+					MODULE,
+					`Document style: body ${style.bodyFontSize}pt, references ${
+						style.referenceRanges.map(([a, b]) => `p${a + 1}-p${b + 1}`).join(', ') || 'none'
+					} (${indices.length === count ? count : `${indices.length} of ${count}`} pages, ${Date.now() - startedAt} ms)`
+				);
 				return style;
 			}
 			catch (e) {
@@ -1020,7 +1034,9 @@ export class TextExtractor implements PageParser {
 		if (this.documentStyle || this.documentStyleState === 'failed' || this.documentStyleState === 'timeout') return;
 		const pending = this.ensureDocumentStyle();
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), DOCUMENT_STYLE_WAIT_MS); });
+		const timeout = new Promise<null>(resolve => {
+			timer = setTimeout(() => resolve(null), DOCUMENT_STYLE_WAIT_MS);
+		});
 		const style = await Promise.race([pending, timeout]);
 		if (timer) clearTimeout(timer);
 		if (!style && this.documentStyleState === 'pending') {
@@ -1032,7 +1048,11 @@ export class TextExtractor implements PageParser {
 	/** 诊断用:全篇样式的状态与结论(不含原文)。 */
 	documentStyleSummary(): { state: string; ms: number; bodyFontSize?: number; referenceRanges?: Array<[number, number]> } {
 		const st = this.documentStyle;
-		return { state: this.documentStyleState, ms: this.documentStyleMs, ...(st ? { bodyFontSize: st.bodyFontSize, referenceRanges: st.referenceRanges } : {}) };
+		return {
+			state: this.documentStyleState,
+			ms: this.documentStyleMs,
+			...(st ? { bodyFontSize: st.bodyFontSize, referenceRanges: st.referenceRanges } : {})
+		};
 	}
 
 	/** Establish the document body font size from the current page (lazy). */
@@ -1042,18 +1062,13 @@ export class TextExtractor implements PageParser {
 		}
 		const pageIndex = adapter.getCurrentPageIndex(this.reader);
 		try {
-			const result = await withTimeout(
-				adapter.getPageData(this.reader, pageIndex),
-				PAGE_DATA_TIMEOUT_MS,
-				'getPageData(prime)'
-			);
+			const result = await withTimeout(adapter.getPageData(this.reader, pageIndex), PAGE_DATA_TIMEOUT_MS, 'getPageData(prime)');
 			// Keep the char stream so the first extractPage() of this page reuses
 			// it instead of paying for a second round-trip.
 			this.primedPageData = { pageIndex, data: result };
-			const sizes = result.pageData.chars
-				.filter(c => typeof c.fontSize === 'number' && !c.ignorable)
-				.map(c => c.fontSize as number)
-				.sort((a, b) => a - b);
+			const sizes = result.pageData.chars.filter(c => typeof c.fontSize === 'number' && !c.ignorable).map(c => c.fontSize as number).sort((a, b) =>
+				a - b
+			);
 			if (sizes.length) {
 				this.bodyFontSize = sizes[Math.floor(sizes.length / 2)] ?? 0;
 				return;
@@ -1064,10 +1079,7 @@ export class TextExtractor implements PageParser {
 		}
 		try {
 			const page = adapter.getTextLayerItems(this.reader, pageIndex);
-			const sizes = (page?.items ?? [])
-				.map(i => i.fontSize ?? 0)
-				.filter(s => s > 0)
-				.sort((a, b) => a - b);
+			const sizes = (page?.items ?? []).map(i => i.fontSize ?? 0).filter(s => s > 0).sort((a, b) => a - b);
 			if (sizes.length) {
 				this.bodyFontSize = sizes[Math.floor(sizes.length / 2)] ?? 0;
 			}

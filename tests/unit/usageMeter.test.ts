@@ -6,8 +6,7 @@ test('parseUsage: OpenAI 兼容形状 (含缓存明细)', () => {
 	const u = parseUsage({ usage: { prompt_tokens: 1200, completion_tokens: 800, prompt_tokens_details: { cached_tokens: 1024 } } });
 	assert.deepEqual(u, { inputTokens: 1200, outputTokens: 800, cachedInputTokens: 1024 });
 	// 无明细时缓存计 0。
-	assert.deepEqual(parseUsage({ usage: { prompt_tokens: 10, completion_tokens: 5 } }),
-		{ inputTokens: 10, outputTokens: 5, cachedInputTokens: 0 });
+	assert.deepEqual(parseUsage({ usage: { prompt_tokens: 10, completion_tokens: 5 } }), { inputTokens: 10, outputTokens: 5, cachedInputTokens: 0 });
 });
 
 test('parseUsage: Anthropic 形状 —— 输入总数含缓存读写', () => {

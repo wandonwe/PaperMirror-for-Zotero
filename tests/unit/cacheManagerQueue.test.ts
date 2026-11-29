@@ -37,7 +37,10 @@ function installIO(): { files: Map<string, unknown>; teardown: () => void; readD
 			stampFile(p, data);
 		},
 		makeDirectory: async () => {},
-		remove: async (p: string) => { files.delete(p); meta.delete(p); },
+		remove: async (p: string) => {
+			files.delete(p);
+			meta.delete(p);
+		},
 		getChildren: async () => [],
 		stat: async (p: string) => {
 			const m = meta.get(p);
@@ -62,11 +65,15 @@ function installIO(): { files: Map<string, unknown>; teardown: () => void; readD
 		 */
 		bumpMtime: () => {
 			for (const [p, m] of meta) {
-				meta.set(p, { size: m.size, lastModified: (mtimeClock += 100) });
+				meta.set(p, { size: m.size, lastModified: mtimeClock += 100 });
 			}
 		},
-		get readDelayMs() { return state.readDelayMs; },
-		set readDelayMs(v: number) { state.readDelayMs = v; },
+		get readDelayMs() {
+			return state.readDelayMs;
+		},
+		set readDelayMs(v: number) {
+			state.readDelayMs = v;
+		},
 		teardown: () => {
 			delete (globalThis as Record<string, any>).IOUtils;
 			delete (globalThis as Record<string, any>).PathUtils;
@@ -82,19 +89,25 @@ test('并发 writeSegments 不再互相覆盖: 两个页面的段落全部存活
 		const { writeSegments, readSegments, setSegmentFlushDelayMs } = await import('../../src/cache/cacheManager');
 		setSegmentFlushDelayMs(0); // 确定性即时落盘(不改语义,仅去掉节流窗口)
 		const parts = {
-			attachmentKey: 'K1', fileHash: 'H1', provider: 'openai', model: 'm',
-			promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's'
+			attachmentKey: 'K1',
+			fileHash: 'H1',
+			provider: 'openai',
+			model: 'm',
+			promptVersion: 2,
+			customPromptHash: 'cp',
+			glossaryHash: 'g',
+			noTranslateHash: 'n',
+			settingsHash: 's'
 		};
 		// 两个"页面"同时写入不同的段落 —— 旧实现里后写者会覆盖先写者
-		await Promise.all([
-			writeSegments(parts, [{ hash: 'seg-a', translatedText: '甲' }]),
-			writeSegments(parts, [{ hash: 'seg-b', translatedText: '乙' }])
-		]);
+		await Promise.all([writeSegments(parts, [{ hash: 'seg-a', translatedText: '甲' }]), writeSegments(parts, [{ hash: 'seg-b', translatedText: '乙' }])]);
 		const out = await readSegments(parts, ['seg-a', 'seg-b']);
 		assert.equal(out.get('seg-a'), '甲', '先写者的段落必须存活');
 		assert.equal(out.get('seg-b'), '乙', '后写者的段落必须存活');
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });
 
 test('高并发 8 路写全部存活', async () => {
@@ -104,15 +117,23 @@ test('高并发 8 路写全部存活', async () => {
 		const { writeSegments, readSegments, setSegmentFlushDelayMs } = await import('../../src/cache/cacheManager');
 		setSegmentFlushDelayMs(0); // 确定性即时落盘(不改语义,仅去掉节流窗口)
 		const parts = {
-			attachmentKey: 'K2', fileHash: 'H2', provider: 'openai', model: 'm',
-			promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's'
+			attachmentKey: 'K2',
+			fileHash: 'H2',
+			provider: 'openai',
+			model: 'm',
+			promptVersion: 2,
+			customPromptHash: 'cp',
+			glossaryHash: 'g',
+			noTranslateHash: 'n',
+			settingsHash: 's'
 		};
-		await Promise.all(Array.from({ length: 8 }, (_, i) =>
-			writeSegments(parts, [{ hash: `s${i}`, translatedText: `译${i}` }])));
+		await Promise.all(Array.from({ length: 8 }, (_, i) => writeSegments(parts, [{ hash: `s${i}`, translatedText: `译${i}` }])));
 		const out = await readSegments(parts, Array.from({ length: 8 }, (_, i) => `s${i}`));
 		assert.equal(out.size, 8, '8 路并发写一个不丢');
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });
 
 // ---- 2.2.4 (item5): 内存合并 + 节流落盘 —— 去掉整篇 O(N²) 全量重写 -----------
@@ -124,20 +145,31 @@ test('节流窗口内多次 writeSegments 坍缩为一次落盘, 条目全存活
 		mod.setSegmentFlushDelayMs(30); // 一个真实收集窗口
 		let writes = 0;
 		const realWrite = (globalThis as Record<string, any>).IOUtils.writeJSON;
-		(globalThis as Record<string, any>).IOUtils.writeJSON = async (p: string, d: unknown) => { writes++; return realWrite(p, d); };
+		(globalThis as Record<string, any>).IOUtils.writeJSON = async (p: string, d: unknown) => {
+			writes++;
+			return realWrite(p, d);
+		};
 		const parts = {
-			attachmentKey: 'KC', fileHash: 'HC', provider: 'openai', model: 'm',
-			promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's'
+			attachmentKey: 'KC',
+			fileHash: 'HC',
+			provider: 'openai',
+			model: 'm',
+			promptVersion: 2,
+			customPromptHash: 'cp',
+			glossaryHash: 'g',
+			noTranslateHash: 'n',
+			settingsHash: 's'
 		};
 		// 6 个"页面"各写一条,都落在同一个 30ms 收集窗口内 → 应只落盘一次(旧实现是 6 次全库重写)。
-		const proms = Array.from({ length: 6 }, (_, i) =>
-			mod.writeSegments(parts, [{ hash: `c${i}`, translatedText: `译${i}` }]));
+		const proms = Array.from({ length: 6 }, (_, i) => mod.writeSegments(parts, [{ hash: `c${i}`, translatedText: `译${i}` }]));
 		await Promise.all(proms);
 		assert.equal(writes, 1, `窗口内 6 次写应坍缩为 1 次落盘, 实际 ${writes}`);
 		const out = await mod.readSegments(parts, Array.from({ length: 6 }, (_, i) => `c${i}`));
 		assert.equal(out.size, 6, '坍缩后 6 条段落一个不少');
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });
 
 test('落盘前 pending 对 readSegments 可见 (跨页去重不因节流丢失)', async () => {
@@ -146,8 +178,15 @@ test('落盘前 pending 对 readSegments 可见 (跨页去重不因节流丢失)
 		const mod = await import('../../src/cache/cacheManager');
 		mod.setSegmentFlushDelayMs(50);
 		const parts = {
-			attachmentKey: 'KP', fileHash: 'HP', provider: 'openai', model: 'm',
-			promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's'
+			attachmentKey: 'KP',
+			fileHash: 'HP',
+			provider: 'openai',
+			model: 'm',
+			promptVersion: 2,
+			customPromptHash: 'cp',
+			glossaryHash: 'g',
+			noTranslateHash: 'n',
+			settingsHash: 's'
 		};
 		const wp = mod.writeSegments(parts, [{ hash: 'pz', translatedText: '预览' }]); // 不 await
 		const before = await mod.readSegments(parts, ['pz']); // 文件尚未落盘 → 应从 pending 命中
@@ -156,7 +195,9 @@ test('落盘前 pending 对 readSegments 可见 (跨页去重不因节流丢失)
 		const after = await mod.readSegments(parts, ['pz']);
 		assert.equal(after.get('pz'), '预览', '落盘后从磁盘命中');
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });
 
 // ---- P2-1 (2.0.7): 合并基底读失败不得以空库覆盖 -----------------------------
@@ -167,14 +208,18 @@ test('合并基底瞬时读失败 → 放弃本次写,已有段落库不被截�
 		const { writeSegments, readSegments, setSegmentFlushDelayMs } = await import('../../src/cache/cacheManager');
 		setSegmentFlushDelayMs(0); // 确定性即时落盘(不改语义,仅去掉节流窗口)
 		const parts = {
-			attachmentKey: 'K9', fileHash: 'H9', provider: 'openai', model: 'm',
-			promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's'
+			attachmentKey: 'K9',
+			fileHash: 'H9',
+			provider: 'openai',
+			model: 'm',
+			promptVersion: 2,
+			customPromptHash: 'cp',
+			glossaryHash: 'g',
+			noTranslateHash: 'n',
+			settingsHash: 's'
 		};
 		// 建立既有库: 两条段落。
-		await writeSegments(parts, [
-			{ hash: 'old-1', translatedText: '既有译文一' },
-			{ hash: 'old-2', translatedText: '既有译文二' }
-		]);
+		await writeSegments(parts, [{ hash: 'old-1', translatedText: '既有译文一' }, { hash: 'old-2', translatedText: '既有译文二' }]);
 		// 先让解析缓存失效 —— 缓存命中时根本不读盘，读失败这条路走不到 (2.5.3)。
 		(io as any).bumpMtime();
 		// 下一次合并写的基底读取瞬时失败 (文件被占用/网盘同步)。
@@ -195,7 +240,9 @@ test('合并基底瞬时读失败 → 放弃本次写,已有段落库不被截�
 		assert.equal(out.get('old-2'), '既有译文二');
 		assert.equal(out.has('new-3'), false, '本次合并被放弃 (少写几条好过丢整库)');
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });
 
 test('合并基底 JSON 确认损坏 (SyntaxError) → 允许以空库重建', async () => {
@@ -204,8 +251,15 @@ test('合并基底 JSON 确认损坏 (SyntaxError) → 允许以空库重建', a
 		const { writeSegments, readSegments, setSegmentFlushDelayMs } = await import('../../src/cache/cacheManager');
 		setSegmentFlushDelayMs(0); // 确定性即时落盘(不改语义,仅去掉节流窗口)
 		const parts = {
-			attachmentKey: 'K10', fileHash: 'H10', provider: 'openai', model: 'm',
-			promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's'
+			attachmentKey: 'K10',
+			fileHash: 'H10',
+			provider: 'openai',
+			model: 'm',
+			promptVersion: 2,
+			customPromptHash: 'cp',
+			glossaryHash: 'g',
+			noTranslateHash: 'n',
+			settingsHash: 's'
 		};
 		await writeSegments(parts, [{ hash: 'a', translatedText: '旧' }]);
 		const files = io.files as Map<string, unknown>;
@@ -222,7 +276,9 @@ test('合并基底 JSON 确认损坏 (SyntaxError) → 允许以空库重建', a
 		assert.equal(out.has('a'), false, '损坏库被重建,旧条目不复存在');
 		assert.equal(out.get('b'), '重建', '重建后的写入生效');
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });
 
 // ---- 2.3.5 (第四批 item7 · API-3): 跨文档共享段落库 -------------------------
@@ -232,10 +288,7 @@ test('段落库跨文档共享: A 文档写入的段落, B 文档同 context 直
 	try {
 		const mod = await import('../../src/cache/cacheManager');
 		mod.setSegmentFlushDelayMs(0);
-		const ctx = {
-			provider: 'openai', model: 'm', promptVersion: 2,
-			customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's'
-		};
+		const ctx = { provider: 'openai', model: 'm', promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's' };
 		const docA = { attachmentKey: 'DOC-A', fileHash: 'HA', ...ctx };
 		const docB = { attachmentKey: 'DOC-B', fileHash: 'HB', ...ctx };
 		await mod.writeSegments(docA, [{ hash: 'boilerplate-1', translatedText: '样板句译文' }]);
@@ -246,5 +299,7 @@ test('段落库跨文档共享: A 文档写入的段落, B 文档同 context 直
 		const miss = await mod.readSegments(docC, ['boilerplate-1']);
 		assert.equal(miss.has('boilerplate-1'), false, '不同 context 不得串库');
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });

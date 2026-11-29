@@ -98,10 +98,7 @@ export const MODEL_CATALOG: Record<string, ProviderCatalogEntry> = {
 		checked: CHECKED,
 		source: 'https://api-docs.deepseek.com/zh-cn/quick_start/pricing/',
 		// deepseek-flash = V4.1 Flash; V4 Pro remains available.
-		models: [
-			{ id: 'deepseek-flash', group: 'recommended', recommended: true },
-			{ id: 'deepseek-v4-pro', group: 'quality' }
-		]
+		models: [{ id: 'deepseek-flash', group: 'recommended', recommended: true }, { id: 'deepseek-v4-pro', group: 'quality' }]
 	},
 	moonshot: {
 		checked: CHECKED,

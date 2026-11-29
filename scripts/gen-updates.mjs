@@ -30,26 +30,22 @@ const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 
 const REPO = 'wandonwe/PaperMirror-for-Zotero';
 const ADDON_ID = manifest.applications.zotero.id;
-const versionArg = process.argv[2] && /^v?\d/.test(process.argv[2])
-	? process.argv[2].replace(/^v/, '')
-	: null;
+const versionArg = process.argv[2] && /^v?\d/.test(process.argv[2]) ? process.argv[2].replace(/^v/, '') : null;
 const version = versionArg ?? pkg.version;
 
 const doc = {
 	addons: {
 		[ADDON_ID]: {
-			updates: [
-				{
-					version,
-					update_link: `https://github.com/${REPO}/releases/download/v${version}/zotero-bilingual-reader-${version}.xpi`,
-					applications: {
-						zotero: {
-							strict_min_version: manifest.applications.zotero.strict_min_version,
-							strict_max_version: manifest.applications.zotero.strict_max_version
-						}
+			updates: [{
+				version,
+				update_link: `https://github.com/${REPO}/releases/download/v${version}/zotero-bilingual-reader-${version}.xpi`,
+				applications: {
+					zotero: {
+						strict_min_version: manifest.applications.zotero.strict_min_version,
+						strict_max_version: manifest.applications.zotero.strict_max_version
 					}
 				}
-			]
+			}]
 		}
 	}
 };

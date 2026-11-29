@@ -9,24 +9,35 @@ import geometry from '../fixtures/regression/r24-banded-wordgap-geometry.json';
 // All fixtures are synthetic.
 
 type Point = [number, number];
-const polygon = (points: Point[]): GlyphPathCommand[] => [
-	{ command: 'moveTo', args: [...points[0]!] },
-	...points.slice(1).map(p => ({ command: 'lineTo', args: [...p] })),
-	{ command: 'closePath', args: [] }
-];
+const polygon = (
+	points: Point[]
+): GlyphPathCommand[] => [{ command: 'moveTo', args: [...points[0]!] }, ...points.slice(1).map(p => ({ command: 'lineTo', args: [...p] })), {
+	command: 'closePath',
+	args: []
+}];
 const plus: Point[] = [[.4, .1], [.5, .1], [.5, .4], [.8, .4], [.8, .5], [.5, .5], [.5, .8], [.4, .8], [.4, .5], [.1, .5], [.1, .4], [.4, .4]];
-const rotate = (ps: Point[]): Point[] => ps.map(([x, y]) => [(x - .45) * Math.SQRT1_2 - (y - .45) * Math.SQRT1_2 + .45, (x - .45) * Math.SQRT1_2 + (y - .45) * Math.SQRT1_2 + .45]);
+const rotate = (ps: Point[]): Point[] =>
+	ps.map(([x, y]) => [(x - .45) * Math.SQRT1_2 - (y - .45) * Math.SQRT1_2 + .45, (x - .45) * Math.SQRT1_2 + (y - .45) * Math.SQRT1_2 + .45]);
 const less: Point[] = [[.1, .42], [.8, .64], [.8, .58], [.21, .39], [.8, .2], [.8, .14], [.1, .36]];
 const greater: Point[] = [[.8, .42], [.1, .64], [.1, .58], [.69, .39], [.1, .2], [.1, .14], [.8, .36]];
 
-test('5.0 r24 (3023): a math font\'s operator glyphs are read from their outlines', () => {
+test("5.0 r24 (3023): a math font's operator glyphs are read from their outlines", () => {
 	assert.equal(operatorFromGlyphPath(polygon(less)), '<');
 	assert.equal(operatorFromGlyphPath(polygon(greater)), '>');
 	assert.equal(operatorFromGlyphPath(polygon([[.1, .4], [.8, .4], [.8, .44], [.1, .44]])), '−');
 	assert.equal(operatorFromGlyphPath(polygon(plus)), '+');
 	assert.equal(operatorFromGlyphPath(polygon(rotate(plus))), '×');
 	// A comma is curved; a digit has curves or several contours; a square is not a cross.
-	assert.equal(operatorFromGlyphPath([{ command: 'moveTo', args: [.2, .1] }, { command: 'bezierCurveTo', args: [.3, .0, .3, -.1, .2, -.2] }, { command: 'lineTo', args: [.25, -.2] }, { command: 'bezierCurveTo', args: [.35, -.1, .35, .05, .25, .15] }, { command: 'closePath', args: [] }]), undefined);
+	assert.equal(
+		operatorFromGlyphPath([
+			{ command: 'moveTo', args: [.2, .1] },
+			{ command: 'bezierCurveTo', args: [.3, .0, .3, -.1, .2, -.2] },
+			{ command: 'lineTo', args: [.25, -.2] },
+			{ command: 'bezierCurveTo', args: [.35, -.1, .35, .05, .25, .15] },
+			{ command: 'closePath', args: [] }
+		]),
+		undefined
+	);
 	assert.equal(operatorFromGlyphPath(polygon([[.1, .1], [.8, .1], [.8, .8], [.1, .8]])), undefined);
 	assert.equal(operatorFromGlyphPath([...polygon(plus), ...polygon([[.1, .9], [.8, .9], [.8, .94], [.1, .94]])]), undefined, 'two contours');
 });
@@ -54,8 +65,18 @@ test('5.0 r24 (2775 / 3132 / 2638): a section heading at the column head is not 
 		{ text: '1142 September-October 2005', rect: [50, 760, 160, 768], fontSize: 8 },
 		{ text: 'Introduction', rect: [50, 735, 130, 747], fontSize: 12 }
 	];
-	for (let k = 0; k < 20; k++) items.push({ text: `Body line ${k} of the introduction about arterial occlusive disease and measures.`, rect: [50, 715 - k * 12, 290, 724 - k * 12], fontSize: 10 });
-	const blocks = structureSpanPage({ items, pageWidth: 612, pageHeight: 792 }, { pageIndex: 1, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: 10 }).blocks;
+	for (let k = 0; k < 20; k++) {
+		items.push({
+			text: `Body line ${k} of the introduction about arterial occlusive disease and measures.`,
+			rect: [50, 715 - k * 12, 290, 724 - k * 12],
+			fontSize: 10
+		});
+	}
+	const blocks =
+		structureSpanPage(
+			{ items, pageWidth: 612, pageHeight: 792 },
+			{ pageIndex: 1, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: 10 }
+		).blocks;
 	const heading = blocks.find(b => b.sourceText === 'Introduction');
 	assert.ok(heading && heading.translationMode !== 'preserve');
 });
@@ -70,8 +91,11 @@ test('5.0 r24 (2795 p2, masked geometry): a justified body line in the left colu
 
 test('5.0 r24 (2795 p4, masked geometry): a two-column body under a full-width table is read column by column', async () => {
 	const { default: page } = await import('../fixtures/regression/r24-table-over-columns-geometry.json');
-	const blocks = structureSpanPage({ items: page.items as SpanItem[], pageWidth: page.pageWidth, pageHeight: page.pageHeight },
-		{ pageIndex: 3, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: 9, knownGutters: [296, 336] }).blocks;
+	const blocks =
+		structureSpanPage(
+			{ items: page.items as SpanItem[], pageWidth: page.pageWidth, pageHeight: page.pageHeight },
+			{ pageIndex: 3, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: 9, knownGutters: [296, 336] }
+		).blocks;
 	// Below the table (top < 300pt from the bottom) the body forms paragraphs, not one block per line.
 	const body = blocks.filter(b => b.boundingBox && page.pageHeight - b.boundingBox.y < 300 && b.translationMode !== 'preserve');
 	assert.ok(body.length <= 6, `body blocks: ${body.length}`);

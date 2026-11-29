@@ -22,21 +22,23 @@ function installHTTP(status: number, opts: { onRequest?: (o: any) => void } = {}
 			}
 		}
 	};
-	return () => { delete (globalThis as Record<string, any>).Zotero; };
+	return () => {
+		delete (globalThis as Record<string, any>).Zotero;
+	};
 }
 
 test('断网/连接被拒(status 0) → NETWORK 且可重试, 不再是 UNKNOWN', async () => {
 	const teardown = installHTTP(0);
 	try {
-		await assert.rejects(
-			() => requestJSON('https://api.example.com/v1/chat', { headers: {}, body: {}, timeoutMs: 1000 }),
-			(e: PaperMirrorError) => {
-				assert.equal(e.code, 'NETWORK', '必须归为网络错误');
-				assert.equal(e.retryable, true, '必须可重试,否则请求级重试完全失效');
-				return true;
-			});
+		await assert.rejects(() => requestJSON('https://api.example.com/v1/chat', { headers: {}, body: {}, timeoutMs: 1000 }), (e: PaperMirrorError) => {
+			assert.equal(e.code, 'NETWORK', '必须归为网络错误');
+			assert.equal(e.retryable, true, '必须可重试,否则请求级重试完全失效');
+			return true;
+		});
 	}
-	finally { teardown(); }
+	finally {
+		teardown();
+	}
 });
 
 test('看门狗 abort 导致的 status 0 → CANCELLED, 而不是 NETWORK/UNKNOWN', async () => {
@@ -47,14 +49,16 @@ test('看门狗 abort 导致的 status 0 → CANCELLED, 而不是 NETWORK/UNKNOW
 	const teardown = installHTTP(0, { onRequest: () => controller.abort() });
 	try {
 		await assert.rejects(
-			() => requestJSON('https://api.example.com/v1/chat',
-				{ headers: {}, body: {}, timeoutMs: 1000, signal: controller.signal }),
+			() => requestJSON('https://api.example.com/v1/chat', { headers: {}, body: {}, timeoutMs: 1000, signal: controller.signal }),
 			(e: PaperMirrorError) => {
 				assert.equal(e.code, 'CANCELLED', 'abort 造成的 status 0 必须是 CANCELLED');
 				return true;
-			});
+			}
+		);
 	}
-	finally { teardown(); }
+	finally {
+		teardown();
+	}
 });
 
 test('正常 2xx 与真实 HTTP 错误码不受影响(回归)', async () => {
@@ -62,15 +66,21 @@ test('正常 2xx 与真实 HTTP 错误码不受影响(回归)', async () => {
 	try {
 		await assert.rejects(
 			() => requestJSON('https://api.example.com/v1/chat', { headers: {}, body: {}, timeoutMs: 1000 }),
-			(e: PaperMirrorError) => e.code === 'RATE_LIMITED' && e.retryable === true);
+			(e: PaperMirrorError) => e.code === 'RATE_LIMITED' && e.retryable === true
+		);
 	}
-	finally { teardown(); }
+	finally {
+		teardown();
+	}
 
 	teardown = installHTTP(401);
 	try {
 		await assert.rejects(
 			() => requestJSON('https://api.example.com/v1/chat', { headers: {}, body: {}, timeoutMs: 1000 }),
-			(e: PaperMirrorError) => e.code === 'INVALID_API_KEY' && e.retryable === false);
+			(e: PaperMirrorError) => e.code === 'INVALID_API_KEY' && e.retryable === false
+		);
 	}
-	finally { teardown(); }
+	finally {
+		teardown();
+	}
 });

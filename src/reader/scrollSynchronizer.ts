@@ -73,12 +73,15 @@ export interface SyncController {
 	onPaneNavigated(pageIndex: number, blockId?: string): void;
 }
 
-export function createSyncController(handlers: {
-	scrollPaneToPage(pageIndex: number): void;
-	scrollPaneToPosition?(pageIndex: number, fraction: number): void;
-	scrollPdfToPosition?(pageIndex: number, fraction: number): void;
-	navigatePdfToPage(pageIndex: number, blockId?: string): void;
-}, guard?: SyncGuard): SyncController {
+export function createSyncController(
+	handlers: {
+		scrollPaneToPage(pageIndex: number): void;
+		scrollPaneToPosition?(pageIndex: number, fraction: number): void;
+		scrollPdfToPosition?(pageIndex: number, fraction: number): void;
+		navigatePdfToPage(pageIndex: number, blockId?: string): void;
+	},
+	guard?: SyncGuard
+): SyncController {
 	const g = guard ?? new SyncGuard();
 	return {
 		enabled: true,
@@ -112,16 +115,16 @@ export function createSyncController(handlers: {
 
 /** Listen to intent, never to programmatic scroll events. Dispose with the view. */
 export function onScrollIntent(element: HTMLElement, handler: () => void): () => void {
- const input = (event: Event): void => {
-  if (event.type === 'keydown') {
-   const key = (event as KeyboardEvent).key;
-   const target = event.target as HTMLElement | null;
-   if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-   if (!['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(key)) return;
-  }
-  handler();
- };
- const names = ['wheel','pointerdown','touchstart','keydown'];
- names.forEach(name => element.addEventListener(name, input, { passive: true }));
- return () => names.forEach(name => element.removeEventListener(name, input));
+	const input = (event: Event): void => {
+		if (event.type === 'keydown') {
+			const key = (event as KeyboardEvent).key;
+			const target = event.target as HTMLElement | null;
+			if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+			if (!['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(key)) return;
+		}
+		handler();
+	};
+	const names = ['wheel', 'pointerdown', 'touchstart', 'keydown'];
+	names.forEach(name => element.addEventListener(name, input, { passive: true }));
+	return () => names.forEach(name => element.removeEventListener(name, input));
 }

@@ -109,7 +109,8 @@ export function isFurnitureLine(furniture: readonly FurnitureLine[] | undefined,
 const FURNITURE_Y = 4;
 const FURNITURE_X = 3;
 
-const REFERENCES_HEADING_LINE = /^\s*(?:\d{1,2}\.?\s*)?(?:r\s?e\s?f\s?e\s?r\s?e\s?n\s?c\s?e\s?s(?:\s+and\s+notes)?|bibliography|literature\s+cited|works\s+cited|参考文献|參考文獻|引用文献)\s*:?\s*$/i;
+const REFERENCES_HEADING_LINE =
+	/^\s*(?:\d{1,2}\.?\s*)?(?:r\s?e\s?f\s?e\s?r\s?e\s?n\s?c\s?e\s?s(?:\s+and\s+notes)?|bibliography|literature\s+cited|works\s+cited|参考文献|參考文獻|引用文献)\s*:?\s*$/i;
 
 function furnitureOf(pages: StylePage[], linesOf: (pageIndex: number) => SpanLine[]): FurnitureLine[] {
 	const n = pages.length;
@@ -140,9 +141,13 @@ function furnitureOf(pages: StylePage[], linesOf: (pageIndex: number) => SpanLin
 	}
 	const median = (xs: number[]): number => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 	const pagesOf = (c: Seen[]): number => new Set(c.map(s => s.page)).size;
-	const fixed = clusters.filter(c => pagesOf(c) >= minPages)
-		.map((c): FurnitureLine => ({ key: c[0]!.key, left: median(c.map(s => s.left)), mid: median(c.map(s => s.mid)),
-			right: median(c.map(s => s.right)), pages: pagesOf(c) }));
+	const fixed = clusters.filter(c => pagesOf(c) >= minPages).map((c): FurnitureLine => ({
+		key: c[0]!.key,
+		left: median(c.map(s => s.left)),
+		mid: median(c.map(s => s.mid)),
+		right: median(c.map(s => s.right)),
+		pages: pagesOf(c)
+	}));
 	// A sidebar item that moves up and down: same text, same left edge, on many
 	// pages, inside a strip that already carries fixed furniture at that edge.
 	// A strip is an edge with three or more different fixed items (a nav column),
@@ -157,9 +162,17 @@ function furnitureOf(pages: StylePage[], linesOf: (pageIndex: number) => SpanLin
 		if (c) c.push(s); else moving.push([s]);
 	}
 	const minMoving = Math.max(5, Math.ceil(n * 0.3));
-	const furniture = [...fixed, ...moving.filter(c => pagesOf(c) >= minMoving)
-		.map((c): FurnitureLine => ({ key: c[0]!.key, left: median(c.map(s => s.left)), mid: median(c.map(s => s.mid)),
-			right: median(c.map(s => s.right)), pages: pagesOf(c), anyY: true }))];
+	const furniture = [
+		...fixed,
+		...moving.filter(c => pagesOf(c) >= minMoving).map((c): FurnitureLine => ({
+			key: c[0]!.key,
+			left: median(c.map(s => s.left)),
+			mid: median(c.map(s => s.mid)),
+			right: median(c.map(s => s.right)),
+			pages: pagesOf(c),
+			anyY: true
+		}))
+	];
 	// Pages that are copies of each other — a repeated form, a test double that
 	// serves one page for every index — have no furniture to tell from content.
 	const signatures = pages.map((_, i) => linesOf(i).map(l => furnitureKey(lineText(l))).sort().join('\n')).filter(Boolean);
@@ -201,7 +214,10 @@ function bodySizeOf(pages: StylePage[], skip: (pageIndex: number) => boolean = (
 	}
 	let best = 0, bestWeight = 0;
 	for (const [size, w] of weight) {
-		if (w > bestWeight || (w === bestWeight && size < best)) { best = size; bestWeight = w; }
+		if (w > bestWeight || (w === bestWeight && size < best)) {
+			best = size;
+			bestWeight = w;
+		}
 	}
 	return best;
 }
@@ -212,23 +228,23 @@ export function buildDocumentStyle(pages: StylePage[]): DocumentStyle {
 	const evidence = lineSets.map(ls => evidenceFor(ls.map(lineText).filter(t => t.trim())));
 	const n = pages.length;
 	// 条目页:≥2 条条目;或文献的最后一页 —— 只剩 1 条,但页上几乎没有别的行。
-	const entries = (i: number): boolean => i < n && evidence[i]!.years >= 1
+	const entries = (i: number): boolean =>
+		i < n && evidence[i]!.years >= 1
 		&& (evidence[i]!.entryStarts >= 2 && evidence[i]!.years >= 2 || evidence[i]!.entryStarts >= 1 && evidence[i]!.lines <= evidence[i]!.entryStarts * 8);
 	const isList = (i: number): boolean => i < n && (evidence[i]!.referenceList || (evidence[i]!.entryStarts >= 4 && evidence[i]!.years >= 4));
 	const ranges: Array<[number, number]> = [];
 	for (let i = 0; i < n; i++) {
 		// 开始:有标题、且标题后(或下一页)紧跟着条目;没有标题时要连续两页都是
 		// 条目页,或在后半篇 —— 避免把正文里的一页编号列表当文献。
-		const startsHere = evidence[i]!.heading ? (entries(i) || isList(i + 1))
-			: isList(i) && (isList(i + 1) || i >= n / 2);
+		const startsHere = evidence[i]!.heading ? (entries(i) || isList(i + 1)) : isList(i) && (isList(i + 1) || i >= n / 2);
 		if (!startsHere) continue;
 		let end = i;
 		// A book repeats "BIBLIOGRAPHY" as the running head of every list page
 		// (校验 r23, 3200): a page that is itself a list continues the range
 		// whatever heading it carries; only a page that merely leads with an
 		// entry needs to be heading-free.
-		const continues = (j: number): boolean => isList(j) || entries(j)
-			|| !evidence[j]!.heading && evidence[j]!.leadsWithReference && evidence[j]!.years >= 1;
+		const continues = (j: number): boolean =>
+			isList(j) || entries(j) || !evidence[j]!.heading && evidence[j]!.leadsWithReference && evidence[j]!.years >= 1;
 		while (end + 1 < n && continues(end + 1)) end++;
 		ranges.push([i, end]);
 		i = end;
@@ -245,9 +261,7 @@ export function buildDocumentStyle(pages: StylePage[]): DocumentStyle {
 			if (cluster) cluster.push(x); else votes.push([x]);
 		}
 	}
-	const columnGutters = votes
-		.filter(c => c.length >= 2 && c.length >= bodyPages.length * 0.4)
-		.map(c => c.sort((a, b) => a - b)[Math.floor(c.length / 2)]!)
+	const columnGutters = votes.filter(c => c.length >= 2 && c.length >= bodyPages.length * 0.4).map(c => c.sort((a, b) => a - b)[Math.floor(c.length / 2)]!)
 		.sort((a, b) => a - b);
 	const paragraphIndent = paragraphIndentOf(lineSets.filter((_, i) => !inRange(i)), bodyFontSize);
 	return {
@@ -268,8 +282,7 @@ function paragraphIndentOf(pageLineSets: SpanLine[][], bodySize: number): number
 	const offsets = new Map<number, number>();
 	for (const pageLines of pageLineSets) {
 		if (!pageLines.length) continue;
-		const lines = pageLines
-			.filter(l => Math.abs(l.fontSize - bodySize) < 0.6 && lineText(l).length > 30);
+		const lines = pageLines.filter(l => Math.abs(l.fontSize - bodySize) < 0.6 && lineText(l).length > 30);
 		// Column left edges: left positions many body lines share.
 		const lefts = new Map<number, number>();
 		for (const l of lines) lefts.set(Math.round(l.rect[0]), (lefts.get(Math.round(l.rect[0])) ?? 0) + 1);
@@ -293,7 +306,10 @@ function paragraphIndentOf(pageLineSets: SpanLine[][], bodySize: number): number
 	let best = 0, bestCount = 0;
 	for (const [off] of offsets) {
 		const count = (offsets.get(off - 0.5) ?? 0) + (offsets.get(off) ?? 0) + (offsets.get(off + 0.5) ?? 0);
-		if (count > bestCount) { best = off; bestCount = count; }
+		if (count > bestCount) {
+			best = off;
+			bestCount = count;
+		}
 	}
 	return bestCount >= 5 ? best : 0;
 }
@@ -340,7 +356,9 @@ export function buildSampledDocumentStyle(indices: number[], pages: StylePage[],
 	const ranges = style.referenceRanges.map(([a, b]) => [real(a), real(b)] as [number, number]);
 	const empty = evidenceFor([]);
 	const evidence: PageEvidence[] = Array.from({ length: pageCount }, () => empty);
-	style.pages.forEach((e, i) => { evidence[real(i)] = e; });
+	style.pages.forEach((e, i) => {
+		evidence[real(i)] = e;
+	});
 	return {
 		...style,
 		pageCount,

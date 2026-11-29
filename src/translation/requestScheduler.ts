@@ -193,7 +193,12 @@ export class RequestScheduler {
 	 * Enqueue a job. If a job with the same key is already queued or running,
 	 * the existing promise semantics are preserved by rejecting the duplicate.
 	 */
-	enqueue<T>(key: string, priority: number, run: (signal: AbortSignal) => Promise<T>, opts?: { foreground?: boolean; lane?: string; maxRetries?: number }): Promise<T> {
+	enqueue<T>(
+		key: string,
+		priority: number,
+		run: (signal: AbortSignal) => Promise<T>,
+		opts?: { foreground?: boolean; lane?: string; maxRetries?: number }
+	): Promise<T> {
 		if (this.disposed) {
 			return Promise.reject(new PaperMirrorError('CANCELLED', 'Scheduler disposed.'));
 		}
@@ -251,14 +256,13 @@ export class RequestScheduler {
 		const activeJob = this.active.get(key);
 		this.cancel(key);
 		if (activeJob?.done) {
-			await activeJob.done.catch(() => { /* execute 不抛,这里只是保险 */ });
+			await activeJob.done.catch(() => {/* execute 不抛,这里只是保险 */});
 		}
 	}
 
 	/** Cancel queued jobs not in the keep-set (fast page flipping). */
 	cancelExcept(keep: Set<string>, keepPrefixes: string[] = []): void {
-		const kept = (key: string): boolean =>
-			keep.has(key) || keepPrefixes.some(prefix => key.startsWith(prefix));
+		const kept = (key: string): boolean => keep.has(key) || keepPrefixes.some(prefix => key.startsWith(prefix));
 		const stale = this.queue.filter(job => !kept(job.key));
 		this.queue = this.queue.filter(job => kept(job.key));
 		for (const job of stale) {
@@ -289,7 +293,7 @@ export class RequestScheduler {
 	async cancelAllAndWait(): Promise<void> {
 		const running = [...this.active.values()].map(job => job.done).filter(Boolean);
 		this.cancelAll();
-		await Promise.all(running.map(p => p!.catch(() => { /* 保险 */ })));
+		await Promise.all(running.map(p => p!.catch(() => {/* 保险 */})));
 	}
 
 	dispose(): void {

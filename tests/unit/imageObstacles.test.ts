@@ -15,22 +15,14 @@ test('a painted image yields the transformed unit-square rectangle', () => {
 test('save/restore isolates transforms; nested images use the composed matrix', () => {
 	const fn = [
 		OP.save,
-		OP.transform,          // ×2 both axes
-		OP.transform,          // then place a 100×50 image at (10, 20)
+		OP.transform, // ×2 both axes
+		OP.transform, // then place a 100×50 image at (10, 20)
 		OP.paintInlineImageXObject,
 		OP.restore,
-		OP.transform,          // after restore: identity again → 30×30 at (0,0)
+		OP.transform, // after restore: identity again → 30×30 at (0,0)
 		OP.paintImageXObject
 	];
-	const args = [
-		null,
-		[2, 0, 0, 2, 0, 0],
-		[100, 0, 0, 50, 10, 20],
-		['a'],
-		null,
-		[30, 0, 0, 30, 0, 0],
-		['b']
-	];
+	const args = [null, [2, 0, 0, 2, 0, 0], [100, 0, 0, 50, 10, 20], ['a'], null, [30, 0, 0, 30, 0, 0], ['b']];
 	const rects = imageRectsFromOperatorList(fn, args);
 	// First: unit square → ×(100,50)+(10,20) → then ×2 → (20,40)-(220,140)
 	assert.deepEqual(rects[0], [20, 40, 220, 140]);

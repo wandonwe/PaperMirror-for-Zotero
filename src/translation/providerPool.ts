@@ -147,8 +147,7 @@ const WEIGHT_MAX = 4;
  * 页面归属跟着变,页缓存会被反复打穿。量化让权重只在**真的变了一档**时才动。
  */
 export function weightsFromThroughput(stats: Record<string, ProviderThroughput>): Record<string, number> {
-	const usable = Object.entries(stats)
-		.filter(([, s]) => s.samples >= MIN_SAMPLES && s.charsPerSecond > 0);
+	const usable = Object.entries(stats).filter(([, s]) => s.samples >= MIN_SAMPLES && s.charsPerSecond > 0);
 	const out: Record<string, number> = {};
 	for (const id of Object.keys(stats)) {
 		out[id] = 1;
@@ -158,9 +157,7 @@ export function weightsFromThroughput(stats: Record<string, ProviderThroughput>)
 		return out;
 	}
 	const rates = usable.map(([, s]) => s.charsPerSecond).sort((a, b) => a - b);
-	const mid = rates.length % 2
-		? rates[(rates.length - 1) / 2]!
-		: (rates[rates.length / 2 - 1]! + rates[rates.length / 2]!) / 2;
+	const mid = rates.length % 2 ? rates[(rates.length - 1) / 2]! : (rates[rates.length / 2 - 1]! + rates[rates.length / 2]!) / 2;
 	if (!(mid > 0)) {
 		return out;
 	}
@@ -182,11 +179,7 @@ export function weightsFromThroughput(stats: Record<string, ProviderThroughput>)
  * 权重全相等时,`-ln(u)` 是 `u` 的单调函数,排序与不加权的 HRW **完全一致** ——
  * 所以没有实测数据时的行为与 2.11.2 一模一样,不是另起一套。
  */
-export function pickWeightedProviderForPage(
-	pool: string[],
-	pageIndex: number,
-	weights: Record<string, number>
-): string {
+export function pickWeightedProviderForPage(pool: string[], pageIndex: number, weights: Record<string, number>): string {
 	if (!pool.length) {
 		throw new Error('provider pool is empty');
 	}
@@ -315,19 +308,13 @@ export function laneBandFor(cap: ProviderCapability, mode: PerfMode): LaneBand {
 		return { min: 1, initial: 1, max: 1 };
 	}
 	if (type === 'local') {
-		return mode === 'stable' ? { min: 1, initial: 1, max: 1 }
-			: mode === 'high' ? { min: 1, initial: 2, max: 2 }
-				: { min: 1, initial: 1, max: 2 }; // auto: 1→2
+		return mode === 'stable' ? { min: 1, initial: 1, max: 1 } : mode === 'high' ? { min: 1, initial: 2, max: 2 } : { min: 1, initial: 1, max: 2 }; // auto: 1→2
 	}
 	if (type === 'paid-mt') {
-		return mode === 'stable' ? { min: 1, initial: 2, max: 2 }
-			: mode === 'high' ? { min: 1, initial: 4, max: 4 }
-				: { min: 1, initial: 3, max: 4 }; // auto: 3→4
+		return mode === 'stable' ? { min: 1, initial: 2, max: 2 } : mode === 'high' ? { min: 1, initial: 4, max: 4 } : { min: 1, initial: 3, max: 4 }; // auto: 3→4
 	}
 	// cloud LLM
-	return mode === 'stable' ? { min: 1, initial: 2, max: 2 }
-		: mode === 'high' ? { min: 1, initial: 6, max: 6 }
-			: { min: 1, initial: 3, max: 6 }; // auto: 3→6
+	return mode === 'stable' ? { min: 1, initial: 2, max: 2 } : mode === 'high' ? { min: 1, initial: 6, max: 6 } : { min: 1, initial: 3, max: 6 }; // auto: 3→6
 }
 
 /**
@@ -336,13 +323,15 @@ export function laneBandFor(cap: ProviderCapability, mode: PerfMode): LaneBand {
  * ceiling and dynamic growth). In 'custom' mode `customValues` supplies each
  * provider's user-set value. The global ceiling is a SEPARATE user setting.
  */
-export function poolLanePlan(caps: ProviderCapability[], mode: PerfMode, customValues?: Record<string, number>): { laneBands: Record<string, LaneBand>; initialSum: number } {
+export function poolLanePlan(
+	caps: ProviderCapability[],
+	mode: PerfMode,
+	customValues?: Record<string, number>
+): { laneBands: Record<string, LaneBand>; initialSum: number } {
 	const laneBands: Record<string, LaneBand> = {};
 	let initialSum = 0;
 	for (const c of caps) {
-		const band = mode === 'custom'
-			? customBandFor(c, customValues?.[c.id])
-			: laneBandFor(c, mode);
+		const band = mode === 'custom' ? customBandFor(c, customValues?.[c.id]) : laneBandFor(c, mode);
 		laneBands[c.id] = band;
 		initialSum += band.initial;
 	}
@@ -441,7 +430,10 @@ export function fastestProvider(pool: string[], stats: Record<string, ProviderTh
 	for (const id of rerouteTargets(pool)) {
 		if (id === exclude) continue;
 		const rate = measured(stats, id);
-		if (rate > bestRate || (rate === bestRate && rate > 0 && id < best)) { best = id; bestRate = rate; }
+		if (rate > bestRate || (rate === bestRate && rate > 0 && id < best)) {
+			best = id;
+			bestRate = rate;
+		}
 	}
 	return best;
 }
@@ -457,12 +449,7 @@ export function fastestProvider(pool: string[], stats: Record<string, ProviderTh
  * 缓存身份不受影响: 页缓存键用的是规范引擎(canonicalProviderForPage),
  * 运行时换谁翻都写在同一个键下。没有足够测量(冷启动)时与 2.12 完全一致。
  */
-export function routeProviderForPage(
-	pool: string[],
-	pageIndex: number,
-	currentPage: number,
-	stats: Record<string, ProviderThroughput>
-): string {
+export function routeProviderForPage(pool: string[], pageIndex: number, currentPage: number, stats: Record<string, ProviderThroughput>): string {
 	const weights = weightsFromThroughput(stats);
 	const base = pickWeightedProviderForPage(pool, pageIndex, weights);
 	if (pool.length < 2) return base;

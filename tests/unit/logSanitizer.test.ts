@@ -70,7 +70,7 @@ test('S1: registerUrlCredentials 让裸形态的 URL 密钥后续也被精确替
 
 test('S5: 重叠密钥先替换最长的,不留残余后缀', () => {
 	clearSecrets();
-	registerSecret('sk-live-abcd1234');           // 短的先注册
+	registerSecret('sk-live-abcd1234'); // 短的先注册
 	registerSecret('sk-live-abcd1234efgh5678ijkl'); // 完整的后注册
 	const out = sanitize('token sk-live-abcd1234efgh5678ijkl end');
 	assert.ok(!out.includes('efgh5678ijkl'), '长密钥后半段绝不能裸露');

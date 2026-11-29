@@ -5,10 +5,18 @@ import { planContinuationRequest } from '../../src/translation/continuationReque
 
 type Block = TranslationRequest['blocks'][number];
 const block = (id: string, text: string, before = '', after = '', extra: Partial<Block> = {}): Block => ({
-	id, text, type: 'paragraph', ...((before || after) ? { continuationContext: { before, after } } : {}), ...extra
+	id,
+	text,
+	type: 'paragraph',
+	...((before || after) ? { continuationContext: { before, after } } : {}),
+	...extra
 });
 const request = (...blocks: Block[]): TranslationRequest => ({
-	sourceLanguage: 'en', targetLanguage: 'zh-CN', documentTitle: 'Independent study', previousContext: '', blocks
+	sourceLanguage: 'en',
+	targetLanguage: 'zh-CN',
+	documentTitle: 'Independent study',
+	previousContext: '',
+	blocks
 });
 const response = (req: TranslationRequest): TranslationResponse => ({
 	translations: req.blocks.map(b => ({ id: b.id, translatedText: `译文(${b.text})` })),
@@ -16,8 +24,10 @@ const response = (req: TranslationRequest): TranslationResponse => ({
 });
 
 test('ordinary requests and empty contexts retain their exact request/response identities', () => {
-	for (const original of [request(block('a', 'A complete paragraph.')),
-		request(block('a', 'A complete paragraph.', '', '', { continuationContext: { before: '', after: '' } }))]) {
+	for (const original of [
+		request(block('a', 'A complete paragraph.')),
+		request(block('a', 'A complete paragraph.', '', '', { continuationContext: { before: '', after: '' } }))
+	]) {
 		const plan = planContinuationRequest(original), received = response(original);
 		assert.equal(plan.request, original);
 		assert.equal(plan.restore(received), received);
@@ -25,8 +35,11 @@ test('ordinary requests and empty contexts retain their exact request/response i
 });
 
 test('a prefix and borrowed predecessor become two actually translated parts of a complete sentence', () => {
-	const original = request(block('parent', 'and/or another agent was administered. The next scan began.',
-		'Measurements were recorded before rate-control treatment', '', { charBudget: 30 }));
+	const original = request(
+		block('parent', 'and/or another agent was administered. The next scan began.', 'Measurements were recorded before rate-control treatment', '', {
+			charBudget: 30
+		})
+	);
 	const snapshot = JSON.stringify(original), plan = planContinuationRequest(original);
 	assert.equal(JSON.stringify(original), snapshot);
 	const parts = plan.request.blocks;
@@ -59,17 +72,32 @@ test('a negated tail and borrowed successor are jointly translated without movin
 });
 
 test('head and tail have independent sentence units while the middle is translated once', () => {
-	const original = request(block('parent', 'the first component. An independent middle sentence. The final component was not',
-		'The result included', 'detected in the second acquisition.', { charBudget: 80 }));
+	const original = request(
+		block(
+			'parent',
+			'the first component. An independent middle sentence. The final component was not',
+			'The result included',
+			'detected in the second acquisition.',
+			{ charBudget: 80 }
+		)
+	);
 	const plan = planContinuationRequest(original), parts = plan.request.blocks;
 	assert.equal(parts.length, 5);
-	assert.deepEqual(parts.map(b => b.text), ['The result included', 'the first component.', 'An independent middle sentence.', 'The final component was not', 'detected in the second acquisition.']);
+	assert.deepEqual(parts.map(b => b.text), [
+		'The result included',
+		'the first component.',
+		'An independent middle sentence.',
+		'The final component was not',
+		'detected in the second acquisition.'
+	]);
 	assert.notEqual(parts[0]!.continuationUnit?.id, parts[3]!.continuationUnit?.id);
 	assert.equal(parts[2]!.continuationUnit, undefined);
 	assert.ok(parts[2]!.charBudget! >= 24 && parts[2]!.charBudget! < 80);
 	assert.equal(parts.filter(b => b.text === 'An independent middle sentence.').length, 1);
-	assert.equal(plan.restore(response(plan.request)).translations[0]!.translatedText,
-		'译文(the first component.) 译文(An independent middle sentence.) 译文(The final component was not)');
+	assert.equal(
+		plan.restore(response(plan.request)).translations[0]!.translatedText,
+		'译文(the first component.) 译文(An independent middle sentence.) 译文(The final component was not)'
+	);
 });
 
 test('incomplete one-sided sentence evidence is not labelled as a complete joint unit', () => {
@@ -88,7 +116,9 @@ test('incomplete one-sided sentence evidence is not labelled as a complete joint
 });
 
 test('a short fragment with both sides is one three-part sentence, never a duplicated target', () => {
-	const original = request(block('fragment', 'integrated discrimination', 'Continuous net reclassification improvement and', 'improvement were 0.289 and 0.029, respectively.'));
+	const original = request(
+		block('fragment', 'integrated discrimination', 'Continuous net reclassification improvement and', 'improvement were 0.289 and 0.029, respectively.')
+	);
 	const plan = planContinuationRequest(original), parts = plan.request.blocks;
 	assert.equal(parts.length, 3);
 	assert.equal(parts.filter(b => b.text === 'integrated discrimination').length, 1);
@@ -115,10 +145,11 @@ test('joint planning is idempotent and never expands a payload already carrying 
 });
 
 test('protected PM citations immediately after a full stop remain atomic sentence suffixes', () => {
-	const original = request(block('p', 'another agent was administered,⟦PM10⟧ and quality was verified.⟦PM0⟧ The next exam began.',
-		'The measurements preceded treatment and', '', { protectedLiterals: [
-			{ token: '⟦PM10⟧', original: '¹¹' }, { token: '⟦PM0⟧', original: '¹²' }
-		] }));
+	const original = request(
+		block('p', 'another agent was administered,⟦PM10⟧ and quality was verified.⟦PM0⟧ The next exam began.', 'The measurements preceded treatment and', '', {
+			protectedLiterals: [{ token: '⟦PM10⟧', original: '¹¹' }, { token: '⟦PM0⟧', original: '¹²' }]
+		})
+	);
 	const parts = planContinuationRequest(original).request.blocks;
 	assert.equal(parts[1]!.text, 'another agent was administered,⟦PM10⟧ and quality was verified.⟦PM0⟧');
 	assert.equal(parts[2]!.text, 'The next exam began.');
@@ -134,16 +165,26 @@ test('style tags closing immediately after a sentence stay balanced in their own
 });
 
 test('unsafe style-spanning sentence cuts or malformed protected tokens fall back unchanged', () => {
-	for (const text of ['⟦b⟧the first result. Another result⟦/b⟧ was recorded.', 'the first result ⟦PM0.',
-		'the first result.⟦/b⟧', '⟦b⟧the first result.⟦i⟧text⟦/i⟧⟦/b⟧', 'the first result ⟦unknown⟧.']) {
+	for (const text of [
+		'⟦b⟧the first result. Another result⟦/b⟧ was recorded.',
+		'the first result ⟦PM0.',
+		'the first result.⟦/b⟧',
+		'⟦b⟧the first result.⟦i⟧text⟦/i⟧⟦/b⟧',
+		'the first result ⟦unknown⟧.'
+	]) {
 		const original = request(block('p', text, 'The study confirmed'));
 		assert.equal(planContinuationRequest(original).request, original, text);
 	}
 });
 
 test('academic abbreviations, decimal values and personal initials do not select a false tail sentence', () => {
-	for (const tail of ['The result was not replicated by Smith et al. in', 'The result was not replicated by Dr. Green in',
-		'The result was not included in Fig. S2 of', 'The result was not replicated by A. J. Smith in', 'The coefficient was not above 0.039 in']) {
+	for (const tail of [
+		'The result was not replicated by Smith et al. in',
+		'The result was not replicated by Dr. Green in',
+		'The result was not included in Fig. S2 of',
+		'The result was not replicated by A. J. Smith in',
+		'The coefficient was not above 0.039 in'
+	]) {
 		const original = request(block('p', `An earlier observation was complete. ${tail}`, '', 'the independent cohort.'));
 		const parts = planContinuationRequest(original).request.blocks;
 		assert.equal(parts[1]!.text, tail, tail);
@@ -151,8 +192,8 @@ test('academic abbreviations, decimal values and personal initials do not select
 });
 
 test('restoration requires every target and borrowed part exactly once, and preserves usage', () => {
-	const plan = planContinuationRequest(request(block('parent', 'the first component. The last component was not',
-		'The result included', 'detected.'))), valid = response(plan.request);
+	const plan = planContinuationRequest(request(block('parent', 'the first component. The last component was not', 'The result included', 'detected.'))),
+		valid = response(plan.request);
 	assert.equal(plan.restore(valid).usage, valid.usage);
 	for (const id of plan.request.blocks.map(b => b.id)) {
 		const missing = { ...valid, translations: valid.translations.filter(t => t.id !== id) };
@@ -165,8 +206,11 @@ test('restoration requires every target and borrowed part exactly once, and pres
 });
 
 test('out-of-order provider responses are restored in parent source order and unrelated IDs are discarded', () => {
-	const original = request(block('first', 'the first component.', 'The result included'), block('normal', 'An ordinary block.'),
-		block('last', 'The final result was not', '', 'detected.'));
+	const original = request(
+		block('first', 'the first component.', 'The result included'),
+		block('normal', 'An ordinary block.'),
+		block('last', 'The final result was not', '', 'detected.')
+	);
 	const plan = planContinuationRequest(original), valid = response(plan.request);
 	valid.translations.reverse();
 	valid.translations.push({ id: 'hallucinated-id', translatedText: 'unrelated content' });
@@ -185,27 +229,32 @@ test('synthetic IDs cannot collide with supplied parent IDs', () => {
 });
 
 test('current-parent PM tokens are not recovered from borrowed translations or another parent scope', () => {
-	const original = request(block('a', 'the value was ⟦PM0⟧.', 'The first analysis confirmed', '',
-		{ protectedLiterals: [{ token: '⟦PM0⟧', original: '0.039' }] }),
-		block('b', 'the different value was ⟦PM0⟧.', 'The second analysis confirmed', '',
-			{ protectedLiterals: [{ token: '⟦PM0⟧', original: '0.192' }] }));
+	const original = request(
+		block('a', 'the value was ⟦PM0⟧.', 'The first analysis confirmed', '', { protectedLiterals: [{ token: '⟦PM0⟧', original: '0.039' }] }),
+		block('b', 'the different value was ⟦PM0⟧.', 'The second analysis confirmed', '', { protectedLiterals: [{ token: '⟦PM0⟧', original: '0.192' }] })
+	);
 	const plan = planContinuationRequest(original);
-	const received = { translations: plan.request.blocks.map(b => ({ id: b.id,
-		translatedText: b.text.includes('⟦PM0⟧') ? '当前父块数值⟦PM0⟧。' : '借入译文必须被丢弃。' })) };
+	const received = {
+		translations: plan.request.blocks.map(b => ({ id: b.id, translatedText: b.text.includes('⟦PM0⟧') ? '当前父块数值⟦PM0⟧。' : '借入译文必须被丢弃。' }))
+	};
 	const restored = plan.restore(received);
 	assert.deepEqual(restored.translations.map(t => t.translatedText), ['当前父块数值⟦PM0⟧。', '当前父块数值⟦PM0⟧。']);
 });
 
 test('two pages with different local PM numbering expose exactly the same raw sentence unit', () => {
 	const source = 'Measurements precede treatment at 0.7 mL/kg and/or another agent is administered.¹¹';
-	const earlier = request(block('earlier-parent', 'An independent earlier result. Measurements precede treatment at ⟦PM8⟧', '',
-		'and/or another agent is administered.¹¹', { sourceText: 'An independent earlier result. Measurements precede treatment at 0.7 mL/kg',
-			protectedLiterals: [{ token: '⟦PM8⟧', original: '0.7 mL/kg' }, { token: '⟦PM1⟧', original: 'unrelated unused literal' }] }));
-	const later = request(block('later-parent', 'and/or another agent is administered.⟦PM0⟧ A following complete result.',
-		'Measurements precede treatment at 0.7 mL/kg', '', {
+	const earlier = request(
+		block('earlier-parent', 'An independent earlier result. Measurements precede treatment at ⟦PM8⟧', '', 'and/or another agent is administered.¹¹', {
+			sourceText: 'An independent earlier result. Measurements precede treatment at 0.7 mL/kg',
+			protectedLiterals: [{ token: '⟦PM8⟧', original: '0.7 mL/kg' }, { token: '⟦PM1⟧', original: 'unrelated unused literal' }]
+		})
+	);
+	const later = request(
+		block('later-parent', 'and/or another agent is administered.⟦PM0⟧ A following complete result.', 'Measurements precede treatment at 0.7 mL/kg', '', {
 			sourceText: 'and/or another agent is administered.¹¹ A following complete result.',
 			protectedLiterals: [{ token: '⟦PM0⟧', original: '¹¹' }]
-		}));
+		})
+	);
 	const a = planContinuationRequest(earlier).request.blocks.filter(b => b.continuationUnit);
 	const b = planContinuationRequest(later).request.blocks.filter(part => part.continuationUnit);
 	assert.equal(a.length, 2);
@@ -227,9 +276,7 @@ test('raw current parts use only their own parent placeholder scope and preserve
 		block('a', 'the ⟦b⟧value⟦/b⟧ was ⟦PM0⟧. A middle measure was ⟦PM1⟧.', 'The first analysis confirmed', '', {
 			protectedLiterals: [{ token: '⟦PM0⟧', original: '0.039' }, { token: '⟦PM1⟧', original: '1024²' }]
 		}),
-		block('b', 'the ⟦i⟧different value⟦/i⟧ was ⟦PM0⟧.', 'The second analysis confirmed', '', {
-			protectedLiterals: [{ token: '⟦PM0⟧', original: '0.192' }]
-		})
+		block('b', 'the ⟦i⟧different value⟦/i⟧ was ⟦PM0⟧.', 'The second analysis confirmed', '', { protectedLiterals: [{ token: '⟦PM0⟧', original: '0.192' }] })
 	);
 	const snapshot = JSON.stringify(original), parts = planContinuationRequest(original).request.blocks;
 	assert.equal(JSON.stringify(original), snapshot);
@@ -246,44 +293,53 @@ test('raw current parts use only their own parent placeholder scope and preserve
 });
 
 test('unresolved or ambiguous PM token provenance never becomes a shared raw sentence', () => {
-	for (const literals of [undefined, [], [{ token: '⟦PM1⟧', original: 'wrong scope' }],
-		[{ token: '⟦PM0⟧', original: '0.039' }, { token: '⟦PM0⟧', original: '0.192' }]]) {
+	for (const literals of [
+		undefined,
+		[],
+		[{ token: '⟦PM1⟧', original: 'wrong scope' }],
+		[{ token: '⟦PM0⟧', original: '0.039' }, { token: '⟦PM0⟧', original: '0.192' }]
+	]) {
 		const original = request(block('p', 'the value was ⟦PM0⟧.', 'The analysis confirmed', '', { protectedLiterals: literals }));
 		assert.equal(planContinuationRequest(original).request, original);
 	}
 });
 
 test('source paragraph boundaries between target parts survive restoration', () => {
-	const original = request(block('p', 'the first observation.\n\nAn independent middle paragraph.\n\nThe final component was not',
-		'The result included', 'detected.'));
+	const original = request(
+		block('p', 'the first observation.\n\nAn independent middle paragraph.\n\nThe final component was not', 'The result included', 'detected.')
+	);
 	const plan = planContinuationRequest(original), restored = plan.restore(response(plan.request));
 	assert.equal(restored.translations[0]!.translatedText.split('\n\n').length, 3);
 });
 
 test('joint expansion is bounded in flat block count and repeated source-metadata character cost', () => {
-	const original = request(...Array.from({ length: 30 }, (_, i) => block(`p${i}`, 'the result was verified.', `The independent analysis ${i} confirmed that`)));
+	const original = request(
+		...Array.from({ length: 30 }, (_, i) => block(`p${i}`, 'the result was verified.', `The independent analysis ${i} confirmed that`))
+	);
 	const plan = planContinuationRequest(original);
 	assert.ok(plan.request.blocks.length <= 64);
 	assert.ok(plan.restore(response(plan.request)).translations.length === 30);
 	const large = request(...Array.from({ length: 20 }, (_, i) => block(`p${i}`, 'the result was verified.', `The analysis ${i} ` + 'confirmed '.repeat(140))));
 	const expanded = planContinuationRequest(large).request;
-	const cost = (b: Block): number => b.text.length + (b.continuationUnit?.source.length ?? 0)
-		+ (b.continuationContext?.before.length ?? 0) + (b.continuationContext?.after.length ?? 0);
+	const cost = (b: Block): number =>
+		b.text.length + (b.continuationUnit?.source.length ?? 0) + (b.continuationContext?.before.length ?? 0) + (b.continuationContext?.after.length ?? 0);
 	assert.ok(expanded.blocks.reduce((n, b) => n + cost(b), 0) - large.blocks.reduce((n, b) => n + cost(b), 0) <= 16000);
 });
 
 test('parents crowded out of a joint batch remain missing until a smaller retry can translate their complete unit', () => {
- const original=request(...Array.from({length:35},(_,i)=>block(`crowded${i}`,'the result was verified.',`The independent analysis ${i} confirmed that`)));
- const plan=planContinuationRequest(original);
- const deferred=plan.request.blocks.filter(b=>b.continuationContext);
- assert.ok(deferred.length>0);
- const restored=plan.restore(response(plan.request));
- for(const parent of deferred){
-  assert.ok(!restored.translations.some(t=>t.id===parent.id),'context-only reply cannot earn a joint-unit cache entry');
-  const retry=planContinuationRequest(request(parent));
-  assert.ok(retry.request.blocks.every(b=>b.continuationUnit));
-  assert.deepEqual(retry.restore(response(retry.request)).translations.map(t=>t.id),[parent.id]);
- }
+	const original = request(
+		...Array.from({ length: 35 }, (_, i) => block(`crowded${i}`, 'the result was verified.', `The independent analysis ${i} confirmed that`))
+	);
+	const plan = planContinuationRequest(original);
+	const deferred = plan.request.blocks.filter(b => b.continuationContext);
+	assert.ok(deferred.length > 0);
+	const restored = plan.restore(response(plan.request));
+	for (const parent of deferred) {
+		assert.ok(!restored.translations.some(t => t.id === parent.id), 'context-only reply cannot earn a joint-unit cache entry');
+		const retry = planContinuationRequest(request(parent));
+		assert.ok(retry.request.blocks.every(b => b.continuationUnit));
+		assert.deepEqual(retry.restore(response(retry.request)).translations.map(t => t.id), [parent.id]);
+	}
 });
 
 test('oversized or contradictory sentence sides and duplicate input IDs are conservative', () => {

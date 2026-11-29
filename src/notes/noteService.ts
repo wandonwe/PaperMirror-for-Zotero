@@ -9,12 +9,7 @@ import { stripStyleMarkers } from '../reader/styleRuns';
 const MODULE = 'noteService';
 
 export function escapeHTML(text: string): string {
-	return text
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
-		.replace(/'/g, '&#39;');
+	return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 export interface NotePayload {
@@ -74,11 +69,7 @@ export function buildExplanationNoteHTML(payload: ExplanationNotePayload): strin
 	const source = payload.attachmentURI
 		? `<a href="${escapeHTML(payload.attachmentURI)}">${escapeHTML(payload.documentTitle)}</a>`
 		: escapeHTML(payload.documentTitle);
-	const parts: string[] = [
-		'<blockquote>',
-		`<p>${escapeHTML(payload.passage)}</p>`,
-		'</blockquote>'
-	];
+	const parts: string[] = ['<blockquote>', `<p>${escapeHTML(payload.passage)}</p>`, '</blockquote>'];
 	for (const section of payload.sections) {
 		if (section.label) {
 			parts.push(`<p><strong>${escapeHTML(section.label)}</strong></p>`);

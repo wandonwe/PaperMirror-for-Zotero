@@ -1,4 +1,4 @@
-import {finalizePageRegions} from '../../src/reader/pageRegions';
+import { finalizePageRegions } from '../../src/reader/pageRegions';
 import { createHash } from 'node:crypto';
 import contentInventory from '../fixtures/baseline/content-inventory.json';
 /**
@@ -45,7 +45,7 @@ function pipeline(dump: SpanDump): SourceBlock[] {
 		imageRectsPdf: []
 	});
 	const structured = structureTableCells(orderBlocksForReading(result.blocks), 0, 10);
-	return finalizePageRegions(structured,dump.pageHeight);
+	return finalizePageRegions(structured, dump.pageHeight);
 }
 
 function summarize(blocks: SourceBlock[]): unknown[] {
@@ -59,17 +59,19 @@ function summarize(blocks: SourceBlock[]): unknown[] {
 	}));
 }
 
-const dumps = existsSync(layoutDir)
-	? readdirSync(layoutDir).filter(f => f.endsWith('.spans.json'))
-	: [];
+const dumps = existsSync(layoutDir) ? readdirSync(layoutDir).filter(f => f.endsWith('.spans.json')) : [];
 
 test(`layout snapshots (${dumps.length} fixture(s))`, () => {
 	assert.ok(dumps.length >= 1, 'at least the bundled sample fixture must exist');
 	for (const file of dumps) {
 		const dump = JSON.parse(readFileSync(join(layoutDir, file), 'utf8')) as SpanDump;
 		const blocks = pipeline(dump);
-  const inventory=[...blocks.map(b=>b.sourceText).join('').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu,'')].sort().join('');
-  assert.equal(createHash('sha256').update(inventory).digest('hex'),(contentInventory as Record<string,string>)[file],`${file}: full source character inventory changed`);
+		const inventory = [...blocks.map(b => b.sourceText).join('').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')].sort().join('');
+		assert.equal(
+			createHash('sha256').update(inventory).digest('hex'),
+			(contentInventory as Record<string, string>)[file],
+			`${file}: full source character inventory changed`
+		);
 
 		// 每个语料页同时也是 IR 契约的回归载体。
 		assert.deepEqual(validatePageIR({ pageIndex: 0, blocks }), [], `${file}: IR violations`);
@@ -87,7 +89,10 @@ test(`layout snapshots (${dumps.length} fixture(s))`, () => {
 			assert.fail(`${file}: missing baseline snapshot — run UPDATE_SNAPSHOTS=1 npm test to create it, review it, and commit it`);
 		}
 		const expected = JSON.parse(readFileSync(snapshotFile, 'utf8'));
-		assert.deepEqual(summary, expected,
-			`${file}: layout changed vs snapshot — if intentional, delete ${snapshotFile} and re-run with UPDATE_SNAPSHOTS=1, review the diff, and commit it`);
+		assert.deepEqual(
+			summary,
+			expected,
+			`${file}: layout changed vs snapshot — if intentional, delete ${snapshotFile} and re-run with UPDATE_SNAPSHOTS=1, review the diff, and commit it`
+		);
 	}
 });

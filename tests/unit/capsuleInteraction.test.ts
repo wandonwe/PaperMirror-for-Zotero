@@ -177,15 +177,7 @@ function mount(model: OverlayProgress, callbacks: CapsuleCallbacks = {}) {
 	return { el, localDoc };
 }
 
-const active: OverlayProgress = {
-	phase: 'laying-out',
-	currentPage: 7,
-	totalPages: 23,
-	segTotal: 66,
-	segTranslated: 66,
-	segPlaced: 0,
-	kept: 0
-};
+const active: OverlayProgress = { phase: 'laying-out', currentPage: 7, totalPages: 23, segTotal: 66, segTranslated: 66, segPlaced: 0, kept: 0 };
 
 test('center button → 刷新本页, and it does NOT expand/collapse', () => {
 	let refreshed = 0;
@@ -284,12 +276,11 @@ test('同一窗口两个会话的胶囊互不接管 (P2-9): 各画各的进度,�
 
 	assert.equal(containerA.children.length, 1, 'A 有自己的胶囊');
 	assert.equal(containerB.children.length, 1, 'B 必须有自己的胶囊 —— 旧实现里 B 命中 A 的元素,自己是空的');
-	const labelA = containerA.children[0]!.querySelector('.pm-page')?.textContent
-		?? containerA.children[0]!.textContent;
-	const labelB = containerB.children[0]!.querySelector('.pm-page')?.textContent
-		?? containerB.children[0]!.textContent;
+	const labelA = containerA.children[0]!.querySelector('.pm-page')?.textContent ?? containerA.children[0]!.textContent;
+	const labelB = containerB.children[0]!.querySelector('.pm-page')?.textContent ?? containerB.children[0]!.textContent;
 	assert.notEqual(containerA.children[0], containerB.children[0], '两个元素必须是不同实例');
-	void labelA; void labelB;
+	void labelA;
+	void labelB;
 
 	// B 再次渲染不得动 A 的胶囊。
 	const elA = containerA.children[0]!;

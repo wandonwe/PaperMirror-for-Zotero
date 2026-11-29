@@ -30,10 +30,18 @@ function makeDoc(): { doc: any; makeEl: (tag: string) => FakeEl } {
 	const doc: any = {};
 	const makeEl = (tag: string): FakeEl => {
 		const el: FakeEl = {
-			tag, className: '', style: {}, children: [],
-			parentElement: null, offsetParent: null,
-			offsetLeft: 0, offsetTop: 0, offsetWidth: 0, offsetHeight: 0,
-			isConnected: true, ownerDocument: doc,
+			tag,
+			className: '',
+			style: {},
+			children: [],
+			parentElement: null,
+			offsetParent: null,
+			offsetLeft: 0,
+			offsetTop: 0,
+			offsetWidth: 0,
+			offsetHeight: 0,
+			isConnected: true,
+			ownerDocument: doc,
 			appendChild(child: FakeEl) {
 				this.children.push(child);
 				child.parentElement = this;
@@ -59,8 +67,10 @@ function makeHiddenUnfitNode(): { node: FakeEl; host: FakeEl } {
 	const node = makeEl('div');
 	host.appendChild(node);
 	node.offsetParent = host;
-	node.offsetLeft = 40; node.offsetTop = 300;
-	node.offsetWidth = 220; node.offsetHeight = 36;
+	node.offsetLeft = 40;
+	node.offsetTop = 300;
+	node.offsetWidth = 220;
+	node.offsetHeight = 36;
 	node.style['visibility'] = 'hidden'; // 保留原文块的真实状态
 	return { node, host };
 }
@@ -102,6 +112,5 @@ test('P3 (2.0.10): display:none 面板里 (offsetParent null 但 parentElement �
 	const { node, host } = makeHiddenUnfitNode();
 	node.offsetParent = null; // display:none 的祖先: 布局不存在
 	assert.equal(node.parentElement, host, '场景成立: parentElement 仍在');
-	assert.equal(flashKeptIndicator(node as unknown as HTMLElement, 20), null,
-		'旧的 parentElement 兜底会画出 0 几何的隐形标记并返回非 null,把回退路径屏蔽');
+	assert.equal(flashKeptIndicator(node as unknown as HTMLElement, 20), null, '旧的 parentElement 兜底会画出 0 几何的隐形标记并返回非 null,把回退路径屏蔽');
 });

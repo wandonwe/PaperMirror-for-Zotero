@@ -19,8 +19,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { TextExtractor } from '../../src/reader/textExtractor';
+import { TranslationManager, type TranslationDeps } from '../../src/translation/translationManager';
+import { PaperMirrorError, type SourceBlock, type TranslationRequest } from '../../src/types/models';
 
 // ---- 1. 等稳定,不是"有就读" -------------------------------------------------
 
@@ -60,8 +61,7 @@ test('文本层还在长 span 时不算就绪 —— 等它两次采样不变 (2
 	// 3 → 40 → 193 → 193: 前三拍都还在长,第四拍才稳定。
 	const probe = settleAfter([3, 40, 193, 193]);
 	assert.equal(await waitUntilSettled(probe), true);
-	assert.ok(probe.samples >= 4,
-		'旧判据"有一个 span 就算好"在第一拍就放行,于是读到 3 个 span 的半成品 —— 真机第 9 页就是这么只剩 2 个块的');
+	assert.ok(probe.samples >= 4, '旧判据"有一个 span 就算好"在第一拍就放行,于是读到 3 个 span 的半成品 —— 真机第 9 页就是这么只剩 2 个块的');
 });
 
 test('一上来就是完整的一页,也要确认它不再长 (2.8.13 真机修正)', async () => {
@@ -72,26 +72,10 @@ test('一上来就是完整的一页,也要确认它不再长 (2.8.13 真机修�
 
 test('一直是 0 就不算就绪 (2.8.13 真机修正)', async () => {
 	const probe = settleAfter([0, 0, 0]);
-	assert.equal(await waitUntilSettled(probe, 3), false,
-		'0 == 0 不能当成"稳定了" —— 那是"这页压根没渲染"');
+	assert.equal(await waitUntilSettled(probe, 3), false, '0 == 0 不能当成"稳定了" —— 那是"这页压根没渲染"');
 });
 
 // ---- 2./3. 结构闸: 三处接线 --------------------------------------------------
-
-test('就绪判据真的按"稳定"写,不是按"有没有" (结构性回归闸, 2.8.13)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/reader/zoteroReaderAdapter.ts'), 'utf8');
-	const wait = src.slice(src.indexOf('export async function waitForTextLayer'), src.indexOf('export const TEXT_LAYER_SETTLE_MS'));
-	assert.ok(/if \(count > 0\) \{[\s\S]{0,200}if \(count === last\) \{/.test(wait),
-		'必须是"连续两次采样相同且非零"才算渲染完');
-	assert.ok(!/if \(hasRenderedTextLayer\(reader, pageIndex\)\) \{\s*\n\s*return true;/.test(wait),
-		'不许退回"有一个 span 就返回"的旧判据');
-	// 层在不在 与 层里有没有字,必须是两个函数 —— 它们回答的是两个问题。
-	assert.ok(/export function textLayerExists/.test(src) && /export function textLayerSpanCount/.test(src),
-		'"文本层存在吗"与"里面有多少字"要分开问');
-	const existsStart = src.indexOf('export function textLayerExists');
-	const exists = src.slice(existsStart, src.indexOf('\n}', existsStart));
-	assert.ok(!/span/.test(exists), 'textLayerExists 只看层在不在,不看有没有 span');
-});
 
 // ---- 4. 2.9.1: 别再对着没渲染的页干等 2.5 秒 --------------------------------
 //
@@ -106,20 +90,26 @@ test('就绪判据真的按"稳定"写,不是按"有没有" (结构性回归闸,
 /** 只实现这三个函数需要的最小 reader 形状。 */
 function fakeReader(pages: Record<number, { spans: number; renderingState?: number }>): unknown {
 	return {
-		_internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfViewer: {
-			getPageView: (i: number) => {
-				const page = pages[i];
-				if (!page) {
-					return null;
+		_internalReader: {
+			_primaryView: {
+				_iframeWindow: {
+					PDFViewerApplication: {
+						pdfViewer: {
+							getPageView: (i: number) => {
+								const page = pages[i];
+								if (!page) {
+									return null;
+								}
+								return {
+									renderingState: page.renderingState,
+									div: { querySelector: (sel: string) => sel === '.textLayer' ? { querySelectorAll: () => ({ length: page.spans }) } : null }
+								};
+							}
+						}
+					}
 				}
-				return {
-					renderingState: page.renderingState,
-					div: { querySelector: (sel: string) => sel === '.textLayer'
-						? { querySelectorAll: () => ({ length: page.spans }) }
-						: null }
-				};
 			}
-		} } } } }
+		}
 	};
 }
 
@@ -128,8 +118,7 @@ test('PDF.js 说这页还没排上(INITIAL)就立刻返回,不等 (2.9.1 真机�
 	const started = Date.now();
 	const ok = await waitForTextLayer(fakeReader({ 7: { spans: 0, renderingState: 0 } }) as never, 7);
 	assert.equal(ok, false);
-	assert.ok(Date.now() - started < 200,
-		'旧代码在这里白等满 2500 ms —— 真机一轮为此烧掉 40.7 秒,还占着抽取信号量挡住当前页');
+	assert.ok(Date.now() - started < 200, '旧代码在这里白等满 2500 ms —— 真机一轮为此烧掉 40.7 秒,还占着抽取信号量挡住当前页');
 });
 
 test('PAUSED(排过又被推迟,离视口太远)同样立刻返回 (2.9.1)', async () => {
@@ -146,8 +135,7 @@ test('拿不到 renderingState 时,冷启动上限兜底 (2.9.1)', async () => {
 	const ok = await waitForTextLayer(fakeReader({ 7: { spans: 0 } }) as never, 7, 2500, 250);
 	const spent = Date.now() - started;
 	assert.equal(ok, false);
-	assert.ok(spent >= 250 && spent < 900,
-		`冷启动上限之后就该放手,实际等了 ${spent} ms —— 这条不依赖任何 PDF.js 内部字段`);
+	assert.ok(spent >= 250 && spent < 900, `冷启动上限之后就该放手,实际等了 ${spent} ms —— 这条不依赖任何 PDF.js 内部字段`);
 });
 
 test('正在渲染(RUNNING)的页照常等,且仍要等它长稳 (2.9.1)', async () => {
@@ -157,48 +145,116 @@ test('正在渲染(RUNNING)的页照常等,且仍要等它长稳 (2.9.1)', async
 	assert.equal(ok, true, '已经在长 span 的页,等才是有意义的 —— 这一版没有削弱它');
 });
 
-test('冷启动上限只管"一个 span 都没有"的情形 (结构性回归闸, 2.9.1)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/reader/zoteroReaderAdapter.ts'), 'utf8');
-	const wait = src.slice(src.indexOf('export async function waitForTextLayer'), src.indexOf('export const TEXT_LAYER_SETTLE_MS'));
-	assert.ok(/if \(!sawSpans\) \{/.test(wait),
-		'两道闸必须都挂在 `一个 span 都没见过` 之下 —— 否则会把正在长 span 的页也砍掉,那就退回 2.8.13 之前的半成品抽取');
-	assert.ok(/state === RENDER_STATE_INITIAL \|\| state === RENDER_STATE_PAUSED/.test(wait),
-		'闸 1: 只认 INITIAL / PAUSED;RUNNING 与 FINISHED 都该继续等');
-	assert.ok(/Date\.now\(\) - startedAt >= coldMs/.test(wait), '闸 2: 冷启动上限');
-	assert.ok(!/if \(count === 0 && !pageViewOf\(reader, pageIndex\)\)/.test(wait),
-		'不许退回那条永不触发的旧早退 —— PDF.js 给每一页都建了 PDFPageView');
-	const state = src.slice(src.indexOf('export function pageRenderState'), src.indexOf('const RENDER_STATE_INITIAL'));
-	assert.ok(/return null;/.test(state) && /catch/.test(state),
-		'拿不到渲染状态要返回 null,交给冷启动上限 —— 绝不据此断言"这页没文字"');
+// ---- 5.2 (审核 AH-3): 原先四条源码结构闸,改成对真实函数的行为测试 --------
+
+/** span 数逐拍变化的 reader: 第 n 次采样返回 counts[n](越界取最后一个)。 */
+function growingReader(counts: number[], renderingState?: number): { reader: unknown; samples: () => number } {
+	let n = 0;
+	const reader = fakeReader({});
+	(reader as { _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfViewer: { getPageView: unknown } } } } } })._internalReader
+		._primaryView._iframeWindow.PDFViewerApplication.pdfViewer.getPageView = () => ({
+			renderingState,
+			div: {
+				querySelector: (sel: string) =>
+					sel === '.textLayer' ? { querySelectorAll: () => ({ length: counts[Math.min(n++, counts.length - 1)]! }) } : null
+			}
+		});
+	return { reader, samples: () => n };
+}
+
+test('真实的 waitForTextLayer 等 span 数两次不变才放行,不是"有一个就算" (2.8.13)', async () => {
+	const { waitForTextLayer } = await import('../../src/reader/zoteroReaderAdapter');
+	const g = growingReader([3, 40, 193, 193]);
+	assert.equal(await waitForTextLayer(g.reader as never, 7), true);
+	assert.ok(g.samples() >= 4, `第一拍只有 3 个 span 就放行 = 读半成品;实际采样 ${g.samples()} 次`);
 });
 
-test('抽不出文字时,"层不在"与"真没文字"必须分开 (结构性回归闸, 2.8.13)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/reader/textExtractor.ts'), 'utf8');
-	const tail = src.slice(src.indexOf('// —— 三条路都空'), src.indexOf('async extractRenderedPage'));
-	// 顺序要紧: 先问"层在不在",再谈"这页有没有文字"。反过来就又把没渲染的页
-	// 判成 empty 了。
-	const notRendered = tail.indexOf('if (!adapter.textLayerExists(this.reader, pageIndex))');
-	const emptyVerdict = tail.indexOf("this.pathByPage.set(pageIndex, 'empty')");
-	assert.ok(notRendered > 0 && notRendered < emptyVerdict,
-		'必须先排除"文本层不在",才轮得到"这页确实没有可译内容"这个定论');
-	assert.ok(/throw new PaperMirrorError\('EXTRACTION_FAILED',[\s\S]{0,160}retryable: true/.test(tail),
-		'"看不见"要抛可重试的错 —— 它不是定论');
+test('已经见过 span 的页,冷启动上限与 PAUSED 都不许把它砍掉 (2.9.1)', async () => {
+	const { waitForTextLayer } = await import('../../src/reader/zoteroReaderAdapter');
+	// 慢慢长、超过冷启动上限 (coldMs=150) 才稳定;PDF.js 报 PAUSED。
+	const g = growingReader([5, 20, 60, 120, 120], 2);
+	assert.equal(await waitForTextLayer(g.reader as never, 7, 2500, 150), true, '两道冷启动闸只管"一个 span 都没见过" —— 正在长的页必须等它长完');
 });
 
-test('预取页遇到"层不在"要重来,当前页要报错,都不许标完成 (结构性回归闸, 2.8.13)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	const start = src.indexOf("else if (err.code === 'EXTRACTION_FAILED' && err.retryable) {");
-	assert.ok(start > 0, '找不到"文本层未渲染"的分支');
-	const branch = src.slice(start, src.indexOf('// real extraction errors keep their error', start));
-	assert.ok(/if \(pageIndex === this\.currentPage\) \{[\s\S]{0,200}state\.status = 'error';/.test(branch),
-		'当前页: 如实报可重试的错');
-	// 2.9.0: 预取页仍然忘掉这次结果,但必须**走 releasePage** —— 裸 delete 会让
-	// 这一页从 exportScope 里整行消失(真机第 36/41/45 页就是这么没的),而且
-	// 没有任何东西保证 2.8.13 指望的那次"用户翻过去"真的会发生。
-	assert.ok(/this\.releasePage\(pageIndex, state, 'text-layer-not-rendered'\);/.test(branch),
-		'预取页: 释放并记账,而不是裸 delete');
-	assert.ok(!/this\.pages\.delete\(pageIndex\)/.test(branch),
-		'不许绕过 releasePage 直接删 —— 删了就没人知道这一页存在过');
-	assert.ok(!/state\.status = 'done'/.test(branch),
-		'无论如何都不许标完成 —— 标了就永远不会再抽,用户翻过去一个字没译');
+test('textLayerExists 只问层在不在: 空层也算在;span 数另问 (2.8.13)', async () => {
+	const { textLayerExists, textLayerSpanCount } = await import('../../src/reader/zoteroReaderAdapter');
+	const r = fakeReader({ 3: { spans: 0 } }) as never;
+	assert.equal(textLayerExists(r, 3), true);
+	assert.equal(textLayerSpanCount(r, 3), 0);
+	assert.equal(textLayerExists(r, 4), false, '没有页视图 = 层不在');
+});
+
+/** 三条抽取路都拿不到字的一份 3 页文档;`layerOnPage1` 决定第 2 页的文本层在不在。 */
+function blankPageReader(layerOnPage1: boolean): unknown {
+	const page = { view: [0, 0, 612, 792], getTextContent: async () => ({ items: [] }), getOperatorList: async () => ({ fnArray: [], argsArray: [] }) };
+	const pdfDocument = { numPages: 3, getPage: async () => page, getPageData: async () => ({ chars: [] }) };
+	const pdfViewer = {
+		getPageView: (i: number) => ({
+			renderingState: 3,
+			div: {
+				querySelector: (sel: string) =>
+					sel === '.textLayer' && (i !== 1 || layerOnPage1) ? { querySelectorAll: () => ({ length: i === 1 ? 0 : 50 }) } : null
+			}
+		})
+	};
+	return { _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument, pdfViewer } } } } };
+}
+
+test('抽不出字时先问层在不在: 层不在是可重试的错,层在且文档有字才判"这页无可译内容" (2.8.13)', async () => {
+	const unseen = new TextExtractor(blankPageReader(false) as never, { includeReferences: true });
+	await assert.rejects(unseen.extractPage(1), (e: unknown) => e instanceof PaperMirrorError && e.code === 'EXTRACTION_FAILED' && e.retryable === true);
+	assert.notEqual(unseen.extractPathFor(1), 'empty', '没渲染的页不许被判成 empty —— 判了就再也不会重抽');
+	const blank = new TextExtractor(blankPageReader(true) as never, { includeReferences: true });
+	assert.deepEqual(await blank.extractPage(1), []);
+	assert.equal(blank.extractPathFor(1), 'empty');
+});
+
+function managerFailing(failPage: number, times: number): TranslationManager {
+	let attempts = 0;
+	const deps: TranslationDeps = {
+		extractPage: async (pageIndex): Promise<SourceBlock[]> => {
+			if (pageIndex === failPage && ++attempts <= times) {
+				throw new PaperMirrorError('EXTRACTION_FAILED', 'text layer not rendered', { retryable: true });
+			}
+			return [{ id: `p${pageIndex}`, pageIndex, order: 0, type: 'paragraph', sourceText: 'A synthetic paragraph that is long enough to translate.' }];
+		},
+		translateRequest: async (request: TranslationRequest) => ({
+			translations: request.blocks.map(b => ({ id: b.id, translatedText: '一段足够长的合成译文内容示例。' }))
+		}),
+		readCache: async () => null,
+		writeCache: async () => true,
+		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
+		getDocumentTitle: () => '',
+		getGlossary: () => [],
+		useContext: () => false,
+		pageCount: () => 30
+	};
+	return new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
+}
+
+test('"层不在": 预取页经 releasePage 记账后可重来,当前页报错,都不标完成 (2.8.13 / 2.9.0)', async () => {
+	const pre = managerFailing(20, 1);
+	try {
+		pre.setCurrentPage(19);
+		await pre.ensurePage(20, 10);
+		assert.notEqual(pre.getPageState(20)?.status, 'done');
+		const usage = (pre.exportDiagnostics() as { usage: Record<string, unknown> }).usage;
+		assert.deepEqual(usage.releaseReasons, { 'text-layer-not-rendered': 1 }, '释放要记账 —— 裸 delete 会让这一页从导出范围里消失');
+		await pre.ensurePage(20, 10);
+		assert.equal(pre.getPageState(20)?.status, 'done', '下一次抽得到就照常翻译');
+	}
+	finally {
+		pre.dispose();
+	}
+	const cur = managerFailing(5, Infinity);
+	try {
+		cur.setCurrentPage(5); // 自己发起当前页的抽取
+		await cur.ensurePage(5, 10);
+		for (let i = 0; i < 20 && cur.getPageState(5)?.status !== 'error'; i++) await new Promise(r => setTimeout(r, 5));
+		assert.equal(cur.getPageState(5)?.status, 'error', '当前页如实报可重试的错');
+		assert.equal((cur.exportDiagnostics() as { usage: Record<string, unknown> }).usage.releaseReasons, undefined, '当前页不走释放');
+	}
+	finally {
+		cur.dispose();
+	}
 });

@@ -14,13 +14,17 @@ function installFakePrefs(initial: boolean) {
 	(globalThis as Record<string, any>).Zotero = {
 		Prefs: {
 			get: (k: string) => store[k],
-			set: (k: string, v: unknown) => { store[k] = v; },
+			set: (k: string, v: unknown) => {
+				store[k] = v;
+			},
 			registerObserver: (k: string, handler: Handler) => {
 				const id = Symbol('obs');
 				observers.set(id, { key: k, handler });
 				return id;
 			},
-			unregisterObserver: (id: symbol) => { observers.delete(id); }
+			unregisterObserver: (id: symbol) => {
+				observers.delete(id);
+			}
 		}
 	};
 	return {
@@ -32,7 +36,9 @@ function installFakePrefs(initial: boolean) {
 				if (key === NS + 'debugLogging') handler(v);
 			}
 		},
-		teardown: () => { delete (globalThis as Record<string, any>).Zotero; }
+		teardown: () => {
+			delete (globalThis as Record<string, any>).Zotero;
+		}
 	};
 }
 
@@ -41,13 +47,15 @@ test('observeBoolPref: 初始按当前偏好调用一次', () => {
 	const seen: boolean[] = [];
 	const stop = observeBoolPref('debugLogging', on => seen.push(on));
 	assert.deepEqual(seen, [false], '调试关 → 初始隐藏');
-	stop(); onFalse.teardown();
+	stop();
+	onFalse.teardown();
 
 	const onTrue = installFakePrefs(true);
 	const seen2: boolean[] = [];
 	const stop2 = observeBoolPref('debugLogging', on => seen2.push(on));
 	assert.deepEqual(seen2, [true], '调试开 → 初始显示');
-	stop2(); onTrue.teardown();
+	stop2();
+	onTrue.teardown();
 });
 
 test('observeBoolPref: 偏好翻转时实时回调 (按钮随开关显隐)', () => {
@@ -57,7 +65,8 @@ test('observeBoolPref: 偏好翻转时实时回调 (按钮随开关显隐)', () 
 	p.flip(true);
 	p.flip(false);
 	assert.deepEqual(seen, [false, true, false], '初始 + 两次翻转都到达');
-	stop(); p.teardown();
+	stop();
+	p.teardown();
 });
 
 test('observeBoolPref: 清理后反注册, 之后的翻转不再回调', () => {
@@ -76,13 +85,17 @@ test('observeBoolPref: registerObserver 抛错时降级为一次性读取, 不�
 	(globalThis as Record<string, any>).Zotero = {
 		Prefs: {
 			get: () => true,
-			registerObserver: () => { throw new Error('no observer API'); },
+			registerObserver: () => {
+				throw new Error('no observer API');
+			},
 			unregisterObserver: () => {}
 		}
 	};
 	const seen: boolean[] = [];
 	let stop: () => void = () => {};
-	assert.doesNotThrow(() => { stop = observeBoolPref('debugLogging', on => seen.push(on)); });
+	assert.doesNotThrow(() => {
+		stop = observeBoolPref('debugLogging', on => seen.push(on));
+	});
 	assert.deepEqual(seen, [true], '至少初始读取生效');
 	assert.doesNotThrow(() => stop(), '清理在无观察者时也安全');
 	delete (globalThis as Record<string, any>).Zotero;

@@ -50,19 +50,9 @@ for (const pageNo of wanted) {
 		// bottom-origin). Rect 与阅读器文本层同形: [x1, y1, x2, y2] PDF 坐标。
 		const [a, b, , , e, f] = item.transform;
 		const fontSize = Math.hypot(a, b) || undefined;
-		items.push({
-			text: item.str,
-			rect: [e, f, e + (item.width || 0), f + (item.height || fontSize || 10)],
-			...(fontSize ? { fontSize } : {})
-		});
+		items.push({ text: item.str, rect: [e, f, e + (item.width || 0), f + (item.height || fontSize || 10)], ...(fontSize ? { fontSize } : {}) });
 	}
-	const out = {
-		source: basename(pdfPath),
-		page: pageNo,
-		pageWidth: viewport.width,
-		pageHeight: viewport.height,
-		items
-	};
+	const out = { source: basename(pdfPath), page: pageNo, pageWidth: viewport.width, pageHeight: viewport.height, items };
 	const file = join(outDir, `${stem}-p${pageNo}.spans.json`);
 	writeFileSync(file, JSON.stringify(out));
 	console.log(`${file}: ${items.length} span(s)`);

@@ -7,15 +7,7 @@ import type { SourceBlock } from '../../src/types/models';
 function block(
 	id: string,
 	text: string,
-	options: {
-		left?: number;
-		width?: number;
-		topY?: number;
-		lines?: number;
-		fontSize?: number;
-		type?: SourceBlock['type'];
-		isReference?: boolean;
-	} = {}
+	options: { left?: number; width?: number; topY?: number; lines?: number; fontSize?: number; type?: SourceBlock['type']; isReference?: boolean } = {}
 ): SourceBlock {
 	const left = options.left ?? 54;
 	const width = options.width ?? 240;
@@ -221,23 +213,34 @@ test('a colon at a fragment boundary does not become a paragraph break', () => {
 
 /** Horst 2024 第 5 页图 6 题注的真实几何: 内缩到 x=162, 8pt, 行距 ~10pt。 */
 function captionLine(id: string, text: string, top: number, right = 541, type: SourceBlock['type'] = 'paragraph'): SourceBlock {
-	return {
-		id, pageIndex: 0, order: 0, type,
-		sourceText: text,
-		lineRectsPdf: [[161.9, top - 8, right, top]],
-		fontSize: 8,
-		column: -1,
-		isReference: false
-	};
+	return { id, pageIndex: 0, order: 0, type, sourceText: text, lineRectsPdf: [[161.9, top - 8, right, top]], fontSize: 8, column: -1, isReference: false };
 }
 
 test('caption 聚合: 被缩进硬断段切开的图注行碎片重新并成一块', () => {
 	// 第 5 页图 6 的四块 (125 / 258 / 382 / 126 字符, y 304.9–372.9)。
 	const blocks = [
-		captionLine('c0', 'Figure 6: Images in a 7-year-old male child (same patient as in Figure 5) with shortness of breath. Noncontrast chest photon-', 372.9, 534, 'caption'),
-		captionLine('c1', 'counting detector scans (Flash + ultrahigh resolution, 120 x 0.2, 120 kV; automatic exposure control image quality index [vendor', 362.9),
-		captionLine('c2', 'term: Care keV IQ] level 29; pitch, 3.2) with reconstruction performed at 0.2 mm in (A) Bl60 kernel and QIR1, (B) Br60 kernel and', 352.9),
-		captionLine('c3', 'CT dose index was 0.59 mGy and effective dose was 0.46 mSv. QIR is quantum iterative reconstruction from Siemens Healthineers.', 342.9)
+		captionLine(
+			'c0',
+			'Figure 6: Images in a 7-year-old male child (same patient as in Figure 5) with shortness of breath. Noncontrast chest photon-',
+			372.9,
+			534,
+			'caption'
+		),
+		captionLine(
+			'c1',
+			'counting detector scans (Flash + ultrahigh resolution, 120 x 0.2, 120 kV; automatic exposure control image quality index [vendor',
+			362.9
+		),
+		captionLine(
+			'c2',
+			'term: Care keV IQ] level 29; pitch, 3.2) with reconstruction performed at 0.2 mm in (A) Bl60 kernel and QIR1, (B) Br60 kernel and',
+			352.9
+		),
+		captionLine(
+			'c3',
+			'CT dose index was 0.59 mGy and effective dose was 0.46 mSv. QIR is quantum iterative reconstruction from Siemens Healthineers.',
+			342.9
+		)
 	];
 	const out = coalesceRegions(blocks, []);
 	const captions = out.filter(b => b.type === 'caption');
@@ -254,31 +257,51 @@ test('caption 聚合: 被缩进硬断段切开的图注行碎片重新并成一�
 test('caption 聚合: 碎片在阅读序里不相邻也要归位 (正文块插在中间)', () => {
 	// 第 5 页的实况: 左栏正文 block-5 排在图注碎片之间。
 	const body: SourceBlock = {
-		id: 'body', pageIndex: 0, order: 0, type: 'paragraph',
+		id: 'body',
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
 		sourceText: '70 or 90 kV because the increased contrast of reduced tube potentials is realized with low-energy VMIs.',
-		lineRectsPdf: [[48, 194, 288, 324]], fontSize: 10, column: 0, isReference: false
+		lineRectsPdf: [[48, 194, 288, 324]],
+		fontSize: 10,
+		column: 0,
+		isReference: false
 	};
-	const out = coalesceRegions([
-		captionLine('c0', 'Figure 6: Images in a 7-year-old male child with shortness of breath. Noncontrast chest photon-', 372.9, 534, 'caption'),
-		captionLine('c1', 'counting detector scans (Flash + ultrahigh resolution, 120 x 0.2, 120 kV; automatic exposure control index [vendor', 362.9),
-		body,
-		captionLine('c2', 'term: Care keV IQ] level 29; pitch, 3.2) with reconstruction performed at 0.2 mm in (A) Bl60 kernel and QIR1.', 352.9)
-	], []);
+	const out = coalesceRegions(
+		[
+			captionLine('c0', 'Figure 6: Images in a 7-year-old male child with shortness of breath. Noncontrast chest photon-', 372.9, 534, 'caption'),
+			captionLine('c1', 'counting detector scans (Flash + ultrahigh resolution, 120 x 0.2, 120 kV; automatic exposure control index [vendor', 362.9),
+			body,
+			captionLine('c2', 'term: Care keV IQ] level 29; pitch, 3.2) with reconstruction performed at 0.2 mm in (A) Bl60 kernel and QIR1.', 352.9)
+		],
+		[]
+	);
 	const caption = out.find(b => b.type === 'caption')!;
 	assert.ok(caption.sourceText.includes('counting detector scans'));
 	assert.ok(caption.sourceText.includes('Care keV IQ'), '隔着正文块的碎片同样归位');
 	const bodyOut = out.find(b => b.id.endsWith('region-1') || b.sourceText.startsWith('70 or 90 kV'))!;
-	assert.ok(!bodyOut.sourceText.includes('counting detector scans'),
-		'正文段落不得再被图注碎片污染 (旧行为: isShard + canAbsorb 把它吞进正文)');
+	assert.ok(!bodyOut.sourceText.includes('counting detector scans'), '正文段落不得再被图注碎片污染 (旧行为: isShard + canAbsorb 把它吞进正文)');
 });
 
 test('caption 聚合不吞正文: 字号不同的下方正文段落必须留在外面', () => {
 	// 期刊正文 10pt vs 图注 8pt —— 差 20%, 超过 16% 的闸。
-	const caption = captionLine('cap', 'Figure 5: Images in a 7-year-old male child with shortness of breath who underwent noncontrast CT.', 187, 546, 'caption');
+	const caption = captionLine(
+		'cap',
+		'Figure 5: Images in a 7-year-old male child with shortness of breath who underwent noncontrast CT.',
+		187,
+		546,
+		'caption'
+	);
 	const bodyBelow: SourceBlock = {
-		id: 'body', pageIndex: 0, order: 0, type: 'paragraph',
+		id: 'body',
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
 		sourceText: 'from free-breathing examinations in young children, equivalent to modern dual-source EID CT examinations.',
-		lineRectsPdf: [[161.9, 169, 546, 177]], fontSize: 10, column: -1, isReference: false
+		lineRectsPdf: [[161.9, 169, 546, 177]],
+		fontSize: 10,
+		column: -1,
+		isReference: false
 	};
 	assert.equal(canMergeCaption(caption, bodyBelow), false, '字号跳变 = 版式边界');
 	assert.equal(coalesceRegions([caption, bodyBelow], []).length, 2);
@@ -286,11 +309,23 @@ test('caption 聚合不吞正文: 字号不同的下方正文段落必须留在�
 
 test('caption 聚合不吞正文: 横向跨出图注范围的块必须留在外面', () => {
 	// 图注内缩到 x=162; 正文栏从 x=48 起排, 落在图注跨度之外。
-	const caption = captionLine('cap', 'Figure 6: Images in a 7-year-old male child with shortness of breath. Noncontrast chest photon-', 372.9, 534, 'caption');
+	const caption = captionLine(
+		'cap',
+		'Figure 6: Images in a 7-year-old male child with shortness of breath. Noncontrast chest photon-',
+		372.9,
+		534,
+		'caption'
+	);
 	const otherColumn: SourceBlock = {
-		id: 'other', pageIndex: 0, order: 0, type: 'paragraph',
+		id: 'other',
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
 		sourceText: 'entially use 120 kV over 70 or 90 kV because the increased contrast of reduced tube potentials.',
-		lineRectsPdf: [[48, 354.9, 288, 362.9]], fontSize: 8, column: -1, isReference: false
+		lineRectsPdf: [[48, 354.9, 288, 362.9]],
+		fontSize: 8,
+		column: -1,
+		isReference: false
 	};
 	assert.equal(canMergeCaption(caption, otherColumn), false, '起点在图注左边 → 不是它的续行');
 });
@@ -316,7 +351,6 @@ test('caption 聚合有边界: 行距超过一行的量级就不是续行', () =
 	assert.equal(canMergeCaption(caption, farBelow), false, '53pt 的落差是段间距, 不是行距');
 });
 
-
 // ---- 3.1.8: b 带段落组时,组边界不能丢 (CAD-RADS 2022 p12 / p16 真机) ----------
 //
 // 碎片吸收与图注归位都会把一个已经合并过、自带 `\n\n` 组边界的区域当 b 传给 mergeTwo。
@@ -326,7 +360,12 @@ test('3.1.8:mergeTwo 接一个多组的 b —— 首组续进 a 末组,其余组
 	const size = 8.5;
 	const opening = block('a', 'I+ will be added to CAD-RADS. If no ischemia is detected then the', { lines: 2, fontSize: size, width: 474 });
 	// 第三行以小写开头、句号结尾;标签紧接在它下一行(同一行距)。
-	const shard = block('s', 'modifier I- will be added. Modifier I indicates borderline ischemia.', { lines: 1, fontSize: size, topY: 700 - 2 * size * 1.3, width: 70 });
+	const shard = block('s', 'modifier I- will be added. Modifier I indicates borderline ischemia.', {
+		lines: 1,
+		fontSize: size,
+		topY: 700 - 2 * size * 1.3,
+		width: 70
+	});
 	// 真机几何:标签的行距比正文大一截(行间空 9.65pt),句号 + 空行 → 段落边界。
 	const label = block('l', 'CCTA (Stenosis)', { lines: 1, fontSize: size, topY: 700 - 2 * size * 1.3 - size - 9.65, width: 60 });
 	const tail = mergeTwo(shard, label);
@@ -346,8 +385,16 @@ test('3.1.8:mergeTwo 接一个多组的 b —— 首组续进 a 末组,其余组
 test('a body continuation set larger than a figure legend above it is not absorbed (4.9)', () => {
 	// 7pt legend column ending in a comma; 8.5pt body text continues from the
 	// previous page, so it opens in lowercase and looks like a torn-off shard.
-	const legend = block('legend', 'The 8-month follow-up angiography demonstrated increased caliber and number of collateral vessels (arrowheads),', { topY: 440, lines: 5, fontSize: 7 });
-	const body = block('body', 'bilateral ICA disease. In patients with chronic ICA occlusion, collateral pathways can also involve anastomoses.', { topY: 386, lines: 4, fontSize: 8.5 });
+	const legend = block('legend', 'The 8-month follow-up angiography demonstrated increased caliber and number of collateral vessels (arrowheads),', {
+		topY: 440,
+		lines: 5,
+		fontSize: 7
+	});
+	const body = block('body', 'bilateral ICA disease. In patients with chronic ICA occlusion, collateral pathways can also involve anastomoses.', {
+		topY: 386,
+		lines: 4,
+		fontSize: 8.5
+	});
 	const regions = coalesceRegions([legend, body]);
 	assert.equal(regions.length, 2, 'legend and body stay separate regions');
 	assert.ok(regions[1]!.sourceText.startsWith('bilateral ICA disease.'));

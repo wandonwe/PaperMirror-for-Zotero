@@ -52,11 +52,7 @@ export function zhCharCount(text: string): number {
  * 用于 copy-dominance 比较 — 标点/空白差异不该掩盖"就是抄的原文"。
  */
 export function normalizedSurface(text: string): string {
-	return (text || '')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, ' ')
-		.trim()
-		.replace(/\s+/g, ' ');
+	return (text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
 
 /**
@@ -177,10 +173,7 @@ export function looksLikeAuthorNameList(text: string): boolean {
 		return false;
 	}
 	const normalized = cleaned.replace(/ and /g, ', ');
-	const segments = normalized
-		.split(/,|;|\band\b/)
-		.map(s => s.replace(/^[\s*†‡§,;]+|[\s*†‡§,;]+$/g, ''))
-		.filter(Boolean);
+	const segments = normalized.split(/,|;|\band\b/).map(s => s.replace(/^[\s*†‡§,;]+|[\s*†‡§,;]+$/g, '')).filter(Boolean);
 	if (segments.length < 3) {
 		return false;
 	}

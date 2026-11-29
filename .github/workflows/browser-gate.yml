@@ -9,14 +9,8 @@ name: Browser gate
 
 on:
   workflow_dispatch:
+  # 5.2: every pull request — the enforced job is a required check for main.
   pull_request:
-    paths:
-      - src/ui/**
-      - src/reader/**
-      - tests/browser/**
-      - tests/fixtures/regression/**
-      - scripts/browser-gate.mjs
-      - .github/workflows/browser-gate.yml
 
 jobs:
   gate:
@@ -26,12 +20,15 @@ jobs:
         include:
           # Enforced: Firefox on macOS is the closest stand-in for Zotero on a Mac.
           # 417 shown blocks and no clipped pixel at 4.10.1; raise, never lower.
-          - { os: macos-latest, browser: firefox, args: '--min-committed 417 --max-clipped-pixels 0' }
-          - { os: macos-latest, browser: firefox, args: '--bleed 0.0625 --tie 0.05' }
-          - { os: ubuntu-latest, browser: firefox, args: '' }
-          - { os: ubuntu-latest, browser: chromium, args: '' }
+          # 5.2: also every scene at its own floor and every browser check passing;
+          # known exceptions, each with a reason and an expiry: tests/browser/gate/allowlist.json.
+          - { label: enforced-macos-firefox, os: macos-latest, browser: firefox, args: '--min-committed 417 --max-clipped-pixels 0 --enforce-floors --enforce-suite' }
+          - { label: tuned-macos-firefox, os: macos-latest, browser: firefox, args: '--bleed 0.0625 --tie 0.05' }
+          - { label: linux-firefox, os: ubuntu-latest, browser: firefox, args: '' }
+          - { label: linux-chromium, os: ubuntu-latest, browser: chromium, args: '' }
     runs-on: ${{ matrix.os }}
-    name: ${{ matrix.browser }} on ${{ matrix.os }} ${{ matrix.args }}
+    # Stable names: the enforced one is a required status check on main.
+    name: gate (${{ matrix.label }})
     steps:
       - uses: actions/checkout@v4
 

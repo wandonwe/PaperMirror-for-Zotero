@@ -18,7 +18,9 @@ test('polyfill signal starts unaborted and fires listeners on abort', () => {
 test('removeEventListener works and throwIfAborted throws after abort', () => {
 	const controller = new PMAbortController();
 	let fired = 0;
-	const listener = (): void => { fired++; };
+	const listener = (): void => {
+		fired++;
+	};
 	controller.signal.addEventListener('abort', listener);
 	controller.signal.removeEventListener('abort', listener);
 	controller.abort(new Error('stop'));

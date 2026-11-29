@@ -26,8 +26,14 @@ const TGT = '光子计数 CT 提升了空间分辨率。';
 
 function block(id: string, over: Partial<SourceBlock> = {}): SourceBlock {
 	return {
-		id, pageIndex: 0, order: 0, readingIndex: 0, type: 'paragraph', sourceText: SRC,
-		boundingBox: { x: 10, y: 20, width: 100, height: 40 }, column: 0,
+		id,
+		pageIndex: 0,
+		order: 0,
+		readingIndex: 0,
+		type: 'paragraph',
+		sourceText: SRC,
+		boundingBox: { x: 10, y: 20, width: 100, height: 40 },
+		column: 0,
 		...over
 	} as SourceBlock;
 }
@@ -48,13 +54,10 @@ test('逐项全等 → matched;并写明坐标容差 (2.8.7 P2)', () => {
 
 test('四项可变输入任一已知变化 → unverifiable,哪怕逐项全等 (2.8.7 P2)', () => {
 	const same = [block('b0')];
-	const reasons: UnverifiableReason[] = [
-		'body-font-size-changed', 'references-state-unknown', 'prefs-changed', 'extract-path-changed'
-	];
+	const reasons: UnverifiableReason[] = ['body-font-size-changed', 'references-state-unknown', 'prefs-changed', 'extract-path-changed'];
 	for (const reason of reasons) {
 		const check = checkStructure(same, [block('b0')], { inputsChanged: [reason] });
-		assert.equal(check.structureMatch, 'unverifiable',
-			`${reason}: 输入变了,全等也只是碰巧,不许写 matched`);
+		assert.equal(check.structureMatch, 'unverifiable', `${reason}: 输入变了,全等也只是碰巧,不许写 matched`);
 		assert.deepEqual(check.unverifiableReasons, [reason]);
 		assert.equal(check.mismatchKinds, undefined, '不可核时不该给出分类计数 —— 那会让人以为比过了');
 	}
@@ -72,16 +75,14 @@ test('留存结构已被淘汰或从未留存 → unverifiable (2.8.7 P2)', () =
 // ---- 2. 比对哪些字段 ---------------------------------------------------------
 
 test('比对不止 id 与原文哈希: 六类差异各自成一类 (2.8.7 P2)', () => {
-	const stored = [
-		block('b0'), block('b1'), block('b2'), block('b3'), block('b4'), block('b5')
-	];
+	const stored = [block('b0'), block('b1'), block('b2'), block('b3'), block('b4'), block('b5')];
 	const rebuilt = [
-		block('b0', { type: 'heading' }),                                        // type
-		block('b1', { boundingBox: { x: 40, y: 20, width: 100, height: 40 } }),  // box
-		block('b2', { readingIndex: 9 }),                                        // 阅读序
-		block('b3', { tableRow: 2, tableCol: 1 }),                               // 表格行列
-		block('b4', { translationMode: 'preserve' }),                            // 翻译模式
-		block('b5', { sourceText: `${SRC} Extra sentence.` })                    // 原文
+		block('b0', { type: 'heading' }), // type
+		block('b1', { boundingBox: { x: 40, y: 20, width: 100, height: 40 } }), // box
+		block('b2', { readingIndex: 9 }), // 阅读序
+		block('b3', { tableRow: 2, tableCol: 1 }), // 表格行列
+		block('b4', { translationMode: 'preserve' }), // 翻译模式
+		block('b5', { sourceText: `${SRC} Extra sentence.` }) // 原文
 	];
 	const check = checkStructure(stored, rebuilt);
 	assert.equal(check.structureMatch, 'mismatched');
@@ -96,11 +97,9 @@ test('比对不止 id 与原文哈希: 六类差异各自成一类 (2.8.7 P2)', 
 });
 
 test('表格行与表格列各自都要比 —— 只比其中一个,错行的表就混进语料了 (2.8.7 P2)', () => {
-	const rowOnly = checkStructure([block('b0', { tableRow: 0, tableCol: 3 })],
-		[block('b0', { tableRow: 5, tableCol: 3 })]);
+	const rowOnly = checkStructure([block('b0', { tableRow: 0, tableCol: 3 })], [block('b0', { tableRow: 5, tableCol: 3 })]);
 	assert.equal(rowOnly.mismatchKinds!.tableCell, 1, '只有行号变了也是差异');
-	const colOnly = checkStructure([block('b0', { tableRow: 2, tableCol: 0 })],
-		[block('b0', { tableRow: 2, tableCol: 4 })]);
+	const colOnly = checkStructure([block('b0', { tableRow: 2, tableCol: 0 })], [block('b0', { tableRow: 2, tableCol: 4 })]);
 	assert.equal(colOnly.mismatchKinds!.tableCell, 1, '只有列号变了也是差异');
 });
 
@@ -111,9 +110,7 @@ test('换了栏算阅读序差异 —— 文字一样但被切到另一栏,语�
 });
 
 test('缺块与多块分开数 (2.8.7 P2)', () => {
-	const check = checkStructure(
-		[block('b0'), block('b1'), block('b2')],
-		[block('b0'), block('bX'), block('bY')]);
+	const check = checkStructure([block('b0'), block('b1'), block('b2')], [block('b0'), block('bX'), block('bY')]);
 	assert.equal(check.mismatchKinds!.missing, 2, '留存里有、重建里没有');
 	assert.equal(check.mismatchKinds!.extra, 2, '重建里多出来的');
 	assert.equal(check.structureMatch, 'mismatched');
@@ -168,8 +165,7 @@ test('首行自我声明含原文,且 spans 政策写进文件 (2.8.7 P2)', asyn
 	const sink = new MemorySink();
 	await writeCorpusJsonl(sink, sourceOf());
 	const manifest = sink.parsed()[0]!;
-	assert.equal(Object.keys(manifest)[0], 'CONTAINS_SOURCE_TEXT',
-		'自我声明必须是第一个字段 —— 打开文件第一眼就该知道手里是什么');
+	assert.equal(Object.keys(manifest)[0], 'CONTAINS_SOURCE_TEXT', '自我声明必须是第一个字段 —— 打开文件第一眼就该知道手里是什么');
 	assert.equal(manifest.CONTAINS_SOURCE_TEXT, true);
 	assert.equal(manifest.content, 'corpus');
 	assert.equal(manifest.spansPolicy, 're-extracted-at-export');
@@ -180,13 +176,10 @@ test('首行自我声明含原文,且 spans 政策写进文件 (2.8.7 P2)', asyn
 test('spans 恒标 re-extracted —— 匹配也不升格 (2.8.7 P2)', async () => {
 	for (const match of ['matched', 'mismatched', 'unverifiable'] as const) {
 		const sink = new MemorySink();
-		await writeCorpusJsonl(sink, sourceOf({
-			readPage: () => record({ check: { structureMatch: match, blocksCompared: 1 } })
-		}));
+		await writeCorpusJsonl(sink, sourceOf({ readPage: () => record({ check: { structureMatch: match, blocksCompared: 1 } }) }));
 		const page = sink.parsed().find(r => r.kind === 'page')!;
 		const availability = page.availability as Record<string, string>;
-		assert.equal(availability.spans, 're-extracted',
-			`${match}: spans 没被留存过,任何情况下都不能声称它是当时那一份`);
+		assert.equal(availability.spans, 're-extracted', `${match}: spans 没被留存过,任何情况下都不能声称它是当时那一份`);
 	}
 });
 
@@ -194,9 +187,7 @@ test('结构不匹配: 写出器就地扣下译文,并数得出来 (2.8.7 P2)', 
 	for (const match of ['mismatched', 'unverifiable'] as const) {
 		const sink = new MemorySink();
 		// 数据源**给了**译文 —— 把关的是写出器,不是数据源的自觉。
-		const result = await writeCorpusJsonl(sink, sourceOf({
-			readPage: () => record({ check: { structureMatch: match, blocksCompared: 1 } })
-		}));
+		const result = await writeCorpusJsonl(sink, sourceOf({ readPage: () => record({ check: { structureMatch: match, blocksCompared: 1 } }) }));
 		const page = sink.parsed().find(r => r.kind === 'page')!;
 		assert.equal((page.availability as Record<string, string>).translations, 'missing:structure-mismatch');
 		assert.ok(!('translations' in page), `${match}: 照 id 贴译文会产出"看起来对齐、其实错位"的语料,比缺失更糟`);
@@ -212,16 +203,16 @@ test('结构不匹配: 写出器就地扣下译文,并数得出来 (2.8.7 P2)', 
 
 test('匹配的页才带译文,并记明来路 (2.8.7 P2)', async () => {
 	const sink = new MemorySink();
-	const result = await writeCorpusJsonl(sink, sourceOf({
-		scope: scopeOf(2),
-		readPage: (pageIndex) => record(pageIndex === 0
-			? { translationSource: 'live' }
-			: { translationSource: 'restored-from-cache' })
-	}));
+	const result = await writeCorpusJsonl(
+		sink,
+		sourceOf({
+			scope: scopeOf(2),
+			readPage: (pageIndex) => record(pageIndex === 0 ? { translationSource: 'live' } : { translationSource: 'restored-from-cache' })
+		})
+	);
 	const pages = sink.parsed().filter(r => r.kind === 'page');
 	assert.equal((pages[0]!.availability as Record<string, string>).translations, 'live');
-	assert.equal((pages[1]!.availability as Record<string, string>).translations, 'restored-from-cache',
-		'从页缓存复原的译文要与内存里的分开标');
+	assert.equal((pages[1]!.availability as Record<string, string>).translations, 'restored-from-cache', '从页缓存复原的译文要与内存里的分开标');
 	assert.ok(JSON.stringify(pages[0]).includes(TGT));
 	assert.equal(result.translationsAttached, 2);
 	assert.equal(result.translationsWithheld, 0);
@@ -229,9 +220,7 @@ test('匹配的页才带译文,并记明来路 (2.8.7 P2)', async () => {
 
 test('匹配但没译文: 记具体原因,不冒充结构不匹配 (2.8.7 P2)', async () => {
 	const sink = new MemorySink();
-	const result = await writeCorpusJsonl(sink, sourceOf({
-		readPage: () => record({ translations: null, translationsMissing: 'missing:cache-miss' })
-	}));
+	const result = await writeCorpusJsonl(sink, sourceOf({ readPage: () => record({ translations: null, translationsMissing: 'missing:cache-miss' }) }));
 	const page = sink.parsed().find(r => r.kind === 'page')!;
 	assert.equal((page.availability as Record<string, string>).translations, 'missing:cache-miss');
 	assert.equal(result.translationsWithheld, 0, '本来就没有,不算被扣下');
@@ -240,15 +229,12 @@ test('匹配但没译文: 记具体原因,不冒充结构不匹配 (2.8.7 P2)', 
 test('三态计数进 result —— 任何一页的任何一维缺失都数得出来 (2.8.7 P2)', async () => {
 	const sink = new MemorySink();
 	const states = ['matched', 'mismatched', 'unverifiable', 'matched'] as const;
-	const result = await writeCorpusJsonl(sink, sourceOf({
-		scope: scopeOf(4),
-		readPage: (pageIndex) => record({
-			check: { structureMatch: states[pageIndex]!, blocksCompared: 1 }
-		})
-	}));
+	const result = await writeCorpusJsonl(
+		sink,
+		sourceOf({ scope: scopeOf(4), readPage: (pageIndex) => record({ check: { structureMatch: states[pageIndex]!, blocksCompared: 1 } }) })
+	);
 	assert.deepEqual(result.structureMatch, { 'as-translated': 0, matched: 2, mismatched: 1, unverifiable: 1 });
-	assert.deepEqual((sink.parsed().at(-1)!).structureMatch,
-		{ 'as-translated': 0, matched: 2, mismatched: 1, unverifiable: 1 });
+	assert.deepEqual((sink.parsed().at(-1)!).structureMatch, { 'as-translated': 0, matched: 2, mismatched: 1, unverifiable: 1 });
 });
 
 test('探针未采样标 not-sampled,且不阻止导出 (2.8.7 P2)', async () => {
@@ -261,15 +247,18 @@ test('探针未采样标 not-sampled,且不阻止导出 (2.8.7 P2)', async () =>
 
 test('某页读失败照样出一行并被数出来 (2.8.7 P2)', async () => {
 	const sink = new MemorySink();
-	const result = await writeCorpusJsonl(sink, sourceOf({
-		scope: scopeOf(3),
-		readPage: (pageIndex) => {
-			if (pageIndex === 1) {
-				throw new Error('/Users/someone/Papers/unpublished.pdf is gone');
+	const result = await writeCorpusJsonl(
+		sink,
+		sourceOf({
+			scope: scopeOf(3),
+			readPage: (pageIndex) => {
+				if (pageIndex === 1) {
+					throw new Error('/Users/someone/Papers/unpublished.pdf is gone');
+				}
+				return record();
 			}
-			return record();
-		}
-	}));
+		})
+	);
 	const pages = sink.parsed().filter(r => r.kind === 'page');
 	assert.equal(pages.length, 3, '不能静默漏页');
 	assert.equal((pages[1]!.availability as Record<string, string>).spans, 'missing:read-failed');
@@ -292,18 +281,14 @@ test('语料文件同样遵守 P1 的骨架: 末行 result、逐行追加、拒�
 
 test('内存里的原件带译文,且不需要"核对" (2.8.12 真机修正)', async () => {
 	const sink = new MemorySink();
-	const result = await writeCorpusJsonl(sink, sourceOf({
-		readPage: () => record({
-			blocksSource: 'live',
-			check: { structureMatch: 'as-translated', blocksCompared: 1 }
-		})
-	}));
+	const result = await writeCorpusJsonl(
+		sink,
+		sourceOf({ readPage: () => record({ blocksSource: 'live', check: { structureMatch: 'as-translated', blocksCompared: 1 } }) })
+	);
 	const page = sink.parsed().find(r => r.kind === 'page')!;
-	assert.equal((page.availability as Record<string, string>).blocks, 'live',
-		'如实报来路: 这不是重建的近似,是翻译当时用的那份');
+	assert.equal((page.availability as Record<string, string>).blocks, 'live', '如实报来路: 这不是重建的近似,是翻译当时用的那份');
 	assert.equal(page.structureMatch, 'as-translated');
-	assert.ok(JSON.stringify(page).includes(TGT),
-		'原件与译文同源同 id,对齐是定义上成立的 —— 不该被"结构不匹配"扣下');
+	assert.ok(JSON.stringify(page).includes(TGT), '原件与译文同源同 id,对齐是定义上成立的 —— 不该被"结构不匹配"扣下');
 	assert.equal(result.translationsAttached, 1);
 	assert.equal(result.translationsWithheld, 0);
 	assert.deepEqual(result.blocksBySource, { live: 1, 're-extracted': 0, archived: 0, missing: 0 });
@@ -314,19 +299,20 @@ test('一块都没重建出来: 标 missing,不拿空数组冒充"重解析过�
 	// 导出时早翻过去了 —— 重解析拿到 0 块。旧版把它标成 're-extracted' + 空数组,
 	// 读的人会以为"这页真的没内容"。
 	const sink = new MemorySink();
-	const result = await writeCorpusJsonl(sink, sourceOf({
-		readPage: () => record({
-			blocks: [],
-			blocksSource: 're-extracted',
-			blocksMissing: 'missing:not-rendered',
-			check: {
-				structureMatch: 'unverifiable', blocksCompared: 0,
-				unverifiableReasons: ['re-extraction-unavailable']
-			},
-			translations: null,
-			translationsMissing: 'missing:evicted'
+	const result = await writeCorpusJsonl(
+		sink,
+		sourceOf({
+			readPage: () =>
+				record({
+					blocks: [],
+					blocksSource: 're-extracted',
+					blocksMissing: 'missing:not-rendered',
+					check: { structureMatch: 'unverifiable', blocksCompared: 0, unverifiableReasons: ['re-extraction-unavailable'] },
+					translations: null,
+					translationsMissing: 'missing:evicted'
+				})
 		})
-	}));
+	);
 	const page = sink.parsed().find(r => r.kind === 'page')!;
 	assert.equal((page.availability as Record<string, string>).blocks, 'missing:not-rendered');
 	assert.deepEqual(page.unverifiableReasons, ['re-extraction-unavailable']);
@@ -337,24 +323,29 @@ test('一块都没重建出来: 标 missing,不拿空数组冒充"重解析过�
 test('result 里数得出这份语料有多少是原件 (2.8.12 真机修正)', async () => {
 	const sink = new MemorySink();
 	const kinds = ['live', 're-extracted', 'missing', 'live'] as const;
-	const result = await writeCorpusJsonl(sink, sourceOf({
-		scope: scopeOf(4),
-		readPage: (pageIndex) => {
-			const kind = kinds[pageIndex]!;
-			if (kind === 'live') {
-				return record({ blocksSource: 'live', check: { structureMatch: 'as-translated', blocksCompared: 1 } });
+	const result = await writeCorpusJsonl(
+		sink,
+		sourceOf({
+			scope: scopeOf(4),
+			readPage: (pageIndex) => {
+				const kind = kinds[pageIndex]!;
+				if (kind === 'live') {
+					return record({ blocksSource: 'live', check: { structureMatch: 'as-translated', blocksCompared: 1 } });
+				}
+				if (kind === 'missing') {
+					return record({
+						blocks: [],
+						blocksSource: 're-extracted',
+						blocksMissing: 'missing:not-rendered',
+						check: { structureMatch: 'unverifiable', blocksCompared: 0 },
+						translations: null
+					});
+				}
+				return record({ check: { structureMatch: 'unverifiable', blocksCompared: 0 }, translations: null });
 			}
-			if (kind === 'missing') {
-				return record({
-					blocks: [], blocksSource: 're-extracted', blocksMissing: 'missing:not-rendered',
-					check: { structureMatch: 'unverifiable', blocksCompared: 0 }, translations: null
-				});
-			}
-			return record({ check: { structureMatch: 'unverifiable', blocksCompared: 0 }, translations: null });
-		}
-	}));
-	assert.deepEqual(result.blocksBySource, { live: 2, 're-extracted': 1, archived: 0, missing: 1 },
-		'一眼看出多少是原件、多少是重建、多少压根没有');
+		})
+	);
+	assert.deepEqual(result.blocksBySource, { live: 2, 're-extracted': 1, archived: 0, missing: 1 }, '一眼看出多少是原件、多少是重建、多少压根没有');
 	assert.deepEqual((sink.parsed().at(-1)!).blocksBySource, { live: 2, 're-extracted': 1, archived: 0, missing: 1 });
 	assert.equal(result.structureMatch['as-translated'], 2);
 });
@@ -363,8 +354,7 @@ test('manifest 说清 spans 与重解析都依赖文本层 (2.8.12 真机修正)
 	const sink = new MemorySink();
 	await writeCorpusJsonl(sink, sourceOf());
 	const note = String(sink.parsed()[0]!.note);
-	assert.match(note, /文本层只对当前渲染着的页存在/,
-		'读的人要知道 missing:not-rendered 是怎么来的,不然会以为文档半边是空的');
+	assert.match(note, /文本层只对当前渲染着的页存在/, '读的人要知道 missing:not-rendered 是怎么来的,不然会以为文档半边是空的');
 	assert.match(note, /as-translated/, 'as-translated 是最强的一档,要在说明里点出来');
 });
 
@@ -373,53 +363,54 @@ test('manifest 说清 spans 与重解析都依赖文本层 (2.8.12 真机修正)
 test('导出期间不发翻译请求,不碰缓存写入 (结构性回归闸, 2.8.7)', () => {
 	for (const file of ['src/export/corpusJsonl.ts', 'src/export/structureMatch.ts', 'src/export/jsonlWriter.ts']) {
 		const src = readFileSync(join(process.cwd(), file), 'utf8');
-		assert.ok(!/translateRequest|httpJSON|fetch\(|writeCache|writePage\(/.test(src),
-			`${file}: 导出只读不写,更不发请求`);
+		assert.ok(!/translateRequest|httpJSON|fetch\(|writeCache|writePage\(/.test(src), `${file}: 导出只读不写,更不发请求`);
 	}
 	// 扣译文这条闸必须在写出器里 —— 交给数据源自觉,迟早有一条路径漏掉。
 	const corpus = readFileSync(join(process.cwd(), 'src/export/corpusJsonl.ts'), 'utf8');
 	assert.ok(/const allowed = mayAttachTranslations\(record\.check\);/.test(corpus));
-	assert.ok(/\.\.\.\(attach \? \{ translations: record\.translations \} : \{\}\)/.test(corpus),
-		'译文只在 attach 为真时才进文件');
+	assert.ok(/\.\.\.\(attach \? \{ translations: record\.translations \} : \{\}\)/.test(corpus), '译文只在 attach 为真时才进文件');
 });
 
 test('宿主接线: 内存里有原件就用原件,没有才重解析 (结构性回归闸, 2.8.12 真机修正)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
 	const start = src.indexOf('readPage: async (pageIndex: number): Promise<CorpusPageRecord>');
 	assert.ok(start > 0, '找不到语料的 readPage');
-	const body = src.slice(start, src.indexOf('pin: (pageIndex: number) => { this.exportPins.add(pageIndex); }', start));
+	const body = src.slice(start, src.indexOf('pin: (pageIndex: number) =>', start));
 
 	// 1. 最短路径优先: 没被淘汰的页,内存里那份就是翻译当时用的结构。
 	const live = body.indexOf('if (state && state.blocks.length) {');
 	const reExtract = body.indexOf('await this.extractor.extractPage(pageIndex)');
-	assert.ok(live > 0 && live < reExtract,
-		'内存里有原件就直接用 —— 重解析是退路,不是首选');
-	assert.ok(/blocks: JSON\.parse\(JSON\.stringify\(state\.blocks\)\) as SourceBlock\[\],\s*\n\s*blocksSource: 'live',\s*\n\s*check: \{ structureMatch: 'as-translated'/.test(body),
-		'原件要标 as-translated: 它就是那份结构,不是"重建得一样"');
+	assert.ok(live > 0 && live < reExtract, '内存里有原件就直接用 —— 重解析是退路,不是首选');
+	assert.ok(
+		/blocks: JSON\.parse\(JSON\.stringify\(state\.blocks\)\) as SourceBlock\[\],\s*\n\s*blocksSource: 'live',\s*\n\s*check: \{ structureMatch: 'as-translated'/
+			.test(body),
+		'原件要标 as-translated: 它就是那份结构,不是"重建得一样"'
+	);
 
 	// 2. 退路仍然走与翻译相同的流水线,并且先查四项可变输入。
-	assert.ok(/const rebuilt = await this\.extractor\.extractPage\(pageIndex\);/.test(body),
-		'重解析必须直接调 extractor.extractPage —— 不能另写一份"检查用的解析"');
-	assert.ok(/const inputsChanged = changedExtractInputs\(before, \{/.test(body)
-		&& /checkStructure\(null, rebuilt, \{ inputsChanged \}\)/.test(body),
-		'四项可变输入必须先查,而且查出来的结果要真的喂给 checkStructure;'
-		+ '被卸过的页没有留存结构可比,对照侧只能传 null');
+	assert.ok(
+		/const rebuilt = await this\.extractor\.extractPage\(pageIndex\);/.test(body),
+		'重解析必须直接调 extractor.extractPage —— 不能另写一份"检查用的解析"'
+	);
+	assert.ok(
+		/const inputsChanged = changedExtractInputs\(before, \{/.test(body) && /checkStructure\(null, rebuilt, \{ inputsChanged \}\)/.test(body),
+		'四项可变输入必须先查,而且查出来的结果要真的喂给 checkStructure;' + '被卸过的页没有留存结构可比,对照侧只能传 null'
+	);
 
 	// 3. 一块都没重建出来 ≠ 这页没内容。
-	assert.ok(/if \(!rebuilt\.length\) \{/.test(body)
-		&& /blocksMissing: 'missing:not-rendered'/.test(body)
-		&& /unverifiableReasons: \['re-extraction-unavailable'\]/.test(body),
-		'重解析拿不到块要如实说是"文本层不在",不能拿空数组冒充"重解析过了,这页就是空的"');
+	assert.ok(
+		/if \(!rebuilt\.length\) \{/.test(body)
+			&& /blocksMissing: 'missing:not-rendered'/.test(body)
+			&& /unverifiableReasons: \['re-extraction-unavailable'\]/.test(body),
+		'重解析拿不到块要如实说是"文本层不在",不能拿空数组冒充"重解析过了,这页就是空的"'
+	);
 
-	assert.ok(/spansMissing: 'missing:not-rendered'/.test(body),
-		'没渲染过的页拿不到文本层 —— 不拿重建结构冒充 spans');
+	assert.ok(/spansMissing: 'missing:not-rendered'/.test(body), '没渲染过的页拿不到文本层 —— 不拿重建结构冒充 spans');
 	assert.ok(!/translateRequest|retranslate|ensurePage/.test(body), '导出绝不发起翻译');
 
 	// 译文来路三分,缺失原因分开说。
 	const translations = src.slice(src.indexOf('private async corpusTranslations('), src.indexOf('private pageSpans('));
-	assert.ok(/translationSource: 'live'/.test(translations)
-		&& /translationSource: 'restored-from-cache'/.test(translations));
-	assert.ok(/state\.evicted \? 'missing:evicted' : 'missing:cache-miss'/.test(translations),
-		'"被卸了且缓存没有"与"从没缓存过"是两回事');
+	assert.ok(/translationSource: 'live'/.test(translations) && /translationSource: 'restored-from-cache'/.test(translations));
+	assert.ok(/state\.evicted \? 'missing:evicted' : 'missing:cache-miss'/.test(translations), '"被卸了且缓存没有"与"从没缓存过"是两回事');
 	assert.ok(/'missing:never-processed'/.test(translations));
 });

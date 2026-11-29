@@ -4,6 +4,7 @@
  * provider payload: display/source blocks and their geometries remain intact.
  */
 import type { PlaceholderEntry, TranslationRequest, TranslationResponse } from '../types/models';
+import { abbreviation } from './sentenceBoundaries';
 
 type Block = TranslationRequest['blocks'][number];
 type Unit = NonNullable<Block['continuationUnit']>;
@@ -18,22 +19,6 @@ const MAX_EXTRA_CHARS = 16000;
 const MAX_CONTEXT_CHARS = 1800;
 const MAX_UNIT_CHARS = 4800;
 const CLOSERS = /[)\]}'"”’»」』⁰¹²³⁴⁵⁶⁷⁸⁹\uFFFC]/;
-const SENTENCE_STARTER = /^(?:A|An|The|This|That|These|Those|It|We|They|He|She|Our|However|Therefore|Furthermore|Moreover|Nevertheless|In|For|After|Before|When|No|Neither|All|There|Both|Each|Results|Methods|Conclusions?|Discussion)\b/;
-
-function abbreviation(text: string, index: number, end: number): boolean {
-	const after = text.slice(end).trimStart(), before = text.slice(0, index + 1);
-	if (!after) return false;
-	if (/^[A-Za-z]\./.test(text.slice(index + 1))) return true;
-	if (/\b(?:i\.e|e\.g|viz|cf|vs|resp)\.$/i.test(before)) return true;
-	if (/\b(?:figs?|eqs?|refs?|secs?|vols?|nos?|pp?|chaps?|arts?|apps?|suppl)\.$/i.test(before)
-		&& /^[([]?(?:[A-Z]?\d|[IVX]+\b|[A-Z]\b)/.test(after)) return true;
-	const name = !SENTENCE_STARTER.test(after)
-		&& /^(?:(?:[A-Z]\.)\s*)*(?:[A-Z][\p{Ll}\p{M}'’\-]+|(?:van|von|de|del|da|di)\s+[A-Z][\p{Ll}\p{M}'’\-]+)/u.test(after);
-	if (name && (/\b(?:Dr|Mr|Mrs|Ms|Prof|Sr|Jr|St)\.$/i.test(before) || /\b[A-Z]\.$/.test(before))) return true;
-	return /^[\p{Ll}\p{N},;:]/u.test(after)
-		&& (/\b(?:et\s+al|etc|approx|ca|Inc|Ltd|Co|Ph\.D|M\.D|B\.Sc|M\.Sc|D\.Phil)\.$/i.test(before)
-			|| /(?:\b[A-Za-z]\.){2,}$/.test(before));
-}
 
 /** Map readable characters back to atomic PM tokens and balanced style tags. */
 function visibleCharacters(text: string): VisibleChar[] | null {
@@ -54,7 +39,10 @@ function visibleCharacters(text: string): VisibleChar[] | null {
 			else if (/^⟦\/[bi]⟧$/.test(token)) {
 				if (stack.pop() !== token[2]) return null;
 				const prior = out[out.length - 1];
-				if (prior) { prior.end = end + 1; prior.depth = stack.length; }
+				if (prior) {
+					prior.end = end + 1;
+					prior.depth = stack.length;
+				}
 			}
 			else return null;
 			i = end + 1;
@@ -132,8 +120,7 @@ function rawPart(text: string, entries: PlaceholderEntry[] | undefined): RawPart
 	const byToken = new Map<string, PlaceholderEntry>();
 	for (const entry of entries ?? []) {
 		if (!tokens.has(entry.token)) continue;
-		if (!/^⟦PM\d+⟧$/.test(entry.token) || typeof entry.original !== 'string'
-			|| !entry.original || byToken.has(entry.token)) return null;
+		if (!/^⟦PM\d+⟧$/.test(entry.token) || typeof entry.original !== 'string' || !entry.original || byToken.has(entry.token)) return null;
 		byToken.set(entry.token, entry);
 	}
 	if ([...tokens].some(token => !byToken.has(token))) return null;
@@ -147,50 +134,66 @@ function identity(request: TranslationRequest): { request: TranslationRequest; r
 }
 
 /** Bounded, one-request planning; it does not call a provider or create retries. */
-export function planContinuationRequest(request: TranslationRequest): {
-	request: TranslationRequest;
-	restore(response: TranslationResponse): TranslationResponse;
-} {
-	if (!request.blocks.some(b => b.continuationContext?.before || b.continuationContext?.after)
-		|| request.blocks.some(b => b.continuationUnit) || request.blocks.length > MAX_FLAT_BLOCKS) return identity(request);
+export function planContinuationRequest(
+	request: TranslationRequest
+): { request: TranslationRequest; restore(response: TranslationResponse): TranslationResponse } {
+	if (
+		!request.blocks.some(b => b.continuationContext?.before || b.continuationContext?.after)
+		|| request.blocks.some(b => b.continuationUnit) || request.blocks.length > MAX_FLAT_BLOCKS
+	) return identity(request);
 	const used = new Set(request.blocks.map(b => b.id));
 	if (used.size !== request.blocks.length) return identity(request);
 	let sequence = 0, unitSequence = 0;
 	const allocate = (): string => {
 		let id: string;
-		do { id = `__pm_cont_${(sequence++).toString(36)}`; } while (used.has(id));
+		do {
+			id = `__pm_cont_${(sequence++).toString(36)}`;
+		} while (used.has(id));
 		used.add(id);
 		return id;
 	};
 	const flat: Block[] = [];
 	const plans = new Map<string, ParentPlan>();
- const deferred = new Set<string>();
+	const deferred = new Set<string>();
 	let count = request.blocks.length;
 	let extra = 0;
 	for (const block of request.blocks) {
 		const parts = splitParts(block);
-		if (!parts) { flat.push(block); continue; }
+		if (!parts) {
+			flat.push(block);
+			continue;
+		}
 		const context = block.continuationContext!;
-		const { charBudget, continuationContext: _context, continuationUnit: _unit,
-			sourceText: _sourceText, rawText: _rawText, protectedLiterals: _protectedLiterals, ...base } = block;
+		const {
+			charBudget,
+			continuationContext: _context,
+			continuationUnit: _unit,
+			sourceText: _sourceText,
+			rawText: _rawText,
+			protectedLiterals: _protectedLiterals,
+			...base
+		} = block;
 		const expanded: Block[] = [];
 		const targetIds: string[] = [], requiredIds: string[] = [], separators: string[] = [];
 		let previousPart: Part | undefined;
 		let safe = true;
 		for (const part of parts) {
 			const raw = rawPart(part.text, block.protectedLiterals);
-			if (!raw) { safe = false; break; }
+			if (!raw) {
+				safe = false;
+				break;
+			}
 			const targetId = allocate();
 			targetIds.push(targetId);
 			if (previousPart) {
-				const between = block.text.slice(previousPart.end, part.start)
-					+ (block.text.slice(part.start, part.end).match(/^\s*/)?.[0] ?? '');
+				const between = block.text.slice(previousPart.end, part.start) + (block.text.slice(part.start, part.end).match(/^\s*/)?.[0] ?? '');
 				separators.push(/\n\s*\n/.test(between) ? '\n\n' : ' ');
 			}
 			previousPart = part;
 			if (part.role === 'middle') {
 				const share = typeof charBudget === 'number' && Number.isFinite(charBudget) && charBudget > 0
-					? Math.floor(charBudget * part.text.length / Math.max(1, block.text.length)) : undefined;
+					? Math.floor(charBudget * part.text.length / Math.max(1, block.text.length)) :
+					undefined;
 				const budget = share !== undefined && share >= 24 ? share : undefined;
 				expanded.push({ ...base, id: targetId, text: part.text, ...raw, ...(budget === undefined ? {} : { charBudget: budget }) });
 				requiredIds.push(targetId);
@@ -207,7 +210,10 @@ export function planContinuationRequest(request: TranslationRequest): {
 				sourceParts.push({ id: allocate(), text, rawText: text, protectedLiterals: [] });
 			}
 			const source = sourceParts.map(p => p.rawText).join(' ');
-			if (source.length > MAX_UNIT_CHARS) { safe = false; break; }
+			if (source.length > MAX_UNIT_CHARS) {
+				safe = false;
+				break;
+			}
 			const unitId = `__pm_unit_${(unitSequence++).toString(36)}`;
 			for (const [index, sourcePart] of sourceParts.entries()) {
 				const unit: Unit = { id: unitId, partIndex: index, parts: sourceParts.length, source };
@@ -220,11 +226,13 @@ export function planContinuationRequest(request: TranslationRequest): {
 			flat.push(block);
 			continue;
 		}
-  if (count + expanded.length - 1 > MAX_FLAT_BLOCKS || extra + growth > MAX_EXTRA_CHARS) {
-   // A crowded batch must not silently earn a context-only translation under
-   // the joint-unit cache identity. Retry this parent in a smaller request.
-   deferred.add(block.id); flat.push(block); continue;
-  }
+		if (count + expanded.length - 1 > MAX_FLAT_BLOCKS || extra + growth > MAX_EXTRA_CHARS) {
+			// A crowded batch must not silently earn a context-only translation under
+			// the joint-unit cache identity. Retry this parent in a smaller request.
+			deferred.add(block.id);
+			flat.push(block);
+			continue;
+		}
 		count += expanded.length - 1;
 		extra += growth;
 		flat.push(...expanded);
@@ -245,7 +253,7 @@ export function planContinuationRequest(request: TranslationRequest): {
 			const provisionalParts = new Set(response.provisionalIds ?? []);
 			const provisional: string[] = [];
 			for (const original of request.blocks) {
-    if (deferred.has(original.id)) continue;
+				if (deferred.has(original.id)) continue;
 				const plan = plans.get(original.id);
 				if (!plan) {
 					translations.push(...(rows.get(original.id) ?? []));
@@ -256,10 +264,12 @@ export function planContinuationRequest(request: TranslationRequest): {
 				// Every joint part, including the borrowed side, must actually have
 				// been translated once. Incomplete units fall into the existing retry
 				// chain; their target fragments must not masquerade as a full parent.
-				if (!plan.requiredIds.every(id => rows.get(id)?.length === 1
-					&& typeof rows.get(id)![0]!.translatedText === 'string' && rows.get(id)![0]!.translatedText.trim())) continue;
-				const text = plan.targetIds.map((id, index) =>
-					(index ? plan.separators[index - 1] : '') + rows.get(id)![0]!.translatedText.trim()).join('');
+				if (
+					!plan.requiredIds.every(id =>
+						rows.get(id)?.length === 1 && typeof rows.get(id)![0]!.translatedText === 'string' && rows.get(id)![0]!.translatedText.trim()
+					)
+				) continue;
+				const text = plan.targetIds.map((id, index) => (index ? plan.separators[index - 1] : '') + rows.get(id)![0]!.translatedText.trim()).join('');
 				if (text) translations.push({ id: original.id, translatedText: text });
 			}
 			const { provisionalIds: _parts, ...rest } = response;

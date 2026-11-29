@@ -9,12 +9,7 @@ import { ReaderToolbarController } from '../reader/readerToolbar';
 import { deleteApiKey, getApiKey, setApiKey } from '../security/credentialStore';
 import { sanitize, registerUrlCredentials } from '../security/logSanitizer';
 import { getProvider, listProviders } from '../translation/providers/registry';
-import {
-	parseProviderProfiles,
-	serializeProviderProfiles,
-	effectiveProviderConfig,
-	migrateLegacyGlobals
-} from '../translation/providerProfiles';
+import { parseProviderProfiles, serializeProviderProfiles, effectiveProviderConfig, migrateLegacyGlobals } from '../translation/providerProfiles';
 import { catalogModelsFor, recommendedModelFor, providerNeedsModel } from '../translation/providers/modelCatalog';
 import { parseGlossaryJSON, parseGlossaryLines, serializeGlossary, serializeGlossaryLines } from '../translation/glossary';
 import type { ProviderSettings, ValidationResult } from '../types/models';
@@ -126,7 +121,7 @@ export async function startup(params: StartupParams): Promise<void> {
 	migrateProviderConfig();
 
 	// 缓存 schema v2 兼容性清理 (1.3.0): 惰性、尽力而为,绝不阻塞启动。
-	void cacheManager.sweepStaleCacheFiles().catch(() => { /* best effort */ });
+	void cacheManager.sweepStaleCacheFiles().catch(() => {/* best effort */});
 
 	toolbarController = new ReaderToolbarController(params.id);
 	toolbarController.init();
@@ -142,9 +137,7 @@ export async function startup(params: StartupParams): Promise<void> {
 			id: 'papermirror-prefpane',
 			src: params.rootURI + 'content/preferences.xhtml',
 			scripts: [params.rootURI + 'content/preferences.js'],
-			label: getString('papermirror-prefpane-label') === 'papermirror-prefpane-label'
-				? 'PaperMirror'
-				: getString('papermirror-prefpane-label'),
+			label: getString('papermirror-prefpane-label') === 'papermirror-prefpane-label' ? 'PaperMirror' : getString('papermirror-prefpane-label'),
 			// Vector: the preferences list renders it at whatever size the
 			// platform and display scale ask for.
 			image: params.rootURI + 'content/icons/icon.svg'
@@ -173,15 +166,13 @@ export async function startup(params: StartupParams): Promise<void> {
 		/** Cycle 覆盖模式: 原文淡化 → 仅译文 → 悬停显示 */
 		cycleOverlayMode: () => toolbarController?.cycleOverlayMode() ?? 'Plugin not initialized.',
 		/** Set the toolbar switcher state: 'original' | 'overlay' | 'split' */
-		setMode: (mode: 'original' | 'overlay' | 'split') =>
-			toolbarController?.setModeOnCurrent(mode) ?? Promise.resolve('Plugin not initialized.'),
+		setMode: (mode: 'original' | 'overlay' | 'split') => toolbarController?.setModeOnCurrent(mode) ?? Promise.resolve('Plugin not initialized.'),
 		/**
 		 * Why does this PDF report "no text layer"? Reports what each of the
 		 * three extraction paths returned for the current page:
 		 *    return await Zotero.PaperMirror.diagnoseExtraction();
 		 */
-		diagnoseExtraction: () =>
-			toolbarController?.diagnoseExtraction() ?? Promise.resolve('Plugin not initialized.'),
+		diagnoseExtraction: () => toolbarController?.diagnoseExtraction() ?? Promise.resolve('Plugin not initialized.'),
 		/**
 		 * The last warnings and errors, newest last. When anything misbehaves:
 		 *     return Zotero.PaperMirror.lastErrors();
@@ -212,7 +203,11 @@ export async function startup(params: StartupParams): Promise<void> {
 					const type = (r as { type?: string }).type ?? '?';
 					const hasCustomSections = !!(r as { _iframeWindow?: Window })._iframeWindow?.document?.querySelector?.('.toolbar .custom-sections');
 					const hasButton = !!(r as { _iframeWindow?: Window })._iframeWindow?.document?.querySelector?.('.pm-mode-switch');
-					lines.push(`  - tab=${(r as { tabID?: string }).tabID ?? 'window'} type=${type} tabContainer=${hasContainer} customSections=${hasCustomSections} switcher=${hasButton}`);
+					lines.push(
+						`  - tab=${
+							(r as { tabID?: string }).tabID ?? 'window'
+						} type=${type} tabContainer=${hasContainer} customSections=${hasCustomSections} switcher=${hasButton}`
+					);
 				}
 			}
 			catch (e) {
@@ -240,17 +235,21 @@ export async function startup(params: StartupParams): Promise<void> {
 			// --- live engine round-trip (the decisive check) ---
 			try {
 				const started = Date.now();
-				const result = await provider.validateConfiguration({
-					providerId,
-					apiBaseURL: cfg.apiBaseURL,
-					apiKey,
-					model: cfg.model,
-					timeoutMs: 20000,
-					allowInsecureHTTP: getPref<boolean>('allowHTTPEndpoint', false)
-				} as ProviderSettings);
-				lines.push(result.ok
-					? `Engine self-test: OK (HTTP ${result.httpStatus ?? 200}, ${result.elapsedMs ?? Date.now() - started} ms)`
-					: `Engine self-test: FAILED — ${result.message ?? 'unknown'}${result.httpStatus ? ' (HTTP ' + result.httpStatus + ')' : ''}`);
+				const result = await provider.validateConfiguration(
+					{
+						providerId,
+						apiBaseURL: cfg.apiBaseURL,
+						apiKey,
+						model: cfg.model,
+						timeoutMs: 20000,
+						allowInsecureHTTP: getPref<boolean>('allowHTTPEndpoint', false)
+					} as ProviderSettings
+				);
+				lines.push(
+					result.ok
+						? `Engine self-test: OK (HTTP ${result.httpStatus ?? 200}, ${result.elapsedMs ?? Date.now() - started} ms)`
+						: `Engine self-test: FAILED — ${result.message ?? 'unknown'}${result.httpStatus ? ' (HTTP ' + result.httpStatus + ')' : ''}`
+				);
 			}
 			catch (e) {
 				lines.push(`Engine self-test: THREW — ${e instanceof Error ? e.message : String(e)}`);
@@ -282,14 +281,16 @@ export async function startup(params: StartupParams): Promise<void> {
 		describeEndpoint(providerId: string, apiBaseURL: string, apiPath?: string): string {
 			try {
 				const provider = getProvider(providerId);
-				return provider.endpointFor?.({
-					providerId,
-					apiBaseURL: (apiBaseURL ?? '').trim(),
-					apiKey: '',
-					model: '',
-					timeoutMs: 0,
-					apiPath: (apiPath ?? '').trim() || undefined
-				} as ProviderSettings) ?? '';
+				return provider.endpointFor?.(
+					{
+						providerId,
+						apiBaseURL: (apiBaseURL ?? '').trim(),
+						apiKey: '',
+						model: '',
+						timeoutMs: 0,
+						apiPath: (apiPath ?? '').trim() || undefined
+					} as ProviderSettings
+				) ?? '';
 			}
 			catch {
 				return '';
@@ -301,7 +302,17 @@ export async function startup(params: StartupParams): Promise<void> {
 		 * always read from the secure store for the tested provider; it is never
 		 * accepted here and never returned in the result.
 		 */
-		async testConnection(overrides?: { providerId?: string; apiBaseURL?: string; model?: string; apiPath?: string; reasoning?: string; maxOutputTokens?: number; temperature?: number }): Promise<ValidationResult> {
+		async testConnection(
+			overrides?: {
+				providerId?: string;
+				apiBaseURL?: string;
+				model?: string;
+				apiPath?: string;
+				reasoning?: string;
+				maxOutputTokens?: number;
+				temperature?: number;
+			}
+		): Promise<ValidationResult> {
 			const providerId = overrides?.providerId || getPref<string>('provider', 'bing-free');
 			const provider = getProvider(providerId);
 			const profiles = parseProviderProfiles(getPref<string>('providerProfiles', '{}'));
@@ -324,10 +335,7 @@ export async function startup(params: StartupParams): Promise<void> {
 			registerUrlCredentials(settings.apiPath);
 			return provider.validateConfiguration(settings);
 		},
-		cache: {
-			totalSizeBytes: () => cacheManager.totalSizeBytes(),
-			clearAll: () => cacheManager.clearAll()
-		},
+		cache: { totalSizeBytes: () => cacheManager.totalSizeBytes(), clearAll: () => cacheManager.clearAll() },
 		glossary: {
 			getLinesText(): string {
 				return serializeGlossaryLines(parseGlossaryJSON(getPref<string>('glossaryGlobal', '[]')));

@@ -72,7 +72,13 @@ import { expansionVerdict } from '../../src/ui/strictPageReplacement';
 
 test('expansionVerdict: 容量不够时几何/墨迹检查不执行, 也不记 geometry', () => {
 	const ran = { geometry: 0, ink: 0 };
-	const v = expansionVerdict({}, () => false, () => { ran.geometry++; return true; }, () => { ran.ink++; return true; });
+	const v = expansionVerdict({}, () => false, () => {
+		ran.geometry++;
+		return true;
+	}, () => {
+		ran.ink++;
+		return true;
+	});
 	assert.equal(v, 'capacity');
 	assert.deepEqual(ran, { geometry: 0, ink: 0 }, '容量不够时后两道检查不该运行');
 });

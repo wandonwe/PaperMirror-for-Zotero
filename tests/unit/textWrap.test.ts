@@ -131,31 +131,28 @@ test('unionOfRects 取多行矩形的包围盒', () => {
 // Goenka 2016 p1 导出实证:合并区域的段落边界是 `\n\n`,字体没有换行符的字形,
 // sanitize 把每个换行都换成了「〓」—— 摘要每个分节前多出两个方块。
 test('导出 sanitize 对空白不查字形,换行交给 layoutBlock 折叠 (3.0.3)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/pdfgen/translatedPdfBuilder.ts'), 'utf8')
-		.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
-	assert.ok(/\/\\s\/\.test\(ch\) \|\| glyphCheck\.hasGlyphForCodePoint/.test(src),
-		'空白字符必须原样保留 —— 否则 "\\n\\n" 变成 "〓〓" 印在导出页上');
+	const src = readFileSync(join(process.cwd(), 'src/pdfgen/translatedPdfBuilder.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(
+		/(^|[^:])\/\/.*$/gm,
+		'$1'
+	);
+	assert.ok(/\/\\s\/\.test\(ch\) \|\| glyphCheck\.hasGlyphForCodePoint/.test(src), '空白字符必须原样保留 —— 否则 "\\n\\n" 变成 "〓〓" 印在导出页上');
 	// layoutBlock 侧:任何空白串折叠成一个空格,不会留下换行。
 	const measure: Measure = (t, s) => t.length * s * 0.5;
 	const out = layoutBlock('目的:甲。\n\n方法:乙。', 1000, 100, 10, measure);
 	assert.deepEqual(out.lines, ['目的:甲。 方法:乙。']);
 });
 
-
 test('PDF glyph descenders must fit without height slack', () => {
- const fitted = layoutBlock('gypq', 100, 9.8, 10, measure, { minSize: 10 });
- assert.equal(fitted.overflow, true, 'a 0.25em descender cannot fit below a 0.86em baseline');
+	const fitted = layoutBlock('gypq', 100, 9.8, 10, measure, { minSize: 10 });
+	assert.equal(fitted.overflow, true, 'a 0.25em descender cannot fit below a 0.86em baseline');
 });
 
 test('PDF uses measured ink for baselines and protects every line', () => {
- const fitted = layoutBlock('一二三四五六七八九十', 30, 60, 10, measure, {
-  minSize: 10,
-  verticalMetrics: () => ({ ascent: 9, descent: 3 })
- });
- assert.equal(fitted.overflow, false);
- assert.equal(fitted.baselineOffsets.length, fitted.lines.length);
- for (const baseline of fitted.baselineOffsets) {
-  assert.ok(baseline >= 9);
-  assert.ok(baseline + 3 <= 60);
- }
+	const fitted = layoutBlock('一二三四五六七八九十', 30, 60, 10, measure, { minSize: 10, verticalMetrics: () => ({ ascent: 9, descent: 3 }) });
+	assert.equal(fitted.overflow, false);
+	assert.equal(fitted.baselineOffsets.length, fitted.lines.length);
+	for (const baseline of fitted.baselineOffsets) {
+		assert.ok(baseline >= 9);
+		assert.ok(baseline + 3 <= 60);
+	}
 });

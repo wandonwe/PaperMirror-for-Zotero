@@ -167,10 +167,7 @@ let lastEdgeError: string | null = null;
  */
 export function combineChannelError(scrapeErr: PaperMirrorError | null, message: string): PaperMirrorError {
 	if (scrapeErr) {
-		const err = new PaperMirrorError(scrapeErr.code, message, {
-			httpStatus: scrapeErr.httpStatus,
-			retryable: scrapeErr.retryable
-		});
+		const err = new PaperMirrorError(scrapeErr.code, message, { httpStatus: scrapeErr.httpStatus, retryable: scrapeErr.retryable });
 		const retryAfter = (scrapeErr as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs;
 		if (retryAfter !== undefined) {
 			(err as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs = retryAfter;
@@ -206,10 +203,13 @@ export function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promis
 	return new Promise<T>((resolve, reject) => {
 		const onAbort = (): void => reject(new PaperMirrorError('CANCELLED', 'Cancelled.'));
 		signal.addEventListener('abort', onAbort, { once: true } as AddEventListenerOptions);
-		promise.then(
-			(v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
-			(e) => { signal.removeEventListener('abort', onAbort); reject(e); }
-		);
+		promise.then((v) => {
+			signal.removeEventListener('abort', onAbort);
+			resolve(v);
+		}, (e) => {
+			signal.removeEventListener('abort', onAbort);
+			reject(e);
+		});
 	});
 }
 
@@ -219,31 +219,25 @@ async function getEdgeToken(timeoutMs: number, signal?: AbortSignal, force = fal
 	}
 	if (!edgeTokenPromise) {
 		// 不带调用方 signal (P3): 见 raceSignal 注释。
-		edgeTokenPromise = requestText(EDGE_AUTH_URL, {
-			timeoutMs,
-			headers: { 'User-Agent': EDGE_UA, Accept: '*/*' }
-		})
-			.catch((e) => {
-				// 404 here means the ANONYMOUS AUTH ENDPOINT is gone, not that
-				// some model does not exist — mapHTTPError's generic 404 text
-				// ("model not found") was actively misleading in this spot.
-				if (e instanceof PaperMirrorError && e.httpStatus === 404) {
-					throw new PaperMirrorError('BAD_RESPONSE', 'Edge 匿名认证端点不可用 (HTTP 404)', { httpStatus: 404, retryable: true });
-				}
-				throw e;
-			})
-			.then((text) => {
-				const token = text.trim();
-				if (token.split('.').length !== 3) {
-					throw new PaperMirrorError('BAD_RESPONSE', 'Edge auth did not return a JWT.', { retryable: true });
-				}
-				edgeToken = token;
-				edgeTokenAt = Date.now();
-				return token;
-			})
-			.finally(() => {
-				edgeTokenPromise = null;
-			});
+		edgeTokenPromise = requestText(EDGE_AUTH_URL, { timeoutMs, headers: { 'User-Agent': EDGE_UA, Accept: '*/*' } }).catch((e) => {
+			// 404 here means the ANONYMOUS AUTH ENDPOINT is gone, not that
+			// some model does not exist — mapHTTPError's generic 404 text
+			// ("model not found") was actively misleading in this spot.
+			if (e instanceof PaperMirrorError && e.httpStatus === 404) {
+				throw new PaperMirrorError('BAD_RESPONSE', 'Edge 匿名认证端点不可用 (HTTP 404)', { httpStatus: 404, retryable: true });
+			}
+			throw e;
+		}).then((text) => {
+			const token = text.trim();
+			if (token.split('.').length !== 3) {
+				throw new PaperMirrorError('BAD_RESPONSE', 'Edge auth did not return a JWT.', { retryable: true });
+			}
+			edgeToken = token;
+			edgeTokenAt = Date.now();
+			return token;
+		}).finally(() => {
+			edgeTokenPromise = null;
+		});
 	}
 	return raceSignal(edgeTokenPromise, signal);
 }
@@ -263,11 +257,7 @@ async function translateViaEdge(
 	try {
 		({ json } = await requestJSON(url, {
 			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				'User-Agent': EDGE_UA,
-				Authorization: `Bearer ${token}`
-			},
+			headers: { 'Content-Type': 'application/json', 'User-Agent': EDGE_UA, Authorization: `Bearer ${token}` },
 			body: texts.map(text => ({ Text: text })),
 			timeoutMs: settings.timeoutMs,
 			signal
@@ -307,9 +297,7 @@ let iidCounter = 0;
 let pageHost = PAGE_URL;
 
 function rotateHost(): void {
-	pageHost = pageHost.includes('cn.bing.com')
-		? 'https://www.bing.com/translator'
-		: 'https://cn.bing.com/translator';
+	pageHost = pageHost.includes('cn.bing.com') ? 'https://www.bing.com/translator' : 'https://cn.bing.com/translator';
 	iidCounter = 0;
 }
 
@@ -338,15 +326,13 @@ async function getSession(timeoutMs: number, signal?: AbortSignal, forceRefresh 
 	}
 	if (!sessionPromise) {
 		// 不带调用方 signal (P3): 共享请求只受 timeoutMs 约束,见 raceSignal。
-		sessionPromise = fetchSession(timeoutMs, undefined)
-			.then((session) => {
-				cachedSession = session;
-				cachedAt = Date.now();
-				return session;
-			})
-			.finally(() => {
-				sessionPromise = null;
-			});
+		sessionPromise = fetchSession(timeoutMs, undefined).then((session) => {
+			cachedSession = session;
+			cachedAt = Date.now();
+			return session;
+		}).finally(() => {
+			sessionPromise = null;
+		});
 	}
 	return raceSignal(sessionPromise, signal);
 }
@@ -396,9 +382,7 @@ async function translateOne(
 	// 内网代理正是为了让论文不出网,代理返回一次 502 就会让同一段原文被 POST
 	// 到微软端点,且 UI 上毫无提示。宁可报错让用户看见,也不能静默出网。
 	if (hasCustomBingBase(settings.apiBaseURL)) {
-		throw combined(
-			`Bing通道: ${scrapeError} ｜ Edge通道: 已跳过(你配置了自定义 Base URL,`
-			+ `不会回退到微软官方端点;如需回退请清空该设置)`);
+		throw combined(`Bing通道: ${scrapeError} ｜ Edge通道: 已跳过(你配置了自定义 Base URL,` + `不会回退到微软官方端点;如需回退请清空该设置)`);
 	}
 	if (Date.now() >= edgeDisabledUntil) {
 		try {
@@ -445,12 +429,7 @@ async function translateViaScrape(
 	try {
 		({ json } = await requestJSON(url, {
 			method: 'POST',
-			headers: {
-				'Content-Type': 'application/x-www-form-urlencoded',
-				'User-Agent': EDGE_UA,
-				Accept: '*/*',
-				Referer: `${base}/translator`
-			},
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': EDGE_UA, Accept: '*/*', Referer: `${base}/translator` },
 			rawBody,
 			timeoutMs: settings.timeoutMs,
 			signal
@@ -458,7 +437,10 @@ async function translateViaScrape(
 	}
 	catch (e) {
 		// Expired session → refresh once and retry
-		if (allowRetry && e instanceof PaperMirrorError && (e.httpStatus === 400 || e.httpStatus === 401 || e.httpStatus === 403 || e.code === 'BAD_RESPONSE')) {
+		if (
+			allowRetry && e instanceof PaperMirrorError &&
+			(e.httpStatus === 400 || e.httpStatus === 401 || e.httpStatus === 403 || e.code === 'BAD_RESPONSE')
+		) {
 			// A silent-empty 200 is Bing rate-limiting/flagging THIS host for
 			// this client; the sibling host (www ↔ cn) often still answers.
 			if (/empty body/i.test(e.message)) {
@@ -548,13 +530,7 @@ export function splitGroupResult(joined: string, expected: number): string[] | n
  * 合并换行、或多吐一个换行 —— 任何一种都会被这一条接住,代价是这一组多一次
  * 往返,而不是把整组译文错位到别的段落上。错位比慢严重得多。
  */
-async function translateGroup(
-	texts: string[],
-	sl: string,
-	tl: string,
-	settings: ProviderSettings,
-	signal: AbortSignal | undefined
-): Promise<string[]> {
+async function translateGroup(texts: string[], sl: string, tl: string, settings: ProviderSettings, signal: AbortSignal | undefined): Promise<string[]> {
 	if (texts.length === 1) {
 		return [await translateOne(texts[0]!, sl, tl, settings, signal)];
 	}
@@ -601,7 +577,12 @@ export const bingFreeProvider: TranslationProvider = {
 		// task list, run it through a small parallel pool, then reassemble.
 		// Serial awaiting was the whole slowness: ~20 round trips per page,
 		// one after another.
-		interface Task { block: number; paragraph: number; part: number; text: string }
+		interface Task {
+			block: number;
+			paragraph: number;
+			part: number;
+			text: string;
+		}
 		const tasks: Task[] = [];
 		const shape: number[][] = [];
 		request.blocks.forEach((block, blockIndex) => {

@@ -80,9 +80,7 @@ test('httpClient prefers Zotero.HTTP and never logs request bodies', async () =>
 
 test('httpClient maps non-2xx from Zotero.HTTP to typed errors', async () => {
 	const { requestJSON } = await import('../../src/translation/providers/httpClient');
-	(globalThis as Record<string, any>).Zotero = {
-		HTTP: { request: async () => ({ status: 401, responseText: 'bad key', response: null }) }
-	};
+	(globalThis as Record<string, any>).Zotero = { HTTP: { request: async () => ({ status: 401, responseText: 'bad key', response: null }) } };
 	try {
 		await assert.rejects(
 			requestJSON('https://api.example.com/v1/x', { headers: {}, body: {}, timeoutMs: 100 }),
@@ -105,7 +103,10 @@ test('httpClient still refuses insecure HTTP endpoints', async () => {
 // ---- 参数被拒的 400 不再被误标为「模型名被拒」 (1.3.1) -------------------------
 
 test('temperature 拒绝语含 "with this model" 也不再归为 INVALID_MODEL', () => {
-	const e = mapHTTPError(400, `{"error":{"message":"Unsupported value: 'temperature' does not support 0 with this model. Only the default (1) value is supported.","param":"temperature"}}`);
+	const e = mapHTTPError(
+		400,
+		`{"error":{"message":"Unsupported value: 'temperature' does not support 0 with this model. Only the default (1) value is supported.","param":"temperature"}}`
+	);
 	assert.notEqual(e.code, 'INVALID_MODEL');
 	assert.ok(/request parameter/i.test(e.message), '按参数被拒描述');
 	assert.equal(e.rejectedParam, 'temperature', '被拒参数归类为枚举 (自愈匹配依赖它)');

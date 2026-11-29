@@ -13,8 +13,11 @@ const item = (text: string, y: number, opts: { x?: number; w?: number; bold?: bo
 	const x = opts.x ?? LEFT, w = opts.w ?? Math.min(250, text.length * 4.1);
 	return { text, rect: [x, y, x + w, y + SIZE], fontSize: SIZE, ...(opts.bold ? { bold: true } : {}) };
 };
-const prose = (y: number, n: number, start = 0): SpanItem[] => Array.from({ length: n }, (_, i) =>
-	item(`Body sentence ${start + i} continues across the whole column of this article and wraps here`, y - i * LINE, { w: 250 }));
+const prose = (y: number, n: number, start = 0): SpanItem[] =>
+	Array.from(
+		{ length: n },
+		(_, i) => item(`Body sentence ${start + i} continues across the whole column of this article and wraps here`, y - i * LINE, { w: 250 })
+	);
 const page = (items: SpanItem[]): SpanPage => ({ items, pageWidth: W, pageHeight: 400 });
 const ctx = { pageIndex: 4, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: SIZE };
 const texts = (p: SpanPage): string[] => structureSpanPage(p, ctx).blocks.map(b => b.sourceText);
@@ -68,8 +71,14 @@ test('5.1: bold inside running text does not split the paragraph', () => {
 });
 
 test('5.1: no weight break inside a reference list', () => {
-	assert.equal(decideBreak({ fontSize: 8, gap: 2, wrapped: true, newColumn: false, indented: false, fontJump: false, listStart: false, weightChange: false }).brk, false);
-	assert.ok(decideBreak({ fontSize: 8, gap: 2, wrapped: true, newColumn: false, indented: false, fontJump: false, listStart: false, weightChange: true }).evidence.some(e => e.reason === 'weight-change'));
+	assert.equal(
+		decideBreak({ fontSize: 8, gap: 2, wrapped: true, newColumn: false, indented: false, fontJump: false, listStart: false, weightChange: false }).brk,
+		false
+	);
+	assert.ok(
+		decideBreak({ fontSize: 8, gap: 2, wrapped: true, newColumn: false, indented: false, fontJump: false, listStart: false, weightChange: true }).evidence
+			.some(e => e.reason === 'weight-change')
+	);
 });
 
 test('5.1: the text-content path marks runs set in a bold face, and leaves weights off when fonts are unavailable', async () => {
@@ -79,9 +88,18 @@ test('5.1: the text-content path marks runs set in a bold face, and leaves weigh
 			{ str: '4. Discussion', transform: [8, 0, 0, 8, 38, 234], width: 52, fontName: 'f_bold' },
 			{ str: 'This study investigated the image quality', transform: [8, 0, 0, 8, 50, 214], width: 180, fontName: 'f_body' }
 		];
-		const page = { view: [0, 0, 612, 792], getTextContent: async () => ({ items: raw }),
+		const page = {
+			view: [0, 0, 612, 792],
+			getTextContent: async () => ({ items: raw }),
 			...(ops ? { getOperatorList: async () => ({ fnArray: [], argsArray: [] }) } : {}),
-			commonObjs: { get: (id: string, cb?: (v: unknown) => void) => { const v = names[id] ? { name: names[id] } : undefined; cb?.(v); return v; } } };
+			commonObjs: {
+				get: (id: string, cb?: (v: unknown) => void) => {
+					const v = names[id] ? { name: names[id] } : undefined;
+					cb?.(v);
+					return v;
+				}
+			}
+		};
 		const doc = { getPage: async () => page };
 		return { _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument: doc } } } } } as never;
 	};

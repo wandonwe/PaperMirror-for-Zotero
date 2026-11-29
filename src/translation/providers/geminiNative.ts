@@ -39,19 +39,14 @@ export function geminiGenerateURL(settings: ProviderSettings, defaultModel = DEF
 }
 
 function headers(settings: ProviderSettings): Record<string, string> {
-	return {
-		'Content-Type': 'application/json',
-		'x-goog-api-key': settings.apiKey
-	};
+	return { 'Content-Type': 'application/json', 'x-goog-api-key': settings.apiKey };
 }
 
 /** Gemini 3 uses thinkingLevel; Gemini 2.5 uses thinkingBudget.
  * Models without an off mode use their documented minimum. */
 export function geminiGenerationConfig(settings: ProviderSettings, opts?: { json?: boolean }): Record<string, unknown> {
 	const config: Record<string, unknown> = {
-		temperature: typeof settings.temperature === 'number' && Number.isFinite(settings.temperature)
-			? settings.temperature
-			: 0
+		temperature: typeof settings.temperature === 'number' && Number.isFinite(settings.temperature) ? settings.temperature : 0
 	};
 	if (typeof settings.maxOutputTokens === 'number' && settings.maxOutputTokens > 0) {
 		config.maxOutputTokens = Math.floor(settings.maxOutputTokens);
@@ -108,9 +103,7 @@ function thinkingHealKey(settings: ProviderSettings): string {
 }
 
 export function isThinkingRejection(e: unknown): boolean {
-	return e instanceof PaperMirrorError
-		&& e.httpStatus === 400
-		&& (e.rejectedParam === 'thinking' || /think|budget/i.test(e.message));
+	return e instanceof PaperMirrorError && e.httpStatus === 400 && (e.rejectedParam === 'thinking' || /think|budget/i.test(e.message));
 }
 
 /**
@@ -133,13 +126,11 @@ async function requestWithThinkingHeal(
 	};
 	const effective = thinkingRejected.has(key) && 'thinkingConfig' in config ? strip(config) : config;
 	try {
-		return await requestJSON(geminiGenerateURL(settings), {
-			headers: headers(settings),
-			body: makeBody(effective),
-			timeoutMs,
-			signal,
-			onAttempt
-		}) as { status: number; json: unknown; elapsedMs: number };
+		return await requestJSON(geminiGenerateURL(settings), { headers: headers(settings), body: makeBody(effective), timeoutMs, signal, onAttempt }) as {
+			status: number;
+			json: unknown;
+			elapsedMs: number;
+		};
 	}
 	catch (e) {
 		if (!('thinkingConfig' in effective) || !isThinkingRejection(e)) {
@@ -179,11 +170,8 @@ export const geminiNativeProvider: TranslationProvider = {
 			// 「测试连接」不再对该模型恒失败。剥掉后放宽输出上限(思考会吃 token)。
 			const { status, json, elapsedMs } = await requestWithThinkingHeal(
 				settings,
-				config => ({
-					contents: [{ role: 'user', parts: [{ text: 'Reply with the single word: ok' }] }],
-					generationConfig: config
-				}),
-                geminiGenerationConfig({...settings,reasoning:'disabled',maxOutputTokens:256}),
+				config => ({ contents: [{ role: 'user', parts: [{ text: 'Reply with the single word: ok' }] }], generationConfig: config }),
+				geminiGenerationConfig({ ...settings, reasoning: 'disabled', maxOutputTokens: 256 }),
 				Math.min(settings.timeoutMs, 30000)
 			);
 			const text = extractText(json);
@@ -218,19 +206,14 @@ export const geminiNativeProvider: TranslationProvider = {
 		const text = extractText(json);
 		const { translations } = request.plain
 			? parsePlainResponse(text, request.blocks[0]!.id)
-			: validateResponse(text, request.blocks.map(b => b.id), {
-				rejectDuplicateIds: request.blocks.some(b => b.continuationUnit)
-			});
+			: validateResponse(text, request.blocks.map(b => b.id), { rejectDuplicateIds: request.blocks.some(b => b.continuationUnit) });
 		return usage ? { translations, usage } : { translations };
 	},
 
 	async complete(prompt: string, settings: ProviderSettings, options: TranslateOptions): Promise<string> {
 		const { json } = await requestWithThinkingHeal(
 			settings,
-			config => ({
-				contents: [{ role: 'user', parts: [{ text: prompt }] }],
-				generationConfig: config
-			}),
+			config => ({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: config }),
 			geminiGenerationConfig(settings),
 			settings.timeoutMs,
 			options.signal

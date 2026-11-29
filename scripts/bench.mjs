@@ -48,8 +48,11 @@ async function main() {
 		rows.push({
 			page: file.replace(/\.spans\.json$/, '').slice(0, 44),
 			ms: times[Math.floor(ROUNDS / 2)].toFixed(1),
-			blocks: m.blocks, chunks: m.chunks, slow: m.slowChunks,
-			payload: m.payloadChars, dup: m.dupBlocks
+			blocks: m.blocks,
+			chunks: m.chunks,
+			slow: m.slowChunks,
+			payload: m.payloadChars,
+			dup: m.dupBlocks
 		});
 	}
 	console.log('\n流水线离线基线 (中位数耗时/页, 提取块→请求计划):\n');

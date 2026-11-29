@@ -48,9 +48,6 @@ const RELEVANT: Record<PolicyName, (b: PolicyBlock) => boolean> = {
 
 /** 本块的规则戳:相关、且版本 > 1 的规则,如 "personNames2|references2";无关则为空串。 */
 export function policyStampFor(block: PolicyBlock): string {
-	return (Object.keys(PROMPT_POLICIES) as PolicyName[])
-		.filter(p => PROMPT_POLICIES[p] > 1 && RELEVANT[p](block))
-		.sort()
-		.map(p => `${p}${PROMPT_POLICIES[p]}`)
+	return (Object.keys(PROMPT_POLICIES) as PolicyName[]).filter(p => PROMPT_POLICIES[p] > 1 && RELEVANT[p](block)).sort().map(p => `${p}${PROMPT_POLICIES[p]}`)
 		.join('|');
 }

@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sidewaysBodyChars, ROTATED_TABLE_MIN_CHARS, buildBlocksFromSpans, type SpanItem } from '../../src/reader/spanBlockBuilder';
 import { capsuleStateFor, idleProgressFor, ROTATED_TABLE_NOTE } from '../../src/ui/statusCapsule';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 /** A run printed sideways: its box is tall and narrow. */
 const sideways = (text: string, x: number, y: number): SpanItem => ({ text, rect: [x, y, x + 7.5, y + text.length * 3.8], fontSize: 7.5 });
@@ -24,7 +22,16 @@ test('5.0: sideways body text is counted as a rotated table; the margin watermar
 });
 
 test('5.0: the capsule says the rotated table stays in the source language', () => {
-	const done = capsuleStateFor({ phase: 'done', currentPage: 16, totalPages: 16, segTotal: 3, segTranslated: 3, segPlaced: 3, kept: 0, note: ROTATED_TABLE_NOTE });
+	const done = capsuleStateFor({
+		phase: 'done',
+		currentPage: 16,
+		totalPages: 16,
+		segTotal: 3,
+		segTranslated: 3,
+		segPlaced: 3,
+		kept: 0,
+		note: ROTATED_TABLE_NOTE
+	});
 	assert.equal(done.sub, ROTATED_TABLE_NOTE);
 	const idle = capsuleStateFor(idleProgressFor(16, 16, true, undefined, ROTATED_TABLE_NOTE));
 	assert.equal(idle.sub, ROTATED_TABLE_NOTE);
@@ -34,12 +41,8 @@ test('5.0: the capsule says the rotated table stays in the source language', () 
 	assert.equal(capsuleStateFor(idleProgressFor(3, 14, true)).sub, undefined);
 });
 
-test('5.0: the session attaches the rotated-table note to the final placement and the resting ring (结构性回归闸)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	assert.match(src, /kept,\s*\.\.\.this\.pageNote\(pageIndex\)/);
-	assert.match(src, /placementTally\(stats\) : undefined, this\.pageNote\(pageIndex\)\.note\)/);
-	assert.match(src, /this\.extractor\.hasRotatedTable\(pageIndex\)/);
-});
+// The session attaching the rotated-table note to the final placement is now a
+// behaviour test: tests/unit/strictRetrySession52.test.ts (reportPlacement).
 
 test('真机 4.99.16 3386 p10: short runs of a rotated table do not leak as fragments; body text beside it is kept', () => {
 	const items: SpanItem[] = [];
@@ -49,7 +52,10 @@ test('真机 4.99.16 3386 p10: short runs of a rotated table do not leak as frag
 	items.push({ text: '–', rect: [90, 300, 98, 304], fontSize: 7.5 });
 	items.push({ text: '99)', rect: [150, 410, 158, 421], fontSize: 7.5 });
 	// Upright body column on the right.
-	const body = ['revision rates between antioxidant stabilized and nonstabilized implants were compared', 'in this study, and a lower revision rate due to late wear related loosening was expected'];
+	const body = [
+		'revision rates between antioxidant stabilized and nonstabilized implants were compared',
+		'in this study, and a lower revision rate due to late wear related loosening was expected'
+	];
 	body.forEach((t, i) => items.push({ text: t, rect: [310, 700 - i * 12, 560, 709 - i * 12], fontSize: 9 }));
 	const { blocks } = buildBlocksFromSpans(items, { pageIndex: 9, pageWidth: 595, pageHeight: 842, includeReferences: true, imageRectsPdf: [] });
 	const texts = blocks.map(b => b.sourceText);

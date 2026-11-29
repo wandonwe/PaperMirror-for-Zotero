@@ -1,4 +1,5 @@
 import { policyStampFor } from './promptPolicies';
+import { contentIssue, keepsLiterals } from './contentPreservation';
 import { productNameCells, tableHeadersByBlock, type TableHeaders } from './tableCellContext';
 import { numericPowerIssue, isNumericPowerLiteral } from './numericPowers';
 import { technicalUnitIssue, isTechnicalUnitLiteral } from './technicalUnits';
@@ -16,25 +17,12 @@ import { technicalUnitIssue, isTechnicalUnitLiteral } from './technicalUnits';
  * unit-testable without Zotero.
  */
 
-import type {
-	GlossaryRule,
-	PaperMirrorErrorCode,
-	RejectedParam,
-	SourceBlock,
-	TranslatedBlock,
-	TranslationRequest,
-	TranslationResponse
-} from '../types/models';
+import type { GlossaryRule, PaperMirrorErrorCode, RejectedParam, SourceBlock, TranslatedBlock, TranslationRequest, TranslationResponse } from '../types/models';
 import { PaperMirrorError } from '../types/models';
 import * as logger from '../utils/logger';
 import { isFormulaDenseRisk } from '../reader/formulaGuard';
 import { PlaceholderRegistry } from './placeholderRegistry';
-import {
-	looksTranslated,
-	looksContextBleed,
-	hasEnglishResidue,
-	looksLikeReferenceEntry
-} from './translationValidation';
+import { looksTranslated, looksContextBleed, hasEnglishResidue, looksLikeReferenceEntry } from './translationValidation';
 /**
  * 5.0: 按响应更新页状态上的临时(分栏降级)标记: 响应里标了的加入,同一段拿到
  * 正式译文则移出。所有收译文的路径(主流程、压缩重译、单段重译)都走这里。
@@ -54,19 +42,22 @@ export function noteProvisionalIn(state: Pick<PageTranslationState, 'provisional
  * (per-part) translations are kept, flagged, so a revisit shows them without
  * paying again; the flag keeps them out of the segment store after restore.
  */
-export function pageCacheRows(state: Pick<PageTranslationState, 'provisional' | 'translations'>, blocks: Array<{ id: string; sourceText?: string; isReference?: boolean; tableId?: string; tableRow?: number }>): TranslatedBlock[] {
-	return blocks
-		.filter(b => state.translations.has(b.id))
-		.map(b => {
-			// 5.0: the prompt-policy stamp this row was produced under (see promptPolicies.ts).
-			const policy = typeof b.sourceText === 'string' ? policyStampFor({ sourceText: b.sourceText, isReference: b.isReference, tableId: b.tableId, tableRow: b.tableRow }) : '';
-			return {
-				id: b.id,
-				translatedText: state.translations.get(b.id)!,
-				...(state.provisional?.has(b.id) ? { provisional: true as const } : {}),
-				...(policy ? { policy } : {})
-			};
-		});
+export function pageCacheRows(
+	state: Pick<PageTranslationState, 'provisional' | 'translations'>,
+	blocks: Array<{ id: string; sourceText?: string; isReference?: boolean; tableId?: string; tableRow?: number }>
+): TranslatedBlock[] {
+	return blocks.filter(b => state.translations.has(b.id)).map(b => {
+		// 5.0: the prompt-policy stamp this row was produced under (see promptPolicies.ts).
+		const policy = typeof b.sourceText === 'string'
+			? policyStampFor({ sourceText: b.sourceText, isReference: b.isReference, tableId: b.tableId, tableRow: b.tableRow })
+			: '';
+		return {
+			id: b.id,
+			translatedText: state.translations.get(b.id)!,
+			...(state.provisional?.has(b.id) ? { provisional: true as const } : {}),
+			...(policy ? { policy } : {})
+		};
+	});
 }
 
 /**
@@ -74,10 +65,48 @@ export function pageCacheRows(state: Pick<PageTranslationState, 'provisional' | 
  * 版本 > 1 的规则戳 —— 与规则无关的块键不变(旧缓存照常命中),相关的块在规则
  * 升版后换键,旧译文不再被取到。
  */
-export function blockSegmentHash(block: Pick<SourceBlock, 'sourceText' | 'continuationContext'> & { isReference?: boolean; tableId?: string; tableRow?: number }, sourceLang: string, targetLang: string): string {
+export function blockSegmentHash(
+	block: Pick<SourceBlock, 'sourceText' | 'continuationContext'> & { isReference?: boolean; tableId?: string; tableRow?: number },
+	sourceLang: string,
+	targetLang: string,
+	tableHeaders?: TableHeaders
+): string {
 	const base = segmentHash(block.sourceText, sourceLang, targetLang, block.continuationContext);
 	const stamp = policyStampFor(block);
-	return stamp ? fnv1a64(`${base}\u0001${stamp}`) : base;
+	const stamped = stamp ? fnv1a64(`${base}\u0001${stamp}`) : base;
+	// 5.2 (审核 D-07): a table cell is translated with its row and column headers
+	// (tableCells v5); the same text under other headers ("Mean" in a dose table vs
+	// an age table, a product-name row) is another translation. The segment store
+	// is shared across tables and documents, so the headers are part of its key.
+	return tableHeaders && (tableHeaders.row || tableHeaders.column || tableHeaders.productName)
+		? fnv1a64(`${stamped}\u0002${tableHeaders.row ?? ''}\u0003${tableHeaders.column ?? ''}\u0003${tableHeaders.productName ? 'name' : ''}`)
+		: stamped;
+}
+
+const headersCache = new WeakMap<readonly SourceBlock[], Map<string, TableHeaders>>();
+/** Row/column headers of every table cell of a page, as the request sends them (cached per block list). */
+export function pageTableHeaders(blocks: readonly SourceBlock[]): Map<string, TableHeaders> {
+	let headers = headersCache.get(blocks);
+	if (!headers) {
+		headers = tableHeadersByBlock(blocks as SourceBlock[]);
+		const names = productNameCells(blocks as SourceBlock[]);
+		for (const id of names) headers.set(id, { ...headers.get(id), productName: true });
+		headersCache.set(blocks, headers);
+	}
+	return headers;
+}
+
+/**
+ * What the in-place page view shows (5.2): the full translation, or the shorter
+ * compressed text where the layout asked for one and the full text is unchanged.
+ */
+export function displayTranslations(state: Pick<PageTranslationState, 'translations' | 'compressed'>): Map<string, string> {
+	if (!state.compressed?.size) return state.translations;
+	const out = new Map(state.translations);
+	for (const [id, c] of state.compressed) {
+		if (state.translations.get(id) === c.full) out.set(id, c.text);
+	}
+	return out;
 }
 
 export function hasShownProvisional(state: Pick<PageTranslationState, 'provisional' | 'translations'>): boolean {
@@ -257,7 +286,7 @@ export function initialCharBudget(block: SourceBlock, targetLang: string): numbe
  * different store), so the hash itself stays a pure content key.
  */
 export function segmentHash(sourceText: string, sourceLang: string, targetLang: string, continuationContext?: SourceBlock['continuationContext']): string {
- const identity = contextualSourceText({ sourceText, continuationContext } as SourceBlock);
+	const identity = contextualSourceText({ sourceText, continuationContext } as SourceBlock);
 	return fnv1a64(`${identity}\u0000${sourceLang}\u0000${targetLang}`);
 }
 
@@ -282,7 +311,9 @@ const REQUEST_RETRIES = 2;
 /** 5.0: 当前页请求多久没回来就对冲(毫秒)。快引擎 1–2 秒一页,8 秒已是明显异常。 */
 let HEDGE_AFTER_MS = 8000;
 /** 测试用: 调整对冲等待。 */
-export function setHedgeAfterMs(ms: number): void { HEDGE_AFTER_MS = ms; }
+export function setHedgeAfterMs(ms: number): void {
+	HEDGE_AFTER_MS = ms;
+}
 /** Chunks of ONE page dispatched concurrently. Audit-verified: nothing in a
  *  chunk's request depends on a previous chunk's RESPONSE (context comes from
  *  SOURCE text), so limited parallelism is safe and roughly halves page time. */
@@ -323,6 +354,12 @@ export interface PageTranslationState {
 	 * 挂在页状态上而不是单次运行上: 压缩重译、单段重译、续跑都要看到它。
 	 */
 	provisional?: Set<string>;
+	/**
+	 * 5.2 (审核 C-P1-1 / E-1): 版面压缩重译的更短译文,只给原位排版显示用。
+	 * 完整译文留在 translations 里,文章流、导出、复制、缓存和段落库都用它;
+	 * 压缩稿不落盘。记下它压缩的是哪一版完整译文 —— 那一段被重译后自动失效。
+	 */
+	compressed?: Map<string, { full: string; text: string }>;
 	/** 最近一次验收拒绝的原因 (仅原因码,无文本): validator | placeholder。 */
 	rejectReasons?: Map<string, string>;
 	rejectHistory?: Map<string, string[]>;
@@ -502,7 +539,7 @@ export interface TranslateHooks {
 	onAttempt?: () => void;
 	onUsage?: (usage: TokenUsage) => void;
 	onParamHeal?: (param: RejectedParam) => void;
- onProgress?: () => void;
+	onProgress?: () => void;
 	/** 5.0 对冲请求: 指定由哪个服务商发出(不传 = 按页分配)。 */
 	provider?: string;
 }
@@ -564,8 +601,8 @@ export interface TranslationDeps {
 	/** 不译词列表 — masked via placeholders before every request. */
 	getNoTranslate?(): string[];
 	useContext(): boolean;
- /** Stable full provider-pool/user-policy identity for shared source sentences. */
- continuityIdentity?(): string;
+	/** Stable full provider-pool/user-policy identity for shared source sentences. */
+	continuityIdentity?(): string;
 	pageCount(): number;
 }
 
@@ -588,58 +625,57 @@ export class TranslationManager {
 	 *  服务商在途请求收到 ≈ 其页面并发上限,当前页请求优先出手。 */
 	private requestGate = new RequestGate();
 	private pages = new Map<number, PageTranslationState>();
- private pageCancelEpochs = new Map<number, number>();
- /** Only source extraction is shared; a context read never schedules translation. */
- private continuityReads = new Map<number, Promise<SourceBlock[]>>();
+	private pageCancelEpochs = new Map<number, number>();
+	/** Only source extraction is shared; a context read never schedules translation. */
+	private continuityReads = new Map<number, Promise<SourceBlock[]>>();
 
- /** Source-only cache preparation, also used by export recovery. Never calls
-  * a provider or creates a neighbouring translation page. */
- async contextualizeSource(pageIndex: number, blocks: SourceBlock[]): Promise<SourceBlock[]> {
-  if (!blocks.length) return blocks;
-  if (!this.deps.useContext()) return blocks.some(b => b.continuationContext)
-   ? blocks.map(({continuationContext: _old, ...source}) => source) : blocks;
-  const needs = pageContinuityNeeds(blocks);
-  let unavailable = false;
-  const read = async (index: number, needed: boolean): Promise<SourceBlock[] | undefined> => {
-   if (!needed || index < 0 || index >= this.deps.pageCount()) return undefined;
-   const live = this.pages.get(index)?.blocks;
-   if (live?.length) return live;
-   let pending = this.continuityReads.get(index);
-   if (!pending) {
-    pending = this.withExtractionSlot(index, async () => {
-     if (this.extractZombies.has(index)) return [];
-     return this.withExtractTimeout(this.deps.extractPage(index), index);
-    });
-    this.continuityReads.set(index, pending);
-   }
-   try {
-    const source = await pending;
-    if (!source.length) unavailable = true;
-    return source;
-   } catch (error) {
-    unavailable = true;
-    logger.warn(MODULE, `Source continuation unavailable on page ${index + 1}`, error);
-    return undefined;
-   } finally {
-    if (this.continuityReads.get(index) === pending) this.continuityReads.delete(index);
-   }
-  };
-  const [previous, next] = await Promise.all([
-   read(pageIndex - 1, needs.previous), read(pageIndex + 1, needs.next)
-  ]);
-  const contexts = buildContinuityContexts(blocks, { previous, next });
-  const identity = this.deps.continuityIdentity?.();
-  return blocks.map(block => {
-   const { continuationContext: _old, ...source } = block;
-   const context = contexts.get(block.id);
-   // A failed neighbour read must not revive an old context-free translation.
-   // Empty evidence also has a distinct identity; successful retry gets its
-   // actual source evidence and therefore another identity.
-   return context ? { ...source, continuationContext: {...context, ...(identity ? {identity} : {})} }
-    : unavailable && block.translationMode !== 'preserve'
-     ? { ...source, continuationContext: { before: '', after: '', ...(identity ? {identity} : {}) } } : source;
-  });
- }
+	/** Source-only cache preparation, also used by export recovery. Never calls
+	 * a provider or creates a neighbouring translation page. */
+	async contextualizeSource(pageIndex: number, blocks: SourceBlock[]): Promise<SourceBlock[]> {
+		if (!blocks.length) return blocks;
+		if (!this.deps.useContext()) return blocks.some(b => b.continuationContext) ? blocks.map(({ continuationContext: _old, ...source }) => source) : blocks;
+		const needs = pageContinuityNeeds(blocks);
+		let unavailable = false;
+		const read = async (index: number, needed: boolean): Promise<SourceBlock[] | undefined> => {
+			if (!needed || index < 0 || index >= this.deps.pageCount()) return undefined;
+			const live = this.pages.get(index)?.blocks;
+			if (live?.length) return live;
+			let pending = this.continuityReads.get(index);
+			if (!pending) {
+				pending = this.withExtractionSlot(index, async () => {
+					if (this.extractZombies.has(index)) return [];
+					return this.withExtractTimeout(this.deps.extractPage(index), index);
+				});
+				this.continuityReads.set(index, pending);
+			}
+			try {
+				const source = await pending;
+				if (!source.length) unavailable = true;
+				return source;
+			} catch (error) {
+				unavailable = true;
+				logger.warn(MODULE, `Source continuation unavailable on page ${index + 1}`, error);
+				return undefined;
+			} finally {
+				if (this.continuityReads.get(index) === pending) this.continuityReads.delete(index);
+			}
+		};
+		const [previous, next] = await Promise.all([read(pageIndex - 1, needs.previous), read(pageIndex + 1, needs.next)]);
+		const contexts = buildContinuityContexts(blocks, { previous, next });
+		const identity = this.deps.continuityIdentity?.();
+		return blocks.map(block => {
+			const { continuationContext: _old, ...source } = block;
+			const context = contexts.get(block.id);
+			// A failed neighbour read must not revive an old context-free translation.
+			// Empty evidence also has a distinct identity; successful retry gets its
+			// actual source evidence and therefore another identity.
+			return context ?
+				{ ...source, continuationContext: { ...context, ...(identity ? { identity } : {}) } }
+				: unavailable && block.translationMode !== 'preserve'
+				? { ...source, continuationContext: { before: '', after: '', ...(identity ? { identity } : {}) } } :
+				source;
+		});
+	}
 	/**
 	 * 被"释放等重试"的页 (2.9.0)。**释放 ≠ 消失** —— 见 `ReleaseReason` 的注释:
 	 * 此前五处删除都不留痕,真机上第 36/41/45 页因此整行从诊断里消失。
@@ -665,10 +701,10 @@ export class TranslationManager {
 	 * 页 → 本趟运行的时序 (2.8.4, 性能第五批)。只有毫秒数,随页级指标导出。
 	 * `firstTextAt` 由 notify 顺手记下: 第一次看到这页有译文的时刻。
 	 */
-	private pageTiming = new Map<number, {
-		requestedAt: number; extractMs: number; queuedMs?: number; firstTextAt: number;
-		extractPhases?: NonNullable<PageDiagnostics['extractPhases']>;
-	}>();
+	private pageTiming = new Map<
+		number,
+		{ requestedAt: number; extractMs: number; queuedMs?: number; firstTextAt: number; extractPhases?: NonNullable<PageDiagnostics['extractPhases']> }
+	>();
 	private touchSeq = 0;
 	/** 同时持有完整内容的已完成页上限(测试可注入)。 */
 	private retainLimit: number | undefined;
@@ -684,6 +720,7 @@ export class TranslationManager {
 	 * 不等待** —— 任务立刻交还槽位,而 resetAllAndWait / dispose 仍能等到它。
 	 */
 	private pendingWrites = new Set<Promise<void>>();
+	private freshSegments = false;
 	private pageWrites = new WeakMap<PageTranslationState, symbol>();
 	private disposed = false;
 	private currentPage = 0;
@@ -749,30 +786,44 @@ export class TranslationManager {
 	 * 经计量的服务商调用 (2.7.0): 两条请求路径(整页运行与压缩重译/单块重译)
 	 * 都从这里出去,响应里的用量按页累加。只碰数字,响应正文原样透传。
 	 */
-	private async meteredTranslate(request: TranslationRequest, signal: AbortSignal, onAttempts?: (n: number) => void, heartbeat?:()=>void, provider?: string): Promise<TranslationResponse> {
-  // Centralized here so missing-ID, slow-lane, residue, plain, compression and
-  // single-block retries all retain the same immutable source evidence.
-  const pageBlocks = this.pages.get(request.pageIndex ?? -1)?.blocks ?? [];
-  const sourceById = new Map(pageBlocks.map(b => [b.id, b]));
-  const useContext = this.deps.useContext();
-  // 5.1: table cells carry their column / row headers (understanding only).
-  const headers: Map<string, TableHeaders> = request.plain ? new Map() : tableHeadersByBlock(pageBlocks);
-  if (!request.plain) for (const id of productNameCells(pageBlocks)) headers.set(id, { ...headers.get(id), productName: true });
-  request = { ...request, blocks: request.blocks.map(block => {
-   const {continuationContext: _old, protectedLiterals: _literals, sourceText: _sourceText, tableHeaders: _headers, ...rest} = block;
-   const tableHeaders = headers.get(block.id);
-   const textBlock = tableHeaders ? { ...rest, tableHeaders } : rest;
-   const sourceBlock = sourceById.get(block.id);
-   const context = useContext ? sourceBlock?.continuationContext : undefined;
-   if (!context || !sourceBlock) return textBlock;
-   const registry = PlaceholderRegistry.protect(sourceBlock.sourceText, this.literalsFor(sourceBlock), sourceBlock.styleRuns);
-   const protectedLiterals = registry.text === block.text ? registry.entries.map(entry => ({...entry})) : [];
-   return { ...textBlock, continuationContext: {before:context.before, after:context.after}, sourceText: sourceBlock.sourceText, protectedLiterals };
-  }) };
+	private async meteredTranslate(
+		request: TranslationRequest,
+		signal: AbortSignal,
+		onAttempts?: (n: number) => void,
+		heartbeat?: () => void,
+		provider?: string
+	): Promise<TranslationResponse> {
+		// Centralized here so missing-ID, slow-lane, residue, plain, compression and
+		// single-block retries all retain the same immutable source evidence.
+		const pageBlocks = this.pages.get(request.pageIndex ?? -1)?.blocks ?? [];
+		const sourceById = new Map(pageBlocks.map(b => [b.id, b]));
+		const useContext = this.deps.useContext();
+		// 5.1: table cells carry their column / row headers (understanding only).
+		// The same headers that key the segment store (pageTableHeaders, 5.2 D-07).
+		const headers: Map<string, TableHeaders> = request.plain ? new Map() : pageTableHeaders(pageBlocks);
+		request = {
+			...request,
+			blocks: request.blocks.map(block => {
+				const { continuationContext: _old, protectedLiterals: _literals, sourceText: _sourceText, tableHeaders: _headers, ...rest } = block;
+				const tableHeaders = headers.get(block.id);
+				const textBlock = tableHeaders ? { ...rest, tableHeaders } : rest;
+				const sourceBlock = sourceById.get(block.id);
+				const context = useContext ? sourceBlock?.continuationContext : undefined;
+				if (!context || !sourceBlock) return textBlock;
+				const registry = PlaceholderRegistry.protect(sourceBlock.sourceText, this.literalsFor(sourceBlock), sourceBlock.styleRuns);
+				const protectedLiterals = registry.text === block.text ? registry.entries.map(entry => ({ ...entry })) : [];
+				return {
+					...textBlock,
+					continuationContext: { before: context.before, after: context.after },
+					sourceText: sourceBlock.sourceText,
+					protectedLiterals
+				};
+			})
+		};
 		let attempts = 0;
 		let reported = false;
 		let cancelledBeforeSend = false;
-  let cacheOnly = false;
+		let cacheOnly = false;
 		const record = (usage: TokenUsage): void => {
 			reported = true;
 			this.usageReports++;
@@ -785,25 +836,25 @@ export class TranslationManager {
 		};
 		const hooks: TranslateHooks = {
 			onAttempt: () => {
-                heartbeat?.();
-                attempts++;
-                for (const block of request.blocks) {
-                    const key = `${request.pageIndex}:${segmentHash(block.text, request.sourceLanguage, request.targetLanguage, block.continuationContext)}`;
-                    if (this.requestedContent.has(key)) this.usage.repeatedBlockSubmissions++;
-                    this.requestedContent.add(key);
-                }
-                if (this.requestedContent.size > 20000) {
-                    for (const key of [...this.requestedContent].slice(0, 10000)) this.requestedContent.delete(key);
-                }
-            },
+				heartbeat?.();
+				attempts++;
+				for (const block of request.blocks) {
+					const key = `${request.pageIndex}:${segmentHash(block.text, request.sourceLanguage, request.targetLanguage, block.continuationContext)}`;
+					if (this.requestedContent.has(key)) this.usage.repeatedBlockSubmissions++;
+					this.requestedContent.add(key);
+				}
+				if (this.requestedContent.size > 20000) {
+					for (const key of [...this.requestedContent].slice(0, 10000)) this.requestedContent.delete(key);
+				}
+			},
 			onUsage: record,
 			onParamHeal: param => bump(this.paramHeals, param),
-   onProgress: heartbeat,
+			onProgress: heartbeat,
 			...(provider ? { provider } : {})
 		};
 		try {
 			const response = await this.deps.translateRequest(request, signal, hooks);
-   cacheOnly = response.cacheOnly === true && attempts === 0;
+			cacheOnly = response.cacheOnly === true && attempts === 0;
 			// 适配器已经经 onUsage 上报的不再重复累加 (一个响应只记一次);
 			// 没走回调的 (免费引擎 / 测试桩) 沿用响应里的 usage 字段。
 			if (!reported && !cacheOnly) {
@@ -814,16 +865,17 @@ export class TranslationManager {
 					this.usageMissing++;
 				}
 			}
-   // The old chunk-tail guard only covered the first block. Source sentence
-   // evidence now follows each block through every retry path, so apply the
-   // same conservative bleed check here, including single-ID salvage replies.
-   return { ...response, translations: response.translations.filter(translation => {
-    const block = request.blocks.length === 1
-     ? sourceById.get(request.blocks[0]!.id) : sourceById.get(translation.id);
-    const context = useContext ? block?.continuationContext : undefined;
-    return !block || !context || !looksContextBleed(block.sourceText, translation.translatedText,
-     !!(context.before || context.after));
-   }) };
+			// The old chunk-tail guard only covered the first block. Source sentence
+			// evidence now follows each block through every retry path, so apply the
+			// same conservative bleed check here, including single-ID salvage replies.
+			return {
+				...response,
+				translations: response.translations.filter(translation => {
+					const block = request.blocks.length === 1 ? sourceById.get(request.blocks[0]!.id) : sourceById.get(translation.id);
+					const context = useContext ? block?.continuationContext : undefined;
+					return !block || !context || !looksContextBleed(block.sourceText, translation.translatedText, !!(context.before || context.after));
+				})
+			};
 		}
 		catch (e) {
 			if (e instanceof PaperMirrorError && e.code === 'CANCELLED' && attempts === 0) {
@@ -959,7 +1011,19 @@ export class TranslationManager {
 	private prefetchDebounceMs: number;
 	private prefetchTimer: ReturnType<typeof setTimeout> | null = null;
 
-	constructor(deps: TranslationDeps, events: ManagerEvents, options?: { maxConcurrent?: number; reservedForeground?: number; prefetch?: boolean; delayFn?: (ms: number) => Promise<void>; extractTimeoutMs?: number; prefetchDebounceMs?: number; retainLimit?: number }) {
+	constructor(
+		deps: TranslationDeps,
+		events: ManagerEvents,
+		options?: {
+			maxConcurrent?: number;
+			reservedForeground?: number;
+			prefetch?: boolean;
+			delayFn?: (ms: number) => Promise<void>;
+			extractTimeoutMs?: number;
+			prefetchDebounceMs?: number;
+			retainLimit?: number;
+		}
+	) {
 		this.deps = deps;
 		this.events = events;
 		this.extractTimeoutMs = options?.extractTimeoutMs ?? EXTRACT_TIMEOUT_MS;
@@ -1003,7 +1067,7 @@ export class TranslationManager {
 			if (invalidUnits.length) {
 				const translations = new Map(saved.translations);
 				for (const block of invalidUnits) translations.delete(block.id);
-				saved = {...saved, translations, status:'idle', cached:false};
+				saved = { ...saved, translations, status: 'idle', cached: false };
 			}
 			this.pages.set(pageIndex, saved);
 			this.touchPage(pageIndex);
@@ -1011,8 +1075,12 @@ export class TranslationManager {
 			return saved;
 		})();
 		this.displayRestores.set(pageIndex, job);
-		try { return await job; }
-		finally { if (this.displayRestores.get(pageIndex) === job) this.displayRestores.delete(pageIndex); }
+		try {
+			return await job;
+		}
+		finally {
+			if (this.displayRestores.get(pageIndex) === job) this.displayRestores.delete(pageIndex);
+		}
 	}
 
 	/** 用到了这一页 —— 刷新它在 LRU 里的位置 (2.8.3)。 */
@@ -1046,6 +1114,7 @@ export class TranslationManager {
 			// 而少掉几页;卸的只是 blocks(每块带行矩形数组)与 translations。
 			state.blocks = [];
 			state.translations = new Map();
+			state.compressed = undefined;
 			state.keepOrigin = undefined;
 			state.rejectReasons = undefined;
 			state.rejectHistory = undefined;
@@ -1071,10 +1140,7 @@ export class TranslationManager {
 	providerThroughput(): Record<string, ProviderThroughput> {
 		const out: Record<string, ProviderThroughput> = {};
 		for (const [id, a] of this.providerSuccess) {
-			out[id] = {
-				samples: a.samples,
-				charsPerSecond: a.ms > 0 ? Math.round(a.chars / (a.ms / 1000)) : 0
-			};
+			out[id] = { samples: a.samples, charsPerSecond: a.ms > 0 ? Math.round(a.chars / (a.ms / 1000)) : 0 };
 		}
 		return out;
 	}
@@ -1090,8 +1156,14 @@ export class TranslationManager {
 	 * 主请求在定时器之前就失败 → 照常抛出,交给原有重试链;两个都失败 →
 	 * 抛主请求的错误。
 	 */
-	private async hedgedTranslate(pageIndex: number, lane: string, request: TranslationRequest, sig: AbortSignal,
-		onAttempts: (n: number) => void, beat: () => void): Promise<TranslationResponse> {
+	private async hedgedTranslate(
+		pageIndex: number,
+		lane: string,
+		request: TranslationRequest,
+		sig: AbortSignal,
+		onAttempts: (n: number) => void,
+		beat: () => void
+	): Promise<TranslationResponse> {
 		const hedgeProvider = this.deps.hedgeProviderFor;
 		if (!hedgeProvider || (this.deps.poolSize?.() ?? 1) < 2) {
 			return this.meteredTranslate(request, sig, onAttempts, beat);
@@ -1105,7 +1177,9 @@ export class TranslationManager {
 		const primaryCtl = link();
 		const primary = this.meteredTranslate(request, primaryCtl.signal, onAttempts, beat);
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		const fired = new Promise<'hedge'>(resolve => { timer = setTimeout(() => resolve('hedge'), HEDGE_AFTER_MS); });
+		const fired = new Promise<'hedge'>(resolve => {
+			timer = setTimeout(() => resolve('hedge'), HEDGE_AFTER_MS);
+		});
 		const settledPrimary = primary.then(r => ({ ok: true as const, r }), e => ({ ok: false as const, e }));
 		const first = await Promise.race([settledPrimary, fired]);
 		if (first !== 'hedge') {
@@ -1120,13 +1194,22 @@ export class TranslationManager {
 			throw r.e;
 		}
 		this.hedges.launched++;
-		logger.info(MODULE, `Page ${pageIndex + 1}: request slow after ${HEDGE_AFTER_MS} ms on ${sanitizeProviderId(lane)} → hedging on ${sanitizeProviderId(backup)}`);
+		logger.info(
+			MODULE,
+			`Page ${pageIndex + 1}: request slow after ${HEDGE_AFTER_MS} ms on ${sanitizeProviderId(lane)} → hedging on ${sanitizeProviderId(backup)}`
+		);
 		const backupCtl = link();
 		// 5.0 审核: 备选请求同样占备选服务商的请求名额(前台优先),不额外超出它的并发上限。
-		const settledBackup = this.requestGate.run(backup, true,
-			() => this.meteredTranslate(request, backupCtl.signal, onAttempts, beat, backup), backupCtl.signal)
-			.then(r => ({ ok: true as const, r }), e => ({ ok: false as const, e }));
-		const winner = await Promise.race([settledPrimary.then(x => ({ who: 'primary' as const, x })), settledBackup.then(x => ({ who: 'backup' as const, x }))]);
+		const settledBackup = this.requestGate.run(
+			backup,
+			true,
+			() => this.meteredTranslate(request, backupCtl.signal, onAttempts, beat, backup),
+			backupCtl.signal
+		).then(r => ({ ok: true as const, r }), e => ({ ok: false as const, e }));
+		const winner = await Promise.race([
+			settledPrimary.then(x => ({ who: 'primary' as const, x })),
+			settledBackup.then(x => ({ who: 'backup' as const, x }))
+		]);
 		if (winner.x.ok) {
 			(winner.who === 'primary' ? backupCtl : primaryCtl).abort();
 			if (winner.who === 'backup') this.hedges.won++;
@@ -1310,9 +1393,11 @@ export class TranslationManager {
 			// Nearer pages first; the page AHEAD (行进方向, 2.3.2 item4) beats the
 			// one behind — direction-relative, not fixed page-number order.
 			const distance = Math.abs(page - this.currentPage);
-			const priority = page === this.currentPage + this.readDirection ? PRIORITY.NEXT_PAGE
-				: page === this.currentPage - this.readDirection ? PRIORITY.PREVIOUS_PAGE
-					: Math.max(1, PRIORITY.SECOND_NEXT_PAGE - distance);
+			const priority = page === this.currentPage + this.readDirection ?
+				PRIORITY.NEXT_PAGE
+				: page === this.currentPage - this.readDirection ?
+				PRIORITY.PREVIOUS_PAGE
+				: Math.max(1, PRIORITY.SECOND_NEXT_PAGE - distance);
 			void this.ensurePage(page, priority, { foreground: false });
 		}
 	}
@@ -1355,12 +1440,7 @@ export class TranslationManager {
 					targetLanguage: target,
 					documentTitle: this.deps.getDocumentTitle(),
 					previousContext: '',
-					blocks: protectedBlocks.map(pb => ({
-						id: pb.block.id,
-						type: pb.block.type,
-						text: pb.text,
-						charBudget: wanted.get(pb.block.id)
-					})),
+					blocks: protectedBlocks.map(pb => ({ id: pb.block.id, type: pb.block.type, text: pb.text, charBudget: wanted.get(pb.block.id) })),
 					glossary: this.glossaryFor(blocks.map(b => b.sourceText)),
 					// 5.0 (校验 r22, 3036 p5): a shorter reference is still a reference —
 					// only the title translates. Without the rule the model shortened
@@ -1378,56 +1458,32 @@ export class TranslationManager {
 					if (!pb.reg.ok(t.translatedText)) continue;
 					const restored = pb.reg.restore(t.translatedText);
 					if (technicalUnitIssue(pb.block.sourceText, restored) || numericPowerIssue(pb.block.sourceText, restored)) continue;
-					// Same acceptance as the first translation for a reference: authors,
-					// journal and numbers stay as written.
-					if (pb.block.isReference && !looksTranslated(pb.block.sourceText, restored, target, { isReference: true })) continue;
-					const previous = state.translations.get(t.id);
-					// Only accept a genuinely shorter retry; equal/longer output
-					// cannot help it fit and would burn the result for nothing.
-					if (previous !== undefined && restored.length >= previous.length) {
+					// 5.2 (审核 C-P1-1): the shorter text goes through the same acceptance as
+					// the first translation — an English "compression" is not a translation —
+					// and must keep every number and negation of the source.
+					if (!looksTranslated(pb.block.sourceText, restored, target, { isReference: pb.block.isReference })) continue;
+					const lost = contentIssue(pb.block.sourceText, restored, target);
+					if (lost) {
+						logger.info(MODULE, `Page ${pageIndex + 1}: compress result for ${t.id} rejected (${lost})`);
 						continue;
 					}
-					state.translations.set(t.id, restored);
+					const full = state.translations.get(t.id);
+					const previous = displayTranslations(state).get(t.id);
+					// Only accept a genuinely shorter retry; equal/longer output
+					// cannot help it fit and would burn the result for nothing.
+					if (full === undefined || (previous !== undefined && restored.length >= previous.length)) {
+						continue;
+					}
+					// 5.2 (审核 C-P1-1 / E-1): the shorter text is for this page view only.
+					// It no longer replaces the full translation in the page state, the
+					// page cache or the segment store — the article flow, export and the
+					// next session all keep the full text.
+					(state.compressed ??= new Map()).set(t.id, { full, text: restored });
 					accepted.set(t.id, restored);
 				}
-				// 5.0 审核: 压缩结果同样可能是分栏降级的临时译文;临时的不进缓存。
-				noteProvisionalIn(state, { translations: [], provisionalIds: [...marked] }, accepted.keys());
+				if (marked.size) logger.debug(MODULE, `Page ${pageIndex + 1}: ${marked.size} provisional compress result(s)`);
 				if (accepted.size) {
-					// 孤儿 compress 不落盘 (2.0.7, 审核 P2-2): 压缩请求可飞 120s,
-					// 期间用户可能已「刷新本页」—— 新运行接管该页并写入了新缓存。
-					// 此闭包捕获的是**旧** state: 若它已不是当前状态,写盘会用旧
-					// 译文覆写刷新后的页面缓存与段落库(写队列串行、后写者胜),
-					// 表现为「反复刷新反复回退」。
-					if (this.pages.get(pageIndex) !== state) {
-						logger.debug(MODULE, `Page ${pageIndex + 1}: compress finished after supersession; not persisted`);
-						return;
-					}
-					logger.info(MODULE, `Page ${pageIndex + 1}: ${accepted.size} block(s) re-translated shorter under budget`);
-					const all: TranslatedBlock[] = pageCacheRows(state, state.blocks);
-					// Only a COMPLETE page enters the page cache (审核 P1): this
-					// path can run while some blocks are keep-origin — writing the
-					// partial set used to freeze the page as a cache entry that hit
-					// and went straight to done with those blocks left in English.
-					const complete = state.blocks.every(b =>
-						b.translationMode === 'preserve' || state.translations.has(b.id));
-					if (complete) {
-						await this.persistPage(state, all);
-					}
-					// The SHORTER (fitting) version replaces the long one in the
-					// segment store too, so a 普通刷新 does not resurrect a
-					// translation that already failed placement once.
-					if (this.deps.writeSegments) {
-						const byId = new Map(blocks.map(b => [b.id, b]));
-						// 同上 (2.5.9): 压缩任务跑在**前台 lane** 上,更不该拿
-						// 槽位去等落盘。
-						this.trackWrite(this.deps.writeSegments(pageIndex, [...accepted]
-							.filter(([id]) => byId.has(id) && !state.provisional?.has(id))
-							.map(([id, text]) => ({
-								hash: blockSegmentHash(byId.get(id)!, source, target),
-								translatedText: text
-							}))
-						));
-					}
+					logger.info(MODULE, `Page ${pageIndex + 1}: ${accepted.size} block(s) re-translated shorter under budget (display only)`);
 				}
 			}, { foreground: true, lane: this.laneFor(pageIndex) }); // compress serves the VISIBLE page's layout
 		}
@@ -1463,7 +1519,7 @@ export class TranslationManager {
 				const sample = prior.blocks.map(b => b.sourceText).join('\n').slice(0, 4000);
 				const { source, target } = this.deps.getLanguages(sample);
 				for (const b of prior.blocks) {
-					this.failedSegments.delete(blockSegmentHash(b, source, target));
+					this.failedSegments.delete(blockSegmentHash(b, source, target, pageTableHeaders(prior.blocks).get(b.id)));
 				}
 			}
 			catch { /* language resolution is best-effort here */ }
@@ -1488,8 +1544,7 @@ export class TranslationManager {
 		// 同时取消在飞的 compress (2.0.7, 审核 P2-2): 它不在主键下,漏掉时其
 		// 完成回调会用旧 state 覆写刷新后的缓存(写盘处另有身份校验兜底)。
 		await this.scheduler.cancelAndWait(`page-${pageIndex}-compress`);
-		await Promise.all((prior?.blocks ?? []).map(block =>
-			this.scheduler.cancelAndWait(`page-${pageIndex}-seg-${block.id}`)));
+		await Promise.all((prior?.blocks ?? []).map(block => this.scheduler.cancelAndWait(`page-${pageIndex}-seg-${block.id}`)));
 		if (this.disposed) {
 			return;
 		}
@@ -1515,26 +1570,32 @@ export class TranslationManager {
 		const { source, target } = this.deps.getLanguages(block.sourceText);
 		const reg = PlaceholderRegistry.protect(block.sourceText, this.literalsFor(block), block.styleRuns);
 		const text = reg.text;
-		this.failedSegments.delete(blockSegmentHash(block, source, target));
+		this.failedSegments.delete(blockSegmentHash(block, source, target, pageTableHeaders(state.blocks).get(block.id)));
 		try {
 			return await this.scheduler.enqueue(`page-${pageIndex}-seg-${blockId}`, PRIORITY.CURRENT_RETRANSLATE, async (signal) => {
 				const live = (): boolean => !this.disposed && !signal.aborted && this.pages.get(pageIndex) === state;
 				if (!live()) return false;
 				// 2.7.5 (审核 P2): 单段重译也走计量入口 —— 此前绕过 meteredTranslate,
 				// 一次重译的 token 从诊断里消失。
-				const resp = await this.requestGate.run(this.laneFor(pageIndex), true, () => this.meteredTranslate({
-					pageIndex,
-					sourceLanguage: source,
-					targetLanguage: target,
-					documentTitle: this.deps.getDocumentTitle(),
-					previousContext: '',
-					blocks: [{ id: block.id, type: block.type, text }],
-					glossary: this.glossaryFor([block.sourceText])
-				}, signal), signal);
+				const resp = await this.requestGate.run(
+					this.laneFor(pageIndex),
+					true,
+					() =>
+						this.meteredTranslate({
+							pageIndex,
+							sourceLanguage: source,
+							targetLanguage: target,
+							documentTitle: this.deps.getDocumentTitle(),
+							previousContext: '',
+							blocks: [{ id: block.id, type: block.type, text }],
+							glossary: this.glossaryFor([block.sourceText])
+						}, signal),
+					signal
+				);
 				if (!live()) return false;
 				const hit = resp.translations.find(t =>
-					reg.ok(t.translatedText)
-					&& looksTranslated(block.sourceText, reg.restore(t.translatedText), target, { isReference: block.isReference }));
+					reg.ok(t.translatedText) && looksTranslated(block.sourceText, reg.restore(t.translatedText), target, { isReference: block.isReference })
+				);
 				if (!hit) {
 					return false;
 				}
@@ -1548,9 +1609,9 @@ export class TranslationManager {
 				this.notify(state);
 				if (this.deps.writeSegments && !provisional) {
 					await this.deps.writeSegments(pageIndex, [{
-						hash: blockSegmentHash(block, source, target),
+						hash: blockSegmentHash(block, source, target, pageTableHeaders(state.blocks).get(block.id)),
 						translatedText: restored
-					}]).catch(() => { /* best effort */ });
+					}]).catch(() => {/* best effort */});
 				}
 				if (!live()) return false;
 				// preserve 块永远不会进 translations(表格数据单元格等按设计保留
@@ -1559,8 +1620,7 @@ export class TranslationManager {
 				// (审核 P2-11)。表现是: 重译当场生效,重开文档却又回到旧译文
 				// (页面缓存完整命中后直接 done,根本不读段落库),反复重译反复丢失。
 				// 与 compressBlocks 路径的判据保持一致。
-				const pageComplete = state.blocks.every(b =>
-					b.translationMode === 'preserve' || state.translations.has(b.id));
+				const pageComplete = state.blocks.every(b => b.translationMode === 'preserve' || state.translations.has(b.id));
 				if (pageComplete) {
 					await this.persistPage(state, pageCacheRows(state, state.blocks));
 				}
@@ -1582,9 +1642,7 @@ export class TranslationManager {
 	 */
 	exportDiagnostics(): unknown {
 		return {
-			pages: [...this.pages.values()]
-				.sort((a, b) => a.pageIndex - b.pageIndex)
-				.map(s => this.pageDiagnosticsRow(s)),
+			pages: [...this.pages.values()].sort((a, b) => a.pageIndex - b.pageIndex).map(s => this.pageDiagnosticsRow(s)),
 			docMemoryTerms: this.docMemory.size(),
 			...this.sessionDiagnostics()
 		};
@@ -1595,8 +1653,11 @@ export class TranslationManager {
 	 * 导出器据此逐页读,不再重新枚举 `pages` —— 导出期间新完成的页不混进来。
 	 */
 	exportScope(): { pageIndex: number; status: string; evicted?: boolean }[] {
-		const rows: { pageIndex: number; status: string; evicted?: boolean }[] = [...this.pages.values()]
-			.map(s => ({ pageIndex: s.pageIndex, status: s.status as string, ...(s.evicted ? { evicted: true } : {}) }));
+		const rows: { pageIndex: number; status: string; evicted?: boolean }[] = [...this.pages.values()].map(s => ({
+			pageIndex: s.pageIndex,
+			status: s.status as string,
+			...(s.evicted ? { evicted: true } : {})
+		}));
 		// 2.9.0: 释放过、且此刻没有页状态的页**也要出现在清单里**。
 		// 这是这个项目从第一天起的要求「不许静默漏页」—— 真机第 36/41/45 页
 		// 整行从诊断里消失,正是因为释放只删状态、不留痕。补不回来也得看得见。
@@ -1668,7 +1729,7 @@ export class TranslationManager {
 	 *
 	 * 此前五处各自 `this.pages.delete(pageIndex)` 然后写一行日志,页就从
 	 * `exportScope()` 里凭空消失了。真机 51 页那轮的第 36/41/45 页就是这么没的:
-   * 两侧的页都处理过,中间这几页整行不见,用户看到一片英文,诊断里零线索。
+	 * 两侧的页都处理过,中间这几页整行不见,用户看到一片英文,诊断里零线索。
 	 *
 	 * 身份校验(`this.pages.get(pageIndex) === state`)保留自原实现: 迟到的失败
 	 * 不得删掉别人已经重新建起来的状态。
@@ -1800,47 +1861,43 @@ export class TranslationManager {
 	private pageDiagnosticsRow(s: PageTranslationState): Record<string, unknown> {
 		return {
 			page: s.pageIndex + 1,
-					status: s.status,
-					error: s.error?.code ?? null,
-					// 2.8.3: 完整内容已卸(冷页省内存)—— 块表为空是这个原因,
-					// 不是"这页没有可译内容"。
-					...(s.evicted ? { evicted: true } : {}),
-					metrics: s.diagnostics
-						? {
-							...s.diagnostics,
-							...((): Partial<PageDiagnostics> => {
-								const t = this.pageTokens.get(s.pageIndex);
-								return t
-									? { inputTokens: t.inputTokens, outputTokens: t.outputTokens, cachedInputTokens: t.cachedInputTokens }
-									: {};
-							})(),
-							// 2.8.4 (性能第五批): 排队 / 抽取 / 首字三段计时。
-							...((): Partial<PageDiagnostics> => {
-								const t = this.pageTiming.get(s.pageIndex);
-								if (!t) {
-									return {};
-								}
-								return {
-									extractMs: t.extractMs,
-									...(typeof t.queuedMs === 'number' ? { queuedMs: t.queuedMs } : {}),
-									...(t.firstTextAt ? { firstTextMs: t.firstTextAt - t.requestedAt } : {}),
-									// 2.8.15: 抽取内部分段 —— extractMs 的去向。
-									...(t.extractPhases ? { extractPhases: t.extractPhases } : {})
-								};
-							})()
+			status: s.status,
+			error: s.error?.code ?? null,
+			// 2.8.3: 完整内容已卸(冷页省内存)—— 块表为空是这个原因,
+			// 不是"这页没有可译内容"。
+			...(s.evicted ? { evicted: true } : {}),
+			metrics: s.diagnostics
+				? {
+					...s.diagnostics,
+					...((): Partial<PageDiagnostics> => {
+						const t = this.pageTokens.get(s.pageIndex);
+						return t ? { inputTokens: t.inputTokens, outputTokens: t.outputTokens, cachedInputTokens: t.cachedInputTokens } : {};
+					})(),
+					// 2.8.4 (性能第五批): 排队 / 抽取 / 首字三段计时。
+					...((): Partial<PageDiagnostics> => {
+						const t = this.pageTiming.get(s.pageIndex);
+						if (!t) {
+							return {};
 						}
-						: null,
-					// 2.8.5 (P0): 活块与摘要走**同一个**函数 —— 逐块状态的判定规则只有
-					// 一份,不会"内存里算一套、摘要里算另一套"。'preserved' 的口径
-					// 沿用 2.3.7:preserve 块(数据单元格等)是**有意**不翻译,不该
-					// 报成 untranslated。
-					blocks: diagnosticRows(s.blocks.length ? digestRows(s) : (s.blockDigest?.blocks ?? [])),
-					// 这一页的逐块明细是现算的还是卸载前拍下的 —— 空块表不再需要靠猜。
-					blockSource: s.blocks.length ? 'live' : (s.blockDigest ? 'digest' : 'none'),
-					...(s.blockDigest && !s.blocks.length
-						? { blockDigestRun: s.blockDigest.runId, blockDigestRevision: s.blockDigest.revision }
-						: {}),
-					...(s.extractPath ? { extractPath: s.extractPath } : {})
+						return {
+							extractMs: t.extractMs,
+							...(typeof t.queuedMs === 'number' ? { queuedMs: t.queuedMs } : {}),
+							...(t.firstTextAt ? { firstTextMs: t.firstTextAt - t.requestedAt } : {}),
+							// 2.8.15: 抽取内部分段 —— extractMs 的去向。
+							...(t.extractPhases ? { extractPhases: t.extractPhases } : {})
+						};
+					})()
+				}
+				: null,
+			// 2.8.5 (P0): 活块与摘要走**同一个**函数 —— 逐块状态的判定规则只有
+			// 一份,不会"内存里算一套、摘要里算另一套"。'preserved' 的口径
+			// 沿用 2.3.7:preserve 块(数据单元格等)是**有意**不翻译,不该
+			// 报成 untranslated。
+			blocks: diagnosticRows(s.blocks.length ? digestRows(s) : (s.blockDigest?.blocks ?? [])),
+			// 这一页的逐块明细是现算的还是卸载前拍下的 —— 空块表不再需要靠猜。
+			blockSource: s.blocks.length ? 'live' : (s.blockDigest ? 'digest' : 'none'),
+			...(s.blockDigest && !s.blocks.length ? { blockDigestRun: s.blockDigest.runId, blockDigestRevision: s.blockDigest.revision } : {}),
+			...(s.extractPath ? { extractPath: s.extractPath } : {})
 		};
 	}
 
@@ -1851,19 +1908,15 @@ export class TranslationManager {
 			usage: {
 				pageCacheLookups: this.usage.pageCacheLookups,
 				pageCacheFullHits: this.usage.pageCacheFullHits,
-                displayRestores: this.usage.displayRestores,
-                resumedPages: this.usage.resumedPages,
-                supplementBlocks: this.usage.supplementBlocks,
-                repeatedBlockSubmissions: this.usage.repeatedBlockSubmissions,
+				displayRestores: this.usage.displayRestores,
+				resumedPages: this.usage.resumedPages,
+				supplementBlocks: this.usage.supplementBlocks,
+				repeatedBlockSubmissions: this.usage.repeatedBlockSubmissions,
 				pageCachePartialHits: this.usage.pageCachePartialHits,
-				...(this.usage.pageCacheLookups
-					? { pageCacheHitRate: Number((this.usage.pageCacheFullHits / this.usage.pageCacheLookups).toFixed(3)) }
-					: {}),
+				...(this.usage.pageCacheLookups ? { pageCacheHitRate: Number((this.usage.pageCacheFullHits / this.usage.pageCacheLookups).toFixed(3)) } : {}),
 				segmentLookups: this.usage.segmentLookups,
 				segmentHits: this.usage.segmentHits,
-				...(this.usage.segmentLookups
-					? { segmentHitRate: Number((this.usage.segmentHits / this.usage.segmentLookups).toFixed(3)) }
-					: {}),
+				...(this.usage.segmentLookups ? { segmentHitRate: Number((this.usage.segmentHits / this.usage.segmentLookups).toFixed(3)) } : {}),
 				prefetchedPages: this.usage.prefetchedPages.size,
 				prefetchedUnviewed: this.usage.prefetchedUnviewed.size,
 				// token 用量 (2.7.0, 审核 F-2): 服务商报告值之和;usageReports /
@@ -1900,12 +1953,10 @@ export class TranslationManager {
 						renderRetries: [...this.released.values()].reduce((n, r) => n + r.renderRetries, 0),
 						// 2.9.4: 补回被哪一道闸挡掉了 —— 没有它就只能猜。
 						...(this.renderRetryBlocked.size ? { renderRetryBlocked: countsOf(this.renderRetryBlocked) } : {}),
-						releaseReasons: countsOf(new Map(
-							[...this.released.values()].reduce((acc, r) => {
-								acc.set(r.reason, (acc.get(r.reason) ?? 0) + 1);
-								return acc;
-							}, new Map<string, number>())
-						))
+						releaseReasons: countsOf(new Map([...this.released.values()].reduce((acc, r) => {
+							acc.set(r.reason, (acc.get(r.reason) ?? 0) + 1);
+							return acc;
+						}, new Map<string, number>())))
 					}
 					: {}),
 				// 2.7.9: 多出来的尝试都去哪了 —— 按枚举计数,空表则省略。
@@ -1930,7 +1981,7 @@ export class TranslationManager {
 	 * revisit re-runs it.
 	 */
 	cancelPage(pageIndex: number): void {
-  this.pageCancelEpochs.set(pageIndex, (this.pageCancelEpochs.get(pageIndex) ?? 0) + 1);
+		this.pageCancelEpochs.set(pageIndex, (this.pageCancelEpochs.get(pageIndex) ?? 0) + 1);
 		this.scheduler.cancel(`page-${pageIndex}`);
 		this.scheduler.cancel(`page-${pageIndex}-compress`);
 	}
@@ -1942,7 +1993,10 @@ export class TranslationManager {
 	 * provider+language, so the old entries simply stop matching.
 	 */
 	resetAll(): void {
-		this.restoreEpoch++; this.displayRestores.clear(); this.requestedContent.clear(); this.continuityReads.clear();
+		this.restoreEpoch++;
+		this.displayRestores.clear();
+		this.requestedContent.clear();
+		this.continuityReads.clear();
 		this.scheduler.cancelAll();
 		this.pages.clear();
 		this.unstableFired.clear();
@@ -1961,13 +2015,25 @@ export class TranslationManager {
 	 * isScheduled 挡回,当前页不会自动重翻(用户表现: 换了服务商,当前页一直
 	 * 停在旧译文或原文,得手动点圆环)。
 	 */
+	/**
+	 * 5.2: from now until this manager is disposed, no page reuses a segment-store
+	 * translation; fresh results still overwrite the store. Set by 「清缓存重译全文」.
+	 */
+	requireFreshSegments(): void {
+		this.freshSegments = true;
+	}
+
 	async resetAllAndWait(): Promise<void> {
-		this.restoreEpoch++; this.displayRestores.clear(); this.requestedContent.clear(); this.continuityReads.clear();
+		this.restoreEpoch++;
+		this.displayRestores.clear();
+		this.requestedContent.clear();
+		this.continuityReads.clear();
 		await this.scheduler.cancelAllAndWait();
 		// 已发出但还没落盘的段落写入也要等 (2.5.9): 它们不再阻塞调度槽,
 		// 清盘前必须在这里收口,否则就是 2.0.7 修过的那条竞态。
 		await this.flushPendingWrites();
-		this.restoreEpoch++; this.displayRestores.clear();
+		this.restoreEpoch++;
+		this.displayRestores.clear();
 		this.pages.clear();
 		this.unstableFired.clear();
 		this.docMemory.clear();
@@ -1977,7 +2043,7 @@ export class TranslationManager {
 	}
 
 	cancelAll(): void {
-  for (const index of this.pages.keys()) this.pageCancelEpochs.set(index, (this.pageCancelEpochs.get(index) ?? 0) + 1);
+		for (const index of this.pages.keys()) this.pageCancelEpochs.set(index, (this.pageCancelEpochs.get(index) ?? 0) + 1);
 		this.scheduler.cancelAll();
 	}
 
@@ -2040,13 +2106,20 @@ export class TranslationManager {
 					if (this.extractZombies.get(pageIndex) === p) {
 						this.extractZombies.delete(pageIndex);
 					}
-				}).catch(() => { /* orphaned promise must not surface as unhandled */ });
-				reject(new PaperMirrorError('TIMEOUT', `Page ${pageIndex + 1} text extraction made no progress for ${Math.round(ms / 1000)} s.`, { retryable: true }));
+				}).catch(() => {/* orphaned promise must not surface as unhandled */});
+				reject(
+					new PaperMirrorError('TIMEOUT', `Page ${pageIndex + 1} text extraction made no progress for ${Math.round(ms / 1000)} s.`, {
+						retryable: true
+					})
+				);
 			}, ms);
-			p.then(
-				(v) => { clearTimeout(timer); resolve(v); },
-				(e) => { clearTimeout(timer); reject(e); }
-			);
+			p.then((v) => {
+				clearTimeout(timer);
+				resolve(v);
+			}, (e) => {
+				clearTimeout(timer);
+				reject(e);
+			});
 		});
 	}
 
@@ -2060,9 +2133,7 @@ export class TranslationManager {
 			if (this.disposed || pageIndex !== this.currentPage) {
 				return [];
 			}
-			const blocks = await this.withExtractTimeout(
-				this.deps.extractRenderedPage!(pageIndex), pageIndex
-			).catch(() => [] as SourceBlock[]);
+			const blocks = await this.withExtractTimeout(this.deps.extractRenderedPage!(pageIndex), pageIndex).catch(() => [] as SourceBlock[]);
 			if (blocks.length) {
 				return blocks;
 			}
@@ -2076,11 +2147,7 @@ export class TranslationManager {
 		// fresh caller could slip past the single check — the cap briefly ran 3.
 		while (this.extractActive >= 2) {
 			await new Promise<void>((resolve, reject) => {
-				this.extractWaiters.push({
-					pageIndex,
-					resolve,
-					reject: (error) => reject(error)
-				});
+				this.extractWaiters.push({ pageIndex, resolve, reject: (error) => reject(error) });
 			});
 		}
 		this.extractActive++;
@@ -2139,9 +2206,11 @@ export class TranslationManager {
 
 	/** 登记一笔写盘: 不阻塞调用方,但 flushPendingWrites 等得到。 */
 	private trackWrite(p: Promise<void>): void {
-		const tracked = p.catch(() => { /* best effort — 缓存失败不该影响翻译 */ });
+		const tracked = p.catch(() => {/* best effort — 缓存失败不该影响翻译 */});
 		this.pendingWrites.add(tracked);
-		void tracked.finally(() => { this.pendingWrites.delete(tracked); });
+		void tracked.finally(() => {
+			this.pendingWrites.delete(tracked);
+		});
 	}
 
 	/** Only a confirmed page write may release the in-memory translation. */
@@ -2153,8 +2222,7 @@ export class TranslationManager {
 		this.pageWrites.set(state, write);
 		try {
 			const persisted = await this.deps.writeCache(state.pageIndex, state.blocks, translations);
-			if (!this.disposed && this.pages.get(state.pageIndex) === state
-				&& state.translationRevision === revision && this.pageWrites.get(state) === write) {
+			if (!this.disposed && this.pages.get(state.pageIndex) === state && state.translationRevision === revision && this.pageWrites.get(state) === write) {
 				// Legacy injected stores resolve void on success; production returns
 				// false for a missing key or failed disk write.
 				state.cached = persisted !== false;
@@ -2176,11 +2244,19 @@ export class TranslationManager {
 		}
 	}
 
-	async ensurePage(pageIndex: number, priority: number, options?: { bypassCache?: boolean; bypassSegments?: boolean; foreground?: boolean }): Promise<void> {
+	async ensurePage(
+		pageIndex: number,
+		priority: number,
+		requested?: { bypassCache?: boolean; bypassSegments?: boolean; foreground?: boolean }
+	): Promise<void> {
 		if (this.disposed) {
 			return;
 		}
-  const cancelEpoch = this.pageCancelEpochs.get(pageIndex) ?? 0;
+		// 5.2 (审核 D-02): after 「清缓存重译全文」 every page of this document
+		// re-requests its segments instead of taking them back from the shared
+		// store — otherwise the "re-translation" returned the same old text.
+		const options = this.freshSegments ? { ...requested, bypassSegments: true } : requested;
+		const cancelEpoch = this.pageCancelEpochs.get(pageIndex) ?? 0;
 		const jobKey = `page-${pageIndex}`;
 		// 「正在解绕的僵尸」必须先于所有早退判据识别出来 (2.5.8)。cancel() 对
 		// 运行中的任务只发 abort 信号,它要等自己的 run() 结算才离开
@@ -2203,7 +2279,9 @@ export class TranslationManager {
 			return;
 		}
 
-		const resume = existing?.status === 'idle' && existing.translations.size > 0 && !options?.bypassCache && !options?.bypassSegments ? existing : undefined;
+		const resume = existing?.status === 'idle' && existing.translations.size > 0 && !options?.bypassCache && !options?.bypassSegments
+			? existing
+			: undefined;
 		if (resume) this.usage.resumedPages++;
 		const state: PageTranslationState = {
 			pageIndex,
@@ -2240,11 +2318,12 @@ export class TranslationManager {
 			if (this.disposed || this.pages.get(pageIndex) !== state) {
 				return; // superseded while extracting
 			}
-   if ((this.pageCancelEpochs.get(pageIndex) ?? 0) !== cancelEpoch) {
-    state.status = 'idle'; this.notify(state); return;
-   }
-			if (navigationAtStart !== this.navigationGeneration
-				&& !this.wantedPages().includes(pageIndex)) {
+			if ((this.pageCancelEpochs.get(pageIndex) ?? 0) !== cancelEpoch) {
+				state.status = 'idle';
+				this.notify(state);
+				return;
+			}
+			if (navigationAtStart !== this.navigationGeneration && !this.wantedPages().includes(pageIndex)) {
 				this.releasePage(pageIndex, state, 'navigation-superseded');
 				return;
 			}
@@ -2254,32 +2333,39 @@ export class TranslationManager {
 				this.notify(state);
 				return;
 			}
-   const priorIdentities = new Map(blocks.map(b => [b.id, contextualSourceText(b)]));
+			const priorIdentities = new Map(blocks.map(b => [b.id, contextualSourceText(b)]));
 			blocks = await this.contextualizeSource(pageIndex, blocks);
 			if (this.disposed || this.pages.get(pageIndex) !== state) return;
-   if ((this.pageCancelEpochs.get(pageIndex) ?? 0) !== cancelEpoch) {
-    state.status = 'idle'; this.notify(state); return;
-   }
-   if (navigationAtStart !== this.navigationGeneration && !this.wantedPages().includes(pageIndex)) {
-    this.releasePage(pageIndex, state, 'navigation-superseded'); return;
-   }
-   for (const block of blocks) {
-    if (priorIdentities.get(block.id) !== contextualSourceText(block)) state.translations.delete(block.id);
-   }
+			if ((this.pageCancelEpochs.get(pageIndex) ?? 0) !== cancelEpoch) {
+				state.status = 'idle';
+				this.notify(state);
+				return;
+			}
+			if (navigationAtStart !== this.navigationGeneration && !this.wantedPages().includes(pageIndex)) {
+				this.releasePage(pageIndex, state, 'navigation-superseded');
+				return;
+			}
+			for (const block of blocks) {
+				if (priorIdentities.get(block.id) !== contextualSourceText(block)) state.translations.delete(block.id);
+			}
 			state.blocks = blocks;
 
 			const bypass = { bypassPageCache: options?.bypassCache ?? false, bypassSegments: options?.bypassSegments ?? false };
-			await this.scheduler.enqueue(`page-${pageIndex}`, priority,
-				signal => this.translateWithIdleWatchdog(pageIndex, state, signal, bypass, blocks, extractedAt), {
-				foreground: options?.foreground ?? false,
-				lane: this.laneFor(pageIndex),
-				// A page task runs at MOST once. A retryable failure must NOT re-run
-				// the whole translatePage (re-extract + re-translate everything) —
-				// that was the 4×watchdog ≈ many-minutes hang. Transient network
-				// blips are retried at the individual-request level instead, and
-				// already-translated blocks are kept; the rest is left for 「刷新本页」.
-				maxRetries: 0
-			});
+			await this.scheduler.enqueue(
+				`page-${pageIndex}`,
+				priority,
+				signal => this.translateWithIdleWatchdog(pageIndex, state, signal, bypass, blocks, extractedAt),
+				{
+					foreground: options?.foreground ?? false,
+					lane: this.laneFor(pageIndex),
+					// A page task runs at MOST once. A retryable failure must NOT re-run
+					// the whole translatePage (re-extract + re-translate everything) —
+					// that was the 4×watchdog ≈ many-minutes hang. Transient network
+					// blips are retried at the individual-request level instead, and
+					// already-translated blocks are kept; the rest is left for 「刷新本页」.
+					maxRetries: 0
+				}
+			);
 		}
 		catch (e) {
 			const error = e instanceof PaperMirrorError ? e : new PaperMirrorError('UNKNOWN', String(e));
@@ -2311,15 +2397,13 @@ export class TranslationManager {
 	private pageAlreadyActive(existing: PageTranslationState | undefined, jobKey: string): boolean {
 		// 2.8.3: 被卸过内容的已完成页必须能重新装载 —— 否则用户翻回去只剩原文。
 		// 走的是与"从未翻过的页"完全相同的路径: 重新抽取 + 读页面缓存,零 API。
-		if (existing && (existing.status === 'done' || existing.status === 'translating')
-			&& existing.evicted !== true) {
+		if (existing && (existing.status === 'done' || existing.status === 'translating') && existing.evicted !== true) {
 			return true;
 		}
 		// A page may legitimately be mid-extraction — but a state STUCK there
 		// past twice the extraction timeout is a zombie (the bug behind 每页必点
 		// 圆环): fall through and replace it instead of early-returning forever.
-		if (existing?.status === 'extracting'
-			&& Date.now() - (existing.extractingSince ?? Date.now()) < this.extractTimeoutMs * 2) {
+		if (existing?.status === 'extracting' && Date.now() - (existing.extractingSince ?? Date.now()) < this.extractTimeoutMs * 2) {
 			return true;
 		}
 		return this.scheduler.isScheduled(jobKey);
@@ -2343,12 +2427,7 @@ export class TranslationManager {
 			extractPhases = this.deps.extractPhasesOf?.(pageIndex);
 		}
 		catch { /* 量不到就不量,绝不影响翻译 */ }
-		this.pageTiming.set(pageIndex, {
-			requestedAt,
-			extractMs: extractedAt - requestedAt,
-			firstTextAt: 0,
-			...(extractPhases ? { extractPhases } : {})
-		});
+		this.pageTiming.set(pageIndex, { requestedAt, extractMs: extractedAt - requestedAt, firstTextAt: 0, ...(extractPhases ? { extractPhases } : {}) });
 		return extractedAt;
 	}
 
@@ -2360,7 +2439,7 @@ export class TranslationManager {
 	private async extractForPage(pageIndex: number, state: PageTranslationState, resume: { blocks: SourceBlock[] } | undefined): Promise<SourceBlock[] | null> {
 		try {
 			const zombie = this.extractZombies.get(pageIndex);
-			if (resume) { return resume.blocks; }
+			if (resume) return resume.blocks;
 			else if (zombie && this.deps.extractRenderedPage) {
 				// Never start a second PDF-worker extraction while the timed-out
 				// one is still alive. The visible page can still be recovered from
@@ -2376,20 +2455,18 @@ export class TranslationManager {
 					// empty result "done" and the page could never auto-translate
 					// again. Surface a retryable error instead.
 					state.status = 'error';
-					state.error = new PaperMirrorError('EXTRACTION_FAILED',
-						`第 ${pageIndex + 1} 页文字层尚未就绪,稍后自动重试或点击刷新。`, { retryable: true });
+					state.error = new PaperMirrorError('EXTRACTION_FAILED', `第 ${pageIndex + 1} 页文字层尚未就绪,稍后自动重试或点击刷新。`, {
+						retryable: true
+					});
 					this.notify(state);
 					return null;
 				}
 				return rendered;
 			}
-			return await this.withExtractionSlot(pageIndex,
-				() => this.withExtractTimeout(this.deps.extractPage(pageIndex), pageIndex));
+			return await this.withExtractionSlot(pageIndex, () => this.withExtractTimeout(this.deps.extractPage(pageIndex), pageIndex));
 		}
 		catch (extractError) {
-			const err = extractError instanceof PaperMirrorError
-				? extractError
-				: new PaperMirrorError('UNKNOWN', String(extractError));
+			const err = extractError instanceof PaperMirrorError ? extractError : new PaperMirrorError('UNKNOWN', String(extractError));
 			if (err.code === 'TIMEOUT') {
 				// If this is the visible page, recover immediately from the DOM
 				// text layer. Otherwise forget the prefetch state; a later visit
@@ -2406,8 +2483,9 @@ export class TranslationManager {
 						// (审核 P2 — the silent delete re-created the "点击圆环" limbo
 						// for exactly this page).
 						state.status = 'error';
-						state.error = new PaperMirrorError('EXTRACTION_FAILED',
-							`第 ${pageIndex + 1} 页读取超时且文字层不可用,可用刷新重试。`, { retryable: true });
+						state.error = new PaperMirrorError('EXTRACTION_FAILED', `第 ${pageIndex + 1} 页读取超时且文字层不可用,可用刷新重试。`, {
+							retryable: true
+						});
 						this.notify(state);
 						return null;
 					}
@@ -2446,8 +2524,14 @@ export class TranslationManager {
 	/**
 	 * 调度器里的一页任务: 带「空闲看门狗」的 translatePage (ensurePage 拆出)。
 	 */
-	private async translateWithIdleWatchdog(pageIndex: number, state: PageTranslationState, signal: AbortSignal,
-		bypass: { bypassPageCache: boolean; bypassSegments: boolean }, blocks: SourceBlock[], extractedAt: number): Promise<void> {
+	private async translateWithIdleWatchdog(
+		pageIndex: number,
+		state: PageTranslationState,
+		signal: AbortSignal,
+		bypass: { bypassPageCache: boolean; bypassSegments: boolean },
+		blocks: SourceBlock[],
+		extractedAt: number
+	): Promise<void> {
 		// 排队时间 = 抽取完到调度器真正让这页开跑 (2.8.4)。
 		const timing = this.pageTiming.get(pageIndex);
 		if (timing) {
@@ -2468,7 +2552,9 @@ export class TranslationManager {
 		signal.addEventListener('abort', onParentAbort, { once: true } as AddEventListenerOptions);
 		let lastBeat = Date.now();
 		let idleFired = false;
-		const heartbeat = (): void => { lastBeat = Date.now(); };
+		const heartbeat = (): void => {
+			lastBeat = Date.now();
+		};
 		const idleTimer = setInterval(() => {
 			if (Date.now() - lastBeat > PAGE_IDLE_MS) {
 				idleFired = true;
@@ -2482,11 +2568,9 @@ export class TranslationManager {
 			// An idle-abort must surface as TIMEOUT, not CANCELLED (which
 			// would silently reset the page as if the user navigated away).
 			if (idleFired && !signal.aborted && e instanceof PaperMirrorError && e.code === 'CANCELLED') {
-				throw new PaperMirrorError(
-					'TIMEOUT',
-					`Page ${pageIndex + 1} made no progress for ${PAGE_IDLE_MS / 1000} s. Use 重新翻译 to retry.`,
-					{ retryable: true }
-				);
+				throw new PaperMirrorError('TIMEOUT', `Page ${pageIndex + 1} made no progress for ${PAGE_IDLE_MS / 1000} s. Use 重新翻译 to retry.`, {
+					retryable: true
+				});
 			}
 			throw e;
 		}
@@ -2517,11 +2601,11 @@ export class TranslationManager {
 		if (!/^zh/i.test(target)) {
 			return; // the detector is English-into-Chinese specific
 		}
-		const suspects = blocks
-			// 5.0: 已按「保持原文」接受的参考文献条目不再当残留重译。
-			.filter(b => !(b.isReference && looksLikeReferenceEntry(b.sourceText)))
-			.filter(b => hasEnglishResidue(state.translations.get(b.id) ?? ''))
-			.slice(0, RESIDUE_MAX_PER_PAGE);
+		const suspects = blocks // 5.0: 已按「保持原文」接受的参考文献条目不再当残留重译。
+			.filter(b => !(b.isReference && looksLikeReferenceEntry(b.sourceText))).filter(b => hasEnglishResidue(state.translations.get(b.id) ?? '')).slice(
+				0,
+				RESIDUE_MAX_PER_PAGE
+			);
 		if (!suspects.length) {
 			return;
 		}
@@ -2550,8 +2634,9 @@ export class TranslationManager {
 					blocks: [{ id: block.id, type: block.type, text }],
 					glossary: this.glossaryFor([block.sourceText])
 				}, signal);
-				const hit = resp.translations.find(t => reg.ok(t.translatedText)
-					&& looksTranslated(block.sourceText, reg.restore(t.translatedText), target, { isReference: block.isReference }));
+				const hit = resp.translations.find(t =>
+					reg.ok(t.translatedText) && looksTranslated(block.sourceText, reg.restore(t.translatedText), target, { isReference: block.isReference })
+				);
 				if (!hit) {
 					continue;
 				}
@@ -2582,8 +2667,14 @@ export class TranslationManager {
 		}
 	}
 
-	private async translatePage(state: PageTranslationState, signal: AbortSignal, bypass: { bypassPageCache: boolean; bypassSegments: boolean }, heartbeat?: () => void, preBlocks?: SourceBlock[]): Promise<void> {
-		const run = new PageRun(state, signal, heartbeat ?? ((): void => { /* no idle watchdog (tests) */ }), ++this.runSeq, FINAL_RECOVERY_MAX);
+	private async translatePage(
+		state: PageTranslationState,
+		signal: AbortSignal,
+		bypass: { bypassPageCache: boolean; bypassSegments: boolean },
+		heartbeat?: () => void,
+		preBlocks?: SourceBlock[]
+	): Promise<void> {
+		const run = new PageRun(state, signal, heartbeat ?? ((): void => {/* no idle watchdog (tests) */}), ++this.runSeq, FINAL_RECOVERY_MAX);
 		if (!await this.preparePage(run, bypass, preBlocks)) {
 			return;
 		}
@@ -2598,8 +2689,16 @@ export class TranslationManager {
 			// blocks (single-block requests, capped), patch their entries in place,
 			// and merge into `results` so the fix reaches the cache.
 			if (run.canSpend()) {
-				await this.resolveEnglishResidue(state, run.activeBlocks, run.results, run.source, run.target, signal,
-					(request, sig) => this.requestWithRetry(run, request, sig), run.canSpend);
+				await this.resolveEnglishResidue(
+					state,
+					run.activeBlocks,
+					run.results,
+					run.source,
+					run.target,
+					signal,
+					(request, sig) => this.requestWithRetry(run, request, sig),
+					run.canSpend
+				);
 			}
 			await this.recoverPlain(run);
 		}
@@ -2637,14 +2736,20 @@ export class TranslationManager {
 				const promptChars = request.blocks.reduce((n, b) => n + (b.text?.length ?? 0), 0);
 				let succeeded = false;
 				const response = await this.requestGate.run(
-					lane, foreground,
+					lane,
+					foreground,
 					async () => {
 						const r = foreground
-							? await this.hedgedTranslate(pageIndex, lane, request, sig, n => { metrics.attemptCount += n; }, beat)
-							: await this.meteredTranslate(request, sig, n => { metrics.attemptCount += n; }, beat);
+							? await this.hedgedTranslate(pageIndex, lane, request, sig, n => {
+								metrics.attemptCount += n;
+							}, beat)
+							: await this.meteredTranslate(request, sig, n => {
+								metrics.attemptCount += n;
+							}, beat);
 						succeeded = true;
 						return r;
-					}, sig,
+					},
+					sig,
 					t => {
 						// 2.12.0: 只有成功的请求进吞吐统计(见 providerSuccess 注释)。
 						if (succeeded && t.sendMs > 0 && promptChars > 0) {
@@ -2658,16 +2763,20 @@ export class TranslationManager {
 						// 上限 40 条:一页正常只有个位数请求,留出余量又不让导出膨胀。
 						if (metrics.requestTimings.length < 40) {
 							metrics.requestTimings.push({
-								gateMs: t.gateMs, sendMs: t.sendMs,
+								gateMs: t.gateMs,
+								sendMs: t.sendMs,
 								inFlightAtStart: t.inFlightAtStart,
-								foreground, attempt, blocks: request.blocks.length,
+								foreground,
+								attempt,
+								blocks: request.blocks.length,
 								chars: promptChars,
 								// lane 就是这一页解析出来的服务商(laneFor → providerForPage)。
 								provider: sanitizeProviderId(lane),
 								poolSize: this.deps.poolSize?.() ?? 1
 							});
 						}
-					});
+					}
+				);
 				beat(); // progress: a request finished → re-arm the idle watchdog
 				this.laneFeedback(lane, 'success');
 				run.noteProvisional(response);
@@ -2695,9 +2804,7 @@ export class TranslationManager {
 				// otherwise a real pause (≥1.5s), not the blind 400ms that
 				// re-provoked the limit we just hit.
 				const retryAfter = (err as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs;
-				const wait = err.code === 'RATE_LIMITED'
-					? Math.max(retryAfter ?? 2500, 1500)
-					: Math.min(2000, 400 * (attempt + 1));
+				const wait = err.code === 'RATE_LIMITED' ? Math.max(retryAfter ?? 2500, 1500) : Math.min(2000, 400 * (attempt + 1));
 				await this.delayUntilAbort(wait, sig);
 			}
 		}
@@ -2748,7 +2855,7 @@ export class TranslationManager {
 		state.status = 'translating';
 		this.notify(state);
 
-		const segHash = run.segHash = (b: SourceBlock): string => blockSegmentHash(b, source, target);
+		const segHash = run.segHash = (b: SourceBlock): string => blockSegmentHash(b, source, target, pageTableHeaders(blocks).get(b.id));
 		if (!bypass.bypassSegments) {
 			await this.prefillFromSegments(run);
 		}
@@ -2791,8 +2898,13 @@ export class TranslationManager {
 		if (!toTranslate.length) {
 			state.status = 'done';
 			state.diagnostics = {
-				requests: 0, salvage: 0, rateLimited: 0, timeouts: 0,
-				segmentHits: run.segmentHits, durationMs: Date.now() - metrics.startedAt, fromCache: false
+				requests: 0,
+				salvage: 0,
+				rateLimited: 0,
+				timeouts: 0,
+				segmentHits: run.segmentHits,
+				durationMs: Date.now() - metrics.startedAt,
+				fromCache: false
 			};
 			this.notify(state);
 			logger.info(MODULE, `Page ${pageIndex + 1}: fully served from the segment cache (${run.segmentHits} segment(s), 0 requests)`);
@@ -2834,7 +2946,10 @@ export class TranslationManager {
 				const text = cachedById.get(block.id);
 				// 5.0: a row produced under an older version of a prompt rule that
 				// concerns this block is dropped; only those blocks are re-translated.
-				if (typeof text === 'string' && cachedPolicy.get(block.id) !== policyStampFor(block)) { stale++; continue; }
+				if (typeof text === 'string' && cachedPolicy.get(block.id) !== policyStampFor(block)) {
+					stale++;
+					continue;
+				}
 				if (typeof text === 'string' && accept(block.id, text)) {
 					state.translations.set(block.id, text);
 					// Still provisional: never promoted into the segment store.
@@ -2851,15 +2966,25 @@ export class TranslationManager {
 				// 里,来回翻几次就把上限彻底架空。
 				state.cached = true;
 				state.diagnostics = {
-					requests: 0, salvage: 0, rateLimited: 0, timeouts: 0,
-					segmentHits: 0, durationMs: Date.now() - metrics.startedAt, fromCache: true
+					requests: 0,
+					salvage: 0,
+					rateLimited: 0,
+					timeouts: 0,
+					segmentHits: 0,
+					durationMs: Date.now() - metrics.startedAt,
+					fromCache: true
 				};
 				this.notify(state);
 				return true;
 			}
 			if (usable) {
 				this.usage.pageCachePartialHits++;
-				logger.info(MODULE, `Page ${pageIndex + 1}: partial cache (${usable}/${activeBlocks.length}${stale ? `, ${stale} under an older prompt rule` : ''}) — prefilled, translating the rest`);
+				logger.info(
+					MODULE,
+					`Page ${pageIndex + 1}: partial cache (${usable}/${activeBlocks.length}${
+						stale ? `, ${stale} under an older prompt rule` : ''
+					}) — prefilled, translating the rest`
+				);
 				this.notify(state); // show reused blocks immediately
 			}
 		}
@@ -2919,7 +3044,8 @@ export class TranslationManager {
 		// truncation) or delay the fast batches that paint most of the page.
 		const maskedById = new Map(run.protectedBlocks.map(p => [p.block.id, p.text]));
 		const riskOf = (b: SourceBlock): boolean => {
-			const ph = regById.get(b.id)?.entries.filter(entry => !isTechnicalUnitLiteral(entry.original) && !isNumericPowerLiteral(entry.original)).length ?? 0;
+			const ph = regById.get(b.id)?.entries.filter(entry => !isTechnicalUnitLiteral(entry.original) && !isNumericPowerLiteral(entry.original)).length ??
+				0;
 			return b.type === 'table'
 				|| b.sourceText.length > 2400
 				|| ph >= 5
@@ -2941,11 +3067,10 @@ export class TranslationManager {
 		// and a wrong neighbour is worse than none.
 		// 同流才传上下文 (2.7.1): 单元格批不再收到正文段尾 —— 它的语境是表格
 		// 标题 (moduleContext),正文尾句只是噪声与 token。
-		run.contexts = chunks.map((c, i) => (
-			c.lane === 'fast' && i > 0 && chunks[i - 1]!.lane === 'fast' && chunks[i - 1]!.kind === c.kind
-				? trailingContext(chunks[i - 1]!.blocks)
-				: ''
-		));
+		run.contexts = chunks.map((
+			c,
+			i
+		) => (c.lane === 'fast' && i > 0 && chunks[i - 1]!.lane === 'fast' && chunks[i - 1]!.kind === c.kind ? trailingContext(chunks[i - 1]!.blocks) : ''));
 		// Sentence-specific bidirectional context is prepared before cache lookup,
 		// from complete source pages rather than the already-filtered chunks.
 	}
@@ -3006,8 +3131,7 @@ export class TranslationManager {
 		// the salvage chain.
 		const hadContext = !!(request.previousContext || request.moduleContext);
 		const acceptChunk = (id: string, text: string): boolean =>
-			acceptResponse(id, text)
-			&& !(id === chunk[0]!.id && looksContextBleed(sourceById.get(id) ?? '', text, hadContext));
+			acceptResponse(id, text) && !(id === chunk[0]!.id && looksContextBleed(sourceById.get(id) ?? '', text, hadContext));
 		await this.requestChunkOnce(run, request, chunk, received, acceptChunk);
 
 		// 熔断信号: the batch + retry still left over a quarter of the chunk
@@ -3024,10 +3148,7 @@ export class TranslationManager {
 		const unrecovered = chunk.filter(b => !received.has(b.id));
 		if (unrecovered.length) {
 			run.untranslatedCount += unrecovered.length;
-			logger.warn(
-				MODULE,
-				`Page ${pageIndex + 1}: ${unrecovered.length} block(s) untranslated after salvage: ${unrecovered.map(b => b.id).join(', ')}`
-			);
+			logger.warn(MODULE, `Page ${pageIndex + 1}: ${unrecovered.length} block(s) untranslated after salvage: ${unrecovered.map(b => b.id).join(', ')}`);
 		}
 
 		this.applyChunkResults(run, chunk, received);
@@ -3035,8 +3156,13 @@ export class TranslationManager {
 	}
 
 	/** runChunk 拆出: 整批请求一次,缺失的 id 再整批重试一次(spec 4.3)。 */
-	private async requestChunkOnce(run: PageRun, request: TranslationRequest, chunk: SourceBlock[], received: Map<string, string>,
-		acceptChunk: (id: string, text: string) => boolean): Promise<void> {
+	private async requestChunkOnce(
+		run: PageRun,
+		request: TranslationRequest,
+		chunk: SourceBlock[],
+		received: Map<string, string>,
+		acceptChunk: (id: string, text: string) => boolean
+	): Promise<void> {
 		const { signal, pageIndex, protectedBlocks, canSpend } = run;
 		let response: TranslationResponse = { translations: [] };
 		try {
@@ -3181,17 +3307,22 @@ export class TranslationManager {
 				const pb = protectedBlocks.find(p => p.block.id === block.id)!;
 				try {
 					metrics.salvageCount++;
-					const single = await this.requestWithRetry(run, 
-						{ ...request, previousContext: '', blocks: [{ id: block.id, type: block.type, text: pb.text }] },
-						signal
-					);
+					const single = await this.requestWithRetry(run, {
+						...request,
+						previousContext: '',
+						blocks: [{ id: block.id, type: block.type, text: pb.text }]
+					}, signal);
 					// One block in → whatever comes back IS its translation,
 					// even if the model rewrote the id — but only if it is
 					// actually translated, not the English echoed back, and no
 					// protected token was lost or invented.
 					const first = single.translations.find(t =>
 						pb.reg.ok(t.translatedText)
-						&& looksTranslated(block.sourceText, pb.reg.restore(t.translatedText), target, { isReference: block.isReference, keepAsName: run.nameCellIds.has(block.id) }));
+						&& looksTranslated(block.sourceText, pb.reg.restore(t.translatedText), target, {
+							isReference: block.isReference,
+							keepAsName: run.nameCellIds.has(block.id)
+						})
+					);
 					if (first) {
 						received.set(block.id, first.translatedText);
 					}
@@ -3247,10 +3378,18 @@ export class TranslationManager {
 		if (!this.deps.writeSegments || !durable.length) {
 			return Promise.resolve();
 		}
-		return this.deps.writeSegments(run.pageIndex, durable.map(r => ({
-			hash: blockSegmentHash(run.sourceBlockById.get(r.id) ?? { sourceText: run.sourceById.get(r.id) ?? '' }, run.source, run.target),
-			translatedText: r.translatedText
-		}))).catch(() => { /* best-effort */ });
+		return this.deps.writeSegments(
+			run.pageIndex,
+			durable.map(r => ({
+				hash: blockSegmentHash(
+					run.sourceBlockById.get(r.id) ?? { sourceText: run.sourceById.get(r.id) ?? '' },
+					run.source,
+					run.target,
+					pageTableHeaders(this.pages.get(run.pageIndex)?.blocks ?? []).get(r.id)
+				),
+				translatedText: r.translatedText
+			}))
+		).catch(() => {/* best-effort */});
 	}
 
 	// 纯文本兜底 (修复链路最后一环, 参照 retain-pdf final recovery): blocks the
@@ -3282,7 +3421,11 @@ export class TranslationManager {
 					plain: true
 				}, signal);
 				const translatedHit = resp.translations.find(t =>
-					looksTranslated(block.sourceText, pb.reg.restore(t.translatedText), target, { isReference: block.isReference, keepAsName: run.nameCellIds.has(block.id) }));
+					looksTranslated(block.sourceText, pb.reg.restore(t.translatedText), target, {
+						isReference: block.isReference,
+						keepAsName: run.nameCellIds.has(block.id)
+					})
+				);
 				const hit = translatedHit && pb.reg.ok(translatedHit.translatedText) ? translatedHit : undefined;
 				if (hit) {
 					const restored = pb.reg.restore(hit.translatedText);
@@ -3308,8 +3451,15 @@ export class TranslationManager {
 						glossary: this.glossaryFor([block.sourceText]),
 						plain: true
 					}, signal);
+					// 5.2 (审核 C-P1-2): without masks nothing protects the P values, CIs and
+					// citations, so every literal the masks guarded must still be there
+					// verbatim, and no number or negation may be lost.
 					const bareHit = bare.translations.find(t =>
-						looksTranslated(block.sourceText, t.translatedText, target, { isReference: block.isReference, keepAsName: run.nameCellIds.has(block.id) }));
+						looksTranslated(block.sourceText, t.translatedText, target, {
+							isReference: block.isReference,
+							keepAsName: run.nameCellIds.has(block.id)
+						}) && keepsLiterals(pb.reg.entries.map(e => e.original), t.translatedText) && !contentIssue(block.sourceText, t.translatedText, target)
+					);
 					if (bareHit) {
 						state.translations.set(block.id, bareHit.translatedText);
 						run.results.push({ id: block.id, translatedText: bareHit.translatedText });
@@ -3399,8 +3549,8 @@ export class TranslationManager {
 		logger.info(
 			MODULE,
 			`Page ${pageIndex + 1} metrics: ${blocks.length} unit(s), ${run.segmentHits} from segment cache, `
-			+ `${chunks.length} chunk(s), ${metrics.requestCount} request(s), ${metrics.salvageCount} salvage, `
-			+ `${untranslatedCount} untranslated, ${Date.now() - metrics.startedAt} ms`
+				+ `${chunks.length} chunk(s), ${metrics.requestCount} request(s), ${metrics.salvageCount} salvage, `
+				+ `${untranslatedCount} untranslated, ${Date.now() - metrics.startedAt} ms`
 		);
 		// The visible page is done → now it is safe to prefetch its neighbours
 		// (they were held back so they could not starve the current page).
@@ -3417,9 +3567,11 @@ export class TranslationManager {
 			// 等得到,2.0.7 的清盘竞态防线不受影响。
 			const durable = run.results.filter(r => !run.provisional.has(r.id));
 			if (durable.length) {
-				this.trackWrite(this.deps.writeSegments(pageIndex, durable
-					.map(r => ({ hash: segHash(byId.get(r.id)!), translatedText: r.translatedText }))
-				).catch(e => { logger.warn(MODULE, 'segment write failed', e); }));
+				this.trackWrite(
+					this.deps.writeSegments(pageIndex, durable.map(r => ({ hash: segHash(byId.get(r.id)!), translatedText: r.translatedText }))).catch(e => {
+						logger.warn(MODULE, 'segment write failed', e);
+					})
+				);
 			}
 		}
 		// Only a COMPLETE page enters the cache. Caching a partial page would
@@ -3444,9 +3596,10 @@ export class TranslationManager {
 			if (provisionalShown) logger.info(MODULE, `Page ${pageIndex + 1} cached with ${provisionalShown} provisional block(s)`);
 		}
 		else {
-			logger.warn(MODULE, `Page ${pageIndex + 1} left uncached (${untranslatedCount} untranslated, ${provisionalShown} provisional block(s)) so a revisit retries`);
+			logger.warn(
+				MODULE,
+				`Page ${pageIndex + 1} left uncached (${untranslatedCount} untranslated, ${provisionalShown} provisional block(s)) so a revisit retries`
+			);
 		}
 	}
-
 }
-

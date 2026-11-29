@@ -109,10 +109,7 @@ export function detectColumns(rects: Rect[], pageWidth: number, pageHeight = 0):
 			// own side, but its protruding edge must not stretch the band across
 			// the gutter (a band reaching into the neighbour column made columnOf
 			// tie-break wrong for every line in that column).
-			bands.push({
-				left: Math.max(left, seg.clampLeft),
-				right: Math.min(right, seg.clampRight)
-			});
+			bands.push({ left: Math.max(left, seg.clampLeft), right: Math.min(right, seg.clampRight) });
 			memberLefts.push(seg.members.map(r => r[0]));
 		}
 	}
@@ -269,11 +266,7 @@ function splitBandByCoverage(members: Rect[]): BandSegment[] {
 	}
 	const segments: BandSegment[] = [];
 	for (let s = 0; s <= channels.length; s++) {
-		segments.push({
-			members: [],
-			clampLeft: s > 0 ? channels[s - 1]!.end : -Infinity,
-			clampRight: s < channels.length ? channels[s]!.start : Infinity
-		});
+		segments.push({ members: [], clampLeft: s > 0 ? channels[s - 1]!.end : -Infinity, clampRight: s < channels.length ? channels[s]!.start : Infinity });
 	}
 	for (const r of members) {
 		const centre = (r[0] + r[2]) / 2;
@@ -420,7 +413,11 @@ export function detectGuttersBanded(rows: Rect[][], pageWidth: number): BandedGu
 	 *  so a scatter of short-line gaps down a justified column never accretes
 	 *  into a phantom gutter. */
 	const MIN_DENSITY = 0.6;
-	interface WideRow { top: number; bottom: number; gap: boolean[]; }
+	interface WideRow {
+		top: number;
+		bottom: number;
+		gap: boolean[];
+	}
 	const wide: WideRow[] = [];
 	for (const row of rows) {
 		if (!row.length) {
@@ -463,7 +460,11 @@ export function detectGuttersBanded(rows: Rect[][], pageWidth: number): BandedGu
 	wide.sort((a, b) => b.top - a.top);
 	// For each x-cell, the vertical runs of consecutive wide rows that leave it
 	// uncovered. A qualifying run (≥MIN_RUN) is a per-cell gutter candidate.
-	interface Cand { cell: number; top: number; bottom: number; }
+	interface Cand {
+		cell: number;
+		top: number;
+		bottom: number;
+	}
 	const cands: Cand[] = [];
 	for (let k = 0; k < cells; k++) {
 		// Maximal runs of wide rows uncovered at cell k, bridging up to HOLE_TOL
@@ -597,7 +598,11 @@ export function bandedColumnStamp(
 	}
 	// Group gutters that overlap vertically into regimes.
 	const sorted = [...gutters].sort((a, b) => b.top - a.top);
-	interface Regime { top: number; bottom: number; xs: number[]; }
+	interface Regime {
+		top: number;
+		bottom: number;
+		xs: number[];
+	}
 	// A gutter joins a regime only when it SUBSTANTIALLY overlaps it vertically
 	// (≥50% of the shorter span). A body gutter that a hole-bridge stretched a
 	// row or two into the reference zone still touches the reference regime, but
@@ -654,9 +659,7 @@ export function bandedColumnStamp(
 	// table was read line by line in turn.
 	const tableXs = regimes.filter(r => r.xs.length > 2).flatMap(r => r.xs);
 	const globalProse = globalGutters.filter(g => !tableXs.some(x => Math.abs(g - x) <= 8));
-	const globalMissed = proseRegimes.some(r =>
-		r.xs.length > globalProse.length
-		&& r.xs.some(x => !globalProse.some(g => Math.abs(g - x) <= 20)));
+	const globalMissed = proseRegimes.some(r => r.xs.length > globalProse.length && r.xs.some(x => !globalProse.some(g => Math.abs(g - x) <= 20)));
 	// 第二触发 (2.6.0, radiology2023-p3 实证): 全局沟虽在,detectColumns 的
 	// x 投影链却被表格格子行焊成一条假单带 —— 散文 regime 知道的栏数
 	// (沟数+1) 超过普通路径的带数时,普通盖章必然把两栏拉成拉链,同样只能
@@ -667,10 +670,8 @@ export function bandedColumnStamp(
 	// wu2026-p6 里分带 regime 混进了全局根本不认的表格碎沟 (253/351/406),
 	// 按它的"栏数"去比 band 数是拿坏证据翻好判决 —— 含未确认沟的 regime
 	// 不参与本触发。
-	const confirmed = (r: Regime): boolean =>
-		r.xs.every(x => globalGutters.some(g => Math.abs(g - x) <= 20));
-	const plainCollapsed = plainBandCount !== undefined
-		&& proseRegimes.some(r => confirmed(r) && r.xs.length + 1 > plainBandCount);
+	const confirmed = (r: Regime): boolean => r.xs.every(x => globalGutters.some(g => Math.abs(g - x) <= 20));
+	const plainCollapsed = plainBandCount !== undefined && proseRegimes.some(r => confirmed(r) && r.xs.length + 1 > plainBandCount);
 	const rescueNeeded = globalMissed || plainCollapsed;
 	if (proseRegimes.length < 2 && !rescueNeeded) {
 		return null;
@@ -737,9 +738,7 @@ export function bandedColumnStamp(
 			// 宽的 40%。未被探成表格的表尾格 (窄小碎片) 贴着正文 regime 时不能
 			// 借近邻并入混进栏序,仍作 -1 分隔。
 			const colW = width / (nearRank >= 0 ? regimes[nearRank]!.xs.length + 1 : 1);
-			if (nearRank >= 0 && nearDist <= 24
-				&& rect[2] - rect[0] >= colW * 0.4
-				&& !regimes[nearRank]!.xs.some(x => rect[0] < x - 8 && rect[2] > x + 8)) {
+			if (nearRank >= 0 && nearDist <= 24 && rect[2] - rect[0] >= colW * 0.4 && !regimes[nearRank]!.xs.some(x => rect[0] < x - 8 && rect[2] > x + 8)) {
 				rank = nearRank;
 			}
 			else {
@@ -951,8 +950,7 @@ export function looksLikeListBlock(lines: string[]): boolean {
 	if (usable.length < 2) {
 		return false; // 单行块无「行分布」可言,交给逐行的 looksLikeListStart
 	}
-	const share = (pred: (line: string) => boolean): number =>
-		usable.filter(pred).length / usable.length;
+	const share = (pred: (line: string) => boolean): number => usable.filter(pred).length / usable.length;
 	if (share(looksLikeListStart) >= 0.6) {
 		return true; // (a) 多个条目标记 → 被黏在一起的列表
 	}
@@ -1049,8 +1047,7 @@ export function planMerges<T extends MergeableParagraph>(paragraphs: T[]): numbe
 		// 被版面切开时(horst2024-p5 的图 6 说明就断在 photon-/counting 之间)
 		// bodyOnly 会挡住修复,而恰好在这里放行不会带来别的风险 —— 标题、
 		// 列表项都不会以连字符收尾。
-		const hyphenSplit = /\p{L}-$/u.test(prev.text.trim())
-			&& (p.type ?? 'paragraph') === 'paragraph';
+		const hyphenSplit = /\p{L}-$/u.test(prev.text.trim()) && (p.type ?? 'paragraph') === 'paragraph';
 		// A genuine over-split leaves the two fragments on CONSECUTIVE lines.
 		// Anything separated by real whitespace was a deliberate break.
 		const size = prev.fontSize && prev.fontSize > 0 ? prev.fontSize : 10;
@@ -1061,8 +1058,7 @@ export function planMerges<T extends MergeableParagraph>(paragraphs: T[]): numbe
 		// `-349 <= 10.8` 照样成立,两者被焊成一个纵跨整页的块(页眉因此混进正文,
 		// 还把表格区域从页顶一路撑到页底)。往回跳的"下一段"从来不是被拆开的
 		// 同一段;只容忍上下标/悬挂标点造成的轻微重叠。
-		const adjacent = prev.gapAfter === undefined
-			|| (prev.gapAfter <= size * 1.2 && prev.gapAfter >= -size * 0.5);
+		const adjacent = prev.gapAfter === undefined || (prev.gapAfter <= size * 1.2 && prev.gapAfter >= -size * 0.5);
 		// Same-column test, GEOMETRY-first: when both fragments have rects (the
 		// real pipeline) two fragments belong together iff their x-ranges
 		// overlap — the band index is unstable row-to-row on narrow two-column
@@ -1070,9 +1066,7 @@ export function planMerges<T extends MergeableParagraph>(paragraphs: T[]): numbe
 		// in English). Fragments in different columns never share an x-range, so
 		// this can't interleave the columns. Only when rects are absent (unit
 		// tests) do we fall back to the column index.
-		const sameColumn = (prev.rect && p.rect)
-			? linesShareColumn(prev.rect, p.rect)
-			: (prev.column ?? 0) === (p.column ?? 0);
+		const sameColumn = (prev.rect && p.rect) ? linesShareColumn(prev.rect, p.rect) : (prev.column ?? 0) === (p.column ?? 0);
 		// A fragment ending in a comma/colon is mid-sentence no matter how the
 		// next fragment begins — "…阻塞的患者中，" + "CCTA可以…" must rejoin
 		// even though the continuation starts with an uppercase acronym.
@@ -1081,8 +1075,7 @@ export function planMerges<T extends MergeableParagraph>(paragraphs: T[]): numbe
 		// 逗号判据看不见这种收尾,于是摘要在译文页上断在半句话上。复用 2.5.1
 		// 的行尾判据。前一块若已经收了句号,endsSentence 早就把合并挡掉了,
 		// 所以这条只会作用在真正被拆开的段落上。
-		const danglingEnd = /[,，、;；:：]$/.test(prev.text.trim())
-			|| endsMidSentence(prev.text);
+		const danglingEnd = /[,，、;；:：]$/.test(prev.text.trim()) || endsMidSentence(prev.text);
 		const mergeable = sameColumn
 			&& (bodyOnly || hyphenSplit)
 			&& adjacent
@@ -1132,8 +1125,7 @@ export function joinFragments(a: string, b: string): string {
 	if (isHyphenBreak(left, right)) {
 		return left.slice(0, -1) + right;
 	}
-	const cjkJoin = /[　-〿㐀-䶿一-鿿＀-￯]$/.test(left)
-		&& /^[　-〿㐀-䶿一-鿿＀-￯]/.test(right);
+	const cjkJoin = /[　-〿㐀-䶿一-鿿＀-￯]$/.test(left) && /^[　-〿㐀-䶿一-鿿＀-￯]/.test(right);
 	return cjkJoin ? left + right : `${left} ${right}`;
 }
 
@@ -1209,11 +1201,28 @@ export interface BreakContext {
  * 撑满压过中等间距;都没有就不断),所以替换本身不改变任何结果 —— 本机语料
  * 234 页逐页核对。之后加新证据或改权重,改动都落在一处,且每个断点都说得出理由。
  */
-export type BreakReason = 'new-column' | 'list-start' | 'leader-dots' | 'short-line' | 'large-gap'
-	| 'indent' | 'font-jump' | 'entry-boundary' | 'weight-change' | 'wrapped' | 'gap';
+export type BreakReason =
+	'new-column' |
+	'list-start' |
+	'leader-dots' |
+	'short-line' |
+	'large-gap'
+	| 'indent' |
+	'font-jump' |
+	'entry-boundary' |
+	'weight-change' |
+	'wrapped' |
+	'gap';
 
-export interface BreakEvidence { reason: BreakReason; weight: number }
-export interface BreakDecision { brk: boolean; score: number; evidence: BreakEvidence[] }
+export interface BreakEvidence {
+	reason: BreakReason;
+	weight: number;
+}
+export interface BreakDecision {
+	brk: boolean;
+	score: number;
+	evidence: BreakEvidence[];
+}
 
 export const BREAK_WEIGHTS = { strong: 3, wrapped: -2, gap: 1 } as const;
 

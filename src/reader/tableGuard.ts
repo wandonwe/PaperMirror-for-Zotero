@@ -188,8 +188,7 @@ function textGridValid(members: GuardItem[], em: number): boolean {
 	if (zoneWidth <= 0) {
 		return false;
 	}
-	const hasLabelCol = cols.some(c =>
-		c.length >= 3 && Math.max(...c.map(m => m.box.width)) <= zoneWidth * 0.35);
+	const hasLabelCol = cols.some(c => c.length >= 3 && Math.max(...c.map(m => m.box.width)) <= zoneWidth * 0.35);
 	if (!hasLabelCol) {
 		return false;
 	}
@@ -295,9 +294,7 @@ function obstacleBetweenRegions(a: TableRegion, b: TableRegion, obstacles: Guard
 	if (bottom <= top) {
 		return false;
 	}
-	return obstacles.some(o =>
-		o.left < gutterRight && (o.left + o.width) > gutterLeft
-		&& o.top < bottom && (o.top + o.height) > top);
+	return obstacles.some(o => o.left < gutterRight && (o.left + o.width) > gutterLeft && o.top < bottom && (o.top + o.height) > top);
 }
 
 /** Vertical gap between two regions (0 when they intersect vertically). */
@@ -360,22 +357,25 @@ export function detectTableRegions(
 	obstacles: GuardItem['box'][] = []
 ): { excluded: Set<string>; regions: TableRegion[]; textRegions: TableRegion[] } {
 	const em = Math.max(6, emPx);
- // Two separately numbered tables in distinct columns are independent even
- // when their numeric rows align. Partition before seeds can form a bridge.
- const panelAnchors=items.filter(i=>isTableCaptionAnchor(i.text,i.type)).sort((a,b)=>a.box.left-b.box.left);
- for(let n=1;n<panelAnchors.length;n++) {
-  const a=panelAnchors[n-1]!,b=panelAnchors[n]!;
-  if(b.box.left-(a.box.left+a.box.width)<em*2)continue;
-  const estimate=(a.box.left+a.box.width+b.box.left)/2;
-  const edges=items.flatMap(i=>[i.box.left,i.box.left+i.box.width]).filter(x=>Math.abs(x-estimate)<em*4).sort((x,y)=>x-y);
-  const gaps=edges.slice(1).flatMap((x,k)=>x-edges[k]!>=em*.5?[(x+edges[k]!)/2]:[])
-   .filter(x=>!items.some(i=>i.box.left<x&&i.box.left+i.box.width>x)).sort((x,y)=>Math.abs(x-estimate)-Math.abs(y-estimate));
-  const gap=gaps[0];if(gap===undefined)continue;
-  const left=items.filter(i=>i.box.left+i.box.width<=gap),right=items.filter(i=>i.box.left>=gap);
-  if(left.filter(i=>looksTabularSeed(i.text)).length<4||right.filter(i=>looksTabularSeed(i.text)).length<4)continue;
-  const l=detectTableRegions(left.map(i=>({...i,column:0})),emPx,obstacles),r=detectTableRegions(right.map(i=>({...i,column:0})),emPx,obstacles);
-  return {excluded:new Set([...l.excluded,...r.excluded]),regions:[...l.regions,...r.regions],textRegions:[...l.textRegions,...r.textRegions]};
- }
+	// Two separately numbered tables in distinct columns are independent even
+	// when their numeric rows align. Partition before seeds can form a bridge.
+	const panelAnchors = items.filter(i => isTableCaptionAnchor(i.text, i.type)).sort((a, b) => a.box.left - b.box.left);
+	for (let n = 1; n < panelAnchors.length; n++) {
+		const a = panelAnchors[n - 1]!, b = panelAnchors[n]!;
+		if (b.box.left - (a.box.left + a.box.width) < em * 2) continue;
+		const estimate = (a.box.left + a.box.width + b.box.left) / 2;
+		const edges = items.flatMap(i => [i.box.left, i.box.left + i.box.width]).filter(x => Math.abs(x - estimate) < em * 4).sort((x, y) => x - y);
+		const gaps = edges.slice(1).flatMap((x, k) => x - edges[k]! >= em * .5 ? [(x + edges[k]!) / 2] : []).filter(x =>
+			!items.some(i => i.box.left < x && i.box.left + i.box.width > x)
+		).sort((x, y) => Math.abs(x - estimate) - Math.abs(y - estimate));
+		const gap = gaps[0];
+		if (gap === undefined) continue;
+		const left = items.filter(i => i.box.left + i.box.width <= gap), right = items.filter(i => i.box.left >= gap);
+		if (left.filter(i => looksTabularSeed(i.text)).length < 4 || right.filter(i => looksTabularSeed(i.text)).length < 4) continue;
+		const l = detectTableRegions(left.map(i => ({ ...i, column: 0 })), emPx, obstacles),
+			r = detectTableRegions(right.map(i => ({ ...i, column: 0 })), emPx, obstacles);
+		return { excluded: new Set([...l.excluded, ...r.excluded]), regions: [...l.regions, ...r.regions], textRegions: [...l.textRegions, ...r.textRegions] };
+	}
 
 	// 整栏行不是种子 (2.7.8, 外部审核 第三批·4, wu2026-p6 实证): 相邻正文栏里
 	// "5/28; χ² = 16.258, P <0.001]. Similarly," 这类统计密集的【整行】过得了
@@ -454,8 +454,7 @@ export function detectTableRegions(
 			for (let j = clusters.length - 1; j > i; j--) {
 				const a = clusters[i]!;
 				const b = clusters[j]!;
-				const vAdjacent = a.region.top <= b.region.top + b.region.height + em * 2.2
-					&& b.region.top <= a.region.top + a.region.height + em * 2.2;
+				const vAdjacent = a.region.top <= b.region.top + b.region.height + em * 2.2 && b.region.top <= a.region.top + a.region.height + em * 2.2;
 				// Column merge is bounded (1.2.2, 审核项): shared DISTINCT rows alone
 				// let two UNRELATED aligned clusters fuse across arbitrary width. The
 				// gutter between them must be table-scale (≤ em*8) — UNLESS the
@@ -466,8 +465,7 @@ export function detectTableRegions(
 				// obstacle in the gutter always separates.
 				const columnMerge = sharedRowCount(a.members, b.members, em) >= 3
 					&& !obstacleBetweenRegions(a.region, b.region, obstacles)
-					&& (hGapBetween(a.region, b.region) <= em * 8
-						|| gutterPopulated(a.region, b.region, cells, em));
+					&& (hGapBetween(a.region, b.region) <= em * 8 || gutterPopulated(a.region, b.region, cells, em));
 				// Row-group merge (1.2.2): a table's HEADER rows share no data rows
 				// with the body, and their vertical gap (a rule line + padding) can
 				// exceed the plain-adjacency tolerance. Two stacked clusters that
@@ -480,8 +478,7 @@ export function detectTableRegions(
 					&& distinctCols(a.members, em * 2) >= 2
 					&& distinctCols(b.members, em * 2) >= 2
 					&& !obstacleBetweenRegions(a.region, b.region, obstacles);
-				const merge = (vAdjacent && hOverlaps(a.region, b.region as unknown as GuardItem['box'], em * 3))
-					|| columnMerge || rowGroupMerge;
+				const merge = (vAdjacent && hOverlaps(a.region, b.region as unknown as GuardItem['box'], em * 3)) || columnMerge || rowGroupMerge;
 				if (merge) {
 					a.region = grow(a.region, b.region as unknown as GuardItem['box']);
 					a.members.push(...b.members);
@@ -498,8 +495,7 @@ export function detectTableRegions(
 	const excluded = new Set<string>();
 	const regions: TableRegion[] = [];
 	for (const cluster of clusters) {
-		const nearCaption = captions.some(c =>
-			vGap(cluster.region, c.box) <= em * 3 && hOverlaps(cluster.region, c.box, em * 2.5));
+		const nearCaption = captions.some(c => vGap(cluster.region, c.box) <= em * 3 && hOverlaps(cluster.region, c.box, em * 2.5));
 		// Dense enough on its own, or anchored by a Table caption.
 		if (cluster.members.length < 4 && !(cluster.members.length >= 2 && nearCaption)) {
 			continue;
@@ -507,10 +503,15 @@ export function detectTableRegions(
 		// Narrow wrapped prose is not a table: require row partners for linguistic
 		// number fragments when there is no table caption. Pure numeric columns remain valid.
 		const continuation = cluster.members.some(m => /\b(?:and|at|of|for|to|with|was|were|mean|median)\b|[a-z]-$/i.test(m.text));
-		const rowPartners = cluster.members.filter(a => items.some(b => b.id !== a.id
-			&& Math.abs((a.box.top + a.box.height / 2) - (b.box.top + b.box.height / 2)) < em * 0.6
-			&& (b.box.left >= a.box.left + a.box.width + em * 0.3 || a.box.left >= b.box.left + b.box.width + em * 0.3)
-			&& hGapBetween(a.box, b.box) < em * 8 && b.text.length < 80)).length;
+		const rowPartners =
+			cluster.members.filter(a =>
+				items.some(b =>
+					b.id !== a.id
+					&& Math.abs((a.box.top + a.box.height / 2) - (b.box.top + b.box.height / 2)) < em * 0.6
+					&& (b.box.left >= a.box.left + a.box.width + em * 0.3 || a.box.left >= b.box.left + b.box.width + em * 0.3)
+					&& hGapBetween(a.box, b.box) < em * 8 && b.text.length < 80
+				)
+			).length;
 		if (!nearCaption && continuation && rowPartners < 2) continue;
 		let region = cluster.region;
 		// The numeric cells' row centres — the anchors a label column lines up
@@ -525,10 +526,8 @@ export function detectTableRegions(
 		let ceiling = seedTop - em * 6;
 		for (const item of items) {
 			const bottom = item.box.top + item.box.height;
-			const hOverlap = Math.min(item.box.left + item.box.width, region.left + region.width)
-				- Math.max(item.box.left, region.left);
-			if (bottom <= seedTop + em * 0.3 && hOverlap > 0
-				&& isTableCaptionAnchor(item.text.trim(), item.type)) {
+			const hOverlap = Math.min(item.box.left + item.box.width, region.left + region.width) - Math.max(item.box.left, region.left);
+			if (bottom <= seedTop + em * 0.3 && hOverlap > 0 && isTableCaptionAnchor(item.text.trim(), item.type)) {
 				ceiling = Math.max(ceiling, bottom - em * 0.2);
 			}
 		}
@@ -536,8 +535,7 @@ export function detectTableRegions(
 		// (标题第二行被表格分栏切出的孤词 "size"),这一行是标题续行,不是表头。
 		const isLongOrContinuation = (t: string): boolean => {
 			const trimmedT = t.trim();
-			const cont = (/^[a-z]/.test(trimmedT) || /-$/.test(trimmedT))
-				&& (trimmedT.match(/[A-Za-z]{3,}/g) ?? []).filter(w => /[a-z]/.test(w)).length >= 3;
+			const cont = (/^[a-z]/.test(trimmedT) || /-$/.test(trimmedT)) && (trimmedT.match(/[A-Za-z]{3,}/g) ?? []).filter(w => /[a-z]/.test(w)).length >= 3;
 			return cont || trimmedT.length > 60;
 		};
 		// Sweep in the rest of the table the cell test misses: (a) anything
@@ -570,8 +568,7 @@ export function detectTableRegions(
 				const sweepContinuation = (/^[a-z]/.test(trimmed) || /-$/.test(trimmed))
 					&& (trimmed.match(/[A-Za-z]{3,}/g) ?? []).filter(w => /[a-z]/.test(w)).length >= 3;
 				if (!inside && !sweepContinuation && trimmed.length <= 60) {
-					const vOverlap = Math.min(item.box.top + item.box.height, region.top + region.height)
-						- Math.max(item.box.top, region.top);
+					const vOverlap = Math.min(item.box.top + item.box.height, region.top + region.height) - Math.max(item.box.top, region.top);
 					if (vOverlap >= item.box.height * 0.6) {
 						const gapLeft = region.left - (item.box.left + item.box.width);
 						const gapRight = item.box.left - (region.left + region.width);
@@ -627,15 +624,19 @@ export function detectTableRegions(
 				// (≤2.5em),x 中心落在区域横向范围内,≤6 词/≤60 字符,不以句末标点
 				// 收尾 (正文段落的末行会),不是表标题。逐轮生长把堆叠的上一行也收进来。
 				let headerAbove = false;
-				if (!inside && !rowAligned && !sweepContinuation && trimmed.length <= 60
+				if (
+					!inside && !rowAligned && !sweepContinuation && trimmed.length <= 60
 					&& !isTableCaptionAnchor(trimmed, item.type)
 					&& !/[.!?。]$/.test(trimmed)
-					&& (trimmed.match(/\S+/g) ?? []).length <= 6) {
+					&& (trimmed.match(/\S+/g) ?? []).length <= 6
+				) {
 					const gapAbove = region.top - (item.box.top + item.box.height);
 					const centreX = item.box.left + item.box.width / 2;
-					const rowMateBlocks = items.some(o => o !== item && !excluded.has(o.id)
+					const rowMateBlocks = items.some(o =>
+						o !== item && !excluded.has(o.id)
 						&& Math.abs(o.box.top - item.box.top) <= em * 0.3
-						&& (isLongOrContinuation(o.text) || isTableCaptionAnchor(o.text.trim(), o.type)));
+						&& (isLongOrContinuation(o.text) || isTableCaptionAnchor(o.text.trim(), o.type))
+					);
 					headerAbove = gapAbove >= -em * 0.3 && gapAbove <= em * 2.5
 						&& centreX >= region.left - em && centreX <= region.left + region.width + em
 						&& !rowMateBlocks;
@@ -654,17 +655,17 @@ export function detectTableRegions(
 				// 横向完全在区域内、窄于区域 70%(表后的整幅宽正文与脚注进不来)、
 				// 同高没有别的块、且不是脚注/表标题。
 				let tailWrap = false;
-				if (!inside && !rowAligned && !headerAbove && !sweepContinuation && trimmed.length <= 60
+				if (
+					!inside && !rowAligned && !headerAbove && !sweepContinuation && trimmed.length <= 60
 					&& !isTableCaptionAnchor(trimmed, item.type)
-					&& !/^(note|notes)\s*[.:—–-]/i.test(trimmed) && !/^注[.:：]/.test(trimmed)) {
+					&& !/^(note|notes)\s*[.:—–-]/i.test(trimmed) && !/^注[.:：]/.test(trimmed)
+				) {
 					const gapBelow = item.box.top - (region.top + region.height);
-					const withinX = item.box.left >= region.left - em * 0.5
-						&& item.box.left + item.box.width <= region.left + region.width + em * 0.5;
+					const withinX = item.box.left >= region.left - em * 0.5 && item.box.left + item.box.width <= region.left + region.width + em * 0.5;
 					// 0.7:表后的正文首行是**整幅**宽 (≈1.0),而最宽的那一列
 					// (三列表的标题列) 也就占区域的一半上下 —— 0.5 会把它一起挡掉。
 					const narrow = item.box.width <= region.width * 0.7;
-					const rowMate = items.some(o => o !== item && !excluded.has(o.id)
-						&& Math.abs(o.box.top - item.box.top) <= em * 0.3);
+					const rowMate = items.some(o => o !== item && !excluded.has(o.id) && Math.abs(o.box.top - item.box.top) <= em * 0.3);
 					// 折行(同高无邻块)与**新的一行**(同高有邻块,且邻块也在区域
 					// 横向范围内)都要能让区域继续向下长。只认其一的后果是长表
 					// 的尾部整段掉出表外 —— Powers 2019 p4 最后两条记录正是如此。
@@ -721,10 +722,9 @@ export function detectTableRegions(
 		);
 		let zone: TableRegion = { ...cap.box };
 		const members: GuardItem[] = [];
-		const below = items
-			.filter(i => i.id !== cap.id && !excluded.has(i.id) && !isTableCaptionAnchor(i.text, i.type))
-			.filter(i => i.box.top >= capBottom - em * 0.5 && i.box.top < hardWall)
-			.sort((a, b) => a.box.top - b.box.top);
+		const below = items.filter(i => i.id !== cap.id && !excluded.has(i.id) && !isTableCaptionAnchor(i.text, i.type)).filter(i =>
+			i.box.top >= capBottom - em * 0.5 && i.box.top < hardWall
+		).sort((a, b) => a.box.top - b.box.top);
 		for (const it of below) {
 			if (vGap(zone, it.box) > em * 2.8 || !hOverlaps(zone, it.box, em * 2.5)) {
 				continue;

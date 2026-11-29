@@ -24,7 +24,8 @@ const TERMINALS = /[.!?。！？]/;
 // Recognise specific abbreviation roles, rather than suppressing every stop
 // before a lower-case letter or every capitalised token. At the end of the
 // available text even a known abbreviation remains an ambiguous sentence end.
-const SENTENCE_STARTER = /^(?:A|An|The|This|That|These|Those|It|We|They|He|She|Our|However|Therefore|Furthermore|Moreover|Nevertheless|In|For|After|Before|When|No|Neither|All|There|Both|Each|Results|Methods|Conclusions?|Discussion)\b/;
+const SENTENCE_STARTER =
+	/^(?:A|An|The|This|That|These|Those|It|We|They|He|She|Our|However|Therefore|Furthermore|Moreover|Nevertheless|In|For|After|Before|When|No|Neither|All|There|Both|Each|Results|Methods|Conclusions?|Discussion)\b/;
 
 function abbreviationPeriod(text: string, index: number, end: number): boolean {
 	const following = text.slice(end).trimStart();
@@ -36,8 +37,9 @@ function abbreviationPeriod(text: string, index: number, end: number): boolean {
 	if (/\b(?:i\.e|e\.g|viz|cf|vs|resp)\.$/i.test(prefix)) return true;
 	// Figure/equation/reference labels use numbers, letter-number labels or a
 	// single/roman label. A following ordinary capitalised sentence is excluded.
-	if (/\b(?:figs?|eqs?|refs?|secs?|vols?|nos?|pp?|chaps?|arts?|apps?|suppl)\.$/i.test(prefix)
-		&& /^[([]?(?:[A-Z]?\d|[IVX]+\b|[A-Z]\b)/.test(following)) return true;
+	if (/\b(?:figs?|eqs?|refs?|secs?|vols?|nos?|pp?|chaps?|arts?|apps?|suppl)\.$/i.test(prefix) && /^[([]?(?:[A-Z]?\d|[IVX]+\b|[A-Z]\b)/.test(following)) {
+		return true;
+	}
 	// Titles and personal initials are followed by a name/initial chain, not an
 	// arbitrary capitalised sentence. Common sentence openers veto that reading.
 	const nameFollows = !SENTENCE_STARTER.test(following)
@@ -123,11 +125,9 @@ function isSectionBarrier(block: SourceBlock): boolean {
 
 function candidates(blocks: SourceBlock[]): Candidate[] {
 	const hasOwnedBody = blocks.some(b => isBody(b) && b.sourceRegion?.kind === 'body-column');
-	return blocks.flatMap((block, index) => isBody(block)
-		&& (!hasOwnedBody || block.sourceRegion?.kind === 'body-column')
-		&& clean(block.sourceText)
-		? [{ block, index, all: blocks }]
-		: []);
+	return blocks.flatMap((block, index) =>
+		isBody(block) && (!hasOwnedBody || block.sourceRegion?.kind === 'body-column') && clean(block.sourceText) ? [{ block, index, all: blocks }] : []
+	);
 }
 
 function rects(block: SourceBlock): Rect[] | undefined {
@@ -140,9 +140,7 @@ function rects(block: SourceBlock): Rect[] | undefined {
 
 function width(block: SourceBlock): number {
 	const owned = block.sourceRegion?.kind === 'body-column' ? block.sourceRegion.boundsPdf : undefined;
-	return owned && owned.every(Number.isFinite) && owned[2] > owned[0]
-		? owned[2] - owned[0]
-		: block.boundingBox?.width ?? 0;
+	return owned && owned.every(Number.isFinite) && owned[2] > owned[0] ? owned[2] - owned[0] : block.boundingBox?.width ?? 0;
 }
 
 function fontSize(block: SourceBlock): number {
@@ -158,8 +156,7 @@ function comparable(a: SourceBlock, b: SourceBlock): boolean {
 	// 4.9: one sentence is set in one size. 0.8 let a 7pt figure legend ending
 	// in a comma claim the 8.5pt body paragraph below it as its continuation
 	// (JAMA Neurology 2025 p2), so the legend's translation absorbed body text.
-	return Math.min(wa, wb) / Math.max(wa, wb) >= 0.75
-		&& Math.min(fa, fb) / Math.max(fa, fb) >= 0.9;
+	return Math.min(wa, wb) / Math.max(wa, wb) >= 0.75 && Math.min(fa, fb) / Math.max(fa, fb) >= 0.9;
 }
 
 function filledTail(block: SourceBlock): boolean {
@@ -169,8 +166,7 @@ function filledTail(block: SourceBlock): boolean {
 	const owned = block.sourceRegion?.kind === 'body-column' ? block.sourceRegion.boundsPdf : undefined;
 	const right = owned?.every(Number.isFinite) ? owned[2] : block.boundingBox!.x + block.boundingBox!.width;
 	const w = width(block);
-	return last[2] - last[0] >= w * 0.75
-		&& Math.abs(right - last[2]) <= Math.max(fontSize(block) * 1.5, w * 0.035);
+	return last[2] - last[0] >= w * 0.75 && Math.abs(right - last[2]) <= Math.max(fontSize(block) * 1.5, w * 0.035);
 }
 
 function sectionBetween(a: Candidate, b: Candidate): boolean {
@@ -187,18 +183,14 @@ function samePageLink(a: Candidate, b: Candidate): boolean {
 	if (!unfinished(x.sourceText) || !startsContinuation(y.sourceText) || !comparable(x, y)) return false;
 	const bx = x.boundingBox!, by = y.boundingBox!;
 	const overlap = Math.min(bx.x + bx.width, by.x + by.width) - Math.max(bx.x, by.x);
-	const sameColumn = typeof x.column === 'number' && typeof y.column === 'number'
-		? x.column === y.column
-		: overlap >= Math.max(bx.width, by.width) * 0.55;
+	const sameColumn = typeof x.column === 'number' && typeof y.column === 'number' ? x.column === y.column : overlap >= Math.max(bx.width, by.width) * 0.55;
 	if (sameColumn) {
 		const gap = by.y - (bx.y + bx.height);
-		return overlap >= Math.max(bx.width, by.width) * 0.55
-			&& gap >= -fontSize(x) * 0.5 && gap <= Math.max(fontSize(x), fontSize(y)) * 2.5;
+		return overlap >= Math.max(bx.width, by.width) * 0.55 && gap >= -fontSize(x) * 0.5 && gap <= Math.max(fontSize(x), fontSize(y)) * 2.5;
 	}
 	// A column wrap must proceed to the immediately following column. Missing
 	// column stamps cannot prove a wrap, so they are deliberately not guessed.
-	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1
-		&& by.x > bx.x && filledTail(x);
+	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1 && by.x > bx.x && filledTail(x);
 }
 
 function crossPageLink(a: Candidate, b: Candidate): boolean {
@@ -216,8 +208,7 @@ export function pageContinuityNeeds(blocks: SourceBlock[]): { previous: boolean;
 	return {
 		previous: !!first && first.block.pageIndex > 0 && !!rects(first.block)
 			&& startsContinuation(first.block.sourceText) && !boundaryHasSection(first, 'before'),
-		next: !!last && unfinished(last.block.sourceText) && filledTail(last.block)
-			&& !boundaryHasSection(last, 'after')
+		next: !!last && unfinished(last.block.sourceText) && filledTail(last.block) && !boundaryHasSection(last, 'after')
 	};
 }
 
@@ -231,7 +222,10 @@ function beforeContext(node: Node): string {
 		const part = tailSentence(cursor.block.sourceText);
 		result = clean(`${part.text} ${result}`);
 		if (result.length > MAX_SIDE_CHARS) return '';
-		if (part.hasStart) { confirmedStart = true; break; }
+		if (part.hasStart) {
+			confirmedStart = true;
+			break;
+		}
 		cursor = cursor.previous;
 	}
 	return first && (confirmedStart || reliableStart(first)) ? result : '';
@@ -286,13 +280,19 @@ export function buildContinuityContexts(
 	for (const group of groups) {
 		for (let i = 1; i < group.length; i++) {
 			const before = group[i - 1]!, after = group[i]!;
-			if (samePageLink(before, after)) { before.next = after; after.previous = before; }
+			if (samePageLink(before, after)) {
+				before.next = after;
+				after.previous = before;
+			}
 		}
 	}
 	for (let i = 1; i < groups.length; i++) {
 		const a = groups[i - 1]!, b = groups[i]!;
 		const before = a[a.length - 1], after = b[0];
-		if (before && after && crossPageLink(before, after)) { before.next = after; after.previous = before; }
+		if (before && after && crossPageLink(before, after)) {
+			before.next = after;
+			after.previous = before;
+		}
 	}
 	const ids = new Map<string, number>();
 	for (const node of groups[1]!) ids.set(node.block.id, (ids.get(node.block.id) ?? 0) + 1);
@@ -307,8 +307,7 @@ export function buildContinuityContexts(
 /** Empty explicit contexts also version the identity after a neighbour failure. */
 export function contextualSourceText(block: SourceBlock): string {
 	const context = block.continuationContext;
-	return context === undefined ? block.sourceText : JSON.stringify([
-		'PaperMirror.source-continuity.v3', block.sourceText, context.before, context.after,
-  ...(context.identity ? [context.identity] : [])
-	]);
+	return context === undefined ?
+		block.sourceText :
+		JSON.stringify(['PaperMirror.source-continuity.v3', block.sourceText, context.before, context.after, ...(context.identity ? [context.identity] : [])]);
 }

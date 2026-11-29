@@ -49,8 +49,7 @@ for (const f of files) {
 	 * "大多数页多快" 与 "最糟的一页多慢"。
 	 */
 	const latency = (sel) => {
-		const values = pages.map(p => (p.metrics ? sel(p.metrics) : undefined))
-			.filter(v => typeof v === 'number').sort((a, b) => a - b);
+		const values = pages.map(p => (p.metrics ? sel(p.metrics) : undefined)).filter(v => typeof v === 'number').sort((a, b) => a - b);
 		if (!values.length) {
 			return 'n/a';
 		}
@@ -86,24 +85,20 @@ for (const f of files) {
 		annexed: placement.reduce((n, p) => n + (p.annexed ?? 0), 0),
 		inkBlocked: placement.reduce((n, p) => n + (p.inkBlocked ?? 0), 0),
 		// 用量统计 (2.3.9): 旧诊断没有 usage 段时显示 n/a。
-		pageHitRate: d.usage?.pageCacheLookups
-			? `${(d.usage.pageCacheFullHits / d.usage.pageCacheLookups * 100).toFixed(0)}%` : 'n/a',
-		segHitRate: d.usage?.segmentLookups
-			? `${(d.usage.segmentHits / d.usage.segmentLookups * 100).toFixed(0)}%` : 'n/a',
+		pageHitRate: d.usage?.pageCacheLookups ? `${(d.usage.pageCacheFullHits / d.usage.pageCacheLookups * 100).toFixed(0)}%` : 'n/a',
+		segHitRate: d.usage?.segmentLookups ? `${(d.usage.segmentHits / d.usage.segmentLookups * 100).toFixed(0)}%` : 'n/a',
 		prefetchWaste: d.usage ? `${d.usage.prefetchedUnviewed ?? 0}/${d.usage.prefetchedPages ?? 0}` : 'n/a',
 		// 2.7.0 (审核 B-1/F-2/A-2): 排版放弃块(块表已联表)、token 用量、排版量测耗时。
 		unplaced: blocks.filter(b => b.state === 'unplaced').length,
 		inTokens: d.usage?.inputTokens ?? 0,
 		outTokens: d.usage?.outputTokens ?? 0,
 		cachedPct: d.usage?.inputTokens ? `${(d.usage.cachedInputTokens / d.usage.inputTokens * 100).toFixed(0)}%` : 'n/a',
-		tokPerPage: d.usage?.inputTokens && pages.length
-			? Math.round((d.usage.inputTokens + d.usage.outputTokens) / pages.length) : 0,
+		tokPerPage: d.usage?.inputTokens && pages.length ? Math.round((d.usage.inputTokens + d.usage.outputTokens) / pages.length) : 0,
 		layoutMs: placement.reduce((n, p) => n + (p.layoutMs ?? 0), 0),
 		// 2.7.7 (外部审核 第一批): 真实 HTTP 尝试 / 每逻辑批次的尝试数 / 校验失败。
 		// requests 仍是逻辑批次 (预算闸口径),旧诊断无这两个字段时显示 n/a。
 		httpAttempts: d.usage?.httpAttempts ?? 'n/a',
-		attemptsPerBatch: typeof d.usage?.httpAttempts === 'number' && m(x => x.requests)
-			? (d.usage.httpAttempts / m(x => x.requests)).toFixed(2) : 'n/a',
+		attemptsPerBatch: typeof d.usage?.httpAttempts === 'number' && m(x => x.requests) ? (d.usage.httpAttempts / m(x => x.requests)).toFixed(2) : 'n/a',
 		validationFailures: d.usage?.validationFailures ?? 'n/a',
 		// 2.7.9: 多出来的尝试的去向 —— 参数自愈 / 白发的失败尝试,枚举计数。
 		// 恒等式: httpAttempts ≈ 响应 (usageReports + usageMissing) + heals + errs。
@@ -117,10 +112,8 @@ for (const f of files) {
 		renderCancelled: d.render?.cancelled ?? 'n/a',
 		renderMs: d.render?.totalMs ?? 'n/a',
 		cacheWriteMs: d.cacheWrites ? d.cacheWrites.pageMs + d.cacheWrites.segmentMs : 'n/a',
-		cacheWriteKB: d.cacheWrites
-			? Math.round((d.cacheWrites.pageBytes + d.cacheWrites.segmentBytes) / 1024) : 'n/a',
-		segFlushKB: d.cacheWrites?.segmentFlushes
-			? Math.round(d.cacheWrites.segmentBytes / d.cacheWrites.segmentFlushes / 1024) : 'n/a',
+		cacheWriteKB: d.cacheWrites ? Math.round((d.cacheWrites.pageBytes + d.cacheWrites.segmentBytes) / 1024) : 'n/a',
+		segFlushKB: d.cacheWrites?.segmentFlushes ? Math.round(d.cacheWrites.segmentBytes / d.cacheWrites.segmentFlushes / 1024) : 'n/a',
 		paramHeals: countStr(d.usage?.paramHeals),
 		attemptErrors: countStr(d.usage?.attemptErrors),
 		unexplained: typeof d.usage?.httpAttempts === 'number'
@@ -161,8 +154,7 @@ const totals = {
 	keptOriginal: sum('keptOriginal'),
 	placed: sum('placed'),
 	keptPlace: sum('keptPlace'),
-	placeRate: (sum('placed') + sum('keptPlace'))
-		? `${(sum('placed') / (sum('placed') + sum('keptPlace')) * 100).toFixed(1)}%` : 'n/a',
+	placeRate: (sum('placed') + sum('keptPlace')) ? `${(sum('placed') / (sum('placed') + sum('keptPlace')) * 100).toFixed(1)}%` : 'n/a',
 	geoViolations: sum('geoViolations'),
 	annexed: sum('annexed'),
 	inkBlocked: sum('inkBlocked'),
@@ -205,9 +197,51 @@ if (abandonReasons.length) {
 	}
 }
 
-const headers = ['doc', 'pages', 'requests', 'reqPerPage', 'salvage', 'rate429', 'timeouts', 'segHits', 'avgPageMs', 'translated', 'preserved', 'keptOriginal', 'placed', 'keptPlace', 'placeRate', 'geoViolations', 'annexed', 'inkBlocked', 'pageHitRate', 'segHitRate', 'prefetchWaste', 'unplaced', 'inTokens', 'outTokens', 'cachedPct', 'tokPerPage', 'layoutMs', 'httpAttempts', 'attemptsPerBatch', 'validationFailures', 'paramHeals', 'attemptErrors', 'unexplained',
-	'queuedMs', 'extractMs', 'firstTextMs', 'pageDoneMs', 'hotPages', 'renderCancelled', 'renderMs',
-	'cacheWriteMs', 'cacheWriteKB', 'segFlushKB'];
+const headers = [
+	'doc',
+	'pages',
+	'requests',
+	'reqPerPage',
+	'salvage',
+	'rate429',
+	'timeouts',
+	'segHits',
+	'avgPageMs',
+	'translated',
+	'preserved',
+	'keptOriginal',
+	'placed',
+	'keptPlace',
+	'placeRate',
+	'geoViolations',
+	'annexed',
+	'inkBlocked',
+	'pageHitRate',
+	'segHitRate',
+	'prefetchWaste',
+	'unplaced',
+	'inTokens',
+	'outTokens',
+	'cachedPct',
+	'tokPerPage',
+	'layoutMs',
+	'httpAttempts',
+	'attemptsPerBatch',
+	'validationFailures',
+	'paramHeals',
+	'attemptErrors',
+	'unexplained',
+	'queuedMs',
+	'extractMs',
+	'firstTextMs',
+	'pageDoneMs',
+	'hotPages',
+	'renderCancelled',
+	'renderMs',
+	'cacheWriteMs',
+	'cacheWriteKB',
+	'segFlushKB'
+];
 const md = [
 	'# 性能基线报告(真实世界)',
 	'',

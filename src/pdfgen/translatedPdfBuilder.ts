@@ -60,12 +60,7 @@ async function loadFontBytes(): Promise<Uint8Array> {
 	let lastError = '';
 	try {
 		const http = (globalThis as Record<string, any>).Zotero?.HTTP;
-		const response = await http.request('GET', fontURL, {
-			responseType: 'arraybuffer',
-			timeout: 30000,
-			successCodes: false,
-			logBodyLength: 0
-		});
+		const response = await http.request('GET', fontURL, { responseType: 'arraybuffer', timeout: 30000, successCodes: false, logBodyLength: 0 });
 		buffer = (response?.response as ArrayBuffer) ?? null;
 	}
 	catch (e) {
@@ -124,8 +119,7 @@ function isReplaceable(block: SourceBlock, translation: string | undefined): boo
 	// 标题可译 (2.3.4, 第四批 item6 · LO-5): 此前导出一律跳过 heading/title,
 	// 交付 PDF 节标题全英文、与阅读器不一致。现在放行 —— LO-1 的「放不下保留
 	// 原文」兜底让超长标题译文绝不会截断,封面大字标题放不下就原样保留。
-	if (block.type !== 'paragraph' && block.type !== 'caption' && block.type !== 'list'
-		&& block.type !== 'heading' && block.type !== 'title') {
+	if (block.type !== 'paragraph' && block.type !== 'caption' && block.type !== 'list' && block.type !== 'heading' && block.type !== 'title') {
 		return false;
 	}
 	// Cached translations of blocks the metadata filter has since learned to
@@ -189,14 +183,18 @@ function validRect(rect: PdfRect | undefined): rect is PdfRect {
 }
 function containsRect(owner: PdfRect, rect: PdfRect): boolean {
 	const epsilon = .01;
-	return rect[0] >= owner[0] - epsilon && rect[1] >= owner[1] - epsilon
-		&& rect[2] <= owner[2] + epsilon && rect[3] <= owner[3] + epsilon;
+	return rect[0] >= owner[0] - epsilon && rect[1] >= owner[1] - epsilon && rect[2] <= owner[2] + epsilon && rect[3] <= owner[3] + epsilon;
 }
 
 /** Export uses the same explicit source ownership as the reader. Neighbour ink
  * alone cannot protect an empty adjacent cell or whitespace between table rows. */
-export function exportBlockGeometry(block: SourceBlock, blockers: PdfRect[], pageW: number,
-	pageH: number, fontSize: number): {box: PdfRect; owner?: PdfRect; grow: {right: number; down: number}; masks: PdfRect[]} | null {
+export function exportBlockGeometry(
+	block: SourceBlock,
+	blockers: PdfRect[],
+	pageW: number,
+	pageH: number,
+	fontSize: number
+): { box: PdfRect; owner?: PdfRect; grow: { right: number; down: number }; masks: PdfRect[] } | null {
 	const rects = block.lineRectsPdf;
 	if (!rects?.length || rects.some(r => !validRect(r))) return null;
 	const source = unionOfRects(rects);
@@ -211,31 +209,36 @@ export function exportBlockGeometry(block: SourceBlock, blockers: PdfRect[], pag
 		grow.right = Math.max(0, Math.min(grow.right, owner[2] - box[2]));
 		grow.down = Math.max(0, Math.min(grow.down, box[1] - owner[1]));
 	}
-	const masks: PdfRect[] = rects.map(r => owner
-		? [Math.max(owner[0], r[0] - MASK_PAD), Math.max(owner[1], r[1] - MASK_PAD),
-			Math.min(owner[2], r[2] + MASK_PAD), Math.min(owner[3], r[3] + MASK_PAD)]
-		: [r[0] - MASK_PAD, r[1] - MASK_PAD, r[2] + MASK_PAD, r[3] + MASK_PAD]);
-	return {box, ...(owner ? {owner} : {}), grow, masks};
+	const masks: PdfRect[] = rects.map(r =>
+		owner
+			? [
+				Math.max(owner[0], r[0] - MASK_PAD),
+				Math.max(owner[1], r[1] - MASK_PAD),
+				Math.min(owner[2], r[2] + MASK_PAD),
+				Math.min(owner[3], r[3] + MASK_PAD)
+			]
+			: [r[0] - MASK_PAD, r[1] - MASK_PAD, r[2] + MASK_PAD, r[3] + MASK_PAD]
+	);
+	return { box, ...(owner ? { owner } : {}), grow, masks };
 }
 
-export async function buildTranslatedPdf(
-	sourceBytes: Uint8Array,
-	pages: Map<number, PageTranslationData>,
-	options: BuildPdfOptions
-): Promise<BuiltPdfs> {
+export async function buildTranslatedPdf(sourceBytes: Uint8Array, pages: Map<number, PageTranslationData>, options: BuildPdfOptions): Promise<BuiltPdfs> {
 	const fontBytes = await loadFontBytes();
 
 	const doc = await PDFDocument.load(sourceBytes, { ignoreEncryption: false, updateMetadata: false });
 	doc.registerFontkit(fontkit as never);
 	// subset:false is LOAD-BEARING — see the header comment.
 	const font = await doc.embedFont(fontBytes, { subset: false });
-	const glyphCheck = (fontkit as unknown as { create(b: Uint8Array): { hasGlyphForCodePoint(cp: number): boolean;
-		unitsPerEm: number;
-		layout(text: string): {
-			glyphs: { bbox: { minY: number; maxY: number } }[];
-			positions: { yOffset: number }[];
-		}
-	} }).create(fontBytes);
+	const glyphCheck =
+		(fontkit as unknown as {
+			create(
+				b: Uint8Array
+			): {
+				hasGlyphForCodePoint(cp: number): boolean;
+				unitsPerEm: number;
+				layout(text: string): { glyphs: { bbox: { minY: number; maxY: number } }[]; positions: { yOffset: number }[] };
+			};
+		}).create(fontBytes);
 	const sanitize = (text: string): string => {
 		let out = '';
 		for (const ch of text) {
@@ -281,8 +284,7 @@ export async function buildTranslatedPdf(
 		const textDraws: (() => void)[] = [];
 		for (const block of preserveCollapsedPlotPanels(data.blocks)) {
 			const cachedTranslation = data.translations.get(block.id);
-			const translation = cachedTranslation === undefined ? undefined
-				: repairLegacyStatSymbols(cachedTranslation, block.sourceText, legacyStatSymbols);
+			const translation = cachedTranslation === undefined ? undefined : repairLegacyStatSymbols(cachedTranslation, block.sourceText, legacyStatSymbols);
 			if (block.preserveReason === 'composite-plot-collapsed-rows') {
 				if (translation?.trim()) keptOriginal++;
 				continue;
@@ -315,9 +317,7 @@ export async function buildTranslatedPdf(
 			// (全程不缩字) → 最大扩展 + 缩字 —— 与阅读器同序「先无损、后有损」。
 			// 此前没有阶梯,略长段直接一路缩到 5pt 近不可读,留白弃之不用。
 			const grow = geometry.grow;
-			const steps: { w: number; h: number; shrink: boolean }[] = [
-				{ w: boxWidth, h: boxHeight, shrink: false }
-			];
+			const steps: { w: number; h: number; shrink: boolean }[] = [{ w: boxWidth, h: boxHeight, shrink: false }];
 			if (grow.right > 2) {
 				steps.push({ w: boxWidth + grow.right, h: boxHeight, shrink: false });
 			}
@@ -330,16 +330,19 @@ export async function buildTranslatedPdf(
 			steps.push({ w: boxWidth + Math.max(0, grow.right), h: boxHeight + Math.max(0, grow.down), shrink: true });
 			let layout: ReturnType<typeof layoutBlock> | null = null;
 			for (const step of steps) {
-				const attempt = layoutBlock(text, step.w, step.h, sourceSize, measure,
-					{ verticalMetrics, ...(step.shrink ? {} : { minSize: sourceSize }) });
+				const attempt = layoutBlock(text, step.w, step.h, sourceSize, measure, { verticalMetrics, ...(step.shrink ? {} : { minSize: sourceSize }) });
 				const clearOfSource = !attempt.overflow && attempt.lines.every((line, index) => {
 					const baseline = union[3] - attempt.baselineOffsets[index]!;
 					const ink = verticalMetrics(line, attempt.fontSize);
 					const right = union[0] + measure(line, attempt.fontSize);
 					if (geometry.owner && !containsRect(geometry.owner, [union[0], baseline - ink.descent, right, baseline + ink.ascent])) return false;
-					return data.blocks.every(other => other.id === block.id || !(other.lineRectsPdf ?? []).some(r =>
-						Math.min(right, r[2]) - Math.max(union[0], r[0]) > 0.01
-						&& Math.min(baseline + ink.ascent, r[3]) - Math.max(baseline - ink.descent, r[1]) > 0.01));
+					return data.blocks.every(other =>
+						other.id === block.id ||
+						!(other.lineRectsPdf ?? []).some(r =>
+							Math.min(right, r[2]) - Math.max(union[0], r[0]) > 0.01
+							&& Math.min(baseline + ink.ascent, r[3]) - Math.max(baseline - ink.descent, r[1]) > 0.01
+						)
+					);
 				});
 				if (clearOfSource) {
 					layout = attempt;
@@ -354,26 +357,14 @@ export async function buildTranslatedPdf(
 			const fitted = layout;
 			masks.push(() => {
 				for (const [x1, y1, x2, y2] of geometry.masks) {
-					page.drawRectangle({
-						x: x1,
-						y: y1,
-						width: x2 - x1,
-						height: y2 - y1,
-						color: WHITE
-					});
+					page.drawRectangle({ x: x1, y: y1, width: x2 - x1, height: y2 - y1, color: WHITE });
 				}
 			});
 			textDraws.push(() => {
 				for (const [index, line] of fitted.lines.entries()) {
 					const baseline = union[3] - fitted.baselineOffsets[index]!;
 					try {
-						page.drawText(line, {
-							x: union[0]!,
-							y: baseline,
-							size: fitted.fontSize,
-							font,
-							color: INK
-						});
+						page.drawText(line, { x: union[0]!, y: baseline, size: fitted.fontSize, font, color: INK });
 					}
 					catch (e) {
 						// A glyph outside the font (rare symbol): drop it, keep going.

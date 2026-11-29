@@ -15,6 +15,7 @@ import { orderBlocksForReading } from './readingOrder';
 import { buildBlocksFromSpans, type SpanItem } from './spanBlockBuilder';
 import { structureTableCells } from './tableStructure';
 import type { BorderGrid } from './tableBorders';
+import { hasOrigin, normalizeItems, shiftBlock, shiftGrid, shiftRect, type Origin } from './pageOrigin';
 
 type Rect = [number, number, number, number];
 
@@ -22,6 +23,13 @@ export interface SpanPage {
 	items: SpanItem[];
 	pageWidth: number;
 	pageHeight: number;
+	/**
+	 * 5.2: the crop box origin [view[0], view[1]] when it is not (0, 0). Items,
+	 * obstacles, grids and legend segments are in user space; `knownGutters` and
+	 * `furniture` come from a document style built on normalised pages
+	 * (normalizeItems). The returned blocks are in user space again.
+	 */
+	origin?: Origin;
 }
 
 /** 一页之外、结构识别需要知道的事实。 */
@@ -57,6 +65,21 @@ export interface PageStructure {
 }
 
 export function structureSpanPage(page: SpanPage, context: PageContext): PageStructure {
+	const origin = page.origin;
+	if (hasOrigin(origin)) {
+		const [ox, oy] = origin;
+		const result = structureSpanPage(
+			{ items: normalizeItems(page.items, origin), pageWidth: page.pageWidth, pageHeight: page.pageHeight },
+			{
+				...context,
+				obstacles: context.obstacles?.map(r => shiftRect(r, -ox, -oy)),
+				grid: context.grid ? shiftGrid(context.grid, -ox, -oy) : context.grid,
+				grids: context.grids?.map(g => shiftGrid(g, -ox, -oy)),
+				legendSegmentsPdf: context.legendSegmentsPdf?.map(r => shiftRect(r, -ox, -oy))
+			}
+		);
+		return { ...result, blocks: result.blocks.map(b => shiftBlock(b, ox, oy)) };
+	}
 	const obstacles = context.obstacles ?? [];
 	const result = buildBlocksFromSpans(page.items, {
 		pageIndex: context.pageIndex,
@@ -77,11 +100,14 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 	const sourceBlockCount = result.blocks.length;
 	// Canonical reading order BEFORE coalescing: row-wise streams interleave
 	// the columns, and the coalescer only merges adjacent blocks.
-	const structured = structureTableCells(orderBlocksForReading(result.blocks), context.pageIndex,
-		context.bodyFontSize || 10, context.noTranslate ?? [], context.grids ?? context.grid ?? null, true, page.pageHeight);
-	return {
-		blocks: finalizePageRegions(structured, page.pageHeight, obstacles),
-		sourceBlockCount,
-		referencesStarted: result.referencesStarted
-	};
+	const structured = structureTableCells(
+		orderBlocksForReading(result.blocks),
+		context.pageIndex,
+		context.bodyFontSize || 10,
+		context.noTranslate ?? [],
+		context.grids ?? context.grid ?? null,
+		true,
+		page.pageHeight
+	);
+	return { blocks: finalizePageRegions(structured, page.pageHeight, obstacles), sourceBlockCount, referencesStarted: result.referencesStarted };
 }

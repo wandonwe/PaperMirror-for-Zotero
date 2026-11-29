@@ -31,6 +31,14 @@ const MODULE = 'cache';
  */
 const writeQueues = new Map<string, Promise<void>>();
 
+/**
+ * 清空代际 (5.2, 审核 D-05): clearAll() bumps it. A write that was queued or
+ * already holding its merge base before the clear sees a different generation
+ * when its turn comes and gives up — it used to recreate the deleted
+ * directory and write the whole old shared store back.
+ */
+let clearGeneration = 0;
+
 function enqueueWrite(path: string, job: () => Promise<void>): Promise<void> {
 	const prev = writeQueues.get(path) ?? Promise.resolve();
 	const next = prev.then(job, job); // 前一次失败也不能卡死队列
@@ -56,8 +64,7 @@ function enqueueWrite(path: string, job: () => Promise<void>): Promise<void> {
  */
 async function chmodBestEffort(path: string, mode: number): Promise<void> {
 	try {
-		await (IOUtils as unknown as { setPermissions?(p: string, permissions: number): Promise<void> })
-			.setPermissions?.(path, mode);
+		await (IOUtils as unknown as { setPermissions?(p: string, permissions: number): Promise<void> }).setPermissions?.(path, mode);
 	}
 	catch {
 		// 权限收紧尽力而为
@@ -122,8 +129,13 @@ export interface CacheWriteStats {
 }
 
 const writeStats: CacheWriteStats = {
-	pageWrites: 0, pageBytes: 0, pageMs: 0,
-	segmentFlushes: 0, segmentEntriesWritten: 0, segmentBytes: 0, segmentMs: 0,
+	pageWrites: 0,
+	pageBytes: 0,
+	pageMs: 0,
+	segmentFlushes: 0,
+	segmentEntriesWritten: 0,
+	segmentBytes: 0,
+	segmentMs: 0,
 	failures: 0
 };
 
@@ -164,9 +176,11 @@ export async function writePage(parts: CacheKeyParts, translations: TranslatedBl
 		translations
 	};
 	let persisted = false;
+	const generation = clearGeneration;
 	await enqueueWrite(path, async () => {
 		const startedAt = Date.now();
 		try {
+			if (generation !== clearGeneration) return; // cleared meanwhile (D-05)
 			if (dir) {
 				await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
 				await chmodBestEffort(dir, 0o700);
@@ -244,7 +258,9 @@ function dropPendingSegments(pathPrefix?: string): void {
 			continue;
 		}
 		if (p.timer) {
-			try { clearTimeout(p.timer); }
+			try {
+				clearTimeout(p.timer);
+			}
 			catch { /* timers may be gone */ }
 		}
 		pendingSegments.delete(path);
@@ -317,7 +333,10 @@ async function statStamp(path: string): Promise<string | null> {
 		}
 		if (!statStampWarned) {
 			statStampWarned = true;
-			logger.warn(MODULE, 'IOUtils.stat gave no size/lastModified — the parsed segment-store cache is disabled, every page will re-parse the whole store');
+			logger.warn(
+				MODULE,
+				'IOUtils.stat gave no size/lastModified — the parsed segment-store cache is disabled, every page will re-parse the whole store'
+			);
 		}
 	}
 	catch {
@@ -393,14 +412,18 @@ async function flushSegments(path: string): Promise<void> {
 	}
 	// 抽干并从表中摘除: flush 期间到达的新写入另起一个 pending + 新窗口,绝不丢。
 	if (p.timer) {
-		try { clearTimeout(p.timer); }
+		try {
+			clearTimeout(p.timer);
+		}
 		catch { /* ignore */ }
 		p.timer = null;
 	}
 	pendingSegments.delete(path);
 	const { context, entries, resolve } = p;
 	const dir = PathUtils.parent(path);
+	const generation = clearGeneration;
 	await enqueueWrite(path, async () => {
+		if (generation !== clearGeneration) return; // cleared before this flush ran (D-05)
 		const startedAt = Date.now();
 		try {
 			// 合并基底的读取失败分类 (2.0.7, 审核 P2-1): 只有内容确认损坏
@@ -432,6 +455,8 @@ async function flushSegments(path: string): Promise<void> {
 				logger.info(MODULE, `Segment store trimmed: dropped ${drop} least-recently-used entries (cap ${maxSegmentEntries})`);
 			}
 			const entry: CachedSegments = { schemaVersion: CACHE_SCHEMA_VERSION, context, segments };
+			// The merge base was read before a clear that happened while we waited.
+			if (generation !== clearGeneration) return;
 			if (dir) {
 				await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
 				await chmodBestEffort(dir, 0o700);
@@ -547,7 +572,9 @@ export async function writeSegments(parts: SegmentContextParts, entries: { hash:
 	let p = pendingSegments.get(path);
 	if (!p) {
 		let resolve!: () => void;
-		const promise = new Promise<void>((r) => { resolve = r; });
+		const promise = new Promise<void>((r) => {
+			resolve = r;
+		});
 		p = { context, entries: new Map(), timer: null, promise, resolve };
 		pendingSegments.set(path, p);
 	}
@@ -562,7 +589,9 @@ export async function writeSegments(parts: SegmentContextParts, entries: { hash:
 	else if (!p.timer) {
 		// 收集窗口从**本批首条**起 500ms —— 期间的写并入同一 pending、不重置窗口,
 		// 落盘延迟因此有上界,不会被持续写入饿死。
-		p.timer = setTimeout(() => { void flushSegments(path); }, segmentFlushDelayMs);
+		p.timer = setTimeout(() => {
+			void flushSegments(path);
+		}, segmentFlushDelayMs);
 	}
 	return p.promise;
 }
@@ -590,9 +619,13 @@ export async function clearAttachmentAllVersions(attachmentKey: string): Promise
 }
 
 export async function clearAll(): Promise<void> {
+	clearGeneration++; // queued writes give up (D-05)
 	dropPendingSegments(); // 全清前丢弃全部未落盘 pending
 	dropStoreCache();
+	// A write already past its generation check finishes first, then everything goes.
+	await Promise.all([...writeQueues.values()]);
 	await IOUtils.remove(cacheRootDir(), { recursive: true, ignoreAbsent: true });
+	dropStoreCache();
 }
 
 /**
@@ -656,7 +689,7 @@ export async function sweepStaleCacheFiles(): Promise<number> {
 					// 当前版本缓存 —— 旧逻辑一律删除,启动时一次磁盘抖动就能把
 					// 整个缓存清空,代价是所有文档全量重译。
 					if ((e as Error)?.name === 'SyntaxError') {
-						await IOUtils.remove(file, { ignoreAbsent: true }).catch(() => { /* ignore */ });
+						await IOUtils.remove(file, { ignoreAbsent: true }).catch(() => {/* ignore */});
 						removed++;
 					}
 					else {

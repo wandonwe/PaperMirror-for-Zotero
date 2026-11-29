@@ -3,6 +3,11 @@
 # 一键发布 PaperMirror:构建 → 推送 → 创建 GitHub Release(带 xpi + updates.json)→ 标为 latest。
 # 直接本地发布,绕开可能失败的 GitHub Actions。老版本随后即可自动更新到这一版。
 #
+# 5.2 (审核 #5): 首选 GitHub Actions 发布 (release.yml 先跑浏览器门槛)。本脚本只作
+# Actions 不可用时的后备: 测试不可跳过; 同一版本号已发布就停下 —— 绝不替换已发布
+# 的 XPI (用户和实机 A/B 按版本号核对身份)。要修正已发布的版本, 升一个版本号重发,
+# 回滚见 docs/ROLLBACK.md。
+#
 # 用法:在仓库根目录执行
 #     bash publish.sh
 #
@@ -28,9 +33,7 @@ fi
 # 1) 构建 xpi + updates.json
 echo "==> 安装依赖并构建"
 npm ci
-if [ "${SKIP_TESTS:-0}" != "1" ]; then
-	npm test
-fi
+npm test
 npm run package
 node scripts/gen-updates.mjs "${VER}"
 node scripts/release-notes.mjs "${VER}" || true
@@ -59,13 +62,11 @@ NOTES_ARG=(--notes "PaperMirror ${TAG}")
 [ -f release-notes.md ] && NOTES_ARG=(--notes-file release-notes.md)
 
 if gh release view "${TAG}" >/dev/null 2>&1; then
-	echo "==> Release ${TAG} 已存在,更新附件并标为 latest"
-	gh release upload "${TAG}" "${XPI}" updates.json --clobber
-	gh release edit "${TAG}" --latest >/dev/null
-else
-	echo "==> 创建 Release ${TAG}"
-	gh release create "${TAG}" "${XPI}" updates.json --title "${TAG}" "${NOTES_ARG[@]}" --latest
+	echo "!! Release ${TAG} 已存在。已发布的 XPI 不替换;请升版本号后重发。" >&2
+	exit 1
 fi
+echo "==> 创建 Release ${TAG}"
+gh release create "${TAG}" "${XPI}" updates.json --title "${TAG}" "${NOTES_ARG[@]}" --latest
 
 echo "==> 完成:${TAG} 已发布并标为 latest。老版本现在可自动更新到 ${VER}。"
 echo "    验证:浏览器打开 https://github.com/wandonwe/PaperMirror-for-Zotero/releases/latest/download/updates.json"

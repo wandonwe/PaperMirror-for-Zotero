@@ -25,37 +25,24 @@ function chars(spec: { text: string; x: number; y: number; size?: number; font?:
 }
 
 test('buildLines splits on line/paragraph breaks', () => {
-	const cs = chars([
-		{ text: 'Hello', x: 0, y: 100, br: 'line' },
-		{ text: 'World', x: 0, y: 90, br: 'para' }
-	]);
+	const cs = chars([{ text: 'Hello', x: 0, y: 100, br: 'line' }, { text: 'World', x: 0, y: 90, br: 'para' }]);
 	const lines = buildLines(cs);
 	assert.equal(lines.length, 2);
 });
 
 test('textForRange de-hyphenates wrapped English words', () => {
-	const cs = chars([
-		{ text: 'exam-', x: 0, y: 100, br: 'line' },
-		{ text: 'ple', x: 0, y: 90, br: 'para' }
-	]);
+	const cs = chars([{ text: 'exam-', x: 0, y: 100, br: 'line' }, { text: 'ple', x: 0, y: 90, br: 'para' }]);
 	const text = textForRange(cs, 0, cs.length - 1);
 	assert.equal(text, 'example');
 });
 
 test('textForRange joins wrapped lines with a space', () => {
-	const cs = chars([
-		{ text: 'foo', x: 0, y: 100, br: 'line' },
-		{ text: 'bar', x: 0, y: 90, br: 'para' }
-	]);
+	const cs = chars([{ text: 'foo', x: 0, y: 100, br: 'line' }, { text: 'bar', x: 0, y: 90, br: 'para' }]);
 	assert.equal(textForRange(cs, 0, cs.length - 1), 'foo bar');
 });
 
 test('buildParagraphs merges wrapped lines into one paragraph', () => {
-	const cs = chars([
-		{ text: 'The', x: 10, y: 100, br: 'line' },
-		{ text: 'study', x: 10, y: 88, br: 'para' },
-		{ text: 'Next', x: 10, y: 60, br: 'para' }
-	]);
+	const cs = chars([{ text: 'The', x: 10, y: 100, br: 'line' }, { text: 'study', x: 10, y: 88, br: 'para' }, { text: 'Next', x: 10, y: 60, br: 'para' }]);
 	const paras = buildParagraphs(cs, buildLines(cs));
 	assert.equal(paras.length, 2);
 	assert.match(paras[0]!.text, /The study/);
@@ -77,8 +64,7 @@ test('buildBlocks: 不译参考文献时条目保留为 preserve 块(墨迹几�
 	assert.ok(entry!.lineRectsPdf?.length, '有行矩形几何可作遮挡物');
 	// 集成链: 默认配置下 selectInkObstacleBlocks 现在必须选得到它。
 	const { selectInkObstacleBlocks } = await import('../../src/ui/strictPageReplacement');
-	assert.ok(selectInkObstacleBlocks(result.blocks).some(b => b.sourceText.includes('Smith J')),
-		'参考文献墨迹进入扩展遮挡物与几何审计的视野');
+	assert.ok(selectInkObstacleBlocks(result.blocks).some(b => b.sourceText.includes('Smith J')), '参考文献墨迹进入扩展遮挡物与几何审计的视野');
 	// 正文段不受影响。
 	const body = result.blocks.find(b => b.sourceText.includes('Body paragraph'));
 	assert.ok(body && body.translationMode === undefined, '正文照常可译');
@@ -134,13 +120,7 @@ import { isBoldFontName } from '../../src/reader/paragraphHeuristics';
 
 function para(text: string, fontName: string, fontSize: number, lines = 1): Parameters<typeof classifyBlock>[0] {
 	const line = { start: 0, end: 0, rect: [0, 0, 100, 10] as [number, number, number, number], fontSize, fontName };
-	return {
-		lines: Array.from({ length: lines }, () => line),
-		text,
-		rect: [0, 0, 100, 10] as [number, number, number, number],
-		fontSize,
-		fontName
-	};
+	return { lines: Array.from({ length: lines }, () => line), text, rect: [0, 0, 100, 10] as [number, number, number, number], fontSize, fontName };
 }
 
 test('isBoldFontName recognises embedded bold weights, rejects normal ones', () => {
@@ -154,22 +134,13 @@ test('isBoldFontName recognises embedded bold weights, rejects normal ones', () 
 });
 
 test('a bold, short line at body size is a heading even without a size jump', () => {
-	assert.equal(
-		classifyBlock(para('Beneficial effects of vasodilating substances', 'Helvetica-Bold', 10), 10, 612),
-		'heading'
-	);
+	assert.equal(classifyBlock(para('Beneficial effects of vasodilating substances', 'Helvetica-Bold', 10), 10, 612), 'heading');
 });
 
 test('the same line NOT bold, at body size, stays a paragraph', () => {
-	assert.equal(
-		classifyBlock(para('Deleterious effects of inotropic therapy', 'Times-Roman', 10), 10, 612),
-		'paragraph'
-	);
+	assert.equal(classifyBlock(para('Deleterious effects of inotropic therapy', 'Times-Roman', 10), 10, 612), 'paragraph');
 });
 
 test('a bold run that ends like a sentence is not promoted to a heading', () => {
-	assert.equal(
-		classifyBlock(para('This is an important bold emphasis inside the body.', 'Arial-Bold', 10), 10, 612),
-		'paragraph'
-	);
+	assert.equal(classifyBlock(para('This is an important bold emphasis inside the body.', 'Arial-Bold', 10), 10, 612), 'paragraph');
 });

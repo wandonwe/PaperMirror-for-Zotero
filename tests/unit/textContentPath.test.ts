@@ -79,10 +79,8 @@ test('getTextContent 排在 DOM 文本层之前 (结构性回归闸, 2.9.7)', ()
 	const fn = src.slice(src.indexOf('async extractPage(pageIndex: number)'), src.indexOf('async extractRenderedPage'));
 	const content = fn.indexOf('extractFromTextContent');
 	const layer = fn.indexOf('extractFromTextLayer');
-	assert.ok(content > 0 && layer > 0 && content < layer,
-		'不依赖渲染的那条必须先试 —— 它通了,「文本层只对渲染着的页存在」这个毛病就不再是主路的毛病');
-	assert.ok(/this\.pathByPage\.set\(pageIndex, 'text-content'\)/.test(fn),
-		'走通了要如实记路径,导出时才分得清这一页的结构是哪条路产出的');
+	assert.ok(content > 0 && layer > 0 && content < layer, '不依赖渲染的那条必须先试 —— 它通了,「文本层只对渲染着的页存在」这个毛病就不再是主路的毛病');
+	assert.ok(/this\.pathByPage\.set\(pageIndex, 'text-content'\)/.test(fn), '走通了要如实记路径,导出时才分得清这一页的结构是哪条路产出的');
 });
 
 test('两条基于 span 的路径共用同一份建块实现 (结构性回归闸, 2.9.7)', () => {
@@ -91,14 +89,14 @@ test('两条基于 span 的路径共用同一份建块实现 (结构性回归闸
 	// 差异会伪装成"这一页的结构变了",把语料的结构比对引向错误的结论。
 	// 5.0: 建块 → 阅读序 → 表格 → 合并抽成了纯函数 structureSpanPage(插件与离线
 	// 语料工具共用),这里只能有一处调用它,且不得绕过它直接调 buildBlocksFromSpans。
-	assert.equal((src.match(/structureSpanPage\(/g) ?? []).length, 1,
-		'structureSpanPage 只能被调用一处');
-	assert.equal((src.match(/buildBlocksFromSpans\(/g) ?? []).length, 0,
-		'span 路径不得绕过 structureSpanPage 自己建块');
+	assert.equal((src.match(/structureSpanPage\(/g) ?? []).length, 1, 'structureSpanPage 只能被调用一处');
+	assert.equal((src.match(/buildBlocksFromSpans\(/g) ?? []).length, 0, 'span 路径不得绕过 structureSpanPage 自己建块');
 	const pipeline = read('src/reader/pagePipeline.ts');
 	assert.equal((pipeline.match(/buildBlocksFromSpans\(/g) ?? []).length, 1);
-	assert.ok(/orderBlocksForReading\(/.test(pipeline) && /structureTableCells\(/.test(pipeline) && /finalizePageRegions\(/.test(pipeline),
-		'阅读序、表格结构化、区域合并都在同一个纯函数里');
+	assert.ok(
+		/orderBlocksForReading\(/.test(pipeline) && /structureTableCells\(/.test(pipeline) && /finalizePageRegions\(/.test(pipeline),
+		'阅读序、表格结构化、区域合并都在同一个纯函数里'
+	);
 	assert.equal((src.match(/private blocksFromSpanPage\(/g) ?? []).length, 1);
 	for (const caller of ['extractFromTextLayer', 'extractFromTextContent']) {
 		const body = src.slice(src.indexOf(`private async ${caller}(`), src.indexOf('\n\t}', src.indexOf(`private async ${caller}(`)));
@@ -108,12 +106,12 @@ test('两条基于 span 的路径共用同一份建块实现 (结构性回归闸
 
 test('getTextContentItems 不碰 DOM,也不等渲染 (结构性回归闸, 2.9.7)', () => {
 	const src = read('src/reader/zoteroReaderAdapter.ts');
-	const fn = src.slice(src.indexOf('export async function getTextContentItems'),
-		src.indexOf('\n}', src.indexOf('export async function getTextContentItems')));
-	assert.ok(!/waitForTextLayer|querySelector|getBoundingClientRect|pageViewOf/.test(fn),
-		'这条路的全部意义就是不依赖渲染 —— 碰一下 DOM 或等一次就白做了');
-	assert.ok(/getTextContent/.test(fn) && /getPage\(pageIndex \+ 1\)/.test(fn),
-		'PDF.js 的 getPage 是 1-based,页号差一就会整篇错页');
+	const fn = src.slice(
+		src.indexOf('export async function getTextContentItems'),
+		src.indexOf('\n}', src.indexOf('export async function getTextContentItems'))
+	);
+	assert.ok(!/waitForTextLayer|querySelector|getBoundingClientRect|pageViewOf/.test(fn), '这条路的全部意义就是不依赖渲染 —— 碰一下 DOM 或等一次就白做了');
+	assert.ok(/getTextContent/.test(fn) && /getPage\(pageIndex \+ 1\)/.test(fn), 'PDF.js 的 getPage 是 1-based,页号差一就会整篇错页');
 });
 
 // ---- 3. 2.9.9: 穿过 Xray ------------------------------------------------------
@@ -134,8 +132,7 @@ test('每一层 JS 对象都穿过 Xray (结构性回归闸, 2.9.9)', () => {
 	const src = read('src/reader/zoteroReaderAdapter.ts');
 	assert.ok(/function waive<T>\(value: T\): T \{/.test(src), '必须有一处 waive');
 	assert.ok(/wrappedJSObject/.test(src), '这是穿 Xray 的标准做法');
-	const fn = src.slice(src.indexOf('export async function getTextContentItems'),
-		src.indexOf('\n}', src.indexOf("note?.('ok')")));
+	const fn = src.slice(src.indexOf('export async function getTextContentItems'), src.indexOf('\n}', src.indexOf("note?.('ok')")));
 	// pdfDocument 是一层,getPage 返回的 PDFPageProxy 又是一层。少穿一层,
 	// 下一层的方法就"不存在" —— 2.9.7 正是栽在第二层。
 	assert.ok(/waive\(pdfWindow\(reader\)\?\.PDFViewerApplication\)/.test(fn), '第一层: window → app');
@@ -147,13 +144,8 @@ test('每一层 JS 对象都穿过 Xray (结构性回归闸, 2.9.9)', () => {
 test('穿不过就退回原对象,不许因此变得更坏 (2.9.9)', async () => {
 	const { getTextContentItems } = await import('../../src/reader/zoteroReaderAdapter');
 	// 没有 wrappedJSObject 的普通对象 —— waive 必须原样返回,路径照常工作。
-	const page = {
-		getTextContent: async () => ({ items: [{ str: 'Hello', transform: [10, 0, 0, 10, 50, 700], width: 40 }] }),
-		view: [0, 0, 612, 792]
-	};
-	const reader = { _internalReader: { _primaryView: { _iframeWindow: {
-		PDFViewerApplication: { pdfDocument: { getPage: async () => page } }
-	} } } };
+	const page = { getTextContent: async () => ({ items: [{ str: 'Hello', transform: [10, 0, 0, 10, 50, 700], width: 40 }] }), view: [0, 0, 612, 792] };
+	const reader = { _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument: { getPage: async () => page } } } } } };
 	const seen: string[] = [];
 	const result = await getTextContentItems(reader as never, 0, r => seen.push(r));
 	assert.ok(result, 'waive 只可能让更多东西可见,不会让已经能用的变得不能用');
@@ -167,22 +159,30 @@ test('穿不过就退回原对象,不许因此变得更坏 (2.9.9)', async () =>
 
 test('每一种退出都报一个原因 (2.9.9)', async () => {
 	const { getTextContentItems } = await import('../../src/reader/zoteroReaderAdapter');
-	const mk = (pdfDocument: unknown): never =>
-		({ _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument } } } } }) as never;
+	const mk = (pdfDocument: unknown): never => ({ _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument } } } } }) as never;
 	const seen: string[] = [];
 	await getTextContentItems(mk({}), 0, r => seen.push(r));
 	await getTextContentItems(mk({ getPage: async () => ({}) }), 0, r => seen.push(r));
 	await getTextContentItems(mk({ getPage: async () => ({ getTextContent: async () => ({ items: [] }) }) }), 0, r => seen.push(r));
-	await getTextContentItems(mk({ getPage: async () => { throw new TypeError('x'); } }), 0, r => seen.push(r));
-	assert.deepEqual(seen, ['no-getpage', 'no-gettextcontent', 'no-items', 'threw:TypeError'],
-		'2.9.7 那一轮:一页都没走通,而日志里一个字都没有 —— 同一个教训不付第二次');
+	await getTextContentItems(
+		mk({
+			getPage: async () => {
+				throw new TypeError('x');
+			}
+		}),
+		0,
+		r => seen.push(r)
+	);
+	assert.deepEqual(
+		seen,
+		['no-getpage', 'no-gettextcontent', 'no-items', 'threw:TypeError'],
+		'2.9.7 那一轮:一页都没走通,而日志里一个字都没有 —— 同一个教训不付第二次'
+	);
 });
 
 test('路径 1.5 的结局分布进了导出 (结构性回归闸, 2.9.9)', () => {
-	assert.ok(/textContentPath: this\.extractor\.textContentOutcomes\(\)/.test(read('src/reader/readerSession.ts')),
-		'不进导出就等于没量');
+	assert.ok(/textContentPath: this\.extractor\.textContentOutcomes\(\)/.test(read('src/reader/readerSession.ts')), '不进导出就等于没量');
 });
-
 
 // ---- 4. 2.10.1: 下伸部必须被盖住 ---------------------------------------------
 //
@@ -197,11 +197,9 @@ test('基线以下留出下伸部,逗号尾巴不会漏出遮罩 (2.10.1)', () =
 		const belowBaseline = 1000 - box.rect[1];
 		assert.ok(belowBaseline > 0, `${size}pt: 基线以下必须有空间`);
 		// 常见正文字体 descent 在 0.20–0.25 em;低于 0.18 就盖不住逗号尾巴。
-		assert.ok(belowBaseline / size >= 0.18,
-			`${size}pt: 基线以下只有 ${(belowBaseline / size).toFixed(3)} em,盖不住下伸部`);
+		assert.ok(belowBaseline / size >= 0.18, `${size}pt: 基线以下只有 ${(belowBaseline / size).toFixed(3)} em,盖不住下伸部`);
 		// 上限:超过 0.3 em 会吃到上一行的下沿(常见行距 1.15–1.2 em)。
-		assert.ok(belowBaseline / size <= 0.3,
-			`${size}pt: 基线以下 ${(belowBaseline / size).toFixed(3)} em 太多,会吃到相邻行`);
+		assert.ok(belowBaseline / size <= 0.3, `${size}pt: 基线以下 ${(belowBaseline / size).toFixed(3)} em 太多,会吃到相邻行`);
 	}
 });
 

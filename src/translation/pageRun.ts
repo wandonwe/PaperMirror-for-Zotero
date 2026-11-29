@@ -32,7 +32,11 @@ export class PageRun {
 	 * 门内等了多久、发出去之后等了多久,"等名额"和"等服务端"分得开。
 	 */
 	readonly metrics = {
-		requestCount: 0, attemptCount: 0, salvageCount: 0, rateLimited: 0, timeouts: 0,
+		requestCount: 0,
+		attemptCount: 0,
+		salvageCount: 0,
+		rateLimited: 0,
+		timeouts: 0,
 		startedAt: Date.now(),
 		requestTimings: [] as RequestTiming[]
 	};
@@ -100,7 +104,8 @@ export class PageRun {
 
 	/** Accept a response only if it is actually translated (not echoed English). */
 	readonly accept = (id: string, text: string): boolean =>
-		text.trim().length > 0 && looksTranslated(this.sourceById.get(id) ?? '', text, this.target, { isReference: this.refById.has(id), keepAsName: this.nameCellIds.has(id) });
+		text.trim().length > 0 &&
+		looksTranslated(this.sourceById.get(id) ?? '', text, this.target, { isReference: this.refById.has(id), keepAsName: this.nameCellIds.has(id) });
 
 	/**
 	 * 拒绝原因埋点 (1.1.3): unrecovered 只说"没救回来",不说"为什么每次都被

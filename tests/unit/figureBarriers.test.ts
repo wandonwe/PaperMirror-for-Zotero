@@ -46,18 +46,20 @@ test('buildParagraphs never merges two lines separated by a figure', () => {
 	// Line above the figure ends mid-sentence; caption line sits right below the
 	// figure. Without the barrier the small font/spacing signals could merge
 	// them; with it the figure forces the break.
-	const cs = chars([
-		{ text: 'text above the figure that', x: 60, y: 710, br: 'line' },
-		{ text: 'Figure 5: caption below it', x: 60, y: 470, br: 'para' }
-	]);
+	const cs = chars([{ text: 'text above the figure that', x: 60, y: 710, br: 'line' }, { text: 'Figure 5: caption below it', x: 60, y: 470, br: 'para' }]);
 	const paras = buildParagraphs(cs, buildLines(cs), 612, 792, [FIG]);
 	assert.equal(paras.length, 2, 'the figure is a hard paragraph barrier');
 });
 
 test('canMerge refuses to merge regions separated by a figure', () => {
 	const mk = (id: string, rects: [number, number, number, number][]): SourceBlock => ({
-		id, pageIndex: 0, order: 0, type: 'paragraph',
-		sourceText: 'some body text that continues and', lineRectsPdf: rects, fontSize: 10
+		id,
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
+		sourceText: 'some body text that continues and',
+		lineRectsPdf: rects,
+		fontSize: 10
 	});
 	const above = mk('a', [[60, 705, 300, 715]]);
 	const below = mk('b', [[60, 470, 300, 480]]);
@@ -68,5 +70,6 @@ test('canMerge refuses to merge regions separated by a figure', () => {
 	const bClose = mk('b2', [[60, 680, 300, 690]]);
 	assert.equal(canMerge(aClose, bClose, [nearFig]), false, 'figure between → no merge');
 	assert.equal(canMerge(aClose, bClose, []), true, 'same pair merges when no figure');
-	void above; void below;
+	void above;
+	void below;
 });

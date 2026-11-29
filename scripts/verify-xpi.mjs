@@ -10,20 +10,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-	disallowedEntries,
-	forbiddenEntries,
-	missingRequired,
-	semverCompare,
-	versionFromName
-} from './xpi-checks.mjs';
+import { disallowedEntries, forbiddenEntries, missingRequired, semverCompare, versionFromName } from './xpi-checks.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export function verifyXpi(xpiPath) {
 	if (!existsSync(xpiPath)) throw new Error(`XPI not found: ${xpiPath}`);
-	const entries = execFileSync('unzip', ['-Z1', xpiPath], { encoding: 'utf8' })
-		.split(/\r?\n/).filter(Boolean);
+	const entries = execFileSync('unzip', ['-Z1', xpiPath], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
 	const missing = missingRequired(entries);
 	if (missing.length) throw new Error(`XPI is missing ${missing.join(', ')}`);
 	const forbidden = forbiddenEntries(entries);
@@ -34,7 +27,8 @@ export function verifyXpi(xpiPath) {
 	if (unexpected.length) {
 		throw new Error(
 			`XPI contains files not on the allow-list (possible leak — refusing to ship): ${unexpected.join(', ')}\n`
-			+ 'If one of these is a legitimate new asset, add it to ALLOWED in scripts/xpi-checks.mjs.');
+				+ 'If one of these is a legitimate new asset, add it to ALLOWED in scripts/xpi-checks.mjs.'
+		);
 	}
 
 	const manifest = JSON.parse(execFileSync('unzip', ['-p', xpiPath, 'manifest.json'], { encoding: 'utf8' }));
@@ -47,9 +41,7 @@ export function verifyXpi(xpiPath) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const dist = join(root, 'dist');
-	const candidates = existsSync(dist)
-		? readdirSync(dist).filter(name => name.endsWith('.xpi')).map(name => join(dist, name))
-		: [];
+	const candidates = existsSync(dist) ? readdirSync(dist).filter(name => name.endsWith('.xpi')).map(name => join(dist, name)) : [];
 	let target = process.argv[2] ? resolve(process.argv[2]) : undefined;
 	if (!target && candidates.length) {
 		// Default pick: the XPI matching this repo's package.json version if it
@@ -62,8 +54,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 		}
 		catch { /* fall back to semver-max below */ }
 		const match = repoVersion && candidates.find(c => versionFromName(c) === repoVersion);
-		target = match
-			|| candidates.slice().sort((a, b) => semverCompare(versionFromName(a), versionFromName(b))).at(-1);
+		target = match || candidates.slice().sort((a, b) => semverCompare(versionFromName(a), versionFromName(b))).at(-1);
 	}
 	if (!target) throw new Error('No XPI found. Run npm run package first or pass an XPI path.');
 	verifyXpi(target);

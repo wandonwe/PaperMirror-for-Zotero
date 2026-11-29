@@ -54,9 +54,7 @@ function safeVersion(version: string): string {
  */
 export function exportFileName(input: ExportNameInput): string {
 	const stem = `PaperMirror_v${safeVersion(input.version)}_${input.kind}_${formatExportStamp(input.at)}`;
-	const isTaken = typeof input.taken === 'function'
-		? input.taken
-		: (name: string): boolean => input.taken instanceof Set && input.taken.has(name);
+	const isTaken = typeof input.taken === 'function' ? input.taken : (name: string): boolean => input.taken instanceof Set && input.taken.has(name);
 	let name = `${stem}.jsonl`;
 	// 同一毫秒内连点两次导出确实会撞名 —— 撞了就换序号,绝不覆盖。
 	for (let n = 2; isTaken(name); n++) {

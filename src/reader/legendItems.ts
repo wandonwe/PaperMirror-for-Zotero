@@ -6,7 +6,11 @@ import { joinSemanticSpans } from './semanticSpans';
 import { columnOf, detectColumns, joinLines } from './paragraphHeuristics';
 
 export type LegendRect = [number, number, number, number];
-export interface LegendSpan { text: string; rect: LegendRect; fontSize?: number }
+export interface LegendSpan {
+	text: string;
+	rect: LegendRect;
+	fontSize?: number;
+}
 export interface LegendOptions {
 	pageIndex: number;
 	pageWidth: number;
@@ -18,7 +22,9 @@ type Line = { items: LegendSpan[]; rect: LegendRect; fontSize: number; text: str
 type Anchor = { marker: LegendRect; line: Line };
 const size = (item: LegendSpan): number => item.fontSize && item.fontSize > 0 ? item.fontSize : item.rect[3] - item.rect[1];
 const valid = (r: LegendRect): boolean => r.every(Number.isFinite) && r[2] > r[0] && r[3] > r[1];
-const union = (rs: readonly LegendRect[]): LegendRect => [Math.min(...rs.map(r => r[0])), Math.min(...rs.map(r => r[1])), Math.max(...rs.map(r => r[2])), Math.max(...rs.map(r => r[3]))];
+const union = (
+	rs: readonly LegendRect[]
+): LegendRect => [Math.min(...rs.map(r => r[0])), Math.min(...rs.map(r => r[1])), Math.max(...rs.map(r => r[2])), Math.max(...rs.map(r => r[3]))];
 const overlaps = (a: LegendRect, b: LegendRect): boolean => Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) > Math.max(a[1], b[1]);
 function representative(items: readonly LegendSpan[]): number {
 	const weights = new Map<number, number>();
@@ -27,8 +33,11 @@ function representative(items: readonly LegendSpan[]): number {
 }
 function sourceLines(items: readonly LegendSpan[]): Line[] {
 	const rows: LegendSpan[][] = [];
-	for (const item of items.filter(i => i.text.trim() && valid(i.rect) && Number.isFinite(size(i)) && size(i) > 0)
-		.slice().sort((a, b) => b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0])) {
+	for (
+		const item of items.filter(i => i.text.trim() && valid(i.rect) && Number.isFinite(size(i)) && size(i) > 0).slice().sort((a, b) =>
+			b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]
+		)
+	) {
 		const row = rows.find(r => r.some(other => {
 			const h = Math.min(other.rect[3] - other.rect[1], item.rect[3] - item.rect[1]);
 			return Math.min(other.rect[3], item.rect[3]) - Math.max(other.rect[1], item.rect[1]) >= h * .55;
@@ -52,14 +61,21 @@ function sourceLines(items: readonly LegendSpan[]): Line[] {
 	return lines.sort((a, b) => b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]);
 }
 function connected(marker: LegendRect, segments: readonly LegendRect[], em: number): boolean {
-	return segments.some(edge => Math.abs(edge[2] - edge[0]) <= em * .08
+	return segments.some(edge =>
+		Math.abs(edge[2] - edge[0]) <= em * .08
 		&& Math.abs(edge[3] - edge[1]) >= em * .8
 		&& [marker[0], marker[2]].some(x => Math.abs(x - edge[0]) <= em * .12)
-		&& marker[1] >= Math.min(edge[1], edge[3]) - em * .12 && marker[1] <= Math.max(edge[1], edge[3]) + em * .12);
+		&& marker[1] >= Math.min(edge[1], edge[3]) - em * .12 && marker[1] <= Math.max(edge[1], edge[3]) + em * .12
+	);
 }
 function matchMarker(segment: LegendRect, lines: readonly Line[], options: LegendOptions): Anchor | null {
 	if (!segment.every(Number.isFinite)) return null;
-	const marker: LegendRect = [Math.min(segment[0], segment[2]), (segment[1] + segment[3]) / 2, Math.max(segment[0], segment[2]), (segment[1] + segment[3]) / 2];
+	const marker: LegendRect = [
+		Math.min(segment[0], segment[2]),
+		(segment[1] + segment[3]) / 2,
+		Math.max(segment[0], segment[2]),
+		(segment[1] + segment[3]) / 2
+	];
 	const length = marker[2] - marker[0];
 	if (!(length > 0) || Math.abs(segment[3] - segment[1]) > length * .035) return null;
 	const matches = lines.filter(line => {
@@ -78,8 +94,7 @@ function matchMarker(segment: LegendRect, lines: readonly Line[], options: Legen
 					&& left > r[0] + em * .3 && right < r[2] - em * .1
 					&& y >= r[1] + em * .2 && y <= r[3] - em * .1;
 			})
-			&& !(options.obstacles ?? []).some(o => overlaps(r, o)
-				|| marker[0] < o[2] && marker[2] > o[0] && marker[1] > o[1] && marker[1] < o[3]);
+			&& !(options.obstacles ?? []).some(o => overlaps(r, o) || marker[0] < o[2] && marker[2] > o[0] && marker[1] > o[1] && marker[1] < o[3]);
 	});
 	return matches.length === 1 ? { marker, line: matches[0]! } : null;
 }
@@ -105,8 +120,10 @@ export function extractLegendItems(items: readonly LegendSpan[], options: Legend
 		if (same) {
 			// Duplicate edges of a thin painted rule are one marker. Distinct
 			// marks claiming one line are ambiguous, so keep that source outside.
-			if (Math.abs(same.marker[0] - anchor.marker[0]) > anchor.line.fontSize * .12
-				|| Math.abs(same.marker[2] - anchor.marker[2]) > anchor.line.fontSize * .12) ambiguousLines.add(same.line);
+			if (
+				Math.abs(same.marker[0] - anchor.marker[0]) > anchor.line.fontSize * .12
+				|| Math.abs(same.marker[2] - anchor.marker[2]) > anchor.line.fontSize * .12
+			) ambiguousLines.add(same.line);
 			continue;
 		}
 		anchors.push(anchor);
@@ -136,28 +153,48 @@ export function extractLegendItems(items: readonly LegendSpan[], options: Legend
 				const bottom = next ? next.line.rect[3] + em * .05 : anchor.line.rect[3] - maxStep * 1.1;
 				const own = [anchor.line];
 				let raggedTail = false;
-				const follows = (line: Line, previous: Line): boolean => Math.abs(line.rect[0] - anchor.line.rect[0]) <= em * .3
+				const follows = (line: Line, previous: Line): boolean =>
+					Math.abs(line.rect[0] - anchor.line.rect[0]) <= em * .3
 					&& Math.abs(line.fontSize - em) <= em * .15
 					&& line.rect[2] <= right && previous.rect[1] - line.rect[3] >= -em * .1
 					&& previous.rect[1] - line.rect[3] <= em * .75;
 				for (const line of lines) {
-					if (!next && own.length > 1 && own.at(-1)!.rect[2] - own.at(-1)!.rect[0]
-						< (anchor.line.rect[2] - anchor.line.rect[0]) * .9) { raggedTail = true; break; }
+					if (!next && own.length > 1 && own.at(-1)!.rect[2] - own.at(-1)!.rect[0] < (anchor.line.rect[2] - anchor.line.rect[0]) * .9) {
+						raggedTail = true;
+						break;
+					}
 					if (line === anchor.line || line.rect[3] >= anchor.line.rect[3] - em * .25 || line.rect[3] < bottom) continue;
 					if (!follows(line, own.at(-1)!)) continue;
-					if (ambiguousLines.has(line) || (options.obstacles ?? []).some(o => overlaps(line.rect, o)) || band.some(a => a !== anchor && a.line === line)) { safe = false; break; }
+					if (
+						ambiguousLines.has(line) || (options.obstacles ?? []).some(o => overlaps(line.rect, o)) ||
+						band.some(a => a !== anchor && a.line === line)
+					) {
+						safe = false;
+						break;
+					}
 					own.push(line);
 				}
-				if (!safe || own.length > 5) { safe = false; break; }
-				if (!next && entries.length && own.length > Math.max(...entries.map(entry => entry.lines.length))) { safe = false; break; }
+				if (!safe || own.length > 5) {
+					safe = false;
+					break;
+				}
+				if (!next && entries.length && own.length > Math.max(...entries.map(entry => entry.lines.length))) {
+					safe = false;
+					break;
+				}
 				// A ragged tail followed immediately by same-style aligned text
 				// might be either a deliberately wrapped label or a new caption.
 				// Do not guess where that ambiguous flow changes ownership.
-				if (!next && raggedTail && lines.some(l => !own.includes(l)
-					&& l.rect[3] < own.at(-1)!.rect[3] - em * .25 && follows(l, own.at(-1)!))) { safe = false; break; }
+				if (!next && raggedTail && lines.some(l => !own.includes(l) && l.rect[3] < own.at(-1)!.rect[3] - em * .25 && follows(l, own.at(-1)!))) {
+					safe = false;
+					break;
+				}
 				// A continuation running past the bounded final entry cannot be
 				// safely separated from a neighbouring prose flow.
-				if (!next && !raggedTail && lines.some(l => l.rect[3] < bottom && follows(l, own.at(-1)!))) { safe = false; break; }
+				if (!next && !raggedTail && lines.some(l => l.rect[3] < bottom && follows(l, own.at(-1)!))) {
+					safe = false;
+					break;
+				}
 				entries.push({ anchor, lines: own });
 			}
 			if (safe) groups.push(...entries);
@@ -171,11 +208,18 @@ export function extractLegendItems(items: readonly LegendSpan[], options: Legend
 	const blocks: SourceBlock[] = accepted.map((group, index) => {
 		const rects = group.lines.map(line => [...line.rect] as LegendRect), area = union(rects), id = `page-${options.pageIndex}-legend-item-${index}`;
 		group.lines.forEach(line => line.items.forEach(item => claimed.add(item)));
-		return { id, pageIndex: options.pageIndex, order: index, type: 'paragraph', sourceText: joinLines(group.lines.map(l => l.text)),
+		return {
+			id,
+			pageIndex: options.pageIndex,
+			order: index,
+			type: 'paragraph',
+			sourceText: joinLines(group.lines.map(l => l.text)),
 			column: columnOf(area, columns, options.pageWidth),
-			fontSize: group.anchor.line.fontSize, lineRectsPdf: rects,
+			fontSize: group.anchor.line.fontSize,
+			lineRectsPdf: rects,
 			boundingBox: { x: area[0], y: options.pageHeight - area[3], width: area[2] - area[0], height: area[3] - area[1] },
-			sourceRegion: { id, kind: 'legend-item', boundsPdf: area, evidence: 'marker-aligned-lines', markerPdf: [...group.anchor.marker] } };
+			sourceRegion: { id, kind: 'legend-item', boundsPdf: area, evidence: 'marker-aligned-lines', markerPdf: [...group.anchor.marker] }
+		};
 	});
 	return { rest: items.filter(item => !claimed.has(item)), blocks };
 }

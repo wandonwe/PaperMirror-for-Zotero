@@ -50,12 +50,27 @@ export interface OverlayProgress {
 export const ROTATED_TABLE_NOTE = '旋转排版的表格保留原文';
 
 /** Resting state must retain placement failures after an active task disappears. */
-export function idleProgressFor(currentPage: number, totalPages: number, translated: boolean,
- placement?: { placed: number; kept: number; segTotal: number }, note?: string): OverlayProgress {
- const extra = note ? { note } : {};
- if (placement && placement.kept > 0) return {phase:'partial',currentPage,totalPages,
-  segTotal:placement.segTotal,segTranslated:placement.segTotal,segPlaced:placement.placed,kept:placement.kept,...extra};
- return {phase:'idle',currentPage,totalPages,segTotal:0,segTranslated:translated ? 1 : 0,segPlaced:0,kept:0,...extra};
+export function idleProgressFor(
+	currentPage: number,
+	totalPages: number,
+	translated: boolean,
+	placement?: { placed: number; kept: number; segTotal: number },
+	note?: string
+): OverlayProgress {
+	const extra = note ? { note } : {};
+	if (placement && placement.kept > 0) {
+		return {
+			phase: 'partial',
+			currentPage,
+			totalPages,
+			segTotal: placement.segTotal,
+			segTranslated: placement.segTotal,
+			segPlaced: placement.placed,
+			kept: placement.kept,
+			...extra
+		};
+	}
+	return { phase: 'idle', currentPage, totalPages, segTotal: 0, segTranslated: translated ? 1 : 0, segPlaced: 0, kept: 0, ...extra };
 }
 
 export interface CapsuleAction {
@@ -279,9 +294,7 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 	// Combined progress across BOTH halves of the work — translation is the
 	// first 50%, placement the second — so the ring climbs 0→100% smoothly and
 	// never resets to 0% when a fully-translated page enters the layout phase.
-	const combined = m.segTotal > 0
-		? (m.segTranslated + m.segPlaced) / (m.segTotal * 2)
-		: null;
+	const combined = m.segTotal > 0 ? (m.segTranslated + m.segPlaced) / (m.segTotal * 2) : null;
 	switch (m.phase) {
 		case 'idle':
 			// The persistent resting state: the capsule never fully disappears,
@@ -321,14 +334,7 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 				action: { kind: 'cancel', label: '■', title: '停止任务' }
 			};
 		case 'done':
-			return {
-				phase: m.phase,
-				glyph: 'check',
-				fraction: 1,
-				main: `已完成 第 ${m.currentPage} 页`,
-				...(m.note ? { sub: m.note } : {}),
-				autoHideMs: 2000
-			};
+			return { phase: m.phase, glyph: 'check', fraction: 1, main: `已完成 第 ${m.currentPage} 页`, ...(m.note ? { sub: m.note } : {}), autoHideMs: 2000 };
 		case 'partial':
 			return {
 				phase: m.phase,
@@ -346,29 +352,15 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 				main: m.message ?? '翻译失败',
 				// Retry re-translates the page, so it is only offered for
 				// translation failures — never for save/copy/open failures.
-				action: m.retryable === false
-					? { kind: 'close', label: '×', title: '关闭' }
-					: { kind: 'retry', label: '重试', title: '重试翻译' }
+				action: m.retryable === false ? { kind: 'close', label: '×', title: '关闭' } : { kind: 'retry', label: '重试', title: '重试翻译' }
 			};
 		case 'cancelled':
-			return {
-				phase: m.phase,
-				glyph: 'stop',
-				fraction: null,
-				main: '已停止翻译',
-				autoHideMs: 2600
-			};
+			return { phase: m.phase, glyph: 'stop', fraction: null, main: '已停止翻译', autoHideMs: 2600 };
 		case 'notice':
 			// Transient success flash — copied / saved / cache cleared. A ✓ over a
 			// full green ring, auto-hides. The single capsule is now the ONLY
 			// notification surface; there is no separate bottom toast.
-			return {
-				phase: m.phase,
-				glyph: 'check',
-				fraction: 1,
-				main: m.message ?? '已完成',
-				autoHideMs: 1900
-			};
+			return { phase: m.phase, glyph: 'check', fraction: 1, main: m.message ?? '已完成', autoHideMs: 1900 };
 	}
 }
 
@@ -379,18 +371,11 @@ function exportStateFor(m: OverlayProgress): CapsuleState {
 		case 'done':
 			return { phase: 'done', glyph: 'check', fraction: 1, main: m.message ?? 'PDF 已导出', autoHideMs: 2200 };
 		case 'failed':
-			return {
-				phase: 'failed', glyph: 'error', fraction: null,
-				main: m.message ?? 'PDF 导出失败',
-				action: { kind: 'close', label: '×', title: '关闭' }
-			};
+			return { phase: 'failed', glyph: 'error', fraction: null, main: m.message ?? 'PDF 导出失败', action: { kind: 'close', label: '×', title: '关闭' } };
 		case 'cancelled':
 			return { phase: 'cancelled', glyph: 'stop', fraction: null, main: '已停止导出', autoHideMs: 2200 };
 		default:
-			return {
-				phase: 'translating', glyph: 'ring', indeterminate: pct == null, fraction: pct,
-				main: m.message ?? '正在导出 PDF'
-			};
+			return { phase: 'translating', glyph: 'ring', indeterminate: pct == null, fraction: pct, main: m.message ?? '正在导出 PDF' };
 	}
 }
 
@@ -479,9 +464,7 @@ export class StatusCapsule {
 			const arc = el.querySelector('.pm-arc') as SVGElement | null;
 			if (arc) {
 				arc.setAttribute('stroke-dasharray', String(C));
-				const frac = state.indeterminate || state.fraction == null
-					? 0.25
-					: Math.max(0, Math.min(1, state.fraction));
+				const frac = state.indeterminate || state.fraction == null ? 0.25 : Math.max(0, Math.min(1, state.fraction));
 				arc.setAttribute('stroke-dashoffset', String(C * (1 - frac)));
 			}
 			// The %/glyph lives in the center 刷新 button's label span (so hovering
@@ -489,13 +472,17 @@ export class StatusCapsule {
 			// the span keeps the number optically centred).
 			const label = el.querySelector('.pm-ring-label');
 			if (label) {
-				label.textContent = state.glyph === 'check' ? '✓'
-					: state.glyph === 'warn' || state.glyph === 'error' ? '!'
-						: state.glyph === 'stop' ? '—'
-							: state.glyph === 'refresh' ? '↻'
-								: (!state.indeterminate && state.fraction != null && state.phase !== 'done')
-									? `${Math.round(Math.max(0, Math.min(1, state.fraction)) * 100)}%`
-									: '';
+				label.textContent = state.glyph === 'check' ?
+					'✓'
+					: state.glyph === 'warn' || state.glyph === 'error' ?
+					'!'
+					: state.glyph === 'stop' ?
+					'—'
+					: state.glyph === 'refresh' ?
+					'↻'
+					: (!state.indeterminate && state.fraction != null && state.phase !== 'done')
+					? `${Math.round(Math.max(0, Math.min(1, state.fraction)) * 100)}%`
+					: '';
 			}
 			const main = el.querySelector('.pm-main');
 			if (main) {
@@ -544,11 +531,16 @@ export class StatusCapsule {
 		svg.setAttribute('viewBox', '0 0 34 34');
 		const track = doc.createElementNS(SVG_NS, 'circle');
 		track.setAttribute('class', 'pm-track');
-		track.setAttribute('cx', '17'); track.setAttribute('cy', '17'); track.setAttribute('r', '15');
+		track.setAttribute('cx', '17');
+		track.setAttribute('cy', '17');
+		track.setAttribute('r', '15');
 		const arc = doc.createElementNS(SVG_NS, 'circle');
 		arc.setAttribute('class', 'pm-arc');
-		arc.setAttribute('cx', '17'); arc.setAttribute('cy', '17'); arc.setAttribute('r', '15');
-		svg.appendChild(track); svg.appendChild(arc);
+		arc.setAttribute('cx', '17');
+		arc.setAttribute('cy', '17');
+		arc.setAttribute('r', '15');
+		svg.appendChild(track);
+		svg.appendChild(arc);
 		// Center button (on top of the ring) = 刷新本页. It stops the click from
 		// reaching the capsule's expand handler, so 刷新 never doubles as 展开.
 		const refresh = doc.createElement('button');
@@ -572,9 +564,12 @@ export class StatusCapsule {
 		const body = doc.createElement('div');
 		body.className = 'pm-body';
 		body.title = '点击收起';
-		const main = doc.createElement('div'); main.className = 'pm-main';
-		const sub = doc.createElement('div'); sub.className = 'pm-sub';
-		body.appendChild(main); body.appendChild(sub);
+		const main = doc.createElement('div');
+		main.className = 'pm-main';
+		const sub = doc.createElement('div');
+		sub.className = 'pm-sub';
+		body.appendChild(main);
+		body.appendChild(sub);
 		body.addEventListener('click', (e) => {
 			e.stopPropagation();
 			this.userSetCollapsed(el, true);

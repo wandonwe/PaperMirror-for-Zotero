@@ -46,8 +46,7 @@ export type StructureMatch =
 	 * (文本层只对当前渲染着的那几页存在)。它比 `matched` 强: matched 说的是
 	 * "重建出了一样的东西",这一档说的是"这就是那个东西"。
 	 */
-	| 'as-translated'
-	| 'matched' | 'mismatched' | 'unverifiable';
+	'as-translated' | 'matched' | 'mismatched' | 'unverifiable';
 
 /** 对照不可信的原因枚举 —— 与方案 §1.2 的四项输入一一对应。 */
 export type UnverifiableReason =
@@ -169,11 +168,7 @@ export function checkStructure(
 	}
 	if (reasons.length) {
 		// 输入变了就算逐项全等也只是碰巧 —— 这里**不比对**,直接如实说不可核。
-		return {
-			structureMatch: 'unverifiable',
-			blocksCompared: 0,
-			unverifiableReasons: [...new Set(reasons)]
-		};
+		return { structureMatch: 'unverifiable', blocksCompared: 0, unverifiableReasons: [...new Set(reasons)] };
 	}
 
 	const tolerance = options.boxTolerancePx ?? BOX_TOLERANCE_PX;
@@ -198,13 +193,11 @@ export function checkStructure(
 			kinds.box++;
 			differs = true;
 		}
-		if ((block.readingIndex ?? block.order) !== (other.readingIndex ?? other.order)
-			|| (block.column ?? null) !== (other.column ?? null)) {
+		if ((block.readingIndex ?? block.order) !== (other.readingIndex ?? other.order) || (block.column ?? null) !== (other.column ?? null)) {
 			kinds.readingOrder++;
 			differs = true;
 		}
-		if ((block.tableRow ?? null) !== (other.tableRow ?? null)
-			|| (block.tableCol ?? null) !== (other.tableCol ?? null)) {
+		if ((block.tableRow ?? null) !== (other.tableRow ?? null) || (block.tableCol ?? null) !== (other.tableCol ?? null)) {
 			kinds.tableCell++;
 			differs = true;
 		}

@@ -17,12 +17,10 @@ const TGT = '未发表稿件译文哨兵';
 
 function makeDeps(): TranslationDeps {
 	return {
-		extractPage: async (pageIndex) => ([{
-			id: `page-${pageIndex}-block-0`, pageIndex, order: 0,
-			type: 'paragraph' as const, sourceText: SRC
-		}] as SourceBlock[]),
-		translateRequest: async (_r: TranslationRequest): Promise<TranslationResponse> =>
-			({ translations: [{ id: 'page-0-block-0', translatedText: TGT }] }),
+		extractPage: async (
+			pageIndex
+		) => ([{ id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph' as const, sourceText: SRC }] as SourceBlock[]),
+		translateRequest: async (_r: TranslationRequest): Promise<TranslationResponse> => ({ translations: [{ id: 'page-0-block-0', translatedText: TGT }] }),
 		readCache: async () => null,
 		writeCache: async () => {},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
@@ -56,8 +54,7 @@ test('会话侧的诊断载荷不再拼进 currentPageCorpus(结构性回归闸)
 	const end = src.indexOf('private copyLayoutCorpus(', start);
 	assert.ok(end > start, '找不到 copyLayoutCorpus —— 语料必须是独立动作');
 	const body = src.slice(start, end);
-	assert.ok(!/currentPageCorpus|this\.layoutCorpus\(\)/.test(body),
-		'copyDiagnostics 不得包含语料/原文');
+	assert.ok(!/currentPageCorpus|this\.layoutCorpus\(\)/.test(body), 'copyDiagnostics 不得包含语料/原文');
 });
 
 test('语料导出仍然可用,且自我声明含原文', () => {
@@ -135,11 +132,10 @@ test('尝试去向明细只含枚举键与数字,错误消息一律不进诊断 
 
 test('readerSession 把三个计量钩子原样转给适配器 (结构性回归闸, 2.7.9)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	const call = /provider\.translate\(outgoing,[^;]*?\);/s.exec(src);
+	const call = /provider\.translate\(\s*outgoing,[^;]*?\);/s.exec(src);
 	assert.ok(call, '找不到 provider.translate 调用');
 	for (const hook of ['onAttempt', 'onUsage', 'onParamHeal']) {
-		assert.ok(new RegExp(`${hook}: hooks\\?\\.${hook}`).test(call[0]),
-			`${hook} 必须转给适配器 —— 漏一个,诊断里那一类尝试就永远是 0`);
+		assert.ok(new RegExp(`${hook}: hooks\\?\\.${hook}`).test(call[0]), `${hook} 必须转给适配器 —— 漏一个,诊断里那一类尝试就永远是 0`);
 	}
 });
 
@@ -147,10 +143,7 @@ test('第五批计量只有数字: 时序、热页数、写盘、渲染,一个�
 	const deps = makeDeps();
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
 	await manager.ensurePage(0, 1);
-	const diag = manager.exportDiagnostics() as {
-		pages: { metrics: Record<string, unknown> }[];
-		usage: Record<string, unknown>;
-	};
+	const diag = manager.exportDiagnostics() as { pages: { metrics: Record<string, unknown> }[]; usage: Record<string, unknown> };
 	const json = JSON.stringify(diag);
 	assert.ok(!json.includes(SRC) && !json.includes(TGT), '计量字段不得夹带文本');
 
@@ -174,8 +167,14 @@ test('缓存写盘计量只累计次数/字节/毫秒 (2.8.4)', async () => {
 		assert.equal(typeof value, 'number');
 	}
 	assert.deepEqual(Object.keys(zero).sort(), [
-		'failures', 'pageBytes', 'pageMs', 'pageWrites',
-		'segmentBytes', 'segmentEntriesWritten', 'segmentFlushes', 'segmentMs'
+		'failures',
+		'pageBytes',
+		'pageMs',
+		'pageWrites',
+		'segmentBytes',
+		'segmentEntriesWritten',
+		'segmentFlushes',
+		'segmentMs'
 	], '字段集合固定,不该混进路径或内容');
 	// 快照是拷贝,外部改不到内部计数。
 	const snapshot = cache.cacheWriteStats();
@@ -190,10 +189,8 @@ test('第五批只加计量、不改行为: 缓存与补译路径原样 (结构�
 	assert.ok(/writeStats\.pageWrites\+\+;/.test(write));
 	assert.ok(!/if \(writeStats/.test(src), '计量绝不参与任何分支判断 —— 那就不是"只量"了');
 	// 真的分片会带来"按哈希选文件"的逻辑;注释里提到"分片"是说明动机,不算实现。
-	assert.ok(!/shardOf|shardPath|segmentsPath\([^)]*shard/.test(src),
-		'第五批不做分片,先量再改');
-	assert.equal(src.split('await IOUtils.writeJSON(').length - 1, 2,
-		'仍然是页缓存 + 段落库两处整体写盘,没有引入新的写盘路径');
+	assert.ok(!/shardOf|shardPath|segmentsPath\([^)]*shard/.test(src), '第五批不做分片,先量再改');
+	assert.equal(src.split('await IOUtils.writeJSON(').length - 1, 2, '仍然是页缓存 + 段落库两处整体写盘,没有引入新的写盘路径');
 });
 
 test('extractPath 是枚举,永远装不下真实文件路径 (2.8.5 P0)', async () => {
@@ -205,9 +202,11 @@ test('extractPath 是枚举,永远装不下真实文件路径 (2.8.5 P0)', async
 	const decl = /export type ExtractPath = ([^;]+);/.exec(src);
 	assert.ok(decl, '找不到 ExtractPath 的声明');
 	const values = decl![1]!.split('|').map(s => s.trim());
-	assert.deepEqual(values.slice().sort(),
+	assert.deepEqual(
+		values.slice().sort(),
 		["'chars'", "'empty'", "'plain-text'", "'rendered-recovery'", "'text-content'", "'text-layer'"],
-		'只允许这六个枚举值 —— 新增取值必须是枚举,不能是路径/文件名/URL');
+		'只允许这六个枚举值 —— 新增取值必须是枚举,不能是路径/文件名/URL'
+	);
 	// 记录现场也只能写这几个字面量,不能写变量。
 	const sets = [...src.matchAll(/this\.pathByPage\.set\(pageIndex, ([^)]+)\)/g)].map(m => m[1]!.trim());
 	assert.equal(sets.length, 6, '六个出口各记一次(2.9.7 起多了 text-content)');
@@ -223,10 +222,8 @@ test('诊断不再导出真实端点主机名 (2.8.6 P1)', () => {
 	const start = src.indexOf('private async engineSelfCheck(');
 	assert.ok(start > 0, '找不到 engineSelfCheck');
 	const body = src.slice(start, src.indexOf('async diagnosticsExportSource('));
-	assert.ok(!/endpointHost|new URL\(/.test(body),
-		'自检不得再取主机名 —— 端点只报 endpointKind 枚举');
-	assert.ok(!/selfCheckError|e instanceof Error \? e\.message/.test(body),
-		'自检异常的原始消息常带端点 URL,只能报一个布尔');
+	assert.ok(!/endpointHost|new URL\(/.test(body), '自检不得再取主机名 —— 端点只报 endpointKind 枚举');
+	assert.ok(!/selfCheckError|e instanceof Error \? e\.message/.test(body), '自检异常的原始消息常带端点 URL,只能报一个布尔');
 	assert.ok(/engineExportRow\(id, null, \{/.test(body), '失败分支也走同一个脱敏构造');
 });
 
@@ -240,8 +237,7 @@ test('诊断不再导出真实端点主机名 (2.8.6 P1)', () => {
 
 test('请求级时序只有数字与布尔,不含任何文本 (2.11.0)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	const decl = src.slice(src.indexOf('export interface RequestTiming {'),
-		src.indexOf('}', src.indexOf('export interface RequestTiming {')));
+	const decl = src.slice(src.indexOf('export interface RequestTiming {'), src.indexOf('}', src.indexOf('export interface RequestTiming {')));
 	const fields = [...decl.matchAll(/^\t(\w+):\s*([\w[\]]+);/gm)].map(m => [m[1]!, m[2]!]);
 	assert.ok(fields.length >= 9, '字段应齐全');
 	// 2.11.1: `provider` 是这一组里唯一的字符串,而且是**有意**加的 ——
@@ -254,18 +250,20 @@ test('请求级时序只有数字与布尔,不含任何文本 (2.11.0)', () => {
 			assert.equal(type, 'string', `${name} 应为枚举形状的字符串`);
 			continue;
 		}
-		assert.ok(type === 'number' || type === 'boolean',
-			`${name} 是 ${type} —— 除白名单外只许数字和布尔,一旦放进字符串,`
-			+ '模型名、lane 名、端点乃至原文片段迟早会顺着它流进导出');
+		assert.ok(
+			type === 'number' || type === 'boolean',
+			`${name} 是 ${type} —— 除白名单外只许数字和布尔,一旦放进字符串,` + '模型名、lane 名、端点乃至原文片段迟早会顺着它流进导出'
+		);
 	}
 });
 
 test('服务商 id 过形状闸,自由文本进不了导出 (2.11.1)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
 	assert.ok(/function sanitizeProviderId\(lane: string\): string \{/.test(src));
-	assert.ok(/\/\^\[a-z0-9-\]\{1,32\}\$\/\.test\(lane\) \? lane : 'other'/.test(src),
-		'lane 是运行期拼出来的字符串 —— 哪天带上 @端点 或 #网关主机名,'
-		+ '就会把端点带进一份"可以放心贴进 issue"的诊断(2.8.6 已经为 endpointHost 付过一次)');
+	assert.ok(
+		/\/\^\[a-z0-9-\]\{1,32\}\$\/\.test\(lane\) \? lane : 'other'/.test(src),
+		'lane 是运行期拼出来的字符串 —— 哪天带上 @端点 或 #网关主机名,' + '就会把端点带进一份"可以放心贴进 issue"的诊断(2.8.6 已经为 endpointHost 付过一次)'
+	);
 	assert.ok(/provider: sanitizeProviderId\(lane\)/.test(src), '写入时必须走这道闸,不能直接塞 lane');
 });
 
@@ -274,26 +272,23 @@ test('门内等待与实际发送分开量 (2.11.0)', () => {
 	const run = gate.slice(gate.indexOf('\tasync run<T>('), gate.indexOf('\tprivate acquire('));
 	// gateMs 必须在 acquire **前后**各取一次时间 —— 在 acquire 之后才开始计时,
 	// 量到的就永远是 0,正是 queuedMs 现在的毛病。
-	assert.ok(/const askedAt = Date\.now\(\);[\s\S]*await this\.acquire\(/.test(run),
-		'取名额之前就要开始计时');
+	assert.ok(/const askedAt = Date\.now\(\);[\s\S]*await this\.acquire\(/.test(run), '取名额之前就要开始计时');
 	assert.ok(/const gateMs = Date\.now\(\) - askedAt;/.test(run));
-	assert.ok(/const sentAt = Date\.now\(\);[\s\S]*return await fn\(\)/.test(run),
-		'发送耗时从拿到名额之后算起');
+	assert.ok(/const sentAt = Date\.now\(\);[\s\S]*return await fn\(\)/.test(run), '发送耗时从拿到名额之后算起');
 	// 在飞数要在**取名额之前**读 —— 取到之后读就把自己算进去了。
 	const before = run.indexOf('const inFlightAtStart');
-	assert.ok(before > 0 && before < run.indexOf('await this.acquire('),
-		'inFlightAtStart 必须在 acquire 之前读');
-	assert.ok(/catch \{/.test(run.slice(run.indexOf('probe?.('))) || /try \{\s*probe\?\./.test(run),
-		'观测不该把请求带崩');
+	assert.ok(before > 0 && before < run.indexOf('await this.acquire('), 'inFlightAtStart 必须在 acquire 之前读');
+	assert.ok(/catch \{/.test(run.slice(run.indexOf('probe?.('))) || /try \{\s*probe\?\./.test(run), '观测不该把请求带崩');
 });
 
 test('时序进导出,且无请求时不写空数组 (2.11.0)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
 	assert.ok(/requestTimings\?: RequestTiming\[\];/.test(src), '要在 PageDiagnostics 上');
-	assert.ok(/\.\.\.\(metrics\.requestTimings\.length \? \{ requestTimings: metrics\.requestTimings \} : \{\}\)/.test(src),
-		'不进导出就等于没量;但没有请求的页不该塞一个空数组');
-	assert.ok(/if \(metrics\.requestTimings\.length < 40\)/.test(src),
-		'要有上限,别让一页的异常重试把导出撑爆');
+	assert.ok(
+		/\.\.\.\(metrics\.requestTimings\.length \? \{ requestTimings: metrics\.requestTimings \} : \{\}\)/.test(src),
+		'不进导出就等于没量;但没有请求的页不该塞一个空数组'
+	);
+	assert.ok(/if \(metrics\.requestTimings\.length < 40\)/.test(src), '要有上限,别让一页的异常重试把导出撑爆');
 });
 
 test('只有成功的请求进吞吐统计 (2.12.0)', () => {
@@ -301,10 +296,8 @@ test('只有成功的请求进吞吐统计 (2.12.0)', () => {
 	// 不设这道门,加权会把页越分越多给一个一直在失败的服务。
 	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
 	assert.ok(/let succeeded = false;/.test(src), '要有成功标记');
-	assert.ok(/succeeded = true;\n\t{6,}return r;/.test(src) || /succeeded = true;/.test(src),
-		'只有拿回响应才置位');
-	assert.ok(/if \(succeeded && t\.sendMs > 0 && promptChars > 0\) \{/.test(src),
-		'累计吞吐必须由 succeeded 把门 —— 去掉它,失败越快的引擎分到的页越多');
+	assert.ok(/succeeded = true;\n\t{6,}return r;/.test(src) || /succeeded = true;/.test(src), '只有拿回响应才置位');
+	assert.ok(/if \(succeeded && t\.sendMs > 0 && promptChars > 0\) \{/.test(src), '累计吞吐必须由 succeeded 把门 —— 去掉它,失败越快的引擎分到的页越多');
 	const acc = src.slice(src.indexOf('if (succeeded &&'), src.indexOf('});', src.indexOf('if (succeeded &&')));
 	assert.ok(/providerSuccess\.set/.test(acc));
 });
@@ -317,11 +310,13 @@ test('加权分页可审计:测量与权重都进导出 (2.12.0)', () => {
 	// 哪天新增第四条导出路径而忘了带上新字段,这条闸会当场发现。
 	const paths = (src.match(/engineRotations: this\.pageProviderOffset\.size,/g) ?? []).length;
 	assert.ok(paths >= 3, `会话级汇总应有至少三条导出路径,实得 ${paths}`);
-	for (const [field, why] of [
-		['providerThroughput: this\\.manager\\?\\.providerThroughput\\(\\)', '权重是从哪些测量算出来的,要能在导出里对上'],
-		['providerWeights: this\\.manager\\?\\.providerWeights\\(\\)', '算成了多少也要能对上 —— 否则"自调"就是黑箱'],
-		['poolSize: this\\.pool\\.length', '池大小决定了分页有没有意义']
-	] as const) {
+	for (
+		const [field, why] of [
+			['providerThroughput: this\\.manager\\?\\.providerThroughput\\(\\)', '权重是从哪些测量算出来的,要能在导出里对上'],
+			['providerWeights: this\\.manager\\?\\.providerWeights\\(\\)', '算成了多少也要能对上 —— 否则"自调"就是黑箱'],
+			['poolSize: this\\.pool\\.length', '池大小决定了分页有没有意义']
+		] as const
+	) {
 		const n = (src.match(new RegExp(field, 'g')) ?? []).length;
 		assert.equal(n, paths, `${why}(${n}/${paths} 条导出路径带了这个字段)`);
 	}
@@ -330,7 +325,6 @@ test('加权分页可审计:测量与权重都进导出 (2.12.0)', () => {
 test('熔断轮换时不走加权,走确定的次序 (2.12.0)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
 	const fn = src.slice(src.indexOf('private providerForPage('), src.indexOf('\n\t}', src.indexOf('private providerForPage(')));
-	assert.ok(/if \(offset === 0\) \{/.test(fn),
-		'offset 非零意味着熔断/手动轮换正在让这一页退让,那时要的是"下一名"这个确定的序');
+	assert.ok(/if \(offset === 0\) \{/.test(fn), 'offset 非零意味着熔断/手动轮换正在让这一页退让,那时要的是"下一名"这个确定的序');
 	assert.ok(/rankProvidersForPage\(this\.pool, pageIndex\)/.test(fn), '退让仍走原来的降序榜');
 });

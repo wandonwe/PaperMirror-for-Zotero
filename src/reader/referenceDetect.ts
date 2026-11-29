@@ -16,10 +16,15 @@
 export const SURNAME_PARTICLES = String.raw`(?:(?:van|von|de|der|den|du|da|di|del|della|des|dos|das|le|la|ten|ter|zu|el|al)\s+){0,3}`;
 // IEEE / book bibliographies put the initials first and may name one author:
 // "[17] R. F. Ahlswede and G. Dueck." / "[27] R. B. Ash. Information Theory." (3200).
-const SURNAME_INITIALS = String.raw`(?:(?:[A-Z]\.\s?){0,3}[A-Z][\p{L}'’\-]+(?:\s+[A-Z][\p{L}'’\-]+)?,?\s+(?:[A-Z]{1,3}\b|[A-Z]\.)|[A-Z][\p{L}'’\-]*\p{Ll}[A-Z]{1,3}[,.]|(?:[A-Z]\.\s?(?:-?[A-Z]\.\s?)?){1,3}${SURNAME_PARTICLES}[A-Z][\p{L}'’\-¨´\u0060]+(?:,|\.|\s+and\s))`;
+const SURNAME_INITIALS = String
+	.raw`(?:(?:[A-Z]\.\s?){0,3}[A-Z][\p{L}'’\-]+(?:\s+[A-Z][\p{L}'’\-]+)?,?\s+(?:[A-Z]{1,3}\b|[A-Z]\.)|[A-Z][\p{L}'’\-]*\p{Ll}[A-Z]{1,3}[,.]|(?:[A-Z]\.\s?(?:-?[A-Z]\.\s?)?){1,3}${SURNAME_PARTICLES}[A-Z][\p{L}'’\-¨´\u0060]+(?:,|\.|\s+and\s))`;
 // Without the period the label needs Vancouver punctuation after the initials
 // ("20 Bogousslavsky J," — not the running head "3 The CT Coronary Analysis…").
-const ENTRY_START = new RegExp(String.raw`^\s*(?:(?:\[\d{1,3}\]|\d{1,3}\.)\s+${SURNAME_PARTICLES}${SURNAME_INITIALS}|\d{1,3}\s+${SURNAME_PARTICLES}[A-Z][\p{L}'’\-]+(?:\s+[A-Z][\p{L}'’\-]+)?\s+[A-Z]{1,3}[,.:])`, 'u');
+const ENTRY_START = new RegExp(
+	String
+		.raw`^\s*(?:(?:\[\d{1,3}\]|\d{1,3}\.)\s+${SURNAME_PARTICLES}${SURNAME_INITIALS}|\d{1,3}\s+${SURNAME_PARTICLES}[A-Z][\p{L}'’\-]+(?:\s+[A-Z][\p{L}'’\-]+)?\s+[A-Z]{1,3}[,.:])`,
+	'u'
+);
 // A year glued to the journal by the PDF's spacing still counts ("Br J Surg2005;92", 校验 r23 3007).
 export const YEAR = /(?<![\d.])(?:19|20)\d{2}(?!\d)/;
 
@@ -93,7 +98,8 @@ export function looksLikeBibliographicFragment(text: string): boolean {
  * "McHugh ML. Interrater…"(AJR 手稿、PMC 作者手稿)。只用作页级证据计数,
  * 不参与断段(正文里"Smith J, …"开头的行会误伤)。
  */
-const UNNUMBERED_ENTRY = /^\s*\p{Lu}[\p{L}'’-]+(?:[\s-]\p{Lu}[\p{L}'’-]+)?\s\p{Lu}{1,3}(?:,\s\p{Lu}[\p{L}'’-]+(?:[\s-]\p{Lu}[\p{L}'’-]+)?\s\p{Lu}{1,3}|\.\s\p{Lu})/u;
+const UNNUMBERED_ENTRY =
+	/^\s*\p{Lu}[\p{L}'’-]+(?:[\s-]\p{Lu}[\p{L}'’-]+)?\s\p{Lu}{1,3}(?:,\s\p{Lu}[\p{L}'’-]+(?:[\s-]\p{Lu}[\p{L}'’-]+)?\s\p{Lu}{1,3}|\.\s\p{Lu})/u;
 /** APA / Harvard: "Behrend, H., Giesinger, K. …", "Bistolfi, A. & Bellare, …", "Currier, J.H., …". */
 const APA_ENTRY = /^\s*\p{Lu}[\p{L}'’-]+(?:\s\p{Lu}[\p{L}'’-]+)?,\s(?:\p{Lu}\.\s?){1,3}(?:,\s\p{Lu}|\s?&\s\p{Lu}|\s\((?:19|20)\d{2})/u;
 export function startsUnnumberedEntry(text: string): boolean {

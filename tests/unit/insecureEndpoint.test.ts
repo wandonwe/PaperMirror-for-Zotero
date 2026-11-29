@@ -24,16 +24,24 @@ function installHTTP() {
 			}
 		}
 	};
-	return { urls, teardown: () => { delete (globalThis as Record<string, any>).Zotero; } };
+	return {
+		urls,
+		teardown: () => {
+			delete (globalThis as Record<string, any>).Zotero;
+		}
+	};
 }
 
-const settings = (over: Partial<ProviderSettings & { allowInsecureHTTP?: boolean }> = {}) => ({
-	providerId: 'ollama', apiBaseURL: '', apiKey: '', model: 'qwen3.5', timeoutMs: 1000, ...over
-}) as ProviderSettings;
+const settings = (over: Partial<ProviderSettings & { allowInsecureHTTP?: boolean }> = {}) =>
+	({ providerId: 'ollama', apiBaseURL: '', apiKey: '', model: 'qwen3.5', timeoutMs: 1000, ...over }) as ProviderSettings;
 
 const req: TranslationRequest = {
-	pageIndex: 0, sourceLanguage: 'en', targetLanguage: 'zh-CN', documentTitle: '',
-	previousContext: '', blocks: [{ id: 'b0', type: 'paragraph', text: 'Hello' }]
+	pageIndex: 0,
+	sourceLanguage: 'en',
+	targetLanguage: 'zh-CN',
+	documentTitle: '',
+	previousContext: '',
+	blocks: [{ id: 'b0', type: 'paragraph', text: 'Hello' }]
 };
 
 test('ollama 默认 localhost 仍然放行(不得回归)', async () => {
@@ -45,22 +53,24 @@ test('ollama 默认 localhost 仍然放行(不得回归)', async () => {
 		assert.equal(http.urls.length, 1, '本地端点应正常发出请求');
 		assert.ok(http.urls[0]!.startsWith('http://localhost:11434'), http.urls[0]);
 	}
-	finally { http.teardown(); }
+	finally {
+		http.teardown();
+	}
 });
 
 test('ollama 指向公网明文 HTTP 被拒绝, 且一个字节都没发出去', async () => {
 	const http = installHTTP();
 	try {
 		const p = getProvider('ollama')!;
-		await assert.rejects(
-			() => p.translate(req, settings({ apiBaseURL: 'http://203.0.113.10:11434' }), {}),
-			(e: Error & { code?: string }) => {
-				assert.equal(e.code, 'HTTP_INSECURE', '必须以 HTTP_INSECURE 拒绝');
-				return true;
-			});
+		await assert.rejects(() => p.translate(req, settings({ apiBaseURL: 'http://203.0.113.10:11434' }), {}), (e: Error & { code?: string }) => {
+			assert.equal(e.code, 'HTTP_INSECURE', '必须以 HTTP_INSECURE 拒绝');
+			return true;
+		});
 		assert.equal(http.urls.length, 0, '被拒时不得发出任何请求(论文不能出网)');
 	}
-	finally { http.teardown(); }
+	finally {
+		http.teardown();
+	}
 });
 
 test('显式开启「允许 HTTP 端点」后才放行公网明文', async () => {
@@ -72,7 +82,9 @@ test('显式开启「允许 HTTP 端点」后才放行公网明文', async () =>
 		await p.translate(req, s, {});
 		assert.equal(http.urls.length, 1, '显式放行后应能发出');
 	}
-	finally { http.teardown(); }
+	finally {
+		http.teardown();
+	}
 });
 
 test('checkEndpointURL: 回环无条件放行, 公网明文需开关, HTTPS 始终放行', () => {

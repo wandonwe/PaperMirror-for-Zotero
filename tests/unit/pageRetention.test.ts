@@ -13,15 +13,7 @@ import { TranslationManager, type TranslationDeps } from '../../src/translation/
 import { pagesToEvict, RETAIN_LIMIT, KEEP_RADIUS, type RetainCandidate } from '../../src/translation/pageRetention';
 
 function page(pageIndex: number, over: Partial<RetainCandidate> = {}): RetainCandidate {
-	return {
-		pageIndex,
-		status: 'done',
-		cached: true,
-		inUse: false,
-		touchedAt: pageIndex,
-		evicted: false,
-		...over
-	};
+	return { pageIndex, status: 'done', cached: true, inUse: false, touchedAt: pageIndex, evicted: false, ...over };
 }
 
 /** n 页全部"可淘汰",最近用到的序号 = 页码。 */
@@ -95,70 +87,143 @@ test('已经卸过的页不占容量、不重复卸 (2.8.3 第四批)', () => {
 test('可淘汰的页不足时,持有量就停在上限之上 —— 绝不硬卸 (2.8.3 第四批)', () => {
 	// 40 页全都没落盘: 一页都卸不了,哪怕远超上限。
 	const pages = manyPages(40, { cached: false });
-	assert.deepEqual(pagesToEvict(pages, 500), [],
-		'没落盘的译文是唯一的一份 —— 宁可多占内存');
+	assert.deepEqual(pagesToEvict(pages, 500), [], '没落盘的译文是唯一的一份 —— 宁可多占内存');
 });
 
 // ---- 接线的结构闸 -----------------------------------------------------------
 
 test('network, segment-hit, paragraph retry and compression only permit eviction after successful persistence', async () => {
- for (const path of ['network','segments','paragraph','compression'] as const) for (const saved of [false,true]) {
-  let requests=0,writes=0;
-  const deps: TranslationDeps = {
-   extractPage: async pageIndex=>[{id:`b${pageIndex}`,pageIndex,order:0,type:'paragraph',sourceText:'A complete source paragraph.'}],
-   readCache:async()=>null,
-   ...(path==='segments'?{readSegments:async(_page:number,hashes:string[])=>new Map(hashes.map(hash=>[hash,'Traduction stockée.']))}:{}),
-   writeCache:async(pageIndex)=>{if(pageIndex!==0)return true;writes++;return writes===1 && (path==='paragraph'||path==='compression')?true:saved;},
-   translateRequest:async request=>{requests++;return {translations:request.blocks.map(b=>({id:b.id,
-    translatedText:path==='compression' && requests>1?'Courte.':'Une traduction complète dans la mémoire.'}))};},
-   getLanguages:()=>({source:'en',target:'fr'}),getDocumentTitle:()=>'',getGlossary:()=>[],useContext:()=>false,pageCount:()=>10
-  };
-  const manager=new TranslationManager(deps,{onPageUpdate:()=>{}},{prefetch:false,retainLimit:1});
-  try {
-   await manager.ensurePage(0,10);
-   if(path==='paragraph')assert.equal(await manager.retranslateBlock(0,'b0'),true);
-   if(path==='compression')assert.equal((await manager.compressBlocks(0,[{id:'b0',maxChars:10}])).get('b0'),'Courte.');
-   assert.equal(writes,path==='paragraph'||path==='compression'?2:1,path);
-   assert.equal(manager.getPageState(0)?.cached,saved,path);
-   if(path==='segments')assert.equal(requests,0,'an all-segment cache hit needs no provider request');
-   await manager.ensurePage(5,10);manager.setCurrentPage(5);
-   assert.equal(manager.getPageState(0)?.evicted===true,saved,`${path}: only durable content can be evicted`);
-   assert.equal(manager.getPageState(0)?.translations.size,saved?0:1,`${path}: failed storage retains its unique translation`);
-  } finally {manager.dispose();}
- }
+	for (const path of ['network', 'segments', 'paragraph', 'compression'] as const) {
+		for (const saved of [false, true]) {
+			let requests = 0, writes = 0;
+			const deps: TranslationDeps = {
+				extractPage: async pageIndex => [{ id: `b${pageIndex}`, pageIndex, order: 0, type: 'paragraph', sourceText: 'A complete source paragraph.' }],
+				readCache: async () => null,
+				...(path === 'segments'
+					? { readSegments: async (_page: number, hashes: string[]) => new Map(hashes.map(hash => [hash, 'Traduction stockée.'])) }
+					: {}),
+				writeCache: async (pageIndex) => {
+					if (pageIndex !== 0) return true;
+					writes++;
+					return writes === 1 && (path === 'paragraph' || path === 'compression') ? true : saved;
+				},
+				translateRequest: async request => {
+					requests++;
+					return {
+						translations: request.blocks.map(b => ({
+							id: b.id,
+							translatedText: path === 'compression' && requests > 1 ? 'Courte.' : 'Une traduction complète dans la mémoire.'
+						}))
+					};
+				},
+				getLanguages: () => ({ source: 'en', target: 'fr' }),
+				getDocumentTitle: () => '',
+				getGlossary: () => [],
+				useContext: () => false,
+				pageCount: () => 10
+			};
+			const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, retainLimit: 1 });
+			try {
+				await manager.ensurePage(0, 10);
+				if (path === 'paragraph') assert.equal(await manager.retranslateBlock(0, 'b0'), true);
+				if (path === 'compression') assert.equal((await manager.compressBlocks(0, [{ id: 'b0', maxChars: 10 }])).get('b0'), 'Courte.');
+				// 5.2: a compressed text is display-only — only the full translation is written,
+				// so the page is as durable as its first write.
+				const durable = path === 'compression' ? true : saved;
+				assert.equal(writes, path === 'paragraph' ? 2 : 1, path);
+				assert.equal(manager.getPageState(0)?.cached, durable, path);
+				if (path === 'segments') assert.equal(requests, 0, 'an all-segment cache hit needs no provider request');
+				await manager.ensurePage(5, 10);
+				manager.setCurrentPage(5);
+				assert.equal(manager.getPageState(0)?.evicted === true, durable, `${path}: only durable content can be evicted`);
+				assert.equal(manager.getPageState(0)?.translations.size, durable ? 0 : 1, `${path}: failed storage retains its unique translation`);
+			} finally {
+				manager.dispose();
+			}
+		}
+	}
 });
 
-test('a complete page-cache hit remains durable without issuing a new request or rewriting the cache',async()=>{
- let requests=0,writes=0;
- const deps:TranslationDeps={extractPage:async()=>[{id:'b0',pageIndex:0,order:0,type:'paragraph',sourceText:'A complete source paragraph.'}],
-  readCache:async()=>[{id:'b0',translatedText:'Traduction déjà enregistrée.'}],writeCache:async()=>{writes++;return false;},
-  translateRequest:async()=>{requests++;return {translations:[]};},getLanguages:()=>({source:'en',target:'fr'}),
-  getDocumentTitle:()=>'',getGlossary:()=>[],useContext:()=>false,pageCount:()=>1};
- const manager=new TranslationManager(deps,{onPageUpdate:()=>{}},{prefetch:false});
- try {await manager.ensurePage(0,10);assert.equal(manager.getPageState(0)?.cached,true);assert.equal(requests,0);assert.equal(writes,0);}
- finally {manager.dispose();}
+test('a complete page-cache hit remains durable without issuing a new request or rewriting the cache', async () => {
+	let requests = 0, writes = 0;
+	const deps: TranslationDeps = {
+		extractPage: async () => [{ id: 'b0', pageIndex: 0, order: 0, type: 'paragraph', sourceText: 'A complete source paragraph.' }],
+		readCache: async () => [{ id: 'b0', translatedText: 'Traduction déjà enregistrée.' }],
+		writeCache: async () => {
+			writes++;
+			return false;
+		},
+		translateRequest: async () => {
+			requests++;
+			return { translations: [] };
+		},
+		getLanguages: () => ({ source: 'en', target: 'fr' }),
+		getDocumentTitle: () => '',
+		getGlossary: () => [],
+		useContext: () => false,
+		pageCount: () => 1
+	};
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
+	try {
+		await manager.ensurePage(0, 10);
+		assert.equal(manager.getPageState(0)?.cached, true);
+		assert.equal(requests, 0);
+		assert.equal(writes, 0);
+	}
+	finally {
+		manager.dispose();
+	}
 });
 
-test('被卸过的页必须能重新装载,且淘汰只在翻页时做 (结构性回归闸, 2.8.3)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	assert.ok(/existing\.status === 'done' \|\| existing\.status === 'translating'\)\s*\n\s*&& existing\.evicted !== true/.test(src),
-		'ensurePage 对被卸过的已完成页不能早退 —— 否则翻回去只剩原文');
-	const evict = src.slice(src.indexOf('private evictColdPages()'), src.indexOf('private pageInUse('));
-	assert.ok(/state\.blocks = \[\];[\s\S]*?state\.translations = new Map\(\);/.test(evict),
-		'卸的是完整内容');
-	assert.ok(!/this\.pages\.delete/.test(evict),
-		'轻量状态要留着 —— 诊断导出不该因为省内存少掉几页');
-	assert.ok(/state\.evicted = true;/.test(evict));
-	const inUse = src.slice(src.indexOf('private pageInUse('), src.indexOf('private pageInUse(') + 400);
-	assert.ok(/catch \{\s*\n\s*return true;/.test(inUse),
-		'问不出"在不在用"时必须当作在用 —— 宁可多占内存,不冒丢译文的险');
+test('被卸过的页翻回去能重新装载;问不出「在不在用」时当作在用 (2.8.3 → 5.2 行为测试)', async () => {
+	let inUseThrows = false;
+	const deps: TranslationDeps = {
+		extractPage: async pageIndex => [{ id: `b${pageIndex}`, pageIndex, order: 0, type: 'paragraph', sourceText: `Source paragraph on page ${pageIndex}.` }],
+		readCache: async () => null,
+		writeCache: async () => true,
+		translateRequest: async request => ({ translations: request.blocks.map(b => ({ id: b.id, translatedText: `译:${b.text}` })) }),
+		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
+		getDocumentTitle: () => '',
+		getGlossary: () => [],
+		useContext: () => false,
+		pageCount: () => 10,
+		isPageInUse: () => {
+			if (inUseThrows) throw new Error('pane gone');
+			return false;
+		}
+	};
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, retainLimit: 1 });
+	try {
+		await manager.ensurePage(0, 10);
+		await manager.ensurePage(5, 10);
+		manager.setCurrentPage(5);
+		const s0 = manager.getPageState(0)!;
+		assert.equal(s0.evicted, true, 'page 0 was evicted');
+		assert.ok(manager.exportPageDiagnostics(0), 'the light state stays for diagnostics');
+		await manager.ensurePage(0, 10);
+		assert.notEqual(manager.getPageState(0)!.evicted, true, 'an evicted done page does not short-circuit ensurePage');
+		assert.ok(manager.getPageState(0)!.translations.size > 0, 'turning back shows the translation, not the original');
+		// A page whose in-use check throws is treated as in use and kept.
+		inUseThrows = true;
+		await manager.ensurePage(7, 10);
+		manager.setCurrentPage(7);
+		assert.notEqual(manager.getPageState(0)!.evicted, true, 'when unsure, keep the content');
+	} finally {
+		manager.dispose();
+	}
 });
 
 test('宿主把"在用"接上了面板与当前阅读页 (结构性回归闸, 2.8.3)', () => {
 	const session = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	assert.ok(/isPageInUse: \(pageIndex: number\) =>[\s\S]*?adapter\.getCurrentPageIndex\(this\.reader\)[\s\S]*?this\.pane\?\.hasMountedPage\(pageIndex\)/.test(session),
-		'当前阅读页与面板上挂着的页都算在用');
+	assert.ok(
+		/isPageInUse: \(pageIndex: number\) =>[\s\S]*?adapter\.getCurrentPageIndex\(this\.reader\)[\s\S]*?this\.pane\?\.hasMountedPage\(pageIndex\)/.test(
+			session
+		),
+		'当前阅读页与面板上挂着的页都算在用'
+	);
 	const pane = readFileSync(join(process.cwd(), 'src/ui/translationPane.ts'), 'utf8');
-	assert.ok(/hasMountedPage\(pageIndex: number\): boolean \{\s*\n\s*return this\.mounted\.has\(pageIndex\) \|\| this\.pump\.busyPage === pageIndex;/.test(pane),
-		'挂着的页与正在重建的页都算在用');
+	assert.ok(
+		/hasMountedPage\(pageIndex: number\): boolean \{\s*\n\s*return this\.mounted\.has\(pageIndex\) \|\| this\.pump\.busyPage === pageIndex;/.test(pane),
+		'挂着的页与正在重建的页都算在用'
+	);
 });

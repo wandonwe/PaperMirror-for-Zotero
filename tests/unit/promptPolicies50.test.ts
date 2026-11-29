@@ -27,10 +27,7 @@ test('5.0 规则版本: unaffected blocks keep their old segment key, affected o
 test('5.0 规则版本: page-cache rows record their stamp', () => {
 	const state = { translations: new Map([['a', '译文 A'], ['b', 'Naying He，hny12267@example.org']]), provisional: new Set<string>() };
 	const rows = pageCacheRows(state, [{ id: 'a', sourceText: BODY }, { id: 'b', sourceText: CONTACT }]);
-	assert.deepEqual(rows, [
-		{ id: 'a', translatedText: '译文 A' },
-		{ id: 'b', translatedText: 'Naying He，hny12267@example.org', policy: 'personNames2' }
-	]);
+	assert.deepEqual(rows, [{ id: 'a', translatedText: '译文 A' }, { id: 'b', translatedText: 'Naying He，hny12267@example.org', policy: 'personNames2' }]);
 });
 
 test('5.0 规则版本: an old page-cache row is re-translated only where a newer rule applies', async () => {

@@ -19,10 +19,7 @@
  * 价值全在"这就是当时的全貌",少一页而不说,比导出失败更坏。
  */
 
-import {
-	LineWriter, readPinned, requireVersion, sortedScope, statusTally,
-	type JsonlSink, type PageScopeEntry
-} from './jsonlWriter';
+import { LineWriter, readPinned, requireVersion, sortedScope, statusTally, type JsonlSink, type PageScopeEntry } from './jsonlWriter';
 
 // 既有调用方(与 P1 的测试)按这个模块名引这几个符号 —— 继续从这里导出。
 export { ExportStageError, type ExportStage, type JsonlSink, type PageScopeEntry } from './jsonlWriter';
@@ -86,14 +83,9 @@ export async function writeDiagnosticsJsonl(sink: JsonlSink, source: Diagnostics
 		if (!read.ok) {
 			pageReadFailures++;
 		}
-		await writer.write('write-page', read.ok
-			? {
-				kind: 'page',
-				page: entry.pageIndex + 1,
-				availability: { pageRecord: 'live' },
-				record: read.record
-			}
-			: {
+		await writer.write(
+			'write-page',
+			read.ok ? { kind: 'page', page: entry.pageIndex + 1, availability: { pageRecord: 'live' }, record: read.record } : {
 				kind: 'page',
 				page: entry.pageIndex + 1,
 				status: entry.status,
@@ -102,17 +94,13 @@ export async function writeDiagnosticsJsonl(sink: JsonlSink, source: Diagnostics
 				// 真机连着两次导出各有一页读失败,旧文件只说"失败了一页",
 				// 连是抛错、超时还是类型错都看不出来。
 				readFailureKind: read.kind
-			});
+			}
+		);
 		pagesWritten++;
 		source.onProgress?.(pagesWritten, scope.length);
 	}
 
-	await writer.write('finalize', {
-		kind: 'result',
-		pagesWritten,
-		pageReadFailures,
-		complete: true
-	});
+	await writer.write('finalize', { kind: 'result', pagesWritten, pageReadFailures, complete: true });
 
 	return { pagesWritten, pageReadFailures, linesWritten: writer.linesWritten };
 }

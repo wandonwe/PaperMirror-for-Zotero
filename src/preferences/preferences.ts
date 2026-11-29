@@ -17,6 +17,8 @@
  *   - provider-change auto-fill of Base URL placeholder + default model
  */
 
+import { confirmDestructive } from '../utils/confirmDestructive';
+import { onActivate } from '../utils/onActivate';
 import {
 	normalizePerfMode,
 	normalizeGlobalMax,
@@ -27,12 +29,7 @@ import {
 	buildPool,
 	type ProviderCapability
 } from '../translation/providerPool';
-import {
-	parseProviderProfiles,
-	serializeProviderProfiles,
-	type ProviderProfiles,
-	type ProviderProfile
-} from '../translation/providerProfiles';
+import { parseProviderProfiles, serializeProviderProfiles, type ProviderProfiles, type ProviderProfile } from '../translation/providerProfiles';
 import {
 	catalogModelsFor,
 	recommendedModelFor,
@@ -60,14 +57,19 @@ interface PaperMirrorPublicAPI {
 	getApiKey(providerId: string): Promise<string>;
 	setApiKey(providerId: string, key: string): Promise<'secure' | 'plaintext' | 'failed' | 'removed' | void>;
 	describeEndpoint(providerId: string, apiBaseURL: string, apiPath?: string): string;
-	testConnection(overrides?: { providerId?: string; apiBaseURL?: string; model?: string; apiPath?: string; reasoning?: string; maxOutputTokens?: number; temperature?: number }): Promise<{ ok: boolean; message?: string; httpStatus?: number; modelAvailable?: boolean; elapsedMs?: number }>;
+	testConnection(
+		overrides?: {
+			providerId?: string;
+			apiBaseURL?: string;
+			model?: string;
+			apiPath?: string;
+			reasoning?: string;
+			maxOutputTokens?: number;
+			temperature?: number;
+		}
+	): Promise<{ ok: boolean; message?: string; httpStatus?: number; modelAvailable?: boolean; elapsedMs?: number }>;
 	cache: { totalSizeBytes(): Promise<number>; clearAll(): Promise<void> };
-	glossary: {
-		getLinesText(): string;
-		setFromLinesText(text: string): number;
-		exportJSON(): string;
-		importJSON(json: string): number;
-	};
+	glossary: { getLinesText(): string; setFromLinesText(text: string): number; exportJSON(): string; importJSON(json: string): number };
 }
 
 (function bootstrapPane(): void {
@@ -78,8 +80,7 @@ interface PaperMirrorPublicAPI {
 
 	let initialised = false;
 
-	const findRoot = (): HTMLElement | null =>
-		(typeof document !== 'undefined' ? document.getElementById(ROOT_ID) : null);
+	const findRoot = (): HTMLElement | null => (typeof document !== 'undefined' ? document.getElementById(ROOT_ID) : null);
 
 	const waitForRoot = (elapsed = 0): void => {
 		if (initialised) {
@@ -117,8 +118,7 @@ interface PaperMirrorPublicAPI {
 	// ---- actual initialisation ---------------------------------------------
 
 	function init(root: HTMLElement): void {
-		const api = (): PaperMirrorPublicAPI | null =>
-			((Zotero as unknown as Record<string, unknown>).PaperMirror as PaperMirrorPublicAPI) ?? null;
+		const api = (): PaperMirrorPublicAPI | null => ((Zotero as unknown as Record<string, unknown>).PaperMirror as PaperMirrorPublicAPI) ?? null;
 
 		const byId = <T extends Element = HTMLElement>(id: string): T | null =>
 			(root.querySelector(`#${id}`) as T | null) ?? (document.getElementById(id) as T | null);
@@ -128,8 +128,6 @@ interface PaperMirrorPublicAPI {
 
 		// ---- integer prefs (declarative binding would store strings) --------
 
-
-
 		// ---- provider defaults / endpoint hint ------------------------------
 
 		const providerList = byId<HTMLElement & { value: string }>('papermirror-provider');
@@ -137,14 +135,16 @@ interface PaperMirrorPublicAPI {
 		// The preference-attribute binding can leave a menulist with no visible
 		// selection (Fluent/binding timing). Force every dropdown onto its
 		// stored value — or its default — so none renders blank.
-		for (const [id, key, fallback] of [
-			['papermirror-source-lang', 'sourceLanguage', 'auto'],
-			['papermirror-target-lang', 'targetLanguage', 'auto'],
-			['papermirror-provider', 'provider', 'bing-free'],
-			['papermirror-default-mode', 'viewMode', 'split'],
-			['papermirror-font-factor', 'fontSizeFactor', '1'],
-			['papermirror-line-factor', 'lineHeightFactor', '1']
-		] as const) {
+		for (
+			const [id, key, fallback] of [
+				['papermirror-source-lang', 'sourceLanguage', 'auto'],
+				['papermirror-target-lang', 'targetLanguage', 'auto'],
+				['papermirror-provider', 'provider', 'bing-free'],
+				['papermirror-default-mode', 'viewMode', 'split'],
+				['papermirror-font-factor', 'fontSizeFactor', '1'],
+				['papermirror-line-factor', 'lineHeightFactor', '1']
+			] as const
+		) {
 			const list = byId<HTMLElement & { value: string }>(id);
 			if (list && !list.value) {
 				list.value = String(getPref(key) ?? fallback) || fallback;
@@ -172,7 +172,9 @@ interface PaperMirrorPublicAPI {
 					const raw = JSON.parse(String(getPref('parallelProviders') ?? '[]'));
 					return Array.isArray(raw) ? raw.filter((x: unknown): x is string => typeof x === 'string') : [];
 				}
-				catch { return []; }
+				catch {
+					return [];
+				}
 			};
 			const readCustom = (): Record<string, number> => {
 				try {
@@ -187,7 +189,9 @@ interface PaperMirrorPublicAPI {
 					}
 					return out;
 				}
-				catch { return {}; }
+				catch {
+					return {};
+				}
 			};
 			const writeCustom = (map: Record<string, number>): void => setPref('providerConcurrency', JSON.stringify(map));
 			const capOf = (id: string): ProviderCapability => {
@@ -447,8 +451,7 @@ interface PaperMirrorPublicAPI {
 		const maxTokensSelect = byId<HTMLElement & { value: string }>('papermirror-maxtokens');
 		const temperatureInput = byId<HTMLInputElement>('papermirror-temperature');
 
-		const currentProviderId = (): string =>
-			String(providerList?.value || getPref('provider') || 'bing-free');
+		const currentProviderId = (): string => String(providerList?.value || getPref('provider') || 'bing-free');
 
 		function currentProviderInfo(): ProviderInfo | null {
 			const providers = api()?.listProviders() ?? [];
@@ -456,8 +459,7 @@ interface PaperMirrorPublicAPI {
 			return providers.find(p => p.id === id) ?? null;
 		}
 
-		const readProfiles = (): ProviderProfiles =>
-			parseProviderProfiles(String(getPref('providerProfiles') ?? '{}'));
+		const readProfiles = (): ProviderProfiles => parseProviderProfiles(String(getPref('providerProfiles') ?? '{}'));
 
 		const currentProfile = (): ProviderProfile => readProfiles()[currentProviderId()] ?? {};
 
@@ -563,9 +565,7 @@ interface PaperMirrorPublicAPI {
 
 				// Decide the selection.
 				if (!stored) {
-					modelSelect.value = catalog.length
-						? (recommendedModelFor(id) || catalog[0]!.id)
-						: CUSTOM_SENTINEL;
+					modelSelect.value = catalog.length ? (recommendedModelFor(id) || catalog[0]!.id) : CUSTOM_SENTINEL;
 				}
 				else {
 					// Both catalog hits and saved custom models use the exact id;
@@ -587,9 +587,7 @@ interface PaperMirrorPublicAPI {
 			// Provenance note.
 			if (modelNote) {
 				const prov = catalogProvenance(id);
-				modelNote.textContent = prov
-					? `留空即用推荐模型。模型清单核对于 ${prov.checked},以各服务商官方文档为准。`
-					: '请输入该服务商的模型名称。';
+				modelNote.textContent = prov ? `留空即用推荐模型。模型清单核对于 ${prov.checked},以各服务商官方文档为准。` : '请输入该服务商的模型名称。';
 			}
 		}
 
@@ -638,7 +636,8 @@ interface PaperMirrorPublicAPI {
 					const r = profile.reasoning ?? '';
 					thinkingSelect.value = r === 'disabled' || r === 'minimal' ? 'disabled' : r === 'auto' ? 'auto' : '';
 					if (reasoningNote) {
-						reasoningNote.textContent = '仅部分模型支持通过此设置控制深度思考能力的启用状态,主要用于同时支持思考模式和非思考模式的模型。翻译建议「禁用思考」(更快更省)。';
+						reasoningNote.textContent =
+							'仅部分模型支持通过此设置控制深度思考能力的启用状态,主要用于同时支持思考模式和非思考模式的模型。翻译建议「禁用思考」(更快更省)。';
 					}
 				}
 				else if (reasoningSelect) {
@@ -682,8 +681,7 @@ interface PaperMirrorPublicAPI {
 			patchProfile({ reasoning: (thinkingSelect.value || undefined) as ProviderProfile['reasoning'] });
 		});
 		/** The active reasoning/thinking value for the current provider's UI. */
-		const currentReasoning = (): string =>
-			currentProviderId() === 'gemini' ? (thinkingSelect?.value ?? '') : (reasoningSelect?.value ?? '');
+		const currentReasoning = (): string => currentProviderId() === 'gemini' ? (thinkingSelect?.value ?? '') : (reasoningSelect?.value ?? '');
 		apiPathInput?.addEventListener('change', () => {
 			patchProfile({ apiPath: (apiPathInput.value ?? '').trim() });
 			updateBaseUrlNotes();
@@ -820,7 +818,10 @@ interface PaperMirrorPublicAPI {
 				return; // 用户已切走: 不把上一家的落库提示打在这一家名下
 			}
 			if (result === 'plaintext') {
-				status.setAttribute('value', '⚠ 系统凭据库不可用,密钥已明文保存在 Zotero 配置文件里(会随配置备份/同步一起外流)。解锁主密码或修复凭据库后重新保存即可转入安全存储。');
+				status.setAttribute(
+					'value',
+					'⚠ 系统凭据库不可用,密钥已明文保存在 Zotero 配置文件里(会随配置备份/同步一起外流)。解锁主密码或修复凭据库后重新保存即可转入安全存储。'
+				);
 				status.setAttribute('data-state', 'fail');
 			}
 			else if (result === 'failed') {
@@ -926,11 +927,8 @@ interface PaperMirrorPublicAPI {
 				}
 			})();
 		};
-		const wire = (id: string, handler: () => void): void => {
-			const el = byId(id);
-			el?.addEventListener('command', handler);
-			el?.addEventListener('click', handler);
-		};
+		// 5.2: one press = one call (a XUL button fires both command and click).
+		const wire = (id: string, handler: () => void): void => onActivate(byId(id), handler);
 		wire('papermirror-test-connection', runTest);
 
 		// ---- glossary --------------------------------------------------------
@@ -951,37 +949,44 @@ interface PaperMirrorPublicAPI {
 				}
 			}
 		};
-		wire('papermirror-glossary-save', guard(() => {
-			const count = api()?.glossary.setFromLinesText(glossaryArea?.value ?? '') ?? 0;
-			if (glossaryStatus) {
-				glossaryStatus.value = `✓ ${count}`;
-				glossaryStatus.setAttribute('data-state', 'ok');
-			}
-		}));
-		wire('papermirror-glossary-export', guard(() => {
-			const json = api()?.glossary.exportJSON() ?? '[]';
-			Components.classes['@mozilla.org/widget/clipboardhelper;1']
-				.getService(Components.interfaces.nsIClipboardHelper)
-				.copyString(json);
-			if (glossaryStatus) {
-				glossaryStatus.value = '✓ JSON → clipboard';
-				glossaryStatus.setAttribute('data-state', 'ok');
-			}
-		}));
-		wire('papermirror-glossary-import', guard(() => {
-			const win = document.defaultView as (Window & { prompt?: (msg: string) => string | null }) | null;
-			const json = win?.prompt?.('Paste glossary JSON') ?? null;
-			if (json) {
-				const count = api()?.glossary.importJSON(json) ?? 0;
-				if (glossaryArea) {
-					glossaryArea.value = api()?.glossary.getLinesText() ?? '';
-				}
+		wire(
+			'papermirror-glossary-save',
+			guard(() => {
+				const count = api()?.glossary.setFromLinesText(glossaryArea?.value ?? '') ?? 0;
 				if (glossaryStatus) {
 					glossaryStatus.value = `✓ ${count}`;
 					glossaryStatus.setAttribute('data-state', 'ok');
 				}
-			}
-		}));
+			})
+		);
+		wire(
+			'papermirror-glossary-export',
+			guard(() => {
+				const json = api()?.glossary.exportJSON() ?? '[]';
+				Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(json);
+				if (glossaryStatus) {
+					glossaryStatus.value = '✓ JSON → clipboard';
+					glossaryStatus.setAttribute('data-state', 'ok');
+				}
+			})
+		);
+		wire(
+			'papermirror-glossary-import',
+			guard(() => {
+				const win = document.defaultView as (Window & { prompt?: (msg: string) => string | null }) | null;
+				const json = win?.prompt?.('Paste glossary JSON') ?? null;
+				if (json) {
+					const count = api()?.glossary.importJSON(json) ?? 0;
+					if (glossaryArea) {
+						glossaryArea.value = api()?.glossary.getLinesText() ?? '';
+					}
+					if (glossaryStatus) {
+						glossaryStatus.value = `✓ ${count}`;
+						glossaryStatus.setAttribute('data-state', 'ok');
+					}
+				}
+			})
+		);
 
 		// ---- cache -----------------------------------------------------------
 
@@ -992,21 +997,40 @@ interface PaperMirrorPublicAPI {
 			}
 			try {
 				const bytes = (await api()?.cache.totalSizeBytes()) ?? 0;
-				cacheSize.value = bytes > 1048576
-					? (bytes / 1048576).toFixed(1) + ' MB'
-					: (bytes / 1024).toFixed(1) + ' KB';
+				cacheSize.value = bytes > 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : (bytes / 1024).toFixed(1) + ' KB';
 			}
 			catch {
 				cacheSize.value = '?';
 			}
 		}
 		wire('papermirror-cache-refresh', () => void refreshCacheSize());
+		// 5.2 (审核 G1): clearing every cached translation of every document is
+		// not undoable and costs a new request per page — ask first, and say so.
 		wire('papermirror-cache-clear', () => {
 			void (async () => {
+				if (!(await confirmClearAll())) return;
 				await api()?.cache.clearAll();
 				await refreshCacheSize();
 			})();
 		});
+		async function confirmClearAll(): Promise<boolean> {
+			const size = cacheSize?.value && cacheSize.value !== '…' && cacheSize.value !== '?' ? cacheSize.value : '';
+			const l10n = (document as Document & { l10n?: { formatValue(id: string, args?: Record<string, string>): Promise<string> } }).l10n;
+			const text = async (id: string, fallback: string): Promise<string> => {
+				try {
+					return (await l10n?.formatValue(id, { size: size || '—' })) || fallback;
+				}
+				catch {
+					return fallback;
+				}
+			};
+			const title = await text('papermirror-prefs-cache-clear-confirm-title', '清除全部翻译缓存');
+			const body = await text(
+				'papermirror-prefs-cache-clear-confirm',
+				`将删除所有文献的全部译文缓存${size ? `(${size})` : ''}。此操作不可撤销,之后打开的每一页都会重新请求翻译。确定继续?`
+			);
+			return confirmDestructive(document.defaultView, title, body);
+		}
 		void refreshCacheSize();
 
 		Zotero.debug('[PaperMirror] preference pane initialised');

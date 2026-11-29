@@ -65,8 +65,7 @@ test('synthetic table cells (type paragraph + tableRow/tableCol) anchor as a tab
 	const c2: SourceBlock = { ...block('paragraph', 'Outcome'), tableRow: 0, tableCol: 1 };
 	const after = block('paragraph', 'body after the table');
 	const mods = buildLayoutModules([h, p, c1, c2, after]);
-	assert.deepEqual(mods.map(m => m.anchorType),
-		['heading', 'table', 'column-continuation']);
+	assert.deepEqual(mods.map(m => m.anchorType), ['heading', 'table', 'column-continuation']);
 	// consecutive cells collapse into one table module
 	assert.deepEqual(mods[1]!.memberIds, [c1.id, c2.id]);
 	assert.deepEqual(mods[2]!.memberIds, [after.id]);

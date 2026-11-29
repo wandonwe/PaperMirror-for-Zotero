@@ -15,9 +15,23 @@ test('a 2-column prose table becomes text cells on a clean grid', () => {
 		cell('page-0-block-0', 40, 10, 120, 14, 'Section title'),
 		cell('page-0-block-1', 200, 10, 300, 14, '2025 Recommendation'),
 		cell('page-0-block-2', 40, 40, 120, 30, '2.3. Prehospital Assessment and Management'),
-		cell('page-0-block-3', 200, 40, 300, 50, 'COR 2b. In pediatric patients with suspected stroke transported by ambulance, the usefulness of common adult stroke screening tools is uncertain.'),
+		cell(
+			'page-0-block-3',
+			200,
+			40,
+			300,
+			50,
+			'COR 2b. In pediatric patients with suspected stroke transported by ambulance, the usefulness of common adult stroke screening tools is uncertain.'
+		),
 		cell('page-0-block-4', 40, 110, 120, 30, '3.2. Initial, Vascular, and Multimodal Imaging Approaches'),
-		cell('page-0-block-5', 200, 110, 300, 50, 'COR 2a. In pediatric patients with suspected AIS, emergent brain and vascular imaging with MRI/MRA of the cervical vessels is reasonable.')
+		cell(
+			'page-0-block-5',
+			200,
+			110,
+			300,
+			50,
+			'COR 2a. In pediatric patients with suspected AIS, emergent brain and vascular imaging with MRI/MRA of the cervical vessels is reasonable.'
+		)
 	];
 	const model = buildTableModel(0, 0, region(40, 10, 460, 150), members);
 	assert.equal(model.colCount, 2, 'two columns inferred');
@@ -62,7 +76,14 @@ test('a fragment stitched across columns is kept original, never translated', ()
 		cell('n-2', 40, 40, 120, 20, '4.7.5. Endovascular Thrombectomy'),
 		cell('n-3', 200, 40, 200, 40, 'COR 2a. EVT can be effective in selected pediatric patients.'),
 		// The extractor stitched a paragraph across BOTH columns:
-		cell('span', 40, 90, 360, 30, 'In pediatric patients with acute neurological symptoms and salvageable brain tissue, EVT performed by experienced neurointerventionalists may be reasonable to improve functional outcomes.')
+		cell(
+			'span',
+			40,
+			90,
+			360,
+			30,
+			'In pediatric patients with acute neurological symptoms and salvageable brain tissue, EVT performed by experienced neurointerventionalists may be reasonable to improve functional outcomes.'
+		)
 	];
 	const model = buildTableModel(0, 0, region(40, 10, 360, 110), members);
 	const spanning = model.cells.find(c => c.memberIds.includes('span'))!;
@@ -78,29 +99,79 @@ test('页面附属的 preserve 块(页眉/日期行)不进表,但仍原样留在
 	// 表格本体沿用上一条用例的形状(4 行 × 3 列的数字表,已知能被识别)。
 	const raw: SourceBlock[] = [];
 	for (let row = 0; row < 4; row++) {
-		raw.push({ id: `label-${row}`, pageIndex: 2, order: raw.length, type: 'paragraph', sourceText: row === 0 ? 'Mortality' : `Clinical outcome ${row}`, boundingBox: { x: 40, y: 200 + row * 18, width: 150, height: 12 } });
-		raw.push({ id: `value-${row}-a`, pageIndex: 2, order: raw.length, type: 'paragraph', sourceText: `${40 + row} ± 6`, boundingBox: { x: 200, y: 200 + row * 18, width: 60, height: 12 } });
-		raw.push({ id: `value-${row}-b`, pageIndex: 2, order: raw.length, type: 'paragraph', sourceText: `${41 + row} ± 7`, boundingBox: { x: 270, y: 200 + row * 18, width: 60, height: 12 } });
+		raw.push({
+			id: `label-${row}`,
+			pageIndex: 2,
+			order: raw.length,
+			type: 'paragraph',
+			sourceText: row === 0 ? 'Mortality' : `Clinical outcome ${row}`,
+			boundingBox: { x: 40, y: 200 + row * 18, width: 150, height: 12 }
+		});
+		raw.push({
+			id: `value-${row}-a`,
+			pageIndex: 2,
+			order: raw.length,
+			type: 'paragraph',
+			sourceText: `${40 + row} ± 6`,
+			boundingBox: { x: 200, y: 200 + row * 18, width: 60, height: 12 }
+		});
+		raw.push({
+			id: `value-${row}-b`,
+			pageIndex: 2,
+			order: raw.length,
+			type: 'paragraph',
+			sourceText: `${41 + row} ± 7`,
+			boundingBox: { x: 270, y: 200 + row * 18, width: 60, height: 12 }
+		});
 	}
 	const baseline = structureTableCells(raw, 2, 10).filter(b => b.id.startsWith('page-2-table-'));
 	const baseRows = new Set(baseline.map(b => /-r(\d+)-/.exec(b.id)?.[1])).size;
 	assert.ok(baseRows >= 4, `对照组:表本体至少 4 行,实得 ${baseRows}`);
 	// 第 5 行位置摆三块 preserve 的日期/页眉块,与三列逐一对齐。
 	const furniture: SourceBlock[] = [
-		{ id: 'date-a', pageIndex: 2, order: 90, type: 'paragraph', sourceText: 'Received 3 March 2021', boundingBox: { x: 40, y: 272, width: 150, height: 12 }, translationMode: 'preserve', preserveReason: 'dates' },
-		{ id: 'date-b', pageIndex: 2, order: 91, type: 'paragraph', sourceText: 'Accepted 5 May 2021', boundingBox: { x: 200, y: 272, width: 60, height: 12 }, translationMode: 'preserve', preserveReason: 'dates' },
-		{ id: 'head', pageIndex: 2, order: 92, type: 'paragraph', sourceText: 'Journal of Examples', boundingBox: { x: 270, y: 272, width: 60, height: 12 }, translationMode: 'preserve', preserveReason: 'running-head' }
+		{
+			id: 'date-a',
+			pageIndex: 2,
+			order: 90,
+			type: 'paragraph',
+			sourceText: 'Received 3 March 2021',
+			boundingBox: { x: 40, y: 272, width: 150, height: 12 },
+			translationMode: 'preserve',
+			preserveReason: 'dates'
+		},
+		{
+			id: 'date-b',
+			pageIndex: 2,
+			order: 91,
+			type: 'paragraph',
+			sourceText: 'Accepted 5 May 2021',
+			boundingBox: { x: 200, y: 272, width: 60, height: 12 },
+			translationMode: 'preserve',
+			preserveReason: 'dates'
+		},
+		{
+			id: 'head',
+			pageIndex: 2,
+			order: 92,
+			type: 'paragraph',
+			sourceText: 'Journal of Examples',
+			boundingBox: { x: 270, y: 272, width: 60, height: 12 },
+			translationMode: 'preserve',
+			preserveReason: 'running-head'
+		}
 	];
 	const out = structureTableCells([...raw, ...furniture], 2, 10);
 	const cells = out.filter(b => b.id.startsWith('page-2-table-'));
 	const members = new Set(cells.flatMap(b => b.memberIds ?? []));
 	for (const f of furniture) {
 		assert.ok(!members.has(f.id), `${f.id} 不进表,哪怕它恰好排在表的格位上`);
-		assert.ok(out.some(b => b.id === f.id && b.translationMode === 'preserve' && b.preserveReason === f.preserveReason), `${f.id} 原样留在输出里(遮挡物还要它)`);
+		assert.ok(
+			out.some(b => b.id === f.id && b.translationMode === 'preserve' && b.preserveReason === f.preserveReason),
+			`${f.id} 原样留在输出里(遮挡物还要它)`
+		);
 	}
 	assert.equal(new Set(cells.map(b => /-r(\d+)-/.exec(b.id)?.[1])).size, baseRows, '表的行数与对照组一致 —— 附属块没有成为新的一行');
 });
-
 
 test('empty region yields an empty model', () => {
 	const model = buildTableModel(0, 0, region(0, 0, 100, 100), []);
@@ -118,10 +189,24 @@ test('a legitimately wide column (like "Key results") translates, not flagged da
 		cell('h-2', 280, 10, 300, 12, 'Key results'),
 		cell('r1-0', 40, 30, 90, 12, 'Airways'),
 		cell('r1-1', 150, 30, 110, 12, '29 human subjects'),
-		cell('r1-2', 280, 30, 300, 40, 'Sharp reconstruction kernel and submillimeter section thickness improves visualization of bronchial divisions and pulmonary vessels.'),
+		cell(
+			'r1-2',
+			280,
+			30,
+			300,
+			40,
+			'Sharp reconstruction kernel and submillimeter section thickness improves visualization of bronchial divisions and pulmonary vessels.'
+		),
 		cell('r2-0', 40, 80, 90, 12, 'Lung'),
 		cell('r2-1', 150, 80, 110, 12, '112 human subjects'),
-		cell('r2-2', 280, 80, 300, 40, 'More precise depiction of ILD CT features at PCCT and reclassification of ILD patterns despite significant radiation dose reduction.')
+		cell(
+			'r2-2',
+			280,
+			80,
+			300,
+			40,
+			'More precise depiction of ILD CT features at PCCT and reclassification of ILD patterns despite significant radiation dose reduction.'
+		)
 	];
 	const model = buildTableModel(0, 0, region(40, 10, 540, 110), members);
 	const keyResults = model.cells.filter(c => c.col === 2);
@@ -134,9 +219,30 @@ test('a legitimately wide column (like "Key results") translates, not flagged da
 test('extraction-stage normalization emits stable cells and marks numeric cells preserve', () => {
 	const raw: SourceBlock[] = [];
 	for (let row = 0; row < 4; row++) {
-		raw.push({ id: `label-${row}`, pageIndex: 2, order: raw.length, type: 'paragraph', sourceText: row === 0 ? 'Mortality' : `Clinical outcome ${row}`, boundingBox: { x: 40, y: 200 + row * 18, width: 150, height: 12 } });
-		raw.push({ id: `value-${row}-a`, pageIndex: 2, order: raw.length, type: 'paragraph', sourceText: `${40 + row} ± 6`, boundingBox: { x: 200, y: 200 + row * 18, width: 60, height: 12 } });
-		raw.push({ id: `value-${row}-b`, pageIndex: 2, order: raw.length, type: 'paragraph', sourceText: `${41 + row} ± 7`, boundingBox: { x: 270, y: 200 + row * 18, width: 60, height: 12 } });
+		raw.push({
+			id: `label-${row}`,
+			pageIndex: 2,
+			order: raw.length,
+			type: 'paragraph',
+			sourceText: row === 0 ? 'Mortality' : `Clinical outcome ${row}`,
+			boundingBox: { x: 40, y: 200 + row * 18, width: 150, height: 12 }
+		});
+		raw.push({
+			id: `value-${row}-a`,
+			pageIndex: 2,
+			order: raw.length,
+			type: 'paragraph',
+			sourceText: `${40 + row} ± 6`,
+			boundingBox: { x: 200, y: 200 + row * 18, width: 60, height: 12 }
+		});
+		raw.push({
+			id: `value-${row}-b`,
+			pageIndex: 2,
+			order: raw.length,
+			type: 'paragraph',
+			sourceText: `${41 + row} ± 7`,
+			boundingBox: { x: 270, y: 200 + row * 18, width: 60, height: 12 }
+		});
 	}
 	const out = structureTableCells(raw, 2, 10);
 	const stable = out.filter(block => block.id.startsWith('page-2-table-'));
@@ -149,9 +255,33 @@ test('extraction-stage normalization emits stable cells and marks numeric cells 
 test('cells inherit the PAGE column; the table column lives in tableCol (审核 P1)', () => {
 	const raw: SourceBlock[] = [];
 	for (let row = 0; row < 4; row++) {
-		raw.push({ id: `label-${row}`, pageIndex: 3, order: raw.length, type: 'paragraph', column: 0, sourceText: row === 0 ? 'Mortality' : `Clinical outcome ${row}`, boundingBox: { x: 40, y: 200 + row * 18, width: 150, height: 12 } });
-		raw.push({ id: `value-${row}-a`, pageIndex: 3, order: raw.length, type: 'paragraph', column: 0, sourceText: `${40 + row} ± 6`, boundingBox: { x: 200, y: 200 + row * 18, width: 60, height: 12 } });
-		raw.push({ id: `value-${row}-b`, pageIndex: 3, order: raw.length, type: 'paragraph', column: 0, sourceText: `${41 + row} ± 7`, boundingBox: { x: 270, y: 200 + row * 18, width: 60, height: 12 } });
+		raw.push({
+			id: `label-${row}`,
+			pageIndex: 3,
+			order: raw.length,
+			type: 'paragraph',
+			column: 0,
+			sourceText: row === 0 ? 'Mortality' : `Clinical outcome ${row}`,
+			boundingBox: { x: 40, y: 200 + row * 18, width: 150, height: 12 }
+		});
+		raw.push({
+			id: `value-${row}-a`,
+			pageIndex: 3,
+			order: raw.length,
+			type: 'paragraph',
+			column: 0,
+			sourceText: `${40 + row} ± 6`,
+			boundingBox: { x: 200, y: 200 + row * 18, width: 60, height: 12 }
+		});
+		raw.push({
+			id: `value-${row}-b`,
+			pageIndex: 3,
+			order: raw.length,
+			type: 'paragraph',
+			column: 0,
+			sourceText: `${41 + row} ± 7`,
+			boundingBox: { x: 270, y: 200 + row * 18, width: 60, height: 12 }
+		});
 	}
 	const out = structureTableCells(raw, 3, 10);
 	const cells = out.filter(block => block.id.startsWith('page-3-table-'));
@@ -165,8 +295,24 @@ test('cells inherit the PAGE column; the table column lives in tableCol (审核 
 test('cells export tableRow alongside tableCol (1.0.6 — row was only in the id before)', () => {
 	const raw: SourceBlock[] = [];
 	for (let row = 0; row < 3; row++) {
-		raw.push({ id: `l-${row}`, pageIndex: 0, order: raw.length, type: 'paragraph', column: 0, sourceText: row === 0 ? 'Outcome' : `Endpoint ${row}`, boundingBox: { x: 40, y: 100 + row * 18, width: 150, height: 12 } });
-		raw.push({ id: `v-${row}`, pageIndex: 0, order: raw.length, type: 'paragraph', column: 0, sourceText: `${10 + row} ± 2`, boundingBox: { x: 200, y: 100 + row * 18, width: 60, height: 12 } });
+		raw.push({
+			id: `l-${row}`,
+			pageIndex: 0,
+			order: raw.length,
+			type: 'paragraph',
+			column: 0,
+			sourceText: row === 0 ? 'Outcome' : `Endpoint ${row}`,
+			boundingBox: { x: 40, y: 100 + row * 18, width: 150, height: 12 }
+		});
+		raw.push({
+			id: `v-${row}`,
+			pageIndex: 0,
+			order: raw.length,
+			type: 'paragraph',
+			column: 0,
+			sourceText: `${10 + row} ± 2`,
+			boundingBox: { x: 200, y: 100 + row * 18, width: 60, height: 12 }
+		});
 	}
 	const cells = structureTableCells(raw, 0, 10).filter(b => b.id.startsWith('page-0-table-'));
 	assert.ok(cells.length >= 4);
@@ -184,13 +330,20 @@ test('cells export tableRow alongside tableCol (1.0.6 — row was only in the id
 
 test('tiny symbol-only cells (R², n=5, ±SD) are data — never sent to translation', () => {
 	// 4 列结构: 表头 + 两行,c1/c2/c3 是微小符号格。
-	const mk = (id: string, text: string, left: number, top: number, w = 40): CellMember => ({
-		id, text, box: { left, top, width: w, height: 10 }
-	});
+	const mk = (id: string, text: string, left: number, top: number, w = 40): CellMember => ({ id, text, box: { left, top, width: w, height: 10 } });
 	const members = [
-		mk('h0', 'Group', 0, 0, 80), mk('h1', 'Value', 100, 0), mk('h2', 'Sig', 160, 0), mk('h3', 'Note', 220, 0),
-		mk('a0', 'Treatment arm', 0, 20, 80), mk('a1', 'R²', 100, 20), mk('a2', 'n=5', 160, 20), mk('a3', 'good outcome', 220, 20),
-		mk('b0', 'Control arm', 0, 40, 80), mk('b1', '±SD', 100, 40), mk('b2', 'p<.1', 160, 40), mk('b3', 'poor outcome', 220, 40)
+		mk('h0', 'Group', 0, 0, 80),
+		mk('h1', 'Value', 100, 0),
+		mk('h2', 'Sig', 160, 0),
+		mk('h3', 'Note', 220, 0),
+		mk('a0', 'Treatment arm', 0, 20, 80),
+		mk('a1', 'R²', 100, 20),
+		mk('a2', 'n=5', 160, 20),
+		mk('a3', 'good outcome', 220, 20),
+		mk('b0', 'Control arm', 0, 40, 80),
+		mk('b1', '±SD', 100, 40),
+		mk('b2', 'p<.1', 160, 40),
+		mk('b3', 'poor outcome', 220, 40)
 	];
 	const model = buildTableModel(0, 0, { left: 0, top: 0, width: 300, height: 60 }, members);
 	const kindOf = (r: number, c: number) => model.cells.find(x => x.row === r && x.col === c)?.kind;
@@ -413,13 +566,28 @@ test('buildTableModel / buildTextTableModel: 证据命中的格 kind=data 并记
 
 test('structureTableCells: 证据来自整页文本 (表注在区域外) 与用户词表', () => {
 	const mk = (id: string, text: string, x: number, y: number, w: number, order: number, type: SourceBlock['type'] = 'paragraph'): SourceBlock => ({
-		id, pageIndex: 0, order, type, sourceText: text, boundingBox: { x, y, width: w, height: 12 }, fontSize: 9, column: 0
+		id,
+		pageIndex: 0,
+		order,
+		type,
+		sourceText: text,
+		boundingBox: { x, y, width: w, height: 12 },
+		fontSize: 9,
+		column: 0
 	});
 	const blocks: SourceBlock[] = [
-		mk('h0', 'Characteristic', 40, 10, 60, 0), mk('h1', 'HR', 120, 10, 40, 1), mk('h2', 'P Value', 200, 10, 40, 2),
-		mk('d0-0', 'Age (y)', 40, 30, 60, 3), mk('d0-1', '61 ± 10', 120, 30, 40, 4), mk('d0-2', '.06', 200, 30, 40, 5),
-		mk('d1-0', 'SECT', 40, 50, 60, 6), mk('d1-1', '412 (58)', 120, 50, 40, 7), mk('d1-2', '.31', 200, 50, 40, 8),
-		mk('d2-0', 'Diabetes', 40, 70, 60, 9), mk('d2-1', '120 (17)', 120, 70, 40, 10), mk('d2-2', '<.001', 200, 70, 40, 11),
+		mk('h0', 'Characteristic', 40, 10, 60, 0),
+		mk('h1', 'HR', 120, 10, 40, 1),
+		mk('h2', 'P Value', 200, 10, 40, 2),
+		mk('d0-0', 'Age (y)', 40, 30, 60, 3),
+		mk('d0-1', '61 ± 10', 120, 30, 40, 4),
+		mk('d0-2', '.06', 200, 30, 40, 5),
+		mk('d1-0', 'SECT', 40, 50, 60, 6),
+		mk('d1-1', '412 (58)', 120, 50, 40, 7),
+		mk('d1-2', '.31', 200, 50, 40, 8),
+		mk('d2-0', 'Diabetes', 40, 70, 60, 9),
+		mk('d2-1', '120 (17)', 120, 70, 40, 10),
+		mk('d2-2', '<.001', 200, 70, 40, 11),
 		// 表注在表格区域下方,不属于任何格 —— 证据必须从它来。
 		mk('note', 'HR = hazard ratio. Values are n (%) unless noted.', 40, 120, 300, 12)
 	];
@@ -446,18 +614,42 @@ function wrappedTable(opts: { secondLine: [string, string, string, string]; gap?
 	const indent = opts.indent ?? 9; // 悬挂缩进的折行; 真实新行 indent 0
 	const y2 = 173 + gap;
 	const members: CellMember[] = [
-		cm('h0', 'Contrast Agent', 54, 100, 60), cm('h1', 'Availability', 130, 100, 40), cm('h3', 'Advantages', 240, 100, 90), cm('h4', 'Disadvantages', 349, 100, 100), cm('h5', 'Publications', 490, 100, 40),
-		cm('a0', 'Hafnium oxide nanoparticles', 54, 130, 55, 20), cm('b0', 'In Europe', 130, 130, 35), cm('c0', 'High contrast production, European approval', 240, 130, 90, 31), cm('d0', 'Safety and role as a CT agent yet to be established', 349, 130, 100, 31), cm('r0', '93, 100', 490, 130, 27),
-		cm('a1', 'Gold', 54, 164, 18), cm('b1', 'No', 130, 164, 11), cm('c1', 'Extensive preclinical', 240, 164, 70), cm('d1', 'Potentially high cost; excretion needs', 349, 164, 190),
-		cm('a2', opts.secondLine[0], 54 + indent, y2, 46), cm('b2', opts.secondLine[1], 130, y2, 11), cm('c2', opts.secondLine[2], 240 + indent, y2, 74, 20), cm('d2', opts.secondLine[3], 349 + indent, y2, 118, 31),
-		cm('a3', 'Bismuth nanoparticles', 54, 208, 55, 20), cm('b3', 'No', 130, 208, 11), cm('c3', 'Low cost, good safety profile', 240, 208, 53, 20), cm('d3', 'High K-edge; more preclinical work needed', 349, 208, 118, 31), cm('r3', '90, 101', 490, 208, 27)
+		cm('h0', 'Contrast Agent', 54, 100, 60),
+		cm('h1', 'Availability', 130, 100, 40),
+		cm('h3', 'Advantages', 240, 100, 90),
+		cm('h4', 'Disadvantages', 349, 100, 100),
+		cm('h5', 'Publications', 490, 100, 40),
+		cm('a0', 'Hafnium oxide nanoparticles', 54, 130, 55, 20),
+		cm('b0', 'In Europe', 130, 130, 35),
+		cm('c0', 'High contrast production, European approval', 240, 130, 90, 31),
+		cm('d0', 'Safety and role as a CT agent yet to be established', 349, 130, 100, 31),
+		cm('r0', '93, 100', 490, 130, 27),
+		cm('a1', 'Gold', 54, 164, 18),
+		cm('b1', 'No', 130, 164, 11),
+		cm('c1', 'Extensive preclinical', 240, 164, 70),
+		cm('d1', 'Potentially high cost; excretion needs', 349, 164, 190),
+		cm('a2', opts.secondLine[0], 54 + indent, y2, 46),
+		cm('b2', opts.secondLine[1], 130, y2, 11),
+		cm('c2', opts.secondLine[2], 240 + indent, y2, 74, 20),
+		cm('d2', opts.secondLine[3], 349 + indent, y2, 118, 31),
+		cm('a3', 'Bismuth nanoparticles', 54, 208, 55, 20),
+		cm('b3', 'No', 130, 208, 11),
+		cm('c3', 'Low cost, good safety profile', 240, 208, 53, 20),
+		cm('d3', 'High K-edge; more preclinical work needed', 349, 208, 118, 31),
+		cm('r3', '90, 101', 490, 208, 27)
 	].filter(m => m.text);
 	return members;
 }
 const wrappedRegion: Box = { left: 54, top: 100, width: 486, height: 140 };
 
 test('buildTextTableModel: 全行小写起头的折行并回上一行 (2.7.8, radiology2023-p11 "Gold / nanoparticles")', () => {
-	const model = buildTextTableModel(0, 0, wrappedRegion, wrappedTable({ secondLine: ['nanoparticles', '', 'use, synthetic control over shape and size', 'to be solved, as gold nanoparticles are retained'] }), 10);
+	const model = buildTextTableModel(
+		0,
+		0,
+		wrappedRegion,
+		wrappedTable({ secondLine: ['nanoparticles', '', 'use, synthetic control over shape and size', 'to be solved, as gold nanoparticles are retained'] }),
+		10
+	);
 	assert.equal(model.rowCount, 4, '表头 + 3 个数据行 (续行不再单独成行)');
 	const gold = model.cells.find(c => c.memberIds.includes('a1'))!;
 	assert.equal(gold.text, 'Gold nanoparticles');
@@ -475,16 +667,28 @@ test('buildTextTableModel: 全行小写起头的折行并回上一行 (2.7.8, ra
 
 test('buildTextTableModel: 有新行证据的行不并 —— 大写起头 / 数字格 / 间隙过大', () => {
 	const rows = (members: CellMember[]) => buildTextTableModel(0, 0, wrappedRegion, members, 10).rowCount;
-	assert.equal(rows(wrappedTable({ secondLine: ['Silver nanoparticles', 'No', 'Emerging preclinical evidence', 'Unknown toxicity'], indent: 0 })), 5, '大写起头的真实新行');
-	assert.equal(rows(wrappedTable({ secondLine: ['nanoparticles', '', 'use, synthetic control', 'to be solved'], indent: 0 })), 4, '不缩进但小写起头的折行仍并 (radiology2023-p11 c3 列)');
+	assert.equal(
+		rows(wrappedTable({ secondLine: ['Silver nanoparticles', 'No', 'Emerging preclinical evidence', 'Unknown toxicity'], indent: 0 })),
+		5,
+		'大写起头的真实新行'
+	);
+	assert.equal(
+		rows(wrappedTable({ secondLine: ['nanoparticles', '', 'use, synthetic control', 'to be solved'], indent: 0 })),
+		4,
+		'不缩进但小写起头的折行仍并 (radiology2023-p11 c3 列)'
+	);
 	assert.equal(rows(wrappedTable({ secondLine: ['nanoparticles', '12', 'use, synthetic control', 'to be solved'], indent: 0 })), 5, '一格是数字就整行不并');
 	assert.equal(rows(wrappedTable({ secondLine: ['nanoparticles', '', 'use, synthetic control', 'to be solved'], gap: 12 })), 5, '间隙 > 0.8em 不并');
 });
 
 test('buildTextTableModel: 上一行是单个跨列子标题时不并', () => {
 	const members: CellMember[] = [
-		cm('h0', 'Agent', 54, 100, 60), cm('h1', 'Availability', 130, 100, 40), cm('h3', 'Advantages', 240, 100, 130),
-		cm('a0', 'Iodine', 54, 130, 30), cm('b0', 'Yes', 130, 130, 15), cm('c0', 'Clinical availability today', 240, 130, 130),
+		cm('h0', 'Agent', 54, 100, 60),
+		cm('h1', 'Availability', 130, 100, 40),
+		cm('h3', 'Advantages', 240, 100, 130),
+		cm('a0', 'Iodine', 54, 130, 30),
+		cm('b0', 'Yes', 130, 130, 15),
+		cm('c0', 'Clinical availability today', 240, 130, 130),
 		cm('sub', 'Nanoparticle agents under investigation', 54, 160, 320),
 		// 子标题格归入重叠最大的列带 (c2);其下同列的小写起头行也不能并进子标题。
 		cm('c1', 'extensive preclinical use only', 240, 172, 100)
@@ -497,8 +701,12 @@ test('buildTextTableModel: 上一行是单个跨列子标题时不并', () => {
 
 test('buildTextTableModel: 小写起头的跨列行 (脚注碎行) 不并进上一行的格', () => {
 	const members: CellMember[] = [
-		cm('h0', 'Agent', 54, 100, 60), cm('h1', 'Availability', 130, 100, 40), cm('h3', 'Advantages', 240, 100, 130),
-		cm('a0', 'Iodine', 54, 130, 30), cm('b0', 'Yes', 130, 130, 15), cm('c0', 'Clinical availability today', 240, 130, 130),
+		cm('h0', 'Agent', 54, 100, 60),
+		cm('h1', 'Availability', 130, 100, 40),
+		cm('h3', 'Advantages', 240, 100, 130),
+		cm('a0', 'Iodine', 54, 130, 30),
+		cm('b0', 'Yes', 130, 130, 15),
+		cm('c0', 'Clinical availability today', 240, 130, 130),
 		cm('note', 'values are pooled from the cited studies unless otherwise noted', 54, 142, 330)
 	];
 	const model = buildTextTableModel(0, 0, { left: 54, top: 100, width: 486, height: 60 }, members, 10);
@@ -508,7 +716,9 @@ test('buildTextTableModel: 小写起头的跨列行 (脚注碎行) 不并进上�
 });
 
 test('buildTextTableModel: 三行折行逐行并回 (并回后再看下一行)', () => {
-	const base = wrappedTable({ secondLine: ['nanoparticles', '', 'use, synthetic control over shape and size', 'to be solved, as gold nanoparticles are retained'] });
+	const base = wrappedTable({
+		secondLine: ['nanoparticles', '', 'use, synthetic control over shape and size', 'to be solved, as gold nanoparticles are retained']
+	});
 	// 第三视觉行: 同样小写起头、紧贴第二行;三格都贴列带左沿 → alignedStarts
 	// 给出一个假行起点,只有并回第二行后再看它才能接上。
 	const third = [cm('a4', 'and shells', 54, 186, 40), cm('c4', 'and surface chemistry', 240, 186, 74), cm('d4', 'in the liver', 349, 186, 60)];

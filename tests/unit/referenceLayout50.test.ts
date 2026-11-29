@@ -35,13 +35,25 @@ class FakeNode {
 	attrs = new Map<string, string>();
 	style: Record<string, string> & { setProperty(k: string, v: string): void; removeProperty(k: string): void } = Object.assign(Object.create(null), {
 		overflow: 'hidden',
-		setProperty(this: Record<string, string>, k: string, v: string) { this[k] = v; },
-		removeProperty(this: Record<string, string>, k: string) { delete this[k]; }
+		setProperty(this: Record<string, string>, k: string, v: string) {
+			this[k] = v;
+		},
+		removeProperty(this: Record<string, string>, k: string) {
+			delete this[k];
+		}
 	});
-	getAttribute(k: string) { return this.attrs.get(k) ?? null; }
-	setAttribute(k: string, v: string) { this.attrs.set(k, v); }
-	removeAttribute(k: string) { this.attrs.delete(k); }
-	hasAttribute(k: string) { return this.attrs.has(k); }
+	getAttribute(k: string) {
+		return this.attrs.get(k) ?? null;
+	}
+	setAttribute(k: string, v: string) {
+		this.attrs.set(k, v);
+	}
+	removeAttribute(k: string) {
+		this.attrs.delete(k);
+	}
+	hasAttribute(k: string) {
+		return this.attrs.has(k);
+	}
 }
 
 /** A guard whose glyphs need `need` px below the box. */
@@ -49,8 +61,21 @@ function guardNeeding(need: number, extra: Partial<InkFailure> = {}): TextInkGua
 	const failures = new WeakMap<object, InkFailure>();
 	const g = ((node: HTMLElement) => {
 		const over = need - inkBleedOf(node);
-		if (over <= 0) { failures.delete(node); return true; }
-		failures.set(node, { offset: 0, topOverflow: 0, bottomOverflow: over, rectTop: 0, rectBottom: 0, clipHeight: 10, font: '', metricsAvailable: true, ...extra });
+		if (over <= 0) {
+			failures.delete(node);
+			return true;
+		}
+		failures.set(node, {
+			offset: 0,
+			topOverflow: 0,
+			bottomOverflow: over,
+			rectTop: 0,
+			rectBottom: 0,
+			clipHeight: 10,
+			font: '',
+			metricsAvailable: true,
+			...extra
+		});
 		return false;
 	}) as TextInkGuard;
 	return Object.assign(g, { failure: (n: HTMLElement) => failures.get(n) });
@@ -101,26 +126,10 @@ test('the last flow piece opens its block clip too', () => {
 	assert.ok(inkBleedOf(block) >= inkBleedOf(piece));
 });
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+// 联网校验 3064/3384 (shrink-only render blocked by an in-flight compress): now a
+// behaviour test, tests/unit/strictRetrySession52.test.ts.
 
-// 联网校验 3064/3384: a shrink-only render that met an older render's in-flight
-// compress left the capsule on 「正在适配 · 排版 0/N」 forever.
-test('a shrink-only render blocked by an in-flight compress still gets its final placement report (结构性回归闸)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	const resolve = src.slice(src.indexOf('private resolveStrictUnfit('), src.indexOf('private runStrictCompress('));
-	// 5.0 step 4: compress state lives in the page ledger. A shrink-only render that
-	// meets an in-flight compress is deferred with an EMPTY unfit list…
-	assert.match(resolve, /else if \(compressPending\) \{\s*this\.ledger\.deferRender\(pageIndex, \{ element, unfit: \[\], token \}\);/);
-	const run = src.slice(src.indexOf('private runStrictCompress('));
-	const fin = run.slice(run.indexOf('.finally('));
-	// …and the compress's finally (its own generation only) reports placement for it.
-	assert.match(fin, /this\.ledger\.endCompress\(pageIndex, generation\) \?\? this\.ledger\.takeCarried\(pageIndex\)/);
-	assert.match(fin, /blocked\.unfit\.length/);
-	assert.match(fin, /this\.renderToken\.get\(pageIndex\) === blocked\.token\) \{\s*this\.reportPlacement\(pageIndex, blocked\.element\);/);
-});
-
-test('between a block\'s own lines the bleed may use the whole line gap', () => {
+test("between a block's own lines the bleed may use the whole line gap", () => {
 	// 校验 2757: a one-line piece is exactly 1em tall; "g" in "Adingupu" reaches ~3.1px below it.
 	const piece = new FakeNode() as unknown as HTMLElement;
 	const guard = guardNeeding(3.1);
