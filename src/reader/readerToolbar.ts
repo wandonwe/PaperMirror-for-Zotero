@@ -45,6 +45,11 @@ const SWITCH_CSS = `
 .${MENU_CLASS} button {
 	-moz-window-dragging: no-drag;
 }
+/* 5.2.2: in side-by-side the pane's brand icon carries the mode menu, so the
+   toolbar button would only repeat it. */
+.${SWITCH_CLASS}[data-pm-mode="split"] {
+	display: none;
+}
 .${SWITCH_CLASS} {
 	display: inline-flex;
 	align-items: stretch;
@@ -295,6 +300,7 @@ export class ReaderToolbarController {
 		this.ensureStyle(doc);
 		const wrap = doc.createElement('div');
 		wrap.className = SWITCH_CLASS;
+		wrap.setAttribute('data-pm-mode', this.currentMode(reader));
 		const button = doc.createElement('button');
 		button.className = BUTTON_CLASS;
 		button.title = `${getString('papermirror-compare')} — ${getString('papermirror-compare-tip')}`;
@@ -479,6 +485,10 @@ export class ReaderToolbarController {
 			const key = this.sessionKey(reader);
 			const pressed = this.currentMode(reader) !== 'original';
 			const isBusy = this.busy.has(key);
+			const mode = this.currentMode(reader);
+			doc.querySelectorAll(`.${SWITCH_CLASS}`).forEach((node) => {
+				(node as HTMLElement).setAttribute('data-pm-mode', mode);
+			});
 			doc.querySelectorAll(`.${BUTTON_CLASS}`).forEach((node) => {
 				const button = node as HTMLElement;
 				button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
@@ -541,6 +551,8 @@ export class ReaderToolbarController {
 		});
 		created.setViewModeListener((next) => {
 			this.modes.set(key, next);
+			// A mode picked from the pane's menu is remembered like one picked here.
+			if (next !== 'original') this.lastTranslatedMode.set(key, next);
 			this.refreshSwitcher(reader);
 		});
 		this.sessions.set(key, created);
