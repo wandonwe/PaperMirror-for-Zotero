@@ -883,11 +883,11 @@ export class TranslationPane {
 		}
 	}
 
-	/** The plugin mark in miniature, in colour (src/ui/brandMark.ts). */
+	/** The plugin's toolbar glyph, in the pane's text colour (src/ui/brandMark.ts). */
 	private makeBrandIcon(): HTMLElement {
 		const wrap = this.el('span', 'pm-brand');
 		wrap.setAttribute('title', this.strings.title);
-		wrap.appendChild(createBrandMark(this.doc, 'pm-brand-grad'));
+		wrap.appendChild(createBrandMark(this.doc));
 		return wrap;
 	}
 

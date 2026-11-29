@@ -75,7 +75,7 @@ const SWITCH_CSS = `
 .${BUTTON_CLASS}:hover {
 	background: var(--fill-quinary, rgba(0, 0, 0, .07));
 }
-/* The icon carries its own colours; pressed state is a ring + tint. */
+/* The glyph takes the text colour; pressed state is a ring + tint. */
 .${BUTTON_CLASS}[aria-pressed="true"] {
 	background: rgba(111, 108, 232, .16);
 	border-color: #6f6ce8;
@@ -248,11 +248,11 @@ export class ReaderToolbarController {
 	}
 
 	/**
-	 * The 对照翻译 icon — the plugin mark in miniature, in full colour
-	 * (src/ui/brandMark.ts, shared with the pane).
+	 * The 对照翻译 icon — the monochrome toolbar glyph (src/ui/brandMark.ts,
+	 * shared with the pane), in the toolbar's own text colour.
 	 */
 	private static appendCompareIcon(doc: Document, button: HTMLElement): void {
-		button.appendChild(createBrandMark(doc, 'pm-cmp-grad'));
+		button.appendChild(createBrandMark(doc));
 	}
 
 	/**
