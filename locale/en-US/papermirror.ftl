@@ -403,3 +403,6 @@ papermirror-error-bing-empty = Bing silently returned an empty response (rate li
 papermirror-model-free = { $model } (free)
 papermirror-prefs-glossary-copied = ✓ JSON copied to the clipboard
 papermirror-prefs-not-running = PaperMirror is not running
+papermirror-lang-short-hans = ZH
+papermirror-lang-short-hant = ZH-TW
+papermirror-lang-short-auto = Auto

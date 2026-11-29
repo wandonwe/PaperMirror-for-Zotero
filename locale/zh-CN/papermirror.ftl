@@ -404,3 +404,6 @@ papermirror-error-bing-empty = Bing 静默返回空响应（限流 / 风控）�
 papermirror-model-free = { $model }（免费）
 papermirror-prefs-glossary-copied = ✓ JSON 已复制到剪贴板
 papermirror-prefs-not-running = PaperMirror 未在运行
+papermirror-lang-short-hans = 简
+papermirror-lang-short-hant = 繁
+papermirror-lang-short-auto = 自动
