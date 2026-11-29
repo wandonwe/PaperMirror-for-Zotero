@@ -7,7 +7,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-5.2 草稿（分支 `codex/5.2-correctness`、`codex/5.2-phase2`，未发布）。
+## [5.2.0] — 2026-11-30
+
+小版本，以正确性为主（来自 5.1.0 外部审核）：恢复路径不再丢数字和否定、免费引擎不再切开小数、仅本地模式真正只连本机、清缓存先确认；发布前强制通过浏览器门槛。另有新图标。设置不需要改。
 
 ### 阅读时的变化
 
