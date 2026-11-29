@@ -1,5 +1,6 @@
 import { pageContentKey } from '../export/pageArchive';
 import { createBrandMark } from './brandMark';
+import { createAppIcons } from './appIcon';
 /**
  * Translation pane UI — DOM structure mirrors demo/index.html exactly:
  *
@@ -912,13 +913,22 @@ export class TranslationPane {
 		}
 	}
 
-	/** The plugin's toolbar glyph, in the pane's text colour (src/ui/brandMark.ts). */
+	/**
+	 * The app icon (A + 文), light and dark appearances; translationPane.css shows
+	 * the one matching the pane's theme, which follows the reader / system (5.2.2,
+	 * same icon as the toolbar button). Falls back to the monochrome glyph when
+	 * the SVGs cannot be parsed.
+	 */
 	private makeBrandIcon(): HTMLElement {
 		const wrap = this.el('span', 'pm-brand');
 		wrap.setAttribute('title', this.strings.title);
-		wrap.appendChild(createBrandMark(this.doc));
+		const icons = createAppIcons(this.doc, `pm-brand-${++TranslationPane.brandIconSeq}`);
+		if (icons.length) { for (const icon of icons) wrap.appendChild(icon); }
+		else wrap.appendChild(createBrandMark(this.doc));
 		return wrap;
 	}
+	/** Keeps each pane's icon ids unique when two panes share a document. */
+	private static brandIconSeq = 0;
 
 	/**
 	 * The layout-swap button. Not a generic arrow: it DRAWS the current

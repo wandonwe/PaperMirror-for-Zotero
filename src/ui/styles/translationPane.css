@@ -1165,6 +1165,15 @@
 	display: block;
 }
 
+/* App icon: one appearance per pane theme (5.2.2). */
+.pm-brand .pm-app-icon--dark,
+.pm-bilingual-pane[data-pm-theme="dark"] .pm-brand .pm-app-icon--light {
+	display: none;
+}
+.pm-bilingual-pane[data-pm-theme="dark"] .pm-brand .pm-app-icon--dark {
+	display: block;
+}
+
 .pm-bar .pm-pill {
 	height: 26px;
 	flex: 0 1 auto;
