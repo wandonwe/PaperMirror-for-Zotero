@@ -19,13 +19,16 @@ export async function runMatrix():Promise<unknown[]> {
  checkOwnedRegions();
  const gallery=document.createElement('div');gallery.id='real-translation-gallery';gallery.style.cssText='display:flex;flex-wrap:wrap;align-items:start;gap:16px';document.body.prepend(gallery);
  const outputs:unknown[]=[];
- for(const f of fixtures) {
+ for(const [fixtureIndex,f] of fixtures.entries()) {
+  // 5.2 (审核 #5): two fixtures are page 40 of different corpora; the scene name
+  // carries the fixture index so the pixel pass finds each one, not the first twice.
+  const sceneOf=(scale:number)=>`f${fixtureIndex}:p${f.page}@${scale}`;
   const img=new Image();await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(Error('fixture image missing'));img.src=(window as any).realTranslationImages[f.page];});
   for(const scale of [1,.75,1.0266666666666666]) {
    const canvas=document.createElement('canvas');canvas.width=f.width*scale;canvas.height=f.height*scale;canvas.getContext('2d')!.drawImage(img,0,0,canvas.width,canvas.height);
    const blocks=assignPageRegions(f.blocks as SourceBlock[],f.height), translations=new Map(f.translations.map(t=>[t.id,t.translatedText]));
    const built=buildStrictPage(document,{pageIndex:f.page-1,blocks,translations,imageRectsPdf:(f as any).imageRectsPdf,render:{canvas,viewportWidth:canvas.width,viewportHeight:canvas.height,scale,toViewport:(x,y)=>[(x-((f as any).offsetX??0))*scale,(f.height+((f as any).offsetY??0)-y)*scale]}})!;
-   built.element.setAttribute('data-gate-page',f.page+'@'+scale);gallery.append(built.element);const p=built.element as any;
+   built.element.setAttribute('data-gate-page',sceneOf(scale));gallery.append(built.element);const p=built.element as any;
    const initial=p.pmSettleStrict(true),expanded=p.pmExpandFit(initial.map((b:any)=>b.id));
    const still=p.pmShrinkFit(expanded);p.pmRevert(still);p.pmGeometryAudit();
    if(f.page===19) {
@@ -56,7 +59,7 @@ export async function runMatrix():Promise<unknown[]> {
     for(const row of rows)if(!panel.textContent?.includes(row.translation))throw Error('Unplaced viewer truncated text');
     panel.querySelector('button')!.click();if(document.getElementById('pm-unplaced-translations'))throw Error('Unplaced viewer did not close');
    }
-   outputs.push({minimum,fail:p.pmStats().committed<minimum,page:f.page,scale,stats:p.pmStats(),unplaced:abandoned.filter(a=>a.reason!=='echo').map(a=>({id:a.id,reason:a.reason}))});
+   outputs.push({scene:sceneOf(scale),minimum,fail:p.pmStats().committed<minimum,page:f.page,scale,stats:p.pmStats(),unplaced:abandoned.filter(a=>a.reason!=='echo').map(a=>({id:a.id,reason:a.reason}))});
   }
  }
  return outputs;

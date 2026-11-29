@@ -3,6 +3,9 @@
 //   node scripts/browser-gate.mjs [--browser firefox|chromium] [--dpr 2]
 //        [--bleed 0.0625] [--tie 0.05] [--no-pixels] [--out DIR]
 //        [--min-committed N] [--max-clipped-pixels N]   fail below / above these
+//        [--enforce-floors] [--enforce-suite]           fail on any scene below its floor /
+//                                                       any failed browser check (allowlist:
+//                                                       tests/browser/gate/allowlist.json)
 //
 // Zotero is built on Firefox, so Firefox is the engine whose numbers count;
 // Chromium rounds canvas text metrics differently and is kept for comparison.
@@ -22,6 +25,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { inflateSync } from 'node:zlib';
+import { gateVerdict } from './lib/gateVerdict.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : fallback; };
@@ -159,7 +163,7 @@ const report = { browser: browserName, dpr, tuning };
 	if (pass) {
 		const rows = JSON.parse(text);
 		report.matrix = { scenes: rows.length, committed: rows.reduce((s, r) => s + (r.stats.committed ?? 0), 0), belowMinimum: rows.filter(r => r.fail).length,
-			inkBlocked: rows.reduce((s, r) => s + (r.stats.inkBlocked ?? 0), 0), rows: rows.map(r => ({ page: r.page, scale: r.scale, minimum: r.minimum, committed: r.stats.committed, fail: r.fail })),
+			inkBlocked: rows.reduce((s, r) => s + (r.stats.inkBlocked ?? 0), 0), rows: rows.map(r => ({ scene: r.scene, page: r.page, scale: r.scale, minimum: r.minimum, committed: r.stats.committed, fail: r.fail })),
 			unplaced: rows.filter(r => r.unplaced.length).map(r => `${r.page}@${Math.round(r.scale * 100) / 100} ` + r.unplaced.map(u => `${u.id}:${u.reason}`).join(' ')) };
 		writeFileSync(join(out, `matrix-${tag}.json`), JSON.stringify(rows));
 		if (withPixels) { report.pixels = await clippedPixels(page); writeFileSync(join(out, `pixels-${tag}.json`), JSON.stringify(report.pixels)); }
@@ -176,14 +180,18 @@ writeFileSync(join(out, `report-${tag}.json`), JSON.stringify(report, null, 1));
 const { rows, unplaced: _unplaced, ...matrix } = report.matrix ?? {};
 console.log(`GATE engine ${JSON.stringify({ browser: browserName, version: report.version, dpr, tuning })}`);
 console.log(`GATE matrix ${JSON.stringify(matrix)}`);
-if (rows) console.log(`GATE matrix-rows ${JSON.stringify(rows.map(r => `${r.page}@${Math.round(r.scale * 100) / 100}:${r.committed}/${r.minimum}${r.fail ? '!' : ''}`))}`);
+if (rows) console.log(`GATE matrix-rows ${JSON.stringify(rows.map(r => `${r.scene}:${r.committed}/${r.minimum}${r.fail ? '!' : ''}`))}`);
 if (report.matrix?.unplaced) for (const u of report.matrix.unplaced) console.log(`GATE unplaced ${u}`);
 if (report.pixels) { const { blocks, ...pixels } = report.pixels; console.log(`GATE pixels ${JSON.stringify(pixels)}`); for (const b of blocks.slice(0, 40)) console.log(`GATE clipped ${JSON.stringify(b)}`); }
 console.log(`GATE suite ${JSON.stringify(report.suite)}`);
 // Enforced only where asked: the numbers depend on the engine and its fonts.
-const minCommitted = opt('min-committed'), maxClipped = opt('max-clipped-pixels'), failures = [];
-if (minCommitted !== undefined && !(report.matrix?.committed >= Number(minCommitted))) failures.push(`committed ${report.matrix?.committed} < ${minCommitted}`);
-if (maxClipped !== undefined && !(report.pixels?.clippedPixels <= Number(maxClipped))) failures.push(`clipped pixels ${report.pixels?.clippedPixels} > ${maxClipped}`);
-// A pixel count is only evidence for four phases if the phases changed the render.
-if (maxClipped !== undefined && report.pixels && report.pixels.phaseEffective < report.pixels.pagesRendered) failures.push(`phases moved the raster on ${report.pixels.phaseEffective} of ${report.pixels.pagesRendered} pages`);
+const num = name => opt(name) === undefined ? undefined : Number(opt(name));
+const allowlist = JSON.parse(readFileSync(join(root, 'tests/browser/gate/allowlist.json'), 'utf8')).entries;
+const scope = `${browserName}-${process.platform}`;
+const { failures, notes } = gateVerdict(report, {
+	minCommitted: num('min-committed'), maxClipped: num('max-clipped-pixels'),
+	enforceFloors: args.includes('--enforce-floors'), enforceSuite: args.includes('--enforce-suite'),
+	allowlist, scope, today: new Date().toISOString().slice(0, 10)
+});
+for (const n of notes) console.log(`GATE note ${n}`);
 if (failures.length) { console.error('GATE FAILED ' + failures.join('; ')); process.exit(1); }
