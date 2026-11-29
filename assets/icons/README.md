@@ -17,9 +17,10 @@ icon needs no fonts — Noto is under the SIL Open Font License 1.1). It follows
 the iOS 27 icon style: a continuous-corner (superellipse) plate, layered Liquid
 Glass — a solid A behind a pane of glass, the part of the A under the glass
 diffused, a flat blue 文 on the glass, a darkened rim and a top highlight. The
-script also writes a dark appearance (`icon-dark.svg`), not used by Zotero.
-
-The in-app miniatures — the reader toolbar button and the pane's brand mark —
-are **not** the app icon shrunk down. Like native toolbars, they use a
-monochrome SF Symbols-style template glyph (`src/ui/brandMark.ts`) drawn with
-`currentColor`, so it follows light and dark mode.
+script also writes two appearances for the reader toolbar button (5.2.1):
+`icon-dark.svg` for dark mode and `icon-toolbar-light.svg` for light mode — a
+deeper tile with a hairline edge, because the app icon's white tile has too
+little contrast against Zotero's light toolbar. `src/ui/appIcon.ts` inserts both
+and CSS shows the one matching the system theme. The pane's brand mark (and the
+toolbar button, if the SVGs cannot be parsed) still use the monochrome template
+glyph in `src/ui/brandMark.ts`, drawn with `currentColor`.

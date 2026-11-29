@@ -14,7 +14,7 @@ try {
 		platform: 'browser',
 		format: 'iife',
 		outfile: join(temporary, 'check.js'),
-		loader: { '.css': 'text', '.svg': 'text' }
+		loader: { '.css': 'text', '.svg': 'text', '.ftl': 'text' }
 	});
 	writeFileSync(
 		join(temporary, 'check.html'),

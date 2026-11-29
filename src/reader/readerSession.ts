@@ -1,7 +1,7 @@
 import { contextualSourceText } from '../translation/sourceContinuity';
 import { ContinuationUnitStore } from '../translation/continuationUnitStore';
 import { sourceBlockAtPoint } from './sourceBlockAtPoint';
-import { idleProgressFor, ROTATED_TABLE_NOTE } from '../ui/statusCapsule';
+import { idleProgressFor, rotatedTableNote } from '../ui/statusCapsule';
 import { temporaryPageArchive, pageContentKey } from '../export/pageArchive';
 import { showUnplacedTranslations } from '../ui/unplacedTranslations';
 /**
@@ -104,6 +104,7 @@ import { watchAutoExplainSelection, type AutoExplanationWatcher } from './autoEx
 import { confirmDestructive } from '../utils/confirmDestructive';
 import { IdentityWriteGate } from './identityWriteGate';
 import { blockContinuityIdentity, unitNamespace } from './cacheIdentity';
+import { providerDisplayName } from '../translation/providers/providerName';
 
 const MODULE = 'readerSession';
 
@@ -609,7 +610,7 @@ export class ReaderSession {
 			void this.configuredProviderChoices().then(choices => {
 				this.pane?.setProviderChoices(choices, getPref<string>('provider', 'bing-free'));
 			}).catch(() => {/* 保留占位清单 */});
-			this.pane.setProviderInfo(getProvider(providerId).displayName, providerId);
+			this.pane.setProviderInfo(providerDisplayName(getProvider(providerId)), providerId);
 			const prefSource = getPref<string>('sourceLanguage', 'auto');
 			const prefTarget = getPref<string>('targetLanguage', 'auto');
 			this.pane.setLanguageCodes(prefSource, prefTarget);
@@ -751,7 +752,7 @@ export class ReaderSession {
 							// pref 已经变了,这里只把面板头部同步到新配置。
 							const pid = getPref<string>('provider', 'bing-free');
 							try {
-								this.pane?.setProviderInfo(getProvider(pid).displayName, pid);
+								this.pane?.setProviderInfo(providerDisplayName(getProvider(pid)), pid);
 							}
 							catch { /* 未知 provider id: 面板标签保持原样 */ }
 							const src = getPref<string>('sourceLanguage', 'auto');
@@ -1178,11 +1179,11 @@ export class ReaderSession {
 			writeUnit: async (key, translations) => {
 				if (!this.identityWriteGate.writesAllowed) return; // 5.2 (D-01): settings changed mid-flight
 				const parts = await this.segmentContext(0);
-				if (!parts) throw new PaperMirrorError('CACHE_CORRUPT', '完整源句译文未能持久保存，请重试。', { retryable: true });
+				if (!parts) throw new PaperMirrorError('CACHE_CORRUPT', getString('papermirror-error-unit-not-saved'), { retryable: true });
 				const encoded = JSON.stringify(translations);
 				await cacheManager.writeSegments(parts, [{ hash: key, translatedText: encoded }]);
 				const persisted = (await cacheManager.readSegments(parts, [key])).get(key);
-				if (persisted !== encoded) throw new PaperMirrorError('CACHE_CORRUPT', '完整源句译文未能持久保存，请重试。', { retryable: true });
+				if (persisted !== encoded) throw new PaperMirrorError('CACHE_CORRUPT', getString('papermirror-error-unit-not-saved'), { retryable: true });
 			}
 		});
 	}
@@ -1806,7 +1807,7 @@ export class ReaderSession {
 			&& !this.scannedNoticeShown.has(pageIndex)
 		) {
 			this.scannedNoticeShown.add(pageIndex);
-			this.flashNotice(`第 ${pageIndex + 1} 页未检测到可翻译文本(纯图或扫描页),已保留原样`);
+			this.flashNotice(getString('papermirror-notice-no-text', { page: pageIndex + 1 }));
 		}
 		// 增量显示 (2.7.10): 途中也可以重建 —— 已到的块画译文,没到的保持原文。
 		// 但半成品页**不**做压缩重试、不报排版统计、不弹排版失败提示: 那些都是
@@ -1858,7 +1859,7 @@ export class ReaderSession {
 				// 提示,一页确定性失败就要连刷三条。
 				if (!this.strictFailNoticeShown.has(pageIndex)) {
 					this.strictFailNoticeShown.add(pageIndex);
-					this.flashNotice(`第 ${pageIndex + 1} 页排版失败,已保留原文(可刷新本页重试)`);
+					this.flashNotice(getString('papermirror-notice-layout-failed', { page: pageIndex + 1 }));
 				}
 			}
 			if (built) {
@@ -1973,12 +1974,12 @@ export class ReaderSession {
 					return;
 				}
 				node.classList.add('pm-retranslating');
-				this.flashNotice('正在重译此段…');
+				this.flashNotice(getString('papermirror-notice-retranslating-block'));
 				void this.manager.retranslateBlock(pageIndex, id).then((ok) => {
 					node.classList.remove('pm-retranslating');
 					// Neutral failure text: a scroll-cancel and a rejected response
 					// look the same from here — don't claim a reason we don't know.
-					this.flashNotice(ok ? '此段已重译' : '此段重译未完成,可再试或换服务商');
+					this.flashNotice(ok ? getString('papermirror-notice-block-retranslated') : getString('papermirror-notice-block-retranslate-incomplete'));
 				});
 			});
 		}
@@ -2214,7 +2215,7 @@ export class ReaderSession {
 
 	/** 5.0: a rotated table is kept original by policy — say so instead of silently skipping it. */
 	private pageNote(pageIndex: number): { note?: string } {
-		return this.extractor.hasRotatedTable(pageIndex) ? { note: ROTATED_TABLE_NOTE } : {};
+		return this.extractor.hasRotatedTable(pageIndex) ? { note: rotatedTableNote() } : {};
 	}
 
 	/** reportPlacement 拆出: 终版几何安全复核(违例块回退或保留原文),必须先于取数。 */
@@ -2372,7 +2373,7 @@ export class ReaderSession {
 			const item = adapter.getReaderItem(this.reader);
 			const filePath = item ? await (item as unknown as { getFilePathAsync(): Promise<string | false> }).getFilePathAsync() : null;
 			if (!item || !filePath) {
-				this.pushExport('failed', { message: `${getString('papermirror-export-failed')}: 找不到 PDF 附件文件` });
+				this.pushExport('failed', { message: `${getString('papermirror-export-failed')}: ${getString('papermirror-error-pdf-missing')}` });
 				return;
 			}
 			const bytes = new Uint8Array(await IOUtils.read(String(filePath)));
@@ -2410,7 +2411,11 @@ export class ReaderSession {
 					catch { /* 权限收紧尽力而为 */ }
 					await (Zotero as unknown as {
 						Attachments: { importFromFile(options: { file: string; parentItemID?: number; title?: string }): Promise<unknown> };
-					}).Attachments.importFromFile({ file: tmp, parentItemID: parentID, title: suffix === 'mono' ? `${stem} (译文)` : `${stem} (双语对照)` });
+					}).Attachments.importFromFile({
+						file: tmp,
+						parentItemID: parentID,
+						title: getString(suffix === 'mono' ? 'papermirror-attachment-mono' : 'papermirror-attachment-bilingual', { name: stem })
+					});
 				}
 				finally {
 					// A failed write/import can still leave a complete private PDF.
@@ -2482,7 +2487,7 @@ export class ReaderSession {
 		}
 		const count = adapter.getPageCount(this.reader);
 		if (count <= 0) {
-			throw new PaperMirrorError('EXTRACTION_FAILED', '无法确定页数。', { retryable: false });
+			throw new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-page-count'), { retryable: false });
 		}
 		const pages = new Map<number, PageTranslationData>();
 		for (let p = 0; p < count; p++) {
@@ -2494,13 +2499,13 @@ export class ReaderSession {
 			report((p + 1) / count * 70);
 		}
 		if (!pages.size) {
-			throw new PaperMirrorError('EXTRACTION_FAILED', '没有任何页面翻译成功。', { retryable: true });
+			throw new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-no-page-translated'), { retryable: true });
 		}
 		const built = await buildTranslatedPdf(sourceBytes, pages, { dual: true, onProgress: (done, total) => report(70 + (done / total) * 28) });
 		if (built.keptOriginal > 0) {
 			// LO-1 (2.2.8): 放不下的块保留原文,不再涂白截断丢正文。
 			logger.info(MODULE, `${built.keptOriginal} block(s) kept original in exported PDF (translation would not fit)`);
-			this.flashNotice(`导出完成:${built.keptOriginal} 段译文放不下原区域,已保留原文(内容零丢失)`);
+			this.flashNotice(getString('papermirror-notice-pdf-kept', { kept: built.keptOriginal }));
 		}
 		return { monoBytes: built.monoBytes, dualBytes: built.dualBytes };
 	}
@@ -2572,7 +2577,7 @@ export class ReaderSession {
 				current: getPref<string>('provider', 'bing-free')
 			})
 		);
-		return all.filter(p => ids.has(p.id)).map(p => ({ id: p.id, displayName: p.displayName }));
+		return all.filter(p => ids.has(p.id)).map(p => ({ id: p.id, displayName: providerDisplayName(p) }));
 	}
 
 	private async configuredProviderChoices(): Promise<{ id: string; displayName: string }[]> {
@@ -2588,7 +2593,7 @@ export class ReaderSession {
 			// overrides from the previous engine must not leak into the new one.
 			setPref('apiBaseURL', '');
 			setPref('model', '');
-			this.pane?.setProviderInfo(getProvider(providerId).displayName, providerId);
+			this.pane?.setProviderInfo(providerDisplayName(getProvider(providerId)), providerId);
 		});
 	}
 
@@ -2704,13 +2709,7 @@ export class ReaderSession {
 		// not deleted, but no segment is taken from it for this document. A prompt
 		// that cannot be shown no longer means yes.
 		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
-		if (
-			confirmDestructive(
-				win,
-				'清缓存重译全文',
-				'将清除本文档的页面缓存,并对每一段重新请求翻译(不复用已有的段落译文),现有译文会被新译文替换。确定继续?'
-			)
-		) {
+		if (confirmDestructive(win, getString('papermirror-confirm-retranslate-title'), getString('papermirror-confirm-retranslate'))) {
 			void this.retranslateAll();
 		}
 	}
@@ -3137,7 +3136,11 @@ export class ReaderSession {
 			// 静默吞掉 —— 2.8.10 真机上"点了 Save 却毫无反应"就有它一份。
 			// 导出可以失败,但**不能没有回音**。
 			logger.warn(MODULE, 'export failed outside the write loop', e);
-			this.flashNotice(`导出失败(${e instanceof ExportStageError ? stageLabel(e.stage) : '未知阶段'})`);
+			this.flashNotice(
+				getString('papermirror-notice-export-failed-stage', {
+					stage: e instanceof ExportStageError ? stageLabel(e.stage) : getString('papermirror-export-stage-unknown')
+				})
+			);
 		}
 	}
 
@@ -3155,7 +3158,7 @@ export class ReaderSession {
 		}
 		catch (e) {
 			logger.warn(MODULE, 'export could not be prepared', e);
-			this.flashNotice('导出失败(准备阶段):没有可导出的翻译会话');
+			this.flashNotice(getString('papermirror-notice-export-no-session'));
 			return;
 		}
 		const fileName = exportFileName({ kind, version, at: source.generatedAt });
@@ -3165,11 +3168,11 @@ export class ReaderSession {
 		}
 
 		const total = source.scope.length;
-		this.flashNotice(`正在导出${total} 页…`);
+		this.flashNotice(getString('papermirror-notice-exporting', { total }));
 		source.onProgress = (done, all) => {
 			// 每页都刷会把提示刷成噪音;整十页与最后一页足够看出在动。
 			if (done === all || done % 10 === 0) {
-				this.flashNotice(`正在导出:第 ${done} / ${all} 页`);
+				this.flashNotice(getString('papermirror-notice-exporting-progress', { done, all }));
 			}
 		};
 		const sink = new FileJsonlSink(target);
@@ -3178,24 +3181,24 @@ export class ReaderSession {
 			const result = kind === 'corpus'
 				? await writeCorpusJsonl(sink, source as CorpusExportSource)
 				: await writeDiagnosticsJsonl(sink, source as DiagnosticsExportSource);
-			const missing = result.pageReadFailures ? `,其中 ${result.pageReadFailures} 页读取失败(文件里已逐页标注)` : '';
+			const missing = result.pageReadFailures ? getString('papermirror-notice-exported-read-failures', { count: result.pageReadFailures }) : '';
 			const withheld = kind === 'corpus' && (result as CorpusExportResult).translationsWithheld
-				? `,${(result as CorpusExportResult).translationsWithheld} 页因结构不匹配未附译文`
+				? getString('papermirror-notice-exported-withheld', { count: (result as CorpusExportResult).translationsWithheld })
 				: '';
 			const shown = revealFile(target, this.revealFn());
 			this.flashNotice(
-				`已导出 ${result.pagesWritten} 页${missing}${withheld}`
+				`${getString('papermirror-notice-exported', { pages: result.pagesWritten })}${missing}${withheld}`
 					+ (shown ? '' : ` —— ${target}`)
-					+ (kind === 'corpus' ? ';文件含原文与译文,分享前请确认可公开' : '')
+					+ (kind === 'corpus' ? getString('papermirror-notice-exported-corpus-warning') : '')
 			);
 			logger.info(MODULE, `export written: ${result.linesWritten} lines`);
 		}
 		catch (e) {
 			// 失败绝不提示成功,并且必须说得出卡在哪一步。
-			const stage = e instanceof ExportStageError ? stageLabel(e.stage) : '未知阶段';
+			const stage = e instanceof ExportStageError ? stageLabel(e.stage) : getString('papermirror-export-stage-unknown');
 			await sink.discardPartial();
 			logger.warn(MODULE, `export failed at ${stage}`, e);
-			this.flashNotice(`导出失败(${stage})—— 未生成完整文件`);
+			this.flashNotice(getString('papermirror-notice-export-failed-incomplete', { stage }));
 		}
 	}
 
@@ -3204,11 +3207,11 @@ export class ReaderSession {
 		const prompt = (Services as unknown as { prompt?: { confirm(parent: unknown, title: string, text: string): boolean } }).prompt;
 		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
 		if (!prompt?.confirm) {
-			this.flashNotice('无法弹出确认对话框,已取消语料导出(该文件含原文与译文)');
+			this.flashNotice(getString('papermirror-notice-corpus-no-dialog'));
 			return false;
 		}
 		try {
-			return prompt.confirm(win, '导出翻译语料', '文件包含当前文档已处理页面的原文、译文和布局数据。分享前请确认你有权提供这些内容;不会导出 API 密钥。');
+			return prompt.confirm(win, getString('papermirror-confirm-corpus-title'), getString('papermirror-confirm-corpus'));
 		}
 		catch {
 			return false;
@@ -3233,10 +3236,11 @@ export class ReaderSession {
 		})();
 		const target = await pickSavePath(fileName, {
 			defaultDir: fallbackDir,
-			createPicker: (name) => this.createSavePicker(name, kind === 'corpus' ? '保存翻译语料' : '保存诊断文件', win)
+			createPicker: (name) =>
+				this.createSavePicker(name, getString(kind === 'corpus' ? 'papermirror-save-corpus-title' : 'papermirror-save-diagnostics-title'), win)
 		});
 		if (target.kind === 'cancelled') {
-			this.flashNotice('已取消');
+			this.flashNotice(getString('papermirror-notice-cancelled'));
 			return null;
 		}
 		if (target.kind === 'picked') {
@@ -3245,26 +3249,30 @@ export class ReaderSession {
 		if (target.kind === 'no-path') {
 			// 对话框开出来过 —— 不能再问"无法打开保存对话框",也不能说"用户取消了"。
 			logger.warn(MODULE, `save dialog gave no path: ${target.reason ?? 'unknown'}`);
-			this.flashNotice('没有拿到保存位置,已取消');
+			this.flashNotice(getString('papermirror-notice-no-save-location'));
 			return null;
 		}
 		// —— 对话框不可用: 先问,同意才写。
 		logger.warn(MODULE, `save dialog unavailable: ${target.reason ?? 'unknown'}`);
 		if (!target.suggestedDir) {
-			this.flashNotice('无法打开保存对话框,且没有可用的备用目录 —— 已取消');
+			this.flashNotice(getString('papermirror-notice-no-save-dialog'));
 			return null;
 		}
 		const prompt = (Services as unknown as { prompt?: { confirm(parent: unknown, title: string, text: string): boolean } }).prompt;
 		const agreed = ((): boolean => {
 			try {
-				return prompt?.confirm(win, '无法打开保存对话框', `是否改为保存到 ${target.suggestedDir}?`) === true;
+				return prompt?.confirm(
+					win,
+					getString('papermirror-confirm-no-save-dialog-title'),
+					getString('papermirror-confirm-no-save-dialog', { dir: target.suggestedDir })
+				) === true;
 			}
 			catch {
 				return false;
 			}
 		})();
 		if (!agreed) {
-			this.flashNotice('已取消');
+			this.flashNotice(getString('papermirror-notice-cancelled'));
 			return null;
 		}
 		return uniquePathIn(target.suggestedDir, fileName);
@@ -3602,7 +3610,7 @@ export class ReaderSession {
 			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(
 				JSON.stringify(payload, null, 2)
 			);
-			this.flashNotice('诊断已复制(仅脱敏指标;不含原文、译文与密钥)');
+			this.flashNotice(getString('papermirror-notice-diagnostics-copied'));
 		}
 		catch (e) {
 			logger.warn(MODULE, 'diagnostics copy failed', e);
@@ -3621,7 +3629,7 @@ export class ReaderSession {
 		try {
 			const corpus = this.layoutCorpus();
 			if (!corpus) {
-				this.flashNotice('当前页没有可导出的文本层语料');
+				this.flashNotice(getString('papermirror-notice-no-corpus'));
 				return;
 			}
 			const payload = {
@@ -3633,7 +3641,7 @@ export class ReaderSession {
 			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(
 				JSON.stringify(payload, null, 2)
 			);
-			this.flashNotice('语料已复制 —— 含本页原文,分享前请确认可公开');
+			this.flashNotice(getString('papermirror-notice-corpus-copied'));
 		}
 		catch (e) {
 			logger.warn(MODULE, 'corpus copy failed', e);
@@ -3652,7 +3660,7 @@ export class ReaderSession {
 		try {
 			const tsv = terms.map(t => `${t.source}\t${t.target}`).join('\n');
 			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(tsv);
-			this.flashNotice(`已复制 ${terms.length} 条术语对照(TSV)`);
+			this.flashNotice(getString('papermirror-notice-terms-copied', { count: terms.length }));
 		}
 		catch (e) {
 			logger.warn(MODULE, 'term table copy failed', e);
@@ -3670,7 +3678,7 @@ export class ReaderSession {
 	private previewSaveLearnedTerms(): void {
 		const terms = this.manager?.learnedTerms() ?? [];
 		if (!terms.length) {
-			this.flashNotice('本篇尚未学得术语对(翻译几页后再试)');
+			this.flashNotice(getString('papermirror-notice-no-terms'));
 			return;
 		}
 		const existingJson = getPref<string>('glossaryGlobal', '[]');
@@ -3699,26 +3707,32 @@ export class ReaderSession {
 			// 全部已在词汇表 → 提供撤销上次保存(若有)。
 			if (this.glossaryUndo && prompt?.confirm) {
 				const undo = this.glossaryUndo;
-				if (prompt.confirm(win, '术语已全部在词汇表中', `本篇学得的 ${terms.length} 条术语已全部在词汇表中。撤销上次保存的 ${undo.added} 条?`)) {
+				if (
+					prompt.confirm(
+						win,
+						getString('papermirror-confirm-terms-undo-title'),
+						getString('papermirror-confirm-terms-undo', { count: terms.length, added: undo.added })
+					)
+				) {
 					setPref('glossaryGlobal', undo.json);
 					this.glossaryUndo = null;
-					this.flashNotice(`已撤销上次保存的 ${undo.added} 条术语`);
+					this.flashNotice(getString('papermirror-notice-terms-undone', { added: undo.added }));
 				}
 			}
 			else {
-				this.flashNotice(`本篇学得的 ${terms.length} 条术语已全部在词汇表中(设置 → 词汇表可编辑)`);
+				this.flashNotice(getString('papermirror-notice-terms-all-present', { count: terms.length }));
 			}
 			return;
 		}
 		const PREVIEW_MAX = 12;
 		const previewLines = fresh.slice(0, PREVIEW_MAX).map(t => `${t.source} → ${t.target}`);
 		if (fresh.length > PREVIEW_MAX) {
-			previewLines.push(`…等共 ${fresh.length} 条`);
+			previewLines.push(getString('papermirror-terms-more', { count: fresh.length }));
 		}
-		const text = `本篇新学得 ${fresh.length} 条术语(已与词汇表现有 ${existing.length} 条去重):\n\n`
+		const text = `${getString('papermirror-terms-preview-head', { fresh: fresh.length, existing: existing.length })}\n\n`
 			+ previewLines.join('\n')
-			+ '\n\n保存为「参考」术语(不强制模型);可在设置 → 词汇表中编辑,再点一次「术语」可撤销。'
-			+ '\n注意:词汇表变化会使本篇已缓存译文在下次打开时按新术语重译。';
+			+ `\n\n${getString('papermirror-terms-preview-foot')}`
+			+ `\n${getString('papermirror-terms-preview-note')}`;
 		let choice = 0; // 0=保存 1=仅复制TSV 2=取消
 		try {
 			if (prompt?.confirmEx) {
@@ -3726,18 +3740,18 @@ export class ReaderSession {
 				const IS_STRING = 127;
 				choice = prompt.confirmEx(
 					win,
-					'保存术语到词汇表',
+					getString('papermirror-terms-dialog-title'),
 					text,
 					IS_STRING | (IS_STRING << 8) | (IS_STRING << 16),
-					'保存到词汇表',
-					'仅复制 TSV',
-					'取消',
+					getString('papermirror-terms-save'),
+					getString('papermirror-terms-copy-tsv'),
+					getString('papermirror-cancel'),
 					null,
 					{ value: false }
 				);
 			}
 			else if (prompt?.confirm) {
-				choice = prompt.confirm(win, '保存术语到词汇表', text) ? 0 : 2;
+				choice = prompt.confirm(win, getString('papermirror-terms-dialog-title'), text) ? 0 : 2;
 			}
 		}
 		catch {
@@ -3753,7 +3767,7 @@ export class ReaderSession {
 		this.glossaryUndo = { json: existingJson, added: fresh.length };
 		const merged = [...existing, ...fresh.map(t => ({ source: t.source, target: t.target, mode: 'suggested' as const }))];
 		setPref('glossaryGlobal', serializeGlossary(merged));
-		this.flashNotice(`已保存 ${fresh.length} 条术语到词汇表(设置中可编辑;再点「术语」可撤销)`);
+		this.flashNotice(getString('papermirror-notice-terms-saved', { count: fresh.length }));
 	}
 
 	/**

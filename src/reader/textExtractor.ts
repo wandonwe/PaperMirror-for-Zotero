@@ -35,6 +35,7 @@ import * as adapter from './zoteroReaderAdapter';
 import type { ReaderLike } from './zoteroReaderAdapter';
 import { validatePageIR, type PageParser } from '../ir/documentIR';
 import { normalizeItems } from './pageOrigin';
+import { getString } from '../utils/l10n';
 
 const MODULE = 'textExtractor';
 
@@ -691,7 +692,9 @@ export class TextExtractor implements PageParser {
 		// 重试。真机 19 页里有 6 页栽在这上面 —— 而导出时那几页重解析出了
 		// 12–14 个块、约 200 个 span,证明文字一直都在。
 		if (!adapter.textLayerExists(this.reader, pageIndex)) {
-			throw new PaperMirrorError('EXTRACTION_FAILED', `第 ${pageIndex + 1} 页的文字层尚未渲染,稍后重试。`, { retryable: true });
+			throw new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-text-layer-not-rendered', { page: pageIndex + 1 }), {
+				retryable: true
+			});
 		}
 		if (await this.documentHasText(pageIndex)) {
 			this.pathByPage.set(pageIndex, 'empty');

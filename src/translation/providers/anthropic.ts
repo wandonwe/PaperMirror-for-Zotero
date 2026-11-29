@@ -10,6 +10,7 @@ import { parsePlainResponse, validateResponse } from '../responseValidator';
 import { requestJSON } from './httpClient';
 import type { TranslateOptions, TranslationProvider } from './types';
 import { anthropicMessagesURL } from './urls';
+import { getString } from '../../utils/l10n';
 
 const DEFAULT_BASE = 'https://api.anthropic.com';
 // claude-sonnet-5-5 is the current Sonnet — balanced quality/latency for
@@ -56,7 +57,7 @@ export function advancedBody(settings: ProviderSettings, defaultMax: number): Re
 	const model = (settings.model || DEFAULT_MODEL).trim();
 	if (ADAPTIVE_MODEL.test(model)) {
 		if (typeof settings.temperature === 'number' && settings.temperature !== 1) {
-			throw new PaperMirrorError('UNKNOWN', '当前 Claude 模型不支持自定义温度，请清除高级设置中的温度。');
+			throw new PaperMirrorError('UNKNOWN', getString('papermirror-error-claude-temperature'));
 		}
 		const r = settings.reasoning || '';
 		const off = !r || r === 'disabled';

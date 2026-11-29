@@ -27,6 +27,8 @@ export interface CatalogModel {
 	id: string;
 	/** Optional friendly label; falls back to the id. */
 	label?: string;
+	/** Free tier; the picker adds a localized "(free)". */
+	free?: boolean;
 	/** Which section of the picker this model sits in. */
 	group: ModelGroup;
 	/** The single recommended default (first one wins). */
@@ -130,7 +132,7 @@ export const MODEL_CATALOG: Record<string, ProviderCatalogEntry> = {
 			{ id: 'glm-5.3', group: 'recommended', recommended: true },
 			{ id: 'glm-5.3-flashx', group: 'fast' },
 			{ id: 'glm-5.3-flash', group: 'fast' },
-			{ id: 'glm-4.7-flash', group: 'fast', label: 'glm-4.7-flash(免费)' },
+			{ id: 'glm-4.7-flash', group: 'fast', free: true },
 			{ id: 'glm-5.2', group: 'legacy' },
 			{ id: 'glm-4.7', group: 'legacy' },
 			{ id: 'glm-4.5-air', group: 'legacy' }

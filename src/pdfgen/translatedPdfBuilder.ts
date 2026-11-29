@@ -34,6 +34,7 @@ import * as logger from '../utils/logger';
 import { layoutBlock } from './textWrap';
 import { stripStyleMarkers } from '../reader/styleRuns';
 import { hasLegacyStatSymbols, repairLegacyStatSymbols } from './legacyPdfSymbols';
+import { getString } from '../utils/l10n';
 
 const MODULE = 'translatedPdfBuilder';
 
@@ -51,7 +52,7 @@ async function loadFontBytes(): Promise<Uint8Array> {
 		return fontBytesCache;
 	}
 	if (!fontURL) {
-		throw new PaperMirrorError('UNKNOWN', '内置字体未初始化。', { retryable: false });
+		throw new PaperMirrorError('UNKNOWN', getString('papermirror-error-font-not-ready'), { retryable: false });
 	}
 	// 双通道加载 (2.3.8): rootURI 可能是 file:// 或 jar:file://…!/ —— Zotero.HTTP
 	// 对非 http(s) URL 的行为随版本有差异,失败就换 fetch 再试一条,两条都失败
@@ -78,7 +79,9 @@ async function loadFontBytes(): Promise<Uint8Array> {
 		}
 	}
 	if (!buffer || buffer.byteLength < 1000) {
-		throw new PaperMirrorError('UNKNOWN', `内置字体加载失败 (${fontURL})${lastError ? ` — ${lastError}` : ''}。`, { retryable: false });
+		throw new PaperMirrorError('UNKNOWN', getString('papermirror-error-font-load', { url: fontURL, detail: lastError ? ` — ${lastError}` : '' }), {
+			retryable: false
+		});
 	}
 	fontBytesCache = new Uint8Array(buffer);
 	return fontBytesCache;

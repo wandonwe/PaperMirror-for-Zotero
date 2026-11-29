@@ -5,6 +5,7 @@
 
 import * as logger from '../utils/logger';
 import { stripStyleMarkers } from '../reader/styleRuns';
+import { getString } from '../utils/l10n';
 
 const MODULE = 'noteService';
 
@@ -29,7 +30,7 @@ export function buildNoteHTML(payload: NotePayload): string {
 		`<p>${escapeHTML(payload.originalText)}</p>`,
 		'</blockquote>',
 		`<p>${escapeHTML(stripStyleMarkers(payload.translatedText))}</p>`,
-		`<p>来源 / Source: ${source}, 第 ${payload.pageNumber} 页 / p. ${payload.pageNumber}</p>`
+		`<p>${getString('papermirror-note-source', { source, page: payload.pageNumber })}</p>`
 	].join('\n');
 }
 
@@ -76,7 +77,7 @@ export function buildExplanationNoteHTML(payload: ExplanationNotePayload): strin
 		}
 		parts.push(`<p>${escapeHTML(section.text)}</p>`);
 	}
-	parts.push(`<p>来源 / Source: ${source}, 第 ${payload.pageNumber} 页 / p. ${payload.pageNumber}</p>`);
+	parts.push(`<p>${getString('papermirror-note-source', { source, page: payload.pageNumber })}</p>`);
 	return parts.join('\n');
 }
 

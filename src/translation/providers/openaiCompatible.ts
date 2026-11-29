@@ -25,6 +25,7 @@ import {
 	markTemperatureUnsupported,
 	temperatureUnsupported
 } from './advancedParams';
+import { getString } from '../../utils/l10n';
 
 export interface OpenAICompatibleConfig {
 	id: string;
@@ -144,9 +145,7 @@ export function createOpenAICompatibleProvider(config: OpenAICompatibleConfig): 
 						// 被误标成"模型名被拒"的原始 JSON (1.3.1)。
 						throw new PaperMirrorError(
 							'UNKNOWN',
-							`当前模型不接受你在高级设置中显式设置的温度 (temperature)。`
-								+ `请在 PaperMirror 设置 → 高级 中清空温度(使用模型默认值)后重试。`
-								+ ` 原始错误: ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}`,
+							getString('papermirror-error-temperature-rejected', { detail: (e instanceof Error ? e.message : String(e)).slice(0, 160) }),
 							{ httpStatus: 400, retryable: false, cause: e }
 						);
 					}

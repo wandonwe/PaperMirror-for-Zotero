@@ -14,6 +14,7 @@
  *   translation complete and unabridged in a side pane.
  */
 
+import { appIconCss, createAppIcons } from '../ui/appIcon';
 import { createBrandMark } from '../ui/brandMark';
 import { getString } from '../utils/l10n';
 import { getPref, setPref } from '../utils/prefs';
@@ -75,7 +76,7 @@ const SWITCH_CSS = `
 .${BUTTON_CLASS}:hover {
 	background: var(--fill-quinary, rgba(0, 0, 0, .07));
 }
-/* The glyph takes the text colour; pressed state is a ring + tint. */
+/* The icon carries its own colours; pressed state is a ring + tint. */
 .${BUTTON_CLASS}[aria-pressed="true"] {
 	background: rgba(111, 108, 232, .16);
 	border-color: #6f6ce8;
@@ -169,6 +170,8 @@ const SWITCH_CSS = `
 	margin: 4px 2px;
 	background: var(--fill-quinary, rgba(0, 0, 0, .14));
 }
+/* The app icon: light and dark appearances, one shown per theme. */
+${appIconCss(`.${BUTTON_CLASS}`)}
 `;
 
 export class ReaderToolbarController {
@@ -248,11 +251,18 @@ export class ReaderToolbarController {
 	}
 
 	/**
-	 * The 对照翻译 icon — the monochrome toolbar glyph (src/ui/brandMark.ts,
-	 * shared with the pane), in the toolbar's own text colour.
+	 * The 对照翻译 icon — the PaperMirror app icon (A + 文) in its light or dark
+	 * appearance, following the system / Zotero theme (src/ui/appIcon.ts). If
+	 * the SVGs cannot be parsed, the monochrome glyph stands in.
 	 */
 	private static appendCompareIcon(doc: Document, button: HTMLElement): void {
-		button.appendChild(createBrandMark(doc));
+		const icons = createAppIcons(doc, 'pm-cmp');
+		if (icons.length) {
+			for (const icon of icons) button.appendChild(icon);
+		}
+		else {
+			button.appendChild(createBrandMark(doc));
+		}
 	}
 
 	/**

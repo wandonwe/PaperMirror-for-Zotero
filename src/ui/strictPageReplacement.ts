@@ -52,6 +52,7 @@ import { parseStyledSegments } from '../reader/styleRuns';
 import { inkFor, localPaper, pixelBox, rectToPixels, samplePaper, type PixelBox } from './translatedPageView';
 import { bodyAnchorPt, parseFactor } from './pageLayout';
 import { getPref } from '../utils/prefs';
+import { getString } from '../utils/l10n';
 
 const MODULE = 'strictPageReplacement';
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -1253,7 +1254,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		fillStyled(node, translationOf(block.id)!); // SAFE: text nodes + b/i elements, never innerHTML
 		// 单段操作提示 (2.3.3, 第四批 item5 · WF-6): 悬停既看原文,也自然发现
 		// 双击解析 / 右键单段重译这两个隐藏交互。
-		node.title = `${block.sourceText}\n\n双击:解析此段 · 右键:重译此段`;
+		node.title = `${block.sourceText}\n\n${getString('papermirror-block-tip')}`;
 		textLayer.appendChild(node);
 		// The block's own original leading: the median gap between successive
 		// source line tops, relative to the font. One-line blocks (headings)

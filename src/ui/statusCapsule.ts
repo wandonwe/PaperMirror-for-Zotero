@@ -17,6 +17,7 @@
  * Pure DOM + a tiny state machine; the host (overlay vs pane) only supplies the
  * document and the container to mount into, so both surfaces look identical.
  */
+import { getString } from '../utils/l10n';
 
 export type OverlayPhase = 'idle' | 'translating' | 'laying-out' | 'done' | 'partial' | 'failed' | 'cancelled' | 'notice';
 
@@ -47,7 +48,10 @@ export interface OverlayProgress {
 }
 
 /** 5.0: the remark for a page whose rotated table is kept in the source language. */
-export const ROTATED_TABLE_NOTE = '旋转排版的表格保留原文';
+/** Capsule note for a page whose rotated table keeps the original (localized at call time). */
+export function rotatedTableNote(): string {
+	return getString('papermirror-capsule-rotated-table');
+}
 
 /** Resting state must retain placement failures after an active task disappears. */
 export function idleProgressFor(
@@ -289,8 +293,8 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 	if (m.task === 'export') {
 		return exportStateFor(m);
 	}
-	const pagePos = `第 ${m.currentPage} / ${m.totalPages} 页`;
-	const counts = `翻译 ${m.segTranslated}/${m.segTotal} 段 · 排版 ${m.segPlaced}/${m.segTotal} 段`;
+	const pagePos = getString('papermirror-capsule-page-pos', { page: m.currentPage, total: m.totalPages });
+	const counts = getString('papermirror-capsule-counts', { translated: m.segTranslated, placed: m.segPlaced, total: m.segTotal });
 	// Combined progress across BOTH halves of the work — translation is the
 	// first 50%, placement the second — so the ring climbs 0→100% smoothly and
 	// never resets to 0% when a fully-translated page enters the layout phase.
@@ -303,8 +307,8 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 			// invites 刷新本页. No auto-hide, no right-hand action. (segTranslated
 			// is used as a 0/1 "page already translated" flag by idleCapsuleState.)
 			return m.segTranslated > 0
-				? { phase: m.phase, glyph: 'check', fraction: 1, main: '本页翻译已完成', ...(m.note ? { sub: m.note } : {}) }
-				: { phase: m.phase, glyph: 'refresh', fraction: null, main: '点击圆环翻译本页' };
+				? { phase: m.phase, glyph: 'check', fraction: 1, main: getString('papermirror-capsule-page-done'), ...(m.note ? { sub: m.note } : {}) }
+				: { phase: m.phase, glyph: 'refresh', fraction: null, main: getString('papermirror-capsule-click-ring') };
 		case 'translating':
 			// True stage text (audit: "不能从开始到结束都显示正在翻译"):
 			// no blocks yet = the PDF is still being READ; with blocks = 翻译中,
@@ -314,11 +318,13 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 				glyph: 'ring',
 				indeterminate: m.segTotal <= 0,
 				fraction: combined,
-				main: m.segTotal > 0 ? `正在翻译 ${pagePos}` : `正在读取 ${pagePos}`,
-				sub: m.segTotal > 0 ? counts : '正在读取页面文字',
+				main: m.segTotal > 0
+					? getString('papermirror-capsule-translating', { pos: pagePos })
+					: getString('papermirror-capsule-reading', { pos: pagePos }),
+				sub: m.segTotal > 0 ? counts : getString('papermirror-capsule-reading-text'),
 				// ■ (stop), not a pause glyph — the backend cancels and restarts,
 				// there is no pause/resume.
-				action: { kind: 'cancel', label: '■', title: '停止任务' }
+				action: { kind: 'cancel', label: '■', title: getString('papermirror-capsule-stop') }
 			};
 		case 'laying-out':
 			return {
@@ -329,38 +335,47 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 				// (the audit's "进度环 50% 封顶读数冻结" item).
 				indeterminate: m.segPlaced <= 0,
 				fraction: combined,
-				main: `正在适配 ${pagePos} 排版`,
+				main: getString('papermirror-capsule-fitting', { pos: pagePos }),
 				sub: counts,
-				action: { kind: 'cancel', label: '■', title: '停止任务' }
+				action: { kind: 'cancel', label: '■', title: getString('papermirror-capsule-stop') }
 			};
 		case 'done':
-			return { phase: m.phase, glyph: 'check', fraction: 1, main: `已完成 第 ${m.currentPage} 页`, ...(m.note ? { sub: m.note } : {}), autoHideMs: 2000 };
+			return {
+				phase: m.phase,
+				glyph: 'check',
+				fraction: 1,
+				main: getString('papermirror-capsule-done-page', { page: m.currentPage }),
+				...(m.note ? { sub: m.note } : {}),
+				autoHideMs: 2000
+			};
 		case 'partial':
 			return {
 				phase: m.phase,
 				glyph: 'warn',
 				fraction: combined,
-				main: `第 ${m.currentPage} 页 · ${m.kept} 段保留原文`,
+				main: getString('papermirror-capsule-kept', { page: m.currentPage, kept: m.kept }),
 				sub: m.note ? `${counts} · ${m.note}` : counts,
-				action: { kind: 'view', label: '查看译文', title: '定位保留原文的段落,并在文章流里查看这一页的完整译文' }
+				action: { kind: 'view', label: getString('papermirror-capsule-view'), title: getString('papermirror-capsule-view-tip') }
 			};
 		case 'failed':
 			return {
 				phase: m.phase,
 				glyph: 'error',
 				fraction: null,
-				main: m.message ?? '翻译失败',
+				main: m.message ?? getString('papermirror-capsule-failed'),
 				// Retry re-translates the page, so it is only offered for
 				// translation failures — never for save/copy/open failures.
-				action: m.retryable === false ? { kind: 'close', label: '×', title: '关闭' } : { kind: 'retry', label: '重试', title: '重试翻译' }
+				action: m.retryable === false
+					? { kind: 'close', label: '×', title: getString('papermirror-capsule-close') }
+					: { kind: 'retry', label: getString('papermirror-capsule-retry'), title: getString('papermirror-capsule-retry-tip') }
 			};
 		case 'cancelled':
-			return { phase: m.phase, glyph: 'stop', fraction: null, main: '已停止翻译', autoHideMs: 2600 };
+			return { phase: m.phase, glyph: 'stop', fraction: null, main: getString('papermirror-capsule-stopped'), autoHideMs: 2600 };
 		case 'notice':
 			// Transient success flash — copied / saved / cache cleared. A ✓ over a
 			// full green ring, auto-hides. The single capsule is now the ONLY
 			// notification surface; there is no separate bottom toast.
-			return { phase: m.phase, glyph: 'check', fraction: 1, main: m.message ?? '已完成', autoHideMs: 1900 };
+			return { phase: m.phase, glyph: 'check', fraction: 1, main: m.message ?? getString('papermirror-capsule-done'), autoHideMs: 1900 };
 	}
 }
 
@@ -369,13 +384,25 @@ function exportStateFor(m: OverlayProgress): CapsuleState {
 	const pct = m.segTotal > 0 ? Math.max(0, Math.min(1, m.segPlaced / m.segTotal)) : null;
 	switch (m.phase) {
 		case 'done':
-			return { phase: 'done', glyph: 'check', fraction: 1, main: m.message ?? 'PDF 已导出', autoHideMs: 2200 };
+			return { phase: 'done', glyph: 'check', fraction: 1, main: m.message ?? getString('papermirror-capsule-pdf-done'), autoHideMs: 2200 };
 		case 'failed':
-			return { phase: 'failed', glyph: 'error', fraction: null, main: m.message ?? 'PDF 导出失败', action: { kind: 'close', label: '×', title: '关闭' } };
+			return {
+				phase: 'failed',
+				glyph: 'error',
+				fraction: null,
+				main: m.message ?? getString('papermirror-capsule-pdf-failed'),
+				action: { kind: 'close', label: '×', title: getString('papermirror-capsule-close') }
+			};
 		case 'cancelled':
-			return { phase: 'cancelled', glyph: 'stop', fraction: null, main: '已停止导出', autoHideMs: 2200 };
+			return { phase: 'cancelled', glyph: 'stop', fraction: null, main: getString('papermirror-capsule-pdf-stopped'), autoHideMs: 2200 };
 		default:
-			return { phase: 'translating', glyph: 'ring', indeterminate: pct == null, fraction: pct, main: m.message ?? '正在导出 PDF' };
+			return {
+				phase: 'translating',
+				glyph: 'ring',
+				indeterminate: pct == null,
+				fraction: pct,
+				main: m.message ?? getString('papermirror-capsule-pdf-running')
+			};
 	}
 }
 
@@ -546,7 +573,7 @@ export class StatusCapsule {
 		const refresh = doc.createElement('button');
 		refresh.className = 'pm-ring-refresh';
 		refresh.type = 'button';
-		refresh.title = '重新翻译本页';
+		refresh.title = getString('papermirror-capsule-retranslate-page');
 		// The % text is an independent span so button text-layout quirks across
 		// platforms can never nudge it off the ring's geometric centre.
 		const label = doc.createElement('span');
@@ -563,7 +590,7 @@ export class StatusCapsule {
 		// --- text body = 点击收起 (only present when expanded) ---
 		const body = doc.createElement('div');
 		body.className = 'pm-body';
-		body.title = '点击收起';
+		body.title = getString('papermirror-capsule-collapse');
 		const main = doc.createElement('div');
 		main.className = 'pm-main';
 		const sub = doc.createElement('div');
@@ -623,7 +650,7 @@ export class StatusCapsule {
 		el.setAttribute('data-pm-collapsed', String(collapsed));
 		const shell = el.querySelector('.pm-ring-shell') as HTMLElement | null;
 		if (shell) {
-			shell.title = collapsed ? '展开任务详情' : '';
+			shell.title = collapsed ? getString('papermirror-capsule-expand') : '';
 		}
 	}
 

@@ -31,6 +31,7 @@ import {
 } from '../../src/export/fileSink';
 import { ExportStageError } from '../../src/export/jsonlWriter';
 import { setPluginVersion, pluginVersion } from '../../src/export/pluginVersion';
+import { getString } from '../../src/utils/l10n';
 
 // ---- 平台桩 ------------------------------------------------------------------
 
@@ -264,8 +265,14 @@ test('reveal 不可用或抛错都返回 false —— 不假装成功 (2.8.8 P3)
 	);
 });
 
-test('四个阶段各有中文名 —— 失败提示要说得出卡在哪一步 (2.8.8 P3)', () => {
-	assert.deepEqual(['prepare', 'summary', 'write-page', 'finalize'].map(stageLabel), ['准备', '写入汇总', '写入页面数据', '收尾']);
+test('四个阶段各有名字 —— 失败提示要说得出卡在哪一步 (2.8.8 P3; 5.2.1 按界面语言)', () => {
+	assert.deepEqual(
+		['prepare', 'summary', 'write-page', 'finalize'].map(stageLabel),
+		['papermirror-export-stage-prepare', 'papermirror-export-stage-summary', 'papermirror-export-stage-pages', 'papermirror-export-stage-finish'].map(k =>
+			getString(k)
+		)
+	);
+	assert.equal(new Set(['prepare', 'summary', 'write-page', 'finalize'].map(stageLabel)).size, 4);
 });
 
 // ---- 版本来源 ----------------------------------------------------------------

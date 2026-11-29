@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TranslationManager, type TranslationDeps } from '../../src/translation/translationManager';
 import type { SourceBlock, TranslationRequest, TranslationResponse } from '../../src/types/models';
+import { getString } from '../../src/utils/l10n';
 
 /**
  * P0-2 (2.0.1): 硬性不变量 —— 诊断导出绝不含原文与译文。
@@ -63,7 +64,8 @@ test('语料导出仍然可用,且自我声明含原文', () => {
 	const body = src.slice(start, start + 1400);
 	assert.ok(/this\.layoutCorpus\(\)/.test(body), '语料按钮必须真的导出语料');
 	assert.ok(/CONTAINS SOURCE TEXT/.test(body), '载荷需自带含原文声明');
-	assert.ok(/含本页原文/.test(body), 'toast 需提醒用户含原文');
+	assert.ok(/papermirror-notice-corpus-copied/.test(body), 'toast 需提醒用户含原文');
+	assert.match(getString('papermirror-notice-corpus-copied'), /source text/, 'the notice says it includes source text');
 });
 
 test('token 用量进诊断 (2.7.0, 审核 F-2): 只有数字,按页与总账都在', async () => {

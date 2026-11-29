@@ -1,4 +1,10 @@
-/** Chinese script labels and uppercase language abbreviations for the narrow toolbar. */
+import { getString } from '../utils/l10n';
+
+/**
+ * Short labels for the narrow toolbar. Simplified / Traditional Chinese keep
+ * their script names 简 / 繁 in every UI language (like 日本語 in a language
+ * picker): "ZH" cannot tell the two apart. Only Auto follows the UI language.
+ */
 const LABELS: Record<string, string> = {
 	'en': 'EN',
 	'english': 'EN',
@@ -20,14 +26,20 @@ const LABELS: Record<string, string> = {
 	'es': 'ES',
 	'español': 'ES',
 	'ru': 'RU',
-	'русский': 'RU',
-	'auto': 'AUTO',
-	'自动': 'AUTO',
-	'自動': 'AUTO',
-	'自动检测': 'AUTO',
-	'自動偵測': 'AUTO'
+	'русский': 'RU'
+};
+/** Labels whose short form follows the UI language. */
+const LOCALIZED: Record<string, string> = {
+	'auto': 'papermirror-lang-short-auto',
+	'自动': 'papermirror-lang-short-auto',
+	'自動': 'papermirror-lang-short-auto',
+	'自动检测': 'papermirror-lang-short-auto',
+	'自動偵測': 'papermirror-lang-short-auto',
+	'auto-detect': 'papermirror-lang-short-auto'
 };
 export function shortLangLabel(label: string): string {
 	const text = label.trim();
+	const key = LOCALIZED[text.toLowerCase()] ?? LOCALIZED[text];
+	if (key) return getString(key);
 	return LABELS[text.toLowerCase()] ?? text.toUpperCase();
 }

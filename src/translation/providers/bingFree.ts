@@ -27,6 +27,7 @@ import {
 } from './freeEngineUtils';
 import { requestJSON, requestText, requestTextWithURL } from './httpClient';
 import type { TranslateOptions, TranslationProvider } from './types';
+import { getString } from '../../utils/l10n';
 
 const MODULE = 'bingFree';
 const PAGE_URL = 'https://www.bing.com/translator';
@@ -224,7 +225,7 @@ async function getEdgeToken(timeoutMs: number, signal?: AbortSignal, force = fal
 			// some model does not exist — mapHTTPError's generic 404 text
 			// ("model not found") was actively misleading in this spot.
 			if (e instanceof PaperMirrorError && e.httpStatus === 404) {
-				throw new PaperMirrorError('BAD_RESPONSE', 'Edge 匿名认证端点不可用 (HTTP 404)', { httpStatus: 404, retryable: true });
+				throw new PaperMirrorError('BAD_RESPONSE', getString('papermirror-error-edge-auth'), { httpStatus: 404, retryable: true });
 			}
 			throw e;
 		}).then((text) => {
@@ -382,7 +383,7 @@ async function translateOne(
 	// 内网代理正是为了让论文不出网,代理返回一次 502 就会让同一段原文被 POST
 	// 到微软端点,且 UI 上毫无提示。宁可报错让用户看见,也不能静默出网。
 	if (hasCustomBingBase(settings.apiBaseURL)) {
-		throw combined(`Bing通道: ${scrapeError} ｜ Edge通道: 已跳过(你配置了自定义 Base URL,` + `不会回退到微软官方端点;如需回退请清空该设置)`);
+		throw combined(getString('papermirror-error-bing-custom-base', { error: scrapeError }));
 	}
 	if (Date.now() >= edgeDisabledUntil) {
 		try {
@@ -400,9 +401,9 @@ async function translateOne(
 		}
 	}
 	else {
-		edgeNote = lastEdgeError ? `熔断中, 上次: ${lastEdgeError}` : '熔断中';
+		edgeNote = lastEdgeError ? getString('papermirror-error-edge-breaker-last', { error: lastEdgeError }) : getString('papermirror-error-edge-breaker');
 	}
-	throw combined(`Bing通道: ${scrapeError} ｜ Edge通道: ${edgeNote}`);
+	throw combined(getString('papermirror-error-bing-both', { error: scrapeError, edge: edgeNote }));
 }
 
 async function translateViaScrape(
@@ -455,7 +456,7 @@ async function translateViaScrape(
 		}
 		// 换过主机再来一次仍是空 200 → 这是限流,不是坏响应 (3.1.9)。
 		if (e instanceof PaperMirrorError && e.code === 'BAD_RESPONSE' && /empty body/i.test(e.message)) {
-			throw bingRateLimited(`Bing 静默返回空响应(限流/风控):${e.message}`);
+			throw bingRateLimited(getString('papermirror-error-bing-empty', { error: e.message }));
 		}
 		throw e;
 	}
@@ -552,7 +553,7 @@ async function translateGroup(texts: string[], sl: string, tl: string, settings:
 
 export const bingFreeProvider: TranslationProvider = {
 	id: 'bing-free',
-	displayName: 'Microsoft 微软翻译',
+	displayName: 'Microsoft Translator',
 	defaultBaseURL: API_BASE,
 	defaultModel: '',
 	requiresApiKey: false,

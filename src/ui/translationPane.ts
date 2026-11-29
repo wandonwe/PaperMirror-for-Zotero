@@ -46,6 +46,7 @@ import svgSiliconFlow from './brandIcons/siliconflow.svg';
 import svgGroq from './brandIcons/groq.svg';
 import svgOllama from './brandIcons/ollama.svg';
 import svgOpenRouter from './brandIcons/openrouter.svg';
+import { getString } from '../utils/l10n';
 
 /**
  * id → official SVG source. openai-compatible / custom deliberately have no
@@ -552,22 +553,47 @@ export class TranslationPane {
 	private buildMoreButton(): HTMLElement {
 		let moreChip: HTMLElement;
 		moreChip = this.iconButton(ICON_PATHS.more, this.strings.more, () => {
-			const items: { label: string; checked: boolean; onPick(): void }[] = [
+			const items: { label: string; hint?: string; checked: boolean; onPick(): void }[] = [
 				// 2.10.0: 保存到笔记从常驻按钮下沉到这里。
 				// 2.10.2: 术语回到工具条常驻(与解析并列),不再在这里重复出现 ——
 				// 同一个动作两个入口,菜单会越长越像杂物抽屉。
 				{ label: this.strings.saveNote, checked: false, onPick: () => this.callbacks.onSaveNote() },
-				{ label: '导出译文 PDF(单语 + 对照两份)', checked: false, onPick: () => this.callbacks.onExportPdf() }
+				{
+					label: getString('papermirror-menu-export-pdf'),
+					hint: getString('papermirror-menu-export-pdf-hint'),
+					checked: false,
+					onPick: () => this.callbacks.onExportPdf()
+				}
 			];
 			// 3.1.4 (用户决定): 诊断 / 语料的四个入口全部只在勾选「调试」后显示 ——
 			// 它们是给排障用的,普通阅读时占着菜单只会让人误点导出一堆文件。
 			// (2.8.8 曾把语料导出设为常驻、与调试日志解绑;现在改回统一门控。)
 			if (getPref<boolean>('debugLogging', false)) {
 				items.push(
-					{ label: '导出诊断文件(整篇;不含原文/译文/密钥)', checked: false, onPick: () => this.callbacks.onExportDiagnosticsFile() },
-					{ label: '导出翻译语料(整篇;含原文与译文)', checked: false, onPick: () => this.callbacks.onExportCorpusFile() },
-					{ label: '诊断:复制脱敏指标 + 引擎自检(不含原文/密钥)', checked: false, onPick: () => this.callbacks.onShowDiagnostics() },
-					{ label: '语料:复制本页布局语料(含本页原文)', checked: false, onPick: () => this.callbacks.onCopyCorpus() }
+					{
+						label: getString('papermirror-menu-export-diagnostics'),
+						hint: getString('papermirror-menu-export-diagnostics-hint'),
+						checked: false,
+						onPick: () => this.callbacks.onExportDiagnosticsFile()
+					},
+					{
+						label: getString('papermirror-menu-export-corpus'),
+						hint: getString('papermirror-menu-export-corpus-hint'),
+						checked: false,
+						onPick: () => this.callbacks.onExportCorpusFile()
+					},
+					{
+						label: getString('papermirror-menu-copy-diagnostics'),
+						hint: getString('papermirror-menu-copy-diagnostics-hint'),
+						checked: false,
+						onPick: () => this.callbacks.onShowDiagnostics()
+					},
+					{
+						label: getString('papermirror-menu-copy-corpus'),
+						hint: getString('papermirror-menu-copy-corpus-hint'),
+						checked: false,
+						onPick: () => this.callbacks.onCopyCorpus()
+					}
 				);
 			}
 			this.openBarMenu(moreChip, [{ items }]);
@@ -620,7 +646,7 @@ export class TranslationPane {
 	/** Human label for a language code, for the in-bar menus. */
 	private static langLabel(code: string): string {
 		const MAP: Record<string, string> = {
-			'auto': '自动',
+			'auto': getString('papermirror-lang-auto-short'),
 			'en': 'English',
 			'zh-CN': '简体中文',
 			'zh-TW': '繁體中文',
@@ -650,7 +676,7 @@ export class TranslationPane {
 	 */
 	private openBarMenu(
 		anchor: HTMLElement,
-		sections: { title?: string; items: { badge?: Element; label: string; checked: boolean; onPick(): void }[] }[]
+		sections: { title?: string; items: { badge?: Element; label: string; hint?: string; checked: boolean; onPick(): void }[] }[]
 	): void {
 		if (this.barMenu?.getAttribute('data-pm-anchor') === anchor.className) {
 			this.closeBarMenu();
@@ -672,6 +698,9 @@ export class TranslationPane {
 				row.setAttribute('role', 'menuitemradio');
 				row.setAttribute('tabindex', '0');
 				row.setAttribute('aria-checked', String(item.checked));
+				if (item.hint) {
+					row.setAttribute('title', item.hint);
+				}
 				if (item.badge) {
 					row.appendChild(item.badge);
 				}
@@ -715,17 +744,17 @@ export class TranslationPane {
 		const TARGETS = ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko'];
 		this.openBarMenu(this.languagePill, [
 			{
-				title: '源语言',
+				title: getString('papermirror-menu-source-lang'),
 				items: SOURCES.map(code => ({
-					label: code === 'auto' ? '自动检测' : TranslationPane.langLabel(code),
+					label: code === 'auto' ? getString('papermirror-lang-auto-detect') : TranslationPane.langLabel(code),
 					checked: this.langSource === code,
 					onPick: () => this.callbacks.onPickLanguages(code, this.langTarget)
 				}))
 			},
 			{
-				title: '目标语言',
+				title: getString('papermirror-menu-target-lang'),
 				items: TARGETS.map(code => ({
-					label: code === 'auto' ? '自动（与源语言配对）' : TranslationPane.langLabel(code),
+					label: code === 'auto' ? getString('papermirror-lang-auto-pair') : TranslationPane.langLabel(code),
 					checked: this.langTarget === code,
 					onPick: () => this.callbacks.onPickLanguages(this.langSource, code)
 				}))
@@ -763,7 +792,7 @@ export class TranslationPane {
 		}
 		this.openBarMenu(this.providerPill, [
 			{
-				title: '翻译服务',
+				title: getString('papermirror-menu-provider'),
 				items: this.providerChoices.map(choice => ({
 					badge: this.providerBadge(choice.id),
 					label: choice.displayName,

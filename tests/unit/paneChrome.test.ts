@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { shortLangLabel } from '../../src/ui/barLabels';
+import { getString } from '../../src/utils/l10n';
 
 const read = (p: string): string => readFileSync(join(process.cwd(), p), 'utf8');
 const CSS = (): string => read('src/ui/styles/translationPane.css');
@@ -236,9 +237,11 @@ test('短语言标签:字母文字取两位并大写', () => {
 	assert.notEqual(shortLangLabel('Deutsch'), shortLangLabel('Dansk'));
 });
 
-test('短语言标签:汉字/假名/谚文取首字', () => {
+test('短语言标签:简繁在任何界面语言下都写作 简 / 繁 (5.2.1 用户要求「EN → 简」)', () => {
 	assert.equal(shortLangLabel('简体中文'), '简');
 	assert.equal(shortLangLabel('繁體中文'), '繁');
+	assert.equal(shortLangLabel('zh-CN'), '简', '英文界面(测试里的回退)也是 简,不是 ZH');
+	assert.equal(shortLangLabel('zh-TW'), '繁');
 	assert.equal(shortLangLabel('日本語'), 'JA');
 	assert.equal(shortLangLabel('한국어'), 'KO');
 	// 简繁必须分得开 —— 这正是用户最常切的一对。
@@ -246,7 +249,7 @@ test('短语言标签:汉字/假名/谚文取首字', () => {
 });
 
 test('短语言标签:本来就短的原样返回,空串不炸', () => {
-	assert.equal(shortLangLabel('自动'), 'AUTO');
+	assert.equal(shortLangLabel('自动'), getString('papermirror-lang-short-auto'));
 	assert.equal(shortLangLabel('中文'), 'ZH');
 	assert.equal(shortLangLabel(''), '');
 	assert.equal(shortLangLabel('   '), '');
@@ -278,9 +281,9 @@ test('三个语言包与兜底表条目齐全 (2.10.0)', () => {
 			assert.ok(new RegExp(`^${k} = \\S`, 'm').test(ftl), `${loc} 缺 ${k}`);
 		}
 	}
-	const fallback = read('src/utils/l10n.ts');
+	// 5.2.1: the fallback table is the English locale itself (l10nConsistency521).
 	for (const k of keys) {
-		assert.ok(fallback.includes(`'${k}'`), `兜底表缺 ${k}`);
+		assert.notEqual(getString(k), k, `兜底缺 ${k}`);
 	}
 });
 
@@ -352,7 +355,9 @@ test('切到文章流要把已有页面状态重新喂给面板,而不是留一�
 });
 
 test('language codes including two-letter lowercase codes always display uppercase', () => {
-	for (const [code, label] of [['de', 'DE'], ['ko', 'KO'], ['ja', 'JA'], ['zh-CN', '简'], ['zh-TW', '繁'], ['auto', 'AUTO']]) {
+	for (
+		const [code, label] of [['de', 'DE'], ['ko', 'KO'], ['ja', 'JA'], ['zh-CN', '简'], ['zh-TW', '繁'], ['auto', getString('papermirror-lang-short-auto')]]
+	) {
 		assert.equal(shortLangLabel(code!), label);
 	}
 });

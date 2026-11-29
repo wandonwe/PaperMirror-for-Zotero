@@ -43,7 +43,7 @@ const customEndpointProvider = createOpenAICompatibleProvider({
 const presetProviders: TranslationProvider[] = [
 	createOpenAICompatibleProvider({
 		id: 'deepseek',
-		displayName: 'DeepSeek 深度求索',
+		displayName: 'DeepSeek',
 		defaultBaseURL: 'https://api.deepseek.com',
 		// deepseek-chat/deepseek-reasoner were discontinued 2026-07-24.
 		// 2.12.1 (核对 api-docs.deepseek.com/updates, 2026-09-10): 当前名是
@@ -62,7 +62,7 @@ const presetProviders: TranslationProvider[] = [
 	}),
 	createOpenAICompatibleProvider({
 		id: 'qwen',
-		displayName: '通义千问 Qwen (阿里云百炼)',
+		displayName: 'Qwen (Alibaba Cloud)',
 		defaultBaseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
 		// qwen-plus/max/turbo aliases are retiring; qwen3.7-plus is the current
 		// recommended for document translation (2026-08-10, help.aliyun.com).
@@ -71,7 +71,7 @@ const presetProviders: TranslationProvider[] = [
 	}),
 	createOpenAICompatibleProvider({
 		id: 'zhipu',
-		displayName: '智谱 GLM',
+		displayName: 'Zhipu GLM',
 		defaultBaseURL: 'https://open.bigmodel.cn/api/paas/v4',
 		// GLM-5.3 requires thinking enabled; handled by advancedParams.
 		defaultModel: 'glm-5.3'
@@ -89,7 +89,7 @@ const presetProviders: TranslationProvider[] = [
 	}),
 	createOpenAICompatibleProvider({
 		id: 'siliconflow',
-		displayName: '硅基流动 SiliconFlow',
+		displayName: 'SiliconFlow',
 		defaultBaseURL: 'https://api.siliconflow.cn',
 		// Aggregator; DeepSeek-V4-Flash is a current high-value default (ids per
 		// the SiliconFlow console, 2026-08-10). Kept in sync w/ modelCatalog.
@@ -104,7 +104,7 @@ const presetProviders: TranslationProvider[] = [
 	}),
 	createOpenAICompatibleProvider({
 		id: 'ollama',
-		displayName: 'Ollama (本地)',
+		displayName: 'Ollama (local)',
 		defaultBaseURL: 'http://localhost:11434',
 		defaultModel: 'qwen3.5',
 		requiresApiKey: false,

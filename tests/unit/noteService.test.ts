@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeHTML, buildNoteHTML } from '../../src/notes/noteService';
+import { getString } from '../../src/utils/l10n';
 
 test('escapeHTML neutralizes markup (no script execution in notes)', () => {
 	const out = escapeHTML('<img src=x onerror=alert(1)> & "quotes"');
@@ -43,7 +44,7 @@ test('buildExplanationNoteHTML escapes everything and keeps section order', asyn
 	assert.ok(!html.includes('<b>a single</b>'), 'passage markup escaped');
 	assert.ok(html.includes('&lt;b&gt;'));
 	assert.ok(html.indexOf('整体翻译') < html.indexOf('关键术语'), 'section order preserved');
-	assert.match(html, /第 6 页/);
+	assert.ok(html.includes(getString('papermirror-note-source', { source: '', page: 6 }).split(',').pop()!.trim()), 'cites the page in the UI language');
 	assert.match(html, /zotero:\/\/open-pdf/);
 });
 

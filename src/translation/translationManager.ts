@@ -152,6 +152,7 @@ import { addUsage, emptyUsage, type TokenUsage } from './usageMeter';
 import { pagesToEvict, type RetainCandidate } from './pageRetention';
 import { PageRun } from './pageRun';
 import { buildPageDigest, digestRows, diagnosticRows, type PageBlockDigest } from './pageBlockDigest';
+import { getString } from '../utils/l10n';
 
 const MODULE = 'translationManager';
 
@@ -2504,7 +2505,7 @@ export class TranslationManager {
 					// empty result "done" and the page could never auto-translate
 					// again. Surface a retryable error instead.
 					state.status = 'error';
-					state.error = new PaperMirrorError('EXTRACTION_FAILED', `第 ${pageIndex + 1} 页文字层尚未就绪,稍后自动重试或点击刷新。`, {
+					state.error = new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-text-layer-not-ready', { page: pageIndex + 1 }), {
 						retryable: true
 					});
 					this.notify(state);
@@ -2532,7 +2533,7 @@ export class TranslationManager {
 						// (审核 P2 — the silent delete re-created the "点击圆环" limbo
 						// for exactly this page).
 						state.status = 'error';
-						state.error = new PaperMirrorError('EXTRACTION_FAILED', `第 ${pageIndex + 1} 页读取超时且文字层不可用,可用刷新重试。`, {
+						state.error = new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-text-layer-timeout', { page: pageIndex + 1 }), {
 							retryable: true
 						});
 						this.notify(state);
@@ -2617,7 +2618,7 @@ export class TranslationManager {
 			// An idle-abort must surface as TIMEOUT, not CANCELLED (which
 			// would silently reset the page as if the user navigated away).
 			if (idleFired && !signal.aborted && e instanceof PaperMirrorError && e.code === 'CANCELLED') {
-				throw new PaperMirrorError('TIMEOUT', `Page ${pageIndex + 1} made no progress for ${PAGE_IDLE_MS / 1000} s. Use 重新翻译 to retry.`, {
+				throw new PaperMirrorError('TIMEOUT', getString('papermirror-error-page-idle', { page: pageIndex + 1, seconds: PAGE_IDLE_MS / 1000 }), {
 					retryable: true
 				});
 			}
