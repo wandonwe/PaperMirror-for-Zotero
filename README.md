@@ -24,7 +24,7 @@
 
 **PaperMirror(文镜)** —— 文字之镜,原文与译文两相映照。在 Zotero 自带的 PDF 阅读器里直接对照阅读外文文献:一边是**原版 PDF**(排版、图表、公式原封不动),另一边是**按版面重排的整页译文**,大小与原文一致、逐段对齐。图表、表格、公式、分栏、页眉页脚等都从原页原样保留,只有正文被替换并重新排版,不会被硬塞进原文的换行里。
 
-**5.2.0**：恢复路径（版面压缩、兜底重发）不再丢数字和否定；免费必应 / 谷歌不再把小数切成两半；仅本地模式按实际请求地址只连本机；「清除全部翻译缓存」先确认；压缩稿只用于原位显示，导出和复制拿完整译文。升级后带跨页续句的段落和表格单元格会重新翻译一次（约 17% 的正文字符）。详见 [更新记录](CHANGELOG.md#520--2026-11-30) 和 [5.2.0 验证记录](docs/RELEASE-5.2.0-VALIDATION.md)。5.1.0 起：粗体小节标题单独成标题，表格单元格带行列标题翻译。
+**5.2.0**：恢复路径（版面压缩、兜底重发）不再丢数字和否定；免费必应 / 谷歌不再把小数切成两半；仅本地模式按实际请求地址只连本机；「清除全部翻译缓存」先确认；压缩稿只用于原位显示，导出和复制拿完整译文；新图标，工具栏改用单色线条图标。升级后带跨页续句的段落和表格单元格会重新翻译一次（约 17% 的正文字符）。详见 [更新记录](CHANGELOG.md#520--2026-11-30) 和 [5.2.0 验证记录](docs/RELEASE-5.2.0-VALIDATION.md)。5.1.0 起：粗体小节标题单独成标题，表格单元格带行列标题翻译。
 
 ### 三种阅读模式
 
@@ -103,7 +103,7 @@ for paragraph. Figures, tables, equations, columns and running heads are kept
 from the rendered page exactly; only body text is replaced and re‑flowed, never
 crammed back into the original line breaks.
 
-**5.2.0**: recovery paths (layout compression, unmasked retry) no longer drop numbers or negations; the free Bing / Google engines no longer split decimals; local-only mode checks the actual request URL; clearing all caches asks first; compressed text is for the in-place view only, so export and copy get the full translation. After upgrading, paragraphs that continue across pages and table cells are re-translated once (about 17% of body text). See the [changelog](CHANGELOG.md#520--2026-11-30) and the [5.2.0 validation record](docs/RELEASE-5.2.0-VALIDATION.md). Since 5.1.0: bold section headings become headings, and table cells are translated with their row and column headers.
+**5.2.0**: recovery paths (layout compression, unmasked retry) no longer drop numbers or negations; the free Bing / Google engines no longer split decimals; local-only mode checks the actual request URL; clearing all caches asks first; compressed text is for the in-place view only, so export and copy get the full translation; a new icon, and a monochrome toolbar glyph that follows light and dark mode. After upgrading, paragraphs that continue across pages and table cells are re-translated once (about 17% of body text). See the [changelog](CHANGELOG.md#520--2026-11-30) and the [5.2.0 validation record](docs/RELEASE-5.2.0-VALIDATION.md). Since 5.1.0: bold section headings become headings, and table cells are translated with their row and column headers.
 
 ### Three reading modes
 
