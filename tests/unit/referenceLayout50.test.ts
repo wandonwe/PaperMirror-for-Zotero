@@ -101,24 +101,8 @@ test('the last flow piece opens its block clip too', () => {
 	assert.ok(inkBleedOf(block) >= inkBleedOf(piece));
 });
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
-// 联网校验 3064/3384: a shrink-only render that met an older render's in-flight
-// compress left the capsule on 「正在适配 · 排版 0/N」 forever.
-test('a shrink-only render blocked by an in-flight compress still gets its final placement report (结构性回归闸)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	const resolve = src.slice(src.indexOf('private resolveStrictUnfit('), src.indexOf('private runStrictCompress('));
-	// 5.0 step 4: compress state lives in the page ledger. A shrink-only render that
-	// meets an in-flight compress is deferred with an EMPTY unfit list…
-	assert.match(resolve, /else if \(compressPending\) \{\s*this\.ledger\.deferRender\(pageIndex, \{ element, unfit: \[\], token \}\);/);
-	const run = src.slice(src.indexOf('private runStrictCompress('));
-	const fin = run.slice(run.indexOf('.finally('));
-	// …and the compress's finally (its own generation only) reports placement for it.
-	assert.match(fin, /this\.ledger\.endCompress\(pageIndex, generation\) \?\? this\.ledger\.takeCarried\(pageIndex\)/);
-	assert.match(fin, /blocked\.unfit\.length/);
-	assert.match(fin, /this\.renderToken\.get\(pageIndex\) === blocked\.token\) \{\s*this\.reportPlacement\(pageIndex, blocked\.element\);/);
-});
+// 联网校验 3064/3384 (shrink-only render blocked by an in-flight compress): now a
+// behaviour test, tests/unit/strictRetrySession52.test.ts.
 
 test('between a block\'s own lines the bleed may use the whole line gap', () => {
 	// 校验 2757: a one-line piece is exactly 1em tall; "g" in "Adingupu" reaches ~3.1px below it.

@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sidewaysBodyChars, ROTATED_TABLE_MIN_CHARS, buildBlocksFromSpans, type SpanItem } from '../../src/reader/spanBlockBuilder';
 import { capsuleStateFor, idleProgressFor, ROTATED_TABLE_NOTE } from '../../src/ui/statusCapsule';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 /** A run printed sideways: its box is tall and narrow. */
 const sideways = (text: string, x: number, y: number): SpanItem => ({ text, rect: [x, y, x + 7.5, y + text.length * 3.8], fontSize: 7.5 });
@@ -34,12 +32,8 @@ test('5.0: the capsule says the rotated table stays in the source language', () 
 	assert.equal(capsuleStateFor(idleProgressFor(3, 14, true)).sub, undefined);
 });
 
-test('5.0: the session attaches the rotated-table note to the final placement and the resting ring (结构性回归闸)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	assert.match(src, /kept,\s*\.\.\.this\.pageNote\(pageIndex\)/);
-	assert.match(src, /placementTally\(stats\) : undefined, this\.pageNote\(pageIndex\)\.note\)/);
-	assert.match(src, /this\.extractor\.hasRotatedTable\(pageIndex\)/);
-});
+// The session attaching the rotated-table note to the final placement is now a
+// behaviour test: tests/unit/strictRetrySession52.test.ts (reportPlacement).
 
 test('真机 4.99.16 3386 p10: short runs of a rotated table do not leak as fragments; body text beside it is kept', () => {
 	const items: SpanItem[] = [];

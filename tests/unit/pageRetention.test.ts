@@ -142,19 +142,31 @@ test('a complete page-cache hit remains durable without issuing a new request or
  finally {manager.dispose();}
 });
 
-test('被卸过的页必须能重新装载,且淘汰只在翻页时做 (结构性回归闸, 2.8.3)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	assert.ok(/existing\.status === 'done' \|\| existing\.status === 'translating'\)\s*\n\s*&& existing\.evicted !== true/.test(src),
-		'ensurePage 对被卸过的已完成页不能早退 —— 否则翻回去只剩原文');
-	const evict = src.slice(src.indexOf('private evictColdPages()'), src.indexOf('private pageInUse('));
-	assert.ok(/state\.blocks = \[\];[\s\S]*?state\.translations = new Map\(\);/.test(evict),
-		'卸的是完整内容');
-	assert.ok(!/this\.pages\.delete/.test(evict),
-		'轻量状态要留着 —— 诊断导出不该因为省内存少掉几页');
-	assert.ok(/state\.evicted = true;/.test(evict));
-	const inUse = src.slice(src.indexOf('private pageInUse('), src.indexOf('private pageInUse(') + 400);
-	assert.ok(/catch \{\s*\n\s*return true;/.test(inUse),
-		'问不出"在不在用"时必须当作在用 —— 宁可多占内存,不冒丢译文的险');
+test('被卸过的页翻回去能重新装载;问不出「在不在用」时当作在用 (2.8.3 → 5.2 行为测试)', async () => {
+	let inUseThrows = false;
+	const deps: TranslationDeps = {
+		extractPage: async pageIndex => [{ id: `b${pageIndex}`, pageIndex, order: 0, type: 'paragraph', sourceText: `Source paragraph on page ${pageIndex}.` }],
+		readCache: async () => null,
+		writeCache: async () => true,
+		translateRequest: async request => ({ translations: request.blocks.map(b => ({ id: b.id, translatedText: `译:${b.text}` })) }),
+		getLanguages: () => ({ source: 'en', target: 'zh-CN' }), getDocumentTitle: () => '', getGlossary: () => [], useContext: () => false, pageCount: () => 10,
+		isPageInUse: () => { if (inUseThrows) throw new Error('pane gone'); return false; }
+	};
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, retainLimit: 1 });
+	try {
+		await manager.ensurePage(0, 10);
+		await manager.ensurePage(5, 10); manager.setCurrentPage(5);
+		const s0 = manager.getPageState(0)!;
+		assert.equal(s0.evicted, true, 'page 0 was evicted');
+		assert.ok(manager.exportPageDiagnostics(0), 'the light state stays for diagnostics');
+		await manager.ensurePage(0, 10);
+		assert.notEqual(manager.getPageState(0)!.evicted, true, 'an evicted done page does not short-circuit ensurePage');
+		assert.ok(manager.getPageState(0)!.translations.size > 0, 'turning back shows the translation, not the original');
+		// A page whose in-use check throws is treated as in use and kept.
+		inUseThrows = true;
+		await manager.ensurePage(7, 10); manager.setCurrentPage(7);
+		assert.notEqual(manager.getPageState(0)!.evicted, true, 'when unsure, keep the content');
+	} finally { manager.dispose(); }
 });
 
 test('宿主把"在用"接上了面板与当前阅读页 (结构性回归闸, 2.8.3)', () => {

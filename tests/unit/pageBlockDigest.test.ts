@@ -184,17 +184,8 @@ test('从没抽过的页标 none,不冒充"这页没有可译内容" (2.8.5 P0)'
 
 // ---- 接线的结构闸 -----------------------------------------------------------
 
-test('摘要必须在卸载现场、清空之前拍下 (结构性回归闸, 2.8.5)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	const evict = src.slice(src.indexOf('private evictColdPages()'), src.indexOf('private pageInUse('));
-	assert.ok(/state\.blockDigest = buildPageDigest\([\s\S]*?state\.blocks = \[\];/.test(evict),
-		'必须先拍摘要再清空 —— 清空之后 blocks 与两个 Map 都没了,拍不出来');
-	assert.ok(/state\.blockDigest = buildPageDigest\([\s\S]*?state\.keepOrigin = undefined;/.test(evict),
-		'keepOrigin/rejectReasons 也要在清空前进摘要');
-	// 活块与摘要必须共用同一个判定函数,否则两套口径迟早漂移。
-	assert.ok(/blocks: diagnosticRows\(s\.blocks\.length \? digestRows\(s\) : \(s\.blockDigest\?\.blocks \?\? \[\]\)\)/.test(src),
-		'诊断导出必须让活块与摘要走同一条判定路径');
-});
+// 「摘要必须在卸载现场、清空之前拍下」 is covered by the behaviour test above
+// (被卸过的页在诊断里仍有逐块明细,且与卸之前逐字相同); source-text check removed (5.2, AH-3).
 
 test('宿主把抽取路径接上了 (结构性回归闸, 2.8.5)', () => {
 	const session = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');

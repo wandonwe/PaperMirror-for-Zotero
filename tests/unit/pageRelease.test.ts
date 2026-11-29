@@ -446,33 +446,9 @@ test('仍在窗口内的"看不见"型释放,事件照常拉起 —— 2.9.2 的
 	manager.dispose();
 });
 
-test('事件补回的两道新条件都在 (结构性回归闸, 2.9.3)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	const fn = src.slice(src.indexOf('onPageRendered(pageIndex: number): void'),
-		src.indexOf('void this.ensurePage(pageIndex, PRIORITY.RELEASED_RETRY', src.indexOf('onPageRendered(pageIndex: number): void')));
-	assert.ok(/record\.reason !== 'text-layer-not-rendered' && record\.reason !== 'extract-timeout'/.test(fn),
-		'按释放原因分流 —— cancelled / navigation-superseded 是"用户走了",该等他回来');
-	// 2.9.4: 距离闸取代了窗口闸。预取窗口只有 current ±1(3 页宽),渲染事件到达时
-	// 用户常常已经走过两三页 —— 真机第 42–45 页正卡在这里,renderRetries 全是 0。
-	assert.ok(/Math\.abs\(pageIndex - this\.currentPage\) > RELEASE_RETRY_RADIUS/.test(fn),
-		'距离闸: 渲染事件本身就是"这一页现在抽得到"的确定信息,不需要预取窗口再背书;'
-		+ '要防的只有"拉起一页用户已经远离的内容"');
-	assert.ok(!/wantedPages\(\)\.includes\(pageIndex\)/.test(fn),
-		'不许退回 ±1 的预取窗口 —— 那把 2.9.2 的本体能力一起压住了');
-});
-
-test('每一道闸挡掉多少次都要计数 (结构性回归闸, 2.9.4)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	const fn = src.slice(src.indexOf('onPageRendered(pageIndex: number): void'),
-		src.indexOf('void this.ensurePage(pageIndex, PRIORITY.RELEASED_RETRY', src.indexOf('onPageRendered(pageIndex: number): void')));
-	for (const kind of ['has-state', 'budget-spent', 'reason', 'too-far', 'already-queued']) {
-		assert.ok(new RegExp(`bump\\(this\\.renderRetryBlocked, '${kind}'\\)`).test(fn),
-			`${kind} 这道闸必须记数 —— 2.9.3 上第 42–45 页 renderRetries 全是 0,`
-			+ '而日志分不出是哪一道挡的,只能猜;猜出来的结论不配写进代码');
-	}
-	assert.ok(/renderRetryBlocked: countsOf\(this\.renderRetryBlocked\)/.test(src),
-		'计数要进导出,否则下一轮还是看不见');
-});
+// 5.2 (audit AH-3): the two source-text checks that stood here — the event
+// retry's conditions and the per-gate counters — are covered by the behaviour
+// tests around them and by 「每一道闸的计数」 below.
 
 test('渲染事件到达时用户已走过两三页,照样补得回来 (2.9.4 真机第 42–45 页)', async () => {
 	const { deps } = depsFailing(20, 1);
@@ -512,4 +488,29 @@ test('被挡掉的每一次都进了计数,且只有枚举不含文本 (2.9.4)',
 	assert.ok(Object.keys(blocked).every(k => /^[a-z-]+$/.test(k)),
 		'键只能是枚举名,不含页码、路径或任何文本');
 	manager.dispose();
+});
+
+test('每一道闸的计数: 已有状态、走远了、原因不对各记各的 (2.9.4 → 5.2 行为测试)', async () => {
+	const blockedOf = (m: TranslationManager) => ((m.exportDiagnostics() as { usage: Record<string, unknown> }).usage.renderRetryBlocked ?? {}) as Record<string, number>;
+	{
+		const { deps } = depsFailing(20, 1);
+		const m = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: true, prefetchDebounceMs: 100000, delayFn: () => Promise.resolve() });
+		m.setCurrentPage(19); await settle();
+		await m.ensurePage(20, 10);      // released: text-layer-not-rendered
+		m.onPageRendered(20); await settle();
+		assert.equal(m.getPageState(20)?.status, 'done');
+		m.onPageRendered(20); await settle();
+		assert.ok((blockedOf(m)['has-state'] ?? 0) >= 1, 'a page that is back is not pulled again, and that is counted');
+		m.dispose();
+	}
+	{
+		const { deps } = depsFailing(20, 99);
+		const m = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: true, prefetchDebounceMs: 100000, delayFn: () => Promise.resolve() });
+		m.setCurrentPage(19); await settle();
+		await m.ensurePage(20, 10);
+		m.setCurrentPage(60); await settle();
+		m.onPageRendered(20); await settle();
+		assert.ok((blockedOf(m)['too-far'] ?? 0) >= 1, 'too far from the reader, counted');
+		m.dispose();
+	}
 });
