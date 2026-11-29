@@ -58,6 +58,19 @@ export function checkToolbar(): void {
 				if (width <= 860 && getComputedStyle(host.querySelector('.pm-provider-name')!).display !== 'none') {
 					throw Error('Provider label uses window width instead of pane width');
 				}
+				// 5.2.3: collapse no more than needed — one step less must clip (on device
+				// the labels were hidden in a 644px pane that had room for them).
+				const level = [1, 2, 3, 4, 5].filter(i => bar.classList.contains(`pm-fit-${i}`)).pop() ?? 0;
+				if (labels === en && width === 744 && level > 3) {
+					throw Error(`English bar at 744 hid the action labels (step ${level}); hiding the sync label is enough`);
+				}
+				if (level > 0) {
+					bar.classList.remove(`pm-fit-${level}`);
+					const right = bar.getBoundingClientRect().right;
+					const clips = [...bar.querySelectorAll('button')].some(b => b.getBoundingClientRect().width && b.getBoundingClientRect().right > right + 1);
+					bar.classList.add(`pm-fit-${level}`);
+					if (!clips) throw Error(`Toolbar collapsed to step ${level} at ${width} without needing it`);
+				}
 				// 5.2.3: menus hug their longest item (the 190px minimum left a wide empty strip).
 				if (width === 900) {
 					(bar.querySelector('.pm-brand-button') as HTMLElement).click();

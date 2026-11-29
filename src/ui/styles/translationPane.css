@@ -1771,18 +1771,18 @@
 .pm-bar.pm-fit-1 .pm-chip-provider .pm-provider-name { display: none; }
 .pm-bar.pm-fit-2 .pm-chip-lang .pm-lang-full { display: none; }
 .pm-bar.pm-fit-2 .pm-chip-lang .pm-lang-short { display: inline-flex; align-items: center; gap: 4px; }
-.pm-bar.pm-fit-3 .pm-switch-label span:last-child,
-.pm-bar.pm-fit-3 .pm-bar-action-view span,
-.pm-bar.pm-fit-3 .pm-bar-action-explain span,
-.pm-bar.pm-fit-3 .pm-bar-action-terms span { display: none; }
-.pm-bar.pm-fit-3 .pm-bar-action-view,
-.pm-bar.pm-fit-3 .pm-bar-action-explain,
-.pm-bar.pm-fit-3 .pm-bar-action-terms { padding: 0 6px; }
-.pm-bar.pm-fit-4 { gap: 0; padding: 0 2px; }
-.pm-bar.pm-fit-4 .pm-bar-sep { display: none; }
-.pm-bar.pm-fit-4 .pm-brand-button { margin-right: 0; }
-.pm-bar.pm-fit-4 .pm-chip-lang { padding-left: 2px; padding-right: 2px; font-size: 10px; }
-.pm-bar.pm-fit-4 .pm-chip-lang .pm-lang-short { gap: 2px; }
+.pm-bar.pm-fit-3 .pm-switch-label span:last-child { display: none; }
+.pm-bar.pm-fit-4 .pm-bar-action-view span,
+.pm-bar.pm-fit-4 .pm-bar-action-explain span,
+.pm-bar.pm-fit-4 .pm-bar-action-terms span { display: none; }
+.pm-bar.pm-fit-4 .pm-bar-action-view,
+.pm-bar.pm-fit-4 .pm-bar-action-explain,
+.pm-bar.pm-fit-4 .pm-bar-action-terms { padding: 0 6px; }
+.pm-bar.pm-fit-5 { gap: 0; padding: 0 2px; }
+.pm-bar.pm-fit-5 .pm-bar-sep { display: none; }
+.pm-bar.pm-fit-5 .pm-brand-button { margin-right: 0; }
+.pm-bar.pm-fit-5 .pm-chip-lang { padding-left: 2px; padding-right: 2px; font-size: 10px; }
+.pm-bar.pm-fit-5 .pm-chip-lang .pm-lang-short { gap: 2px; }
 
 /* Leave room for complete uppercase tags such as EN → ZH-CN. */
 @container pm-pane (max-width: 430px) {

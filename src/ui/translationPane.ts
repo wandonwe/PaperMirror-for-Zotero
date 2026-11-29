@@ -1266,10 +1266,11 @@ export class TranslationPane {
 	 * container queries were tuned for Chinese labels; English ones
 	 * ("Synchronize scrolling") are far longer and the close button was pushed
 	 * off the edge on device. Steps, applied one at a time until nothing
-	 * overflows: hide the engine name, short language tags, icon-only actions,
-	 * then tight spacing. The container queries stay as the baseline.
+	 * overflows: hide the engine name, short language tags, hide the
+	 * sync-scrolling label (the longest), icon-only actions, then tight
+	 * spacing. The container queries stay as the baseline.
 	 */
-	private static readonly FIT_STEPS = 4;
+	private static readonly FIT_STEPS = 5;
 	fitBar(): void {
 		const bar = this.bar;
 		if (!bar) return;
@@ -1280,14 +1281,20 @@ export class TranslationPane {
 		}
 	}
 
-	/** True when the bar's content runs past its inner right edge. */
+	/**
+	 * True when the bar's content runs past its right edge (where it would be
+	 * clipped). Measured against the border box, not the padding edge: the last
+	 * buttons carry small negative margins for optical alignment, and counting
+	 * those as overflow collapsed the labels in a pane that had room (on device,
+	 * 644px wide, English).
+	 */
 	static barOverflows(bar: HTMLElement): boolean {
 		if (bar.scrollWidth > bar.clientWidth + 1) return true;
-		const last = bar.lastElementChild as HTMLElement | null;
-		if (!last) return false;
-		const view = bar.ownerDocument.defaultView;
-		const padRight = view ? parseFloat(view.getComputedStyle(bar).paddingRight) || 0 : 0;
-		return last.getBoundingClientRect().right > bar.getBoundingClientRect().right - padRight + .5;
+		const right = bar.getBoundingClientRect().right + .5;
+		for (const child of Array.from(bar.children)) {
+			if ((child as HTMLElement).getBoundingClientRect().right > right) return true;
+		}
+		return false;
 	}
 
 	private observeBarFit(bar: HTMLElement): void {
