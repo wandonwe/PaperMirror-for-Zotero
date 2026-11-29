@@ -1,0 +1,35 @@
+{
+  "lineWidth": 160,
+  "indentWidth": 4,
+  "useTabs": true,
+  "newLineKind": "lf",
+  "typescript": {
+    "quoteStyle": "preferSingle",
+    "trailingCommas": "never",
+    "arrowFunction.useParentheses": "maintain",
+    "nextControlFlowPosition": "maintain",
+    "operatorPosition": "maintain",
+    "bracePosition": "maintain",
+    "memberExpression.linePerExpression": false,
+    "preferHanging": false,
+    "preferSingleLine": true,
+    "module.sortImportDeclarations": "maintain",
+    "module.sortExportDeclarations": "maintain",
+    "importDeclaration.sortNamedImports": "maintain",
+    "exportDeclaration.sortNamedExports": "maintain",
+    "importDeclaration.preferSingleLine": true,
+    "exportDeclaration.preferSingleLine": true
+  },
+  "includes": [
+    "src/**/*.ts",
+    "tests/**/*.ts",
+    "scripts/**/*.mjs"
+  ],
+  "excludes": [
+    "node_modules",
+    "build"
+  ],
+  "plugins": [
+    "./node_modules/@dprint/typescript/plugin.wasm"
+  ]
+}
