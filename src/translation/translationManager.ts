@@ -75,10 +75,30 @@ export function pageCacheRows(state: Pick<PageTranslationState, 'provisional' | 
  * 版本 > 1 的规则戳 —— 与规则无关的块键不变(旧缓存照常命中),相关的块在规则
  * 升版后换键,旧译文不再被取到。
  */
-export function blockSegmentHash(block: Pick<SourceBlock, 'sourceText' | 'continuationContext'> & { isReference?: boolean; tableId?: string; tableRow?: number }, sourceLang: string, targetLang: string): string {
+export function blockSegmentHash(block: Pick<SourceBlock, 'sourceText' | 'continuationContext'> & { isReference?: boolean; tableId?: string; tableRow?: number }, sourceLang: string, targetLang: string, tableHeaders?: TableHeaders): string {
 	const base = segmentHash(block.sourceText, sourceLang, targetLang, block.continuationContext);
 	const stamp = policyStampFor(block);
-	return stamp ? fnv1a64(`${base}\u0001${stamp}`) : base;
+	const stamped = stamp ? fnv1a64(`${base}\u0001${stamp}`) : base;
+	// 5.2 (审核 D-07): a table cell is translated with its row and column headers
+	// (tableCells v5); the same text under other headers ("Mean" in a dose table vs
+	// an age table, a product-name row) is another translation. The segment store
+	// is shared across tables and documents, so the headers are part of its key.
+	return tableHeaders && (tableHeaders.row || tableHeaders.column || tableHeaders.productName)
+		? fnv1a64(`${stamped}\u0002${tableHeaders.row ?? ''}\u0003${tableHeaders.column ?? ''}\u0003${tableHeaders.productName ? 'name' : ''}`)
+		: stamped;
+}
+
+const headersCache = new WeakMap<readonly SourceBlock[], Map<string, TableHeaders>>();
+/** Row/column headers of every table cell of a page, as the request sends them (cached per block list). */
+export function pageTableHeaders(blocks: readonly SourceBlock[]): Map<string, TableHeaders> {
+	let headers = headersCache.get(blocks);
+	if (!headers) {
+		headers = tableHeadersByBlock(blocks as SourceBlock[]);
+		const names = productNameCells(blocks as SourceBlock[]);
+		for (const id of names) headers.set(id, { ...headers.get(id), productName: true });
+		headersCache.set(blocks, headers);
+	}
+	return headers;
 }
 
 /**
@@ -777,8 +797,8 @@ export class TranslationManager {
   const sourceById = new Map(pageBlocks.map(b => [b.id, b]));
   const useContext = this.deps.useContext();
   // 5.1: table cells carry their column / row headers (understanding only).
-  const headers: Map<string, TableHeaders> = request.plain ? new Map() : tableHeadersByBlock(pageBlocks);
-  if (!request.plain) for (const id of productNameCells(pageBlocks)) headers.set(id, { ...headers.get(id), productName: true });
+  // The same headers that key the segment store (pageTableHeaders, 5.2 D-07).
+  const headers: Map<string, TableHeaders> = request.plain ? new Map() : pageTableHeaders(pageBlocks);
   request = { ...request, blocks: request.blocks.map(block => {
    const {continuationContext: _old, protectedLiterals: _literals, sourceText: _sourceText, tableHeaders: _headers, ...rest} = block;
    const tableHeaders = headers.get(block.id);
@@ -1461,7 +1481,7 @@ export class TranslationManager {
 				const sample = prior.blocks.map(b => b.sourceText).join('\n').slice(0, 4000);
 				const { source, target } = this.deps.getLanguages(sample);
 				for (const b of prior.blocks) {
-					this.failedSegments.delete(blockSegmentHash(b, source, target));
+					this.failedSegments.delete(blockSegmentHash(b, source, target, pageTableHeaders(prior.blocks).get(b.id)));
 				}
 			}
 			catch { /* language resolution is best-effort here */ }
@@ -1513,7 +1533,7 @@ export class TranslationManager {
 		const { source, target } = this.deps.getLanguages(block.sourceText);
 		const reg = PlaceholderRegistry.protect(block.sourceText, this.literalsFor(block), block.styleRuns);
 		const text = reg.text;
-		this.failedSegments.delete(blockSegmentHash(block, source, target));
+		this.failedSegments.delete(blockSegmentHash(block, source, target, pageTableHeaders(state.blocks).get(block.id)));
 		try {
 			return await this.scheduler.enqueue(`page-${pageIndex}-seg-${blockId}`, PRIORITY.CURRENT_RETRANSLATE, async (signal) => {
 				const live = (): boolean => !this.disposed && !signal.aborted && this.pages.get(pageIndex) === state;
@@ -1546,7 +1566,7 @@ export class TranslationManager {
 				this.notify(state);
 				if (this.deps.writeSegments && !provisional) {
 					await this.deps.writeSegments(pageIndex, [{
-						hash: blockSegmentHash(block, source, target),
+						hash: blockSegmentHash(block, source, target, pageTableHeaders(state.blocks).get(block.id)),
 						translatedText: restored
 					}]).catch(() => { /* best effort */ });
 				}
@@ -2758,7 +2778,7 @@ export class TranslationManager {
 		state.status = 'translating';
 		this.notify(state);
 
-		const segHash = run.segHash = (b: SourceBlock): string => blockSegmentHash(b, source, target);
+		const segHash = run.segHash = (b: SourceBlock): string => blockSegmentHash(b, source, target, pageTableHeaders(blocks).get(b.id));
 		if (!bypass.bypassSegments) {
 			await this.prefillFromSegments(run);
 		}
@@ -3258,7 +3278,7 @@ export class TranslationManager {
 			return Promise.resolve();
 		}
 		return this.deps.writeSegments(run.pageIndex, durable.map(r => ({
-			hash: blockSegmentHash(run.sourceBlockById.get(r.id) ?? { sourceText: run.sourceById.get(r.id) ?? '' }, run.source, run.target),
+			hash: blockSegmentHash(run.sourceBlockById.get(r.id) ?? { sourceText: run.sourceById.get(r.id) ?? '' }, run.source, run.target, pageTableHeaders(this.pages.get(run.pageIndex)?.blocks ?? []).get(r.id)),
 			translatedText: r.translatedText
 		}))).catch(() => { /* best-effort */ });
 	}

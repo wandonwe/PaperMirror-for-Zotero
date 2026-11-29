@@ -64,6 +64,7 @@ import { LruCache } from '../util/lru';
 import { watchAutoExplainSelection, type AutoExplanationWatcher } from './autoExplainSelection';
 import { confirmDestructive } from '../utils/confirmDestructive';
 import { IdentityWriteGate } from './identityWriteGate';
+import { blockContinuityIdentity, unitNamespace } from './cacheIdentity';
 
 const MODULE = 'readerSession';
 
@@ -1082,7 +1083,10 @@ export class ReaderSession {
   if (['bing-free','google-free','deepl'].includes(provider.id)) return translateRaw(request);
   // Explicit settings scope the shared unit; dynamic learned terms must not
   // split one sentence back into independent translations on adjacent pages.
-  const namespace = this.continuityNamespace();
+  // 5.2 (审核 D-03): the unit's identity is the provider that translates it, not every profile.
+  const namespace = unitNamespace(this.configIdentity(), getPref<boolean>('useContext', true),
+   { providerId: settings.providerId, model: settings.model, settingsHash: this.settingsIdentityHash(settings) },
+   PROMPT_VERSION, { source: request.sourceLanguage, target: request.targetLanguage });
   return this.continuationUnits.translate(request, translateRaw, signal, namespace,
    {
     noTranslate:readNoTranslateList(), glossary:this.loadGlossary(), onProgress:hooks?.onProgress,
@@ -1161,13 +1165,10 @@ export class ReaderSession {
 		]);
 	}
 
- private continuityNamespace():string {
-  return hashSourceTexts([
-   JSON.stringify(this.configIdentity()),getPref<string>('providerProfiles','{}'),
-   getPref<string>('provider','bing-free'),getPref<string>('parallelProviders','[]'),
-   String(getPref<boolean>('useContext',true))
-  ]);
- }
+	/** 5.2 (审核 D-03): only what changes a translation; see cacheIdentity.ts. */
+	private continuityNamespace(): string {
+		return blockContinuityIdentity(this.configIdentity(), getPref<boolean>('useContext', true));
+	}
 
 	private loadGlossary(): GlossaryRule[] {
 		return parseGlossaryJSON(getPref<string>('glossaryGlobal', '[]'));
