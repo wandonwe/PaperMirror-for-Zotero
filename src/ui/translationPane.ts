@@ -553,22 +553,47 @@ export class TranslationPane {
 	private buildMoreButton(): HTMLElement {
 		let moreChip: HTMLElement;
 		moreChip = this.iconButton(ICON_PATHS.more, this.strings.more, () => {
-			const items: { label: string; checked: boolean; onPick(): void }[] = [
+			const items: { label: string; hint?: string; checked: boolean; onPick(): void }[] = [
 				// 2.10.0: 保存到笔记从常驻按钮下沉到这里。
 				// 2.10.2: 术语回到工具条常驻(与解析并列),不再在这里重复出现 ——
 				// 同一个动作两个入口,菜单会越长越像杂物抽屉。
 				{ label: this.strings.saveNote, checked: false, onPick: () => this.callbacks.onSaveNote() },
-				{ label: getString('papermirror-menu-export-pdf'), checked: false, onPick: () => this.callbacks.onExportPdf() }
+				{
+					label: getString('papermirror-menu-export-pdf'),
+					hint: getString('papermirror-menu-export-pdf-hint'),
+					checked: false,
+					onPick: () => this.callbacks.onExportPdf()
+				}
 			];
 			// 3.1.4 (用户决定): 诊断 / 语料的四个入口全部只在勾选「调试」后显示 ——
 			// 它们是给排障用的,普通阅读时占着菜单只会让人误点导出一堆文件。
 			// (2.8.8 曾把语料导出设为常驻、与调试日志解绑;现在改回统一门控。)
 			if (getPref<boolean>('debugLogging', false)) {
 				items.push(
-					{ label: getString('papermirror-menu-export-diagnostics'), checked: false, onPick: () => this.callbacks.onExportDiagnosticsFile() },
-					{ label: getString('papermirror-menu-export-corpus'), checked: false, onPick: () => this.callbacks.onExportCorpusFile() },
-					{ label: getString('papermirror-menu-copy-diagnostics'), checked: false, onPick: () => this.callbacks.onShowDiagnostics() },
-					{ label: getString('papermirror-menu-copy-corpus'), checked: false, onPick: () => this.callbacks.onCopyCorpus() }
+					{
+						label: getString('papermirror-menu-export-diagnostics'),
+						hint: getString('papermirror-menu-export-diagnostics-hint'),
+						checked: false,
+						onPick: () => this.callbacks.onExportDiagnosticsFile()
+					},
+					{
+						label: getString('papermirror-menu-export-corpus'),
+						hint: getString('papermirror-menu-export-corpus-hint'),
+						checked: false,
+						onPick: () => this.callbacks.onExportCorpusFile()
+					},
+					{
+						label: getString('papermirror-menu-copy-diagnostics'),
+						hint: getString('papermirror-menu-copy-diagnostics-hint'),
+						checked: false,
+						onPick: () => this.callbacks.onShowDiagnostics()
+					},
+					{
+						label: getString('papermirror-menu-copy-corpus'),
+						hint: getString('papermirror-menu-copy-corpus-hint'),
+						checked: false,
+						onPick: () => this.callbacks.onCopyCorpus()
+					}
 				);
 			}
 			this.openBarMenu(moreChip, [{ items }]);
@@ -651,7 +676,7 @@ export class TranslationPane {
 	 */
 	private openBarMenu(
 		anchor: HTMLElement,
-		sections: { title?: string; items: { badge?: Element; label: string; checked: boolean; onPick(): void }[] }[]
+		sections: { title?: string; items: { badge?: Element; label: string; hint?: string; checked: boolean; onPick(): void }[] }[]
 	): void {
 		if (this.barMenu?.getAttribute('data-pm-anchor') === anchor.className) {
 			this.closeBarMenu();
@@ -673,6 +698,9 @@ export class TranslationPane {
 				row.setAttribute('role', 'menuitemradio');
 				row.setAttribute('tabindex', '0');
 				row.setAttribute('aria-checked', String(item.checked));
+				if (item.hint) {
+					row.setAttribute('title', item.hint);
+				}
 				if (item.badge) {
 					row.appendChild(item.badge);
 				}

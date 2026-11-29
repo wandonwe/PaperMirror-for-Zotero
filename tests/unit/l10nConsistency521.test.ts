@@ -116,7 +116,7 @@ test('provider names come from the UI language when they differ, else the regist
 });
 
 test('the light and dark app icons get separate ids, and every reference still resolves', () => {
-	for (const file of ['assets/icons/icon.svg', 'assets/icons/icon-dark.svg']) {
+	for (const file of ['assets/icons/icon.svg', 'assets/icons/icon-dark.svg', 'assets/icons/icon-toolbar-light.svg']) {
 		const src = readFileSync(join(ROOT, file), 'utf8');
 		const out = prefixSvgIds(src, 'pm-cmp-light');
 		const ids = new Set([...out.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]!));
@@ -127,4 +127,34 @@ test('the light and dark app icons get separate ids, and every reference still r
 			assert.ok(ids.has(ref), `${file}: dangling reference #${ref}`);
 		}
 	}
+});
+
+/** Relative luminance of a #rrggbb colour (WCAG). */
+function luminance(hex: string): number {
+	const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+	return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+test('the light toolbar icon stands out from a light toolbar (5.2.1 on-device: the white tile melted in)', () => {
+	const src = readFileSync(join(ROOT, 'src/ui/appIcon.ts'), 'utf8');
+	assert.match(src, /import iconLight from '\.\.\/\.\.\/assets\/icons\/icon-toolbar-light\.svg'/, 'light mode uses the toolbar variant, not the app icon');
+	const svg = readFileSync(join(ROOT, 'assets/icons/icon-toolbar-light.svg'), 'utf8');
+	const stops = [...svg.match(/<linearGradient id="bg"[\s\S]*?<\/linearGradient>/)![0].matchAll(/stop-color="(#[0-9a-f]{6})"/gi)].map(m => m[1]!);
+	const toolbar = luminance('#f5f5f5');
+	const tile = stops.reduce((s, c) => s + luminance(c), 0) / stops.length;
+	assert.ok((toolbar + 0.05) / (tile + 0.05) >= 1.25, `tile too close to the toolbar: ${stops.join(' → ')}`);
+	assert.match(svg, /stroke="#000" stroke-opacity="\.(2|3)\d*" stroke-width="3"/, 'the tile has an edge');
+});
+
+test('the more menu is short: actions only, privacy details in the hover hint (5.2.1)', () => {
+	for (const lang of LOCALES) {
+		const values = parseFtlValues(ftl(lang));
+		for (const k of ['export-pdf', 'export-diagnostics', 'export-corpus', 'copy-diagnostics', 'copy-corpus']) {
+			const label = values[`papermirror-menu-${k}`]!;
+			assert.ok(label && !/[(（:：;；+]/.test(label) && label.length <= 24, `${lang} ${k}: "${label}"`);
+			assert.ok(values[`papermirror-menu-${k}-hint`], `${lang} ${k}: hint missing`);
+		}
+	}
+	const pane = readFileSync(join(ROOT, 'src/ui/translationPane.ts'), 'utf8');
+	assert.match(pane, /if \(item\.hint\) \{\s*row\.setAttribute\('title', item\.hint\)/, 'the hint is shown on hover');
 });

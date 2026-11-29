@@ -1,11 +1,20 @@
 import { getString } from '../utils/l10n';
 
-/** Uppercase language codes for the narrow toolbar; Chinese scripts and Auto are localized below. */
+/**
+ * Short labels for the narrow toolbar. Simplified / Traditional Chinese keep
+ * their script names 简 / 繁 in every UI language (like 日本語 in a language
+ * picker): "ZH" cannot tell the two apart. Only Auto follows the UI language.
+ */
 const LABELS: Record<string, string> = {
 	'en': 'EN',
 	'english': 'EN',
 	'zh': 'ZH',
 	'中文': 'ZH',
+	'zh-cn': '简',
+	'简体中文': '简',
+	'zh-tw': '繁',
+	'繁體中文': '繁',
+	'繁体中文': '繁',
 	'ja': 'JA',
 	'日本語': 'JA',
 	'ko': 'KO',
@@ -19,13 +28,8 @@ const LABELS: Record<string, string> = {
 	'ru': 'RU',
 	'русский': 'RU'
 };
-/** Labels whose short form depends on the UI language ("简" in Chinese, "ZH" in English). */
+/** Labels whose short form follows the UI language. */
 const LOCALIZED: Record<string, string> = {
-	'zh-cn': 'papermirror-lang-short-hans',
-	'简体中文': 'papermirror-lang-short-hans',
-	'zh-tw': 'papermirror-lang-short-hant',
-	'繁體中文': 'papermirror-lang-short-hant',
-	'繁体中文': 'papermirror-lang-short-hant',
 	'auto': 'papermirror-lang-short-auto',
 	'自动': 'papermirror-lang-short-auto',
 	'自動': 'papermirror-lang-short-auto',

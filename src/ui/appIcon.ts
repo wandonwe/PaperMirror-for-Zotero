@@ -9,7 +9,9 @@
  * appearance so the two copies in one document cannot resolve each other's
  * references.
  */
-import iconLight from '../../assets/icons/icon.svg';
+// Light mode uses the toolbar variant: the app icon's white tile has too little
+// contrast against Zotero's light toolbar (5.2.1 on-device).
+import iconLight from '../../assets/icons/icon-toolbar-light.svg';
 import iconDark from '../../assets/icons/icon-dark.svg';
 
 export const APP_ICON_CLASS = 'pm-app-icon';

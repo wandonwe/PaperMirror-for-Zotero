@@ -237,10 +237,11 @@ test('短语言标签:字母文字取两位并大写', () => {
 	assert.notEqual(shortLangLabel('Deutsch'), shortLangLabel('Dansk'));
 });
 
-test('短语言标签:简繁按界面语言 (5.2.1: 英文界面 ZH / ZH-TW,中文界面 简 / 繁)', () => {
-	assert.equal(shortLangLabel('简体中文'), getString('papermirror-lang-short-hans'));
-	assert.equal(shortLangLabel('繁體中文'), getString('papermirror-lang-short-hant'));
-	assert.equal(shortLangLabel('zh-CN'), 'ZH', 'English fallback in tests');
+test('短语言标签:简繁在任何界面语言下都写作 简 / 繁 (5.2.1 用户要求「EN → 简」)', () => {
+	assert.equal(shortLangLabel('简体中文'), '简');
+	assert.equal(shortLangLabel('繁體中文'), '繁');
+	assert.equal(shortLangLabel('zh-CN'), '简', '英文界面(测试里的回退)也是 简,不是 ZH');
+	assert.equal(shortLangLabel('zh-TW'), '繁');
 	assert.equal(shortLangLabel('日本語'), 'JA');
 	assert.equal(shortLangLabel('한국어'), 'KO');
 	// 简繁必须分得开 —— 这正是用户最常切的一对。
@@ -354,14 +355,9 @@ test('切到文章流要把已有页面状态重新喂给面板,而不是留一�
 });
 
 test('language codes including two-letter lowercase codes always display uppercase', () => {
-	for (const [code, label] of [
-		['de', 'DE'],
-		['ko', 'KO'],
-		['ja', 'JA'],
-		['zh-CN', getString('papermirror-lang-short-hans')],
-		['zh-TW', getString('papermirror-lang-short-hant')],
-		['auto', getString('papermirror-lang-short-auto')]
-	]) {
+	for (
+		const [code, label] of [['de', 'DE'], ['ko', 'KO'], ['ja', 'JA'], ['zh-CN', '简'], ['zh-TW', '繁'], ['auto', getString('papermirror-lang-short-auto')]]
+	) {
 		assert.equal(shortLangLabel(code!), label);
 	}
 });
