@@ -65,6 +65,17 @@ export function pageCacheRows(
  * 版本 > 1 的规则戳 —— 与规则无关的块键不变(旧缓存照常命中),相关的块在规则
  * 升版后换键,旧译文不再被取到。
  */
+/**
+ * Segment-store key of a block's layout-compressed variant (5.2, 用户选 B):
+ * a separate namespace from the block's own key, so the article flow, export,
+ * copy and the page cache — which look blocks up by their own keys — never see
+ * the shorter text. Keyed by the full translation it was shortened from: a new
+ * full translation makes the stored variant unreachable.
+ */
+export function compressedVariantKey(segmentKey: string, fullTranslation: string): string {
+	return `cmp1:${fnv1a64(`${segmentKey}\u0000${fullTranslation}`)}`;
+}
+
 export function blockSegmentHash(
 	block: Pick<SourceBlock, 'sourceText' | 'continuationContext'> & { isReference?: boolean; tableId?: string; tableRow?: number },
 	sourceLang: string,
@@ -1428,9 +1439,62 @@ export class TranslationManager {
 		}
 		const sampleText = blocks.map(b => b.sourceText).join('\n').slice(0, 4000);
 		const { source, target } = this.deps.getLanguages(sampleText);
+		// Accept a shorter text for display: the same checks for a fresh model
+		// result and for one read back from the store.
+		const acceptShorter = (block: SourceBlock, restored: string): boolean => {
+			if (technicalUnitIssue(block.sourceText, restored) || numericPowerIssue(block.sourceText, restored)) return false;
+			// 5.2 (审核 C-P1-1): the shorter text goes through the same acceptance as
+			// the first translation — an English "compression" is not a translation —
+			// and must keep every number and negation of the source.
+			if (!looksTranslated(block.sourceText, restored, target, { isReference: block.isReference })) return false;
+			const lost = contentIssue(block.sourceText, restored, target);
+			if (lost) {
+				logger.info(MODULE, `Page ${pageIndex + 1}: compress result for ${block.id} rejected (${lost})`);
+				return false;
+			}
+			const full = state.translations.get(block.id);
+			const previous = displayTranslations(state).get(block.id);
+			// Only accept a genuinely shorter retry; equal/longer output
+			// cannot help it fit and would burn the result for nothing.
+			if (full === undefined || (previous !== undefined && restored.length >= previous.length)) return false;
+			// 5.2 (审核 C-P1-1 / E-1): the shorter text is for this page view only.
+			// It never replaces the full translation in the page state, the page
+			// cache or the block's own segment-store row — the article flow,
+			// export and copy keep the full text.
+			(state.compressed ??= new Map()).set(block.id, { full, text: restored });
+			accepted.set(block.id, restored);
+			return true;
+		};
+		// 5.2 (用户选 B): a shorter text accepted before is kept in the segment store
+		// under its own key, so reopening the page does not pay for the same
+		// compression again and local-only mode shows it too. It passes the same
+		// checks as a fresh result, and only once per view: if it still does not
+		// fit, the next round asks the model, because a text no shorter than the
+		// one shown is refused.
+		const headers = pageTableHeaders(state.blocks);
+		const variantKey = (block: SourceBlock): string | null => {
+			const full = state.translations.get(block.id);
+			return full === undefined ? null : compressedVariantKey(blockSegmentHash(block, source, target, headers.get(block.id)), full);
+		};
+		let pending = blocks;
+		if (this.deps.readSegments && !this.freshSegments) {
+			const keys = new Map<string, SourceBlock>();
+			for (const block of blocks) {
+				const key = variantKey(block);
+				if (key) keys.set(key, block);
+			}
+			const stored = keys.size ? await this.deps.readSegments(pageIndex, [...keys.keys()]).catch(() => null) : null;
+			for (const [key, block] of keys) {
+				const text = stored?.get(key);
+				if (text !== undefined) acceptShorter(block, text);
+			}
+			pending = blocks.filter(b => !accepted.has(b.id));
+			if (accepted.size) logger.info(MODULE, `Page ${pageIndex + 1}: ${accepted.size} shorter text(s) reused from the store (display only)`);
+			if (!pending.length || this.disposed) return accepted;
+		}
 		try {
 			await this.scheduler.enqueue(`page-${pageIndex}-compress`, PRIORITY.CURRENT_COMPRESS, async (signal) => {
-				const protectedBlocks = blocks.map((block) => {
+				const protectedBlocks = pending.map((block) => {
 					const reg = PlaceholderRegistry.protect(block.sourceText, this.literalsFor(block), block.styleRuns);
 					return { block, reg, text: reg.text };
 				});
@@ -1441,15 +1505,16 @@ export class TranslationManager {
 					documentTitle: this.deps.getDocumentTitle(),
 					previousContext: '',
 					blocks: protectedBlocks.map(pb => ({ id: pb.block.id, type: pb.block.type, text: pb.text, charBudget: wanted.get(pb.block.id) })),
-					glossary: this.glossaryFor(blocks.map(b => b.sourceText)),
+					glossary: this.glossaryFor(pending.map(b => b.sourceText)),
 					// 5.0 (校验 r22, 3036 p5): a shorter reference is still a reference —
 					// only the title translates. Without the rule the model shortened
 					// "5. Choi MH, MacKenzie JD, Dalinka MK. Imaging features of …" to
 					// "5. 晶体性关节病影像学", dropping authors, journal and pages.
-					referenceContent: blocks.some(b => b.isReference)
+					referenceContent: pending.some(b => b.isReference)
 				};
 				const response = await this.requestGate.run(this.laneFor(pageIndex), true, () => this.meteredTranslate(request, signal), signal);
 				const marked = new Set(response.provisionalIds ?? []);
+				const durable: { hash: string; translatedText: string }[] = [];
 				for (const t of response.translations) {
 					const pb = protectedBlocks.find(p => p.block.id === t.id);
 					if (!pb || !t.translatedText.trim()) {
@@ -1457,29 +1522,13 @@ export class TranslationManager {
 					}
 					if (!pb.reg.ok(t.translatedText)) continue;
 					const restored = pb.reg.restore(t.translatedText);
-					if (technicalUnitIssue(pb.block.sourceText, restored) || numericPowerIssue(pb.block.sourceText, restored)) continue;
-					// 5.2 (审核 C-P1-1): the shorter text goes through the same acceptance as
-					// the first translation — an English "compression" is not a translation —
-					// and must keep every number and negation of the source.
-					if (!looksTranslated(pb.block.sourceText, restored, target, { isReference: pb.block.isReference })) continue;
-					const lost = contentIssue(pb.block.sourceText, restored, target);
-					if (lost) {
-						logger.info(MODULE, `Page ${pageIndex + 1}: compress result for ${t.id} rejected (${lost})`);
-						continue;
-					}
-					const full = state.translations.get(t.id);
-					const previous = displayTranslations(state).get(t.id);
-					// Only accept a genuinely shorter retry; equal/longer output
-					// cannot help it fit and would burn the result for nothing.
-					if (full === undefined || (previous !== undefined && restored.length >= previous.length)) {
-						continue;
-					}
-					// 5.2 (审核 C-P1-1 / E-1): the shorter text is for this page view only.
-					// It no longer replaces the full translation in the page state, the
-					// page cache or the segment store — the article flow, export and the
-					// next session all keep the full text.
-					(state.compressed ??= new Map()).set(t.id, { full, text: restored });
-					accepted.set(t.id, restored);
+					const key = variantKey(pb.block);
+					if (!acceptShorter(pb.block, restored)) continue;
+					// A provisional (fallback-engine) result is shown but not kept.
+					if (key && !marked.has(t.id)) durable.push({ hash: key, translatedText: restored });
+				}
+				if (durable.length && this.deps.writeSegments) {
+					await this.deps.writeSegments(pageIndex, durable).catch(e => logger.warn(MODULE, 'compressed variant write failed', e));
 				}
 				if (marked.size) logger.debug(MODULE, `Page ${pageIndex + 1}: ${marked.size} provisional compress result(s)`);
 				if (accepted.size) {

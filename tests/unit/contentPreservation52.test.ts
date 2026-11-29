@@ -126,14 +126,14 @@ test('a layout-compressed text is display-only: page state, page cache and segme
 	const blocks: SourceBlock[] = [{ id: 'b', pageIndex: 0, order: 0, type: 'paragraph', sourceText: SRC }];
 	const SHORT = '治疗组死亡率未降(12.4% vs 15.0%),230人失访。';
 	let reply = FULL;
-	const cacheWrites: string[] = [], segmentWrites: string[] = [];
+	const cacheWrites: string[] = [], segmentWrites: { hash: string; text: string }[] = [];
 	const d = deps(blocks, () => reply);
 	d.writeCache = async (_p, _blocks, rows) => {
 		cacheWrites.push(...rows.map(r => r.translatedText));
 		return true;
 	};
 	d.writeSegments = async (_p, rows) => {
-		segmentWrites.push(...rows.map(r => r.translatedText));
+		segmentWrites.push(...rows.map(r => ({ hash: r.hash, text: r.translatedText })));
 	};
 	const m = new TranslationManager(d, { onPageUpdate: () => {} }, { prefetch: false, delayFn: async () => {} });
 	try {
@@ -145,7 +145,9 @@ test('a layout-compressed text is display-only: page state, page cache and segme
 		const state = m.getPageState(0)!;
 		assert.equal(state.translations.get('b'), FULL, 'article flow, export and copy keep the full text');
 		assert.equal(displayTranslations(state).get('b'), SHORT, 'the in-place view shows the shorter text');
-		assert.ok(!cacheWrites.includes(SHORT) && !segmentWrites.includes(SHORT), 'nothing compressed is persisted');
+		assert.ok(!cacheWrites.includes(SHORT), 'the page cache never holds the compressed text');
+		assert.ok(!segmentWrites.some(w => w.text === SHORT && !w.hash.startsWith('cmp1:')), "nor does the block's own segment row");
+		assert.equal(segmentWrites.filter(w => w.text === SHORT).length, 1, 'only its separate display-variant row (5.2, 用户选 B)');
 		// A later full translation of the block supersedes the compressed one.
 		state.translations.set('b', FULL + '另');
 		assert.equal(displayTranslations(state).get('b'), FULL + '另');
