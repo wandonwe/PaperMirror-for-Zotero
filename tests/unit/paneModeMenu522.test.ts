@@ -103,3 +103,12 @@ test('the toolbar translate button is hidden in side-by-side and shown in the ot
 	assert.match(src, /\.\$\{SWITCH_CLASS\}\[data-pm-mode="split"\] \{\s*display: none;/, 'split hides the button');
 	assert.match(src, /wrap\.setAttribute\('data-pm-mode', this\.currentMode\(reader\)\)/, 'a re-rendered toolbar starts in the right state');
 });
+
+test('the mode button stays reachable: 28px target, and narrow panes do not hide it', async () => {
+	const { readFileSync } = await import('node:fs');
+	const css = readFileSync('src/ui/styles/translationPane.css', 'utf8');
+	assert.match(css, /\.pm-brand-button \{[^}]*width: 28px;[^}]*height: 28px;/);
+	// In side by side the toolbar button is hidden, so this is the only way to change mode.
+	assert.doesNotMatch(css, /\.pm-bar \.pm-brand \{ display: none; \}/);
+	assert.match(css, /\.pm-bar \.pm-brand:not\(\.pm-brand-button\) \{ display: none; \}/);
+});
