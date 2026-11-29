@@ -363,6 +363,8 @@ export class TranslationPane {
 	private currentPage = -1;
 	private compareOriginal = false;
 	private resizeObserver: { disconnect(): void } | null = null;
+	private bar: HTMLElement | null = null;
+	private barObserver: { disconnect(): void } | null = null;
 	private resizeTimer: ReturnType<typeof setTimeout> | null = null;
 	private explanationDismissDocuments: Document[] = [];
 	private disposeExplanationOutside: (() => void) | null = null;
@@ -1140,6 +1142,8 @@ export class TranslationPane {
 		);
 
 		header.append(bar);
+		this.bar = bar;
+		this.observeBarFit(bar);
 
 		// --- scroll body
 		this.scroll = this.el('div', 'pm-scroll');
@@ -1242,6 +1246,7 @@ export class TranslationPane {
 		// 短形式顶替时可读名不能跟着丢 —— 无障碍名与 tooltip 始终是全名。
 		this.languagePill.setAttribute('aria-label', `${this.strings.switchLanguage}:${source} → ${target}`);
 		this.languagePill.setAttribute('title', `${this.strings.switchLanguage}:${source} → ${target}`);
+		this.fitBar();
 	}
 
 	setProviderInfo(displayName: string, providerId?: string): void {
@@ -1253,6 +1258,49 @@ export class TranslationPane {
 			this.currentProviderId = providerId;
 			this.providerMark.appendChild(this.providerBadge(providerId));
 		}
+		this.fitBar();
+	}
+
+	/**
+	 * 5.2.3: fit the bar by measuring, not only by width breakpoints. The
+	 * container queries were tuned for Chinese labels; English ones
+	 * ("Synchronize scrolling") are far longer and the close button was pushed
+	 * off the edge on device. Steps, applied one at a time until nothing
+	 * overflows: hide the engine name, short language tags, icon-only actions,
+	 * then tight spacing. The container queries stay as the baseline.
+	 */
+	private static readonly FIT_STEPS = 4;
+	fitBar(): void {
+		const bar = this.bar;
+		if (!bar) return;
+		for (let i = 1; i <= TranslationPane.FIT_STEPS; i++) bar.classList.remove(`pm-fit-${i}`);
+		if (!bar.clientWidth) return; // hidden: refit when it gets a size
+		for (let i = 1; i <= TranslationPane.FIT_STEPS && TranslationPane.barOverflows(bar); i++) {
+			bar.classList.add(`pm-fit-${i}`);
+		}
+	}
+
+	/** True when the bar's content runs past its inner right edge. */
+	static barOverflows(bar: HTMLElement): boolean {
+		if (bar.scrollWidth > bar.clientWidth + 1) return true;
+		const last = bar.lastElementChild as HTMLElement | null;
+		if (!last) return false;
+		const view = bar.ownerDocument.defaultView;
+		const padRight = view ? parseFloat(view.getComputedStyle(bar).paddingRight) || 0 : 0;
+		return last.getBoundingClientRect().right > bar.getBoundingClientRect().right - padRight + .5;
+	}
+
+	private observeBarFit(bar: HTMLElement): void {
+		const view = this.doc.defaultView as (Window & { ResizeObserver?: new(cb: () => void) => { observe(el: Element): void; disconnect(): void } }) | null;
+		if (!view?.ResizeObserver) return;
+		let lastWidth = -1;
+		const observer = new view.ResizeObserver(() => {
+			if (bar.clientWidth === lastWidth) return; // our own class changes do not resize the bar
+			lastWidth = bar.clientWidth;
+			this.fitBar();
+		});
+		observer.observe(bar);
+		this.barObserver = observer;
 	}
 
 	setBusy(busy: boolean): void {
@@ -2280,6 +2328,7 @@ export class TranslationPane {
 		}
 		this.closeBarMenu();
 		this.resizeObserver?.disconnect();
+		this.barObserver?.disconnect();
 		this.resizeObserver = null;
 		// 面板销毁: 在飞的重建立刻取消,别让它在一个已经拆掉的槽上收尾。
 		this.pump.cancelAll();
