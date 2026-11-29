@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SourceBlock, TranslationRequest } from '../../src/types/models';
-import { TranslationManager, segmentHash, type TranslationDeps } from '../../src/translation/translationManager';
+import { TranslationManager, compressedVariantKey, segmentHash, type TranslationDeps } from '../../src/translation/translationManager';
 import { buildSystemPrompt, buildUserPayload } from '../../src/translation/promptBuilder';
 import { contextualSourceText } from '../../src/translation/sourceContinuity';
 import { fnv1a64 } from '../../src/cache/cacheSchema';
@@ -338,6 +338,7 @@ test('layout compression preserves the same continuation and cache identity', as
 	try {
 		await h.manager.ensurePage(0, 10);
 		const before = h.manager.getPageState(0)!.blocks.find(b => b.id === 'right')!.continuationContext;
+		const fullBefore = h.manager.getPageState(0)!.translations.get('right')!;
 		h.requests.length = 0;
 		h.deps.translateRequest = async req => {
 			h.requests.push(structuredClone(req));
@@ -347,7 +348,10 @@ test('layout compression preserves the same continuation and cache identity', as
 		const compressed = requested(h.requests, 'right')[0]!;
 		assert.equal(compressed.charBudget, 14);
 		assert.deepEqual(compressed.continuationContext, before);
-		assert.equal(written.at(-1)?.hash, segmentHash(negatedTail, 'en', 'zh-CN', before));
+		// The block's own row keeps the continuation identity; the display-only
+		// compressed variant (5.2) is keyed off that same identity.
+		assert.ok(written.some(w => w.hash === segmentHash(negatedTail, 'en', 'zh-CN', before)));
+		assert.equal(written.at(-1)?.hash, compressedVariantKey(segmentHash(negatedTail, 'en', 'zh-CN', before), fullBefore));
 	}
 	finally {
 		h.manager.dispose();
