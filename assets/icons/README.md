@@ -12,10 +12,12 @@ python3 -c "import cairosvg;[cairosvg.svg2png(url='icon.svg',write_to=f'icon{s}.
 ```
 
 The in-app miniatures — the reader toolbar button and the pane's brand mark —
-are drawn in code (`src/reader/readerToolbar.ts`, `src/ui/translationPane.ts`)
-on the same 16px grid this file uses ×8, so the two cannot drift apart. At 16px
-only the heading rule and two body lines survive; everything else is identical.
+are drawn in code by one shared module, `src/ui/brandMark.ts`, on the same 16px
+grid this file uses ×8 (`tests/unit/brandMark.test.ts` checks every row and the
+link dot against this file). At 16px the spine shading and the last line of
+each page are dropped; the linked row (amber on the original, joined across the
+spine by a dot) is kept, and the dot is drawn slightly larger so it survives.
 
-The mark has **no backdrop** — no rounded-square canvas, no plate. The card is
+The mark has **no backdrop** — no rounded-square canvas, no plate. The spread is
 the whole icon, which is what lets it sit cleanly in a toolbar, a settings list
 and a dock alike.

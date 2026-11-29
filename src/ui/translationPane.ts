@@ -1,4 +1,5 @@
 import { pageContentKey } from '../export/pageArchive';
+import { createBrandMark } from './brandMark';
 /**
  * Translation pane UI — DOM structure mirrors demo/index.html exactly:
  *
@@ -882,35 +883,11 @@ export class TranslationPane {
 		}
 	}
 
-	/** The plugin mark — the split card, in miniature, in colour. */
+	/** The plugin mark in miniature, in colour (src/ui/brandMark.ts). */
 	private makeBrandIcon(): HTMLElement {
 		const wrap = this.el('span', 'pm-brand');
 		wrap.setAttribute('title', this.strings.title);
-		const svg = this.doc.createElementNS(SVG_NS, 'svg');
-		svg.setAttribute('viewBox', '0 0 16 16');
-		const node = (name: string, attrs: Record<string, string>): Element => {
-			const el = this.doc.createElementNS(SVG_NS, name);
-			for (const [k, v] of Object.entries(attrs)) {
-				el.setAttribute(k, v);
-			}
-			return el;
-		};
-		const defs = this.doc.createElementNS(SVG_NS, 'defs');
-		const grad = node('linearGradient', { id: 'pm-brand-grad', x1: '0', y1: '0', x2: '0', y2: '1' });
-		grad.appendChild(node('stop', { offset: '0', 'stop-color': '#96abf1' }));
-		grad.appendChild(node('stop', { offset: '1', 'stop-color': '#6f6ce8' }));
-		defs.appendChild(grad);
-		svg.appendChild(defs);
-		svg.appendChild(
-			node('path', { d: 'M8 2.4H3.9A1.9 1.9 0 0 0 2 4.3v7.4a1.9 1.9 0 0 0 1.9 1.9H8Z', fill: '#f7f8fa', stroke: 'rgba(0,0,0,.26)', 'stroke-width': '.6' })
-		);
-		svg.appendChild(node('path', { d: 'M8 1.9h4.1A1.9 1.9 0 0 1 14 3.8v7.9a1.9 1.9 0 0 1-1.9 1.9H8Z', fill: 'url(#pm-brand-grad)' }));
-		svg.appendChild(node('rect', { x: '3.4', y: '4.25', width: '3', height: '1.13', rx: '.56', fill: '#1c1e24' }));
-		svg.appendChild(node('rect', { x: '3.4', y: '6.6', width: '3.4', height: '.88', rx: '.44', fill: '#9096a0' }));
-		svg.appendChild(node('circle', { cx: '9.5', cy: '3.1', r: '.58', fill: '#37c871' }));
-		svg.appendChild(node('rect', { x: '9', y: '4.25', width: '3.2', height: '1.13', rx: '.56', fill: '#ffffff' }));
-		svg.appendChild(node('rect', { x: '9', y: '6.6', width: '3.6', height: '.88', rx: '.44', fill: 'rgba(255,255,255,.72)' }));
-		wrap.appendChild(svg);
+		wrap.appendChild(createBrandMark(this.doc, 'pm-brand-grad'));
 		return wrap;
 	}
 
