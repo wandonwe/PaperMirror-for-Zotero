@@ -85,3 +85,30 @@ export function sourceCodeFor(source: DetectedLanguage): string {
 		default: return 'auto';
 	}
 }
+
+/**
+ * The document's source language, decided once there is enough text (5.2,
+ * 审核 D-04). Before, the first sample of the session froze it: a first page
+ * whose sample was only "(a)" gave `auto`, which went into every cache key of
+ * the document — nothing hit, everything was paid for again — and a Chinese
+ * page read as English flipped the target too. Now samples accumulate until
+ * `minLetters` letters have been seen; only then is the answer kept.
+ */
+export class SourceLanguageLatch {
+	private text = '';
+	private decided: string | null = null;
+	constructor(private readonly minLetters = 200, private readonly maxChars = 8000) {}
+
+	/** The source code for this sample: the kept answer, or the best guess so far. */
+	resolve(sample: string): string {
+		if (this.decided) return this.decided;
+		if (this.text.length < this.maxChars) this.text = (this.text + '\n' + sample).slice(0, this.maxChars);
+		const code = sourceCodeFor(detectLanguage(this.text));
+		if (analyze(this.text).total >= this.minLetters || this.text.length >= this.maxChars) this.decided = code;
+		return code;
+	}
+
+	get isDecided(): boolean {
+		return this.decided !== null;
+	}
+}

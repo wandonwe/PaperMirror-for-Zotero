@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ReaderSession} from '../../src/reader/readerSession';
+import {SourceLanguageLatch} from '../../src/utils/languageDetector';
 test('explicit source language controls both request and toolbar even when document detection differs',()=>{
  const old=(globalThis as any).Zotero;
  const prefs:Record<string,string>={'bilingualReader.sourceLanguage':'de','bilingualReader.targetLanguage':'ko'};
  (globalThis as any).Zotero={Prefs:{get:(key:string)=>prefs[key]}};
  try {
   const session=Object.create(ReaderSession.prototype) as any;
-  const pairs:string[][]=[];session.detectedSource=null;session.pane={setLanguagePair:(...pair:string[])=>pairs.push(pair)};
+  const pairs:string[][]=[];session.detectedSource=null;session.sourceLatch=new SourceLanguageLatch();session.pane={setLanguagePair:(...pair:string[])=>pairs.push(pair)};
   const sample='The patients were enrolled in the study and the results of the treatment were compared with the control group.';
   assert.deepEqual(session.resolveLanguages(sample),{source:'de',target:'ko'});
   assert.deepEqual(pairs.at(-1),['Deutsch','한국어']);

@@ -52,7 +52,7 @@ import { buildTranslatedPdf, type PageTranslationData } from '../pdfgen/translat
 import { getString } from '../utils/l10n';
 import * as logger from '../utils/logger';
 import { getPref, setPref, registerPrefObserver, unregisterPrefObserver } from '../utils/prefs';
-import { detectLanguage, defaultTargetFor, sourceCodeFor } from '../utils/languageDetector';
+import { defaultTargetFor, SourceLanguageLatch } from '../utils/languageDetector';
 import { createSyncController, type SyncController } from './scrollSynchronizer';
 import { PdfOverlay, type OverlayDisplayMode, type OverlayProgress } from './pdfOverlay';
 import { taskPriority } from '../ui/statusCapsule';
@@ -63,6 +63,7 @@ import type { ReaderLike, PageRender } from './zoteroReaderAdapter';
 import { LruCache } from '../util/lru';
 import { watchAutoExplainSelection, type AutoExplanationWatcher } from './autoExplainSelection';
 import { confirmDestructive } from '../utils/confirmDestructive';
+import { IdentityWriteGate } from './identityWriteGate';
 
 const MODULE = 'readerSession';
 
@@ -183,6 +184,10 @@ export class ReaderSession {
 	private lastPageIndex = -1;
 	private fileHash = '';
 	private detectedSource: string | null = null;
+	/** 5.2 (审核 D-04): the document's source language, kept once enough text was seen. */
+	private readonly sourceLatch = new SourceLanguageLatch();
+	/** 5.2 (审核 D-01): no saving between a settings-window change and the restart. */
+	private readonly identityWriteGate = new IdentityWriteGate();
 	private destroyed = false;
 	private viewMode: ViewMode = 'split';
 	private onViewModeChanged: ((mode: ViewMode) => void) | null = null;
@@ -665,6 +670,8 @@ export class ReaderSession {
 		for (const key of IDENTITY_PREFS) {
 			try {
 				this.identityPrefObservers.push(registerPrefObserver(key, () => {
+					// 5.2 (审核 D-01): stop saving at once, not after the 400 ms debounce.
+					this.identityWriteGate.prefChanged(this.applyingConfigChange);
 					// 菜单路径的 apply() 自己会 restart —— 它设 pref 触发的观察
 					// 事件必须忽略,否则双重启。
 					if (this.destroyed || this.applyingConfigChange) {
@@ -765,6 +772,7 @@ export class ReaderSession {
                 },
 			readCache: (pageIndex, blocks) => this.readPageCacheAnyProvider(pageIndex, blocks),
 			writeCache: async (pageIndex, blocks, translations) => {
+				if (!this.identityWriteGate.writesAllowed) return false; // 5.2 (D-01)
 				const parts = await this.cacheKey(pageIndex, blocks.map(contextualSourceText), undefined, blocks.map(b=>b.sourceText).join('\n').slice(0,2000));
 				if (parts) {
 					// producedBy = 运行时引擎 (P3, 2.0.10, 仅诊断): 键是规范引擎的。
@@ -779,6 +787,7 @@ export class ReaderSession {
 				return parts ? cacheManager.readSegments(parts, hashes) : null;
 			},
 			writeSegments: async (pageIndex, entries) => {
+				if (!this.identityWriteGate.writesAllowed) return; // 5.2 (D-01)
 				const parts = await this.segmentContext(pageIndex);
 				if (parts) {
 					await cacheManager.writeSegments(parts, entries);
@@ -949,10 +958,9 @@ export class ReaderSession {
 	private resolveLanguages(sample: string): { source: string; target: string } {
 		const prefSource = getPref<string>('sourceLanguage', 'auto');
 		const prefTarget = getPref<string>('targetLanguage', 'auto');
-		if (!this.detectedSource) {
-			const detected = detectLanguage(sample);
-			this.detectedSource = sourceCodeFor(detected);
-		}
+		// 5.2 (审核 D-04): decided once enough text has been seen, not frozen on
+		// the first (possibly two-word) sample.
+		this.detectedSource = this.sourceLatch.resolve(sample);
 		const source = prefSource !== 'auto' ? prefSource : this.detectedSource;
 		const target = prefTarget !== 'auto'
 			? prefTarget
@@ -1089,6 +1097,7 @@ export class ReaderSession {
      } catch {return null;}
     },
     writeUnit:async (key,translations) => {
+     if(!this.identityWriteGate.writesAllowed)return; // 5.2 (D-01): settings changed mid-flight
      const parts=await this.segmentContext(0);
      if(!parts)throw new PaperMirrorError('CACHE_CORRUPT','完整源句译文未能持久保存，请重试。',{retryable:true});
      const encoded=JSON.stringify(translations);
@@ -2515,6 +2524,8 @@ export class ReaderSession {
 			this.restartAfterConfigChange();
 		}
 		finally {
+			// The old work has drained (or the session moved on): saving may resume.
+			this.identityWriteGate.restarted();
 			this.quiescing = false;
 		}
 	}
