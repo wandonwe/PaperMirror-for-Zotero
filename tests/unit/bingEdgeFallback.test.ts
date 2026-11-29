@@ -55,15 +55,34 @@ test('3.1.9:bingRateLimited 是 RATE_LIMITED + 429 + 有界 retryAfterMs', async
 	assert.ok(BING_RATE_LIMIT_BACKOFF_MS >= 1000 && BING_RATE_LIMIT_BACKOFF_MS <= 10000, '退避有界:不是无限重试,也不是无限等待');
 });
 
-test('3.1.9:抓取通道里 statusCode 429 与二次空 200 都走 RATE_LIMITED,不再刷会话快速重试', async () => {
-	const { readFileSync } = await import('node:fs');
-	const { join } = await import('node:path');
-	// 不剥注释:源码里 Accept: '*\/*' 会让块注释剥离器把后面整段吃掉;下面的锚点全是代码,不是注释。
-	const src = readFileSync(join(process.cwd(), 'src/translation/providers/bingFree.ts'), 'utf8');
-	const scrape = src.slice(src.indexOf('async function translateViaScrape('));
-	const s429 = scrape.indexOf("if (statusCode === 429) {");
-	const refresh = scrape.indexOf('if (allowRetry) {\n\t\t\tawait getSession(settings.timeoutMs, signal, true);');
-	assert.ok(s429 > 0 && refresh > s429, '429 判定必须排在"刷会话重试"之前');
-	assert.match(scrape, /e\.code === 'BAD_RESPONSE' && \/empty body\/i\.test\(e\.message\)\) \{\s*throw bingRateLimited\(/,
-		'换过主机再来一次仍是空 200 → 限流');
+test('3.1.9:抓取通道里 statusCode 429 与二次空 200 都走 RATE_LIMITED,不再刷会话快速重试 (5.2 行为测试)', async () => {
+	const { bingFreeProvider } = await import('../../src/translation/providers/bingFree');
+	// 合成的译者页: 只含解析会话所需的字段。
+	const PAGE = '<script>IG:"ABCDEF1234567890";</script><div data-iid="translator.5024.1"></div>'
+		+ '<script>var params_RichTranslateHelper = [1721400000000,"qWeRtY123_-tokenvalue",3600000,true];</script>';
+	let reply: () => { status: number; text: string } = () => ({ status: 200, text: '[]' });
+	let pages = 0, posts = 0;
+	(globalThis as Record<string, unknown>).Zotero = { HTTP: { request: async (method: string, url: string) => {
+		if (method === 'GET') { pages++; return { status: 200, responseText: PAGE, response: null, responseURL: url }; }
+		if (/ttranslatev3/.test(url)) { posts++; const r = reply(); return { status: r.status, responseText: r.text, response: null }; }
+		throw new Error(`unexpected ${method} ${url}`);
+	} } };
+	// 自定义 Base URL: Edge 兜底被跳过,最终错误只反映抓取通道 (审核 P1-3)。
+	const settings = { providerId: 'bing-free', apiBaseURL: 'https://proxy.example.org', apiKey: '', model: '', timeoutMs: 2000 } as never;
+	const request = { sourceLanguage: 'en', targetLanguage: 'zh-CN', documentTitle: '', previousContext: '', glossary: [],
+		blocks: [{ id: 'b0', type: 'paragraph' as const, text: 'A synthetic sentence.' }] } as never;
+	const rateLimited = (e: unknown) => (e as { code?: string; httpStatus?: number }).code === 'RATE_LIMITED'
+		&& (e as { httpStatus?: number }).httpStatus === 429;
+	try {
+		reply = () => ({ status: 200, text: '{"statusCode":429}' });
+		const pagesBefore = pages;
+		await assert.rejects(bingFreeProvider.translate(request, settings, {}), rateLimited);
+		assert.equal(posts, 1, '200 里带 statusCode 429: 不刷会话、不快速重试');
+		assert.ok(pages - pagesBefore <= 1, '至多取一次会话(首次),绝不为限流再刷');
+		posts = 0;
+		reply = () => ({ status: 200, text: '' });
+		await assert.rejects(bingFreeProvider.translate(request, settings, {}), rateLimited);
+		assert.equal(posts, 2, '空 200: 换主机重试一次;仍是空 → 限流,不再继续锤');
+	}
+	finally { delete (globalThis as Record<string, unknown>).Zotero; }
 });

@@ -268,65 +268,10 @@ test('startup 把运行中的版本喂进来,导出不读常量 (结构性回归
 		'版本必须来自 startup(params) —— 硬编码的版本会把排障引到另一份代码上');
 });
 
-test('保存对话框三级尝试的顺序不能乱 (结构性回归闸, 2.8.8 真机修正)', () => {
-	// 2.8.8 首版只走裸 nsIFilePicker.init(window, …),在真机上直接落到了
-	// "无法打开保存对话框" —— Firefox 111+ 起 init() 的第一个参数是
-	// BrowsingContext,不是 window。这个闸钉住三条路都在、且顺序对。
-	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	const body = src.slice(src.indexOf('private createSavePicker('), src.indexOf('/** `Zotero.File.reveal` 不一定存在'));
-	const zoteroWrapper = body.indexOf("importESModule('chrome://zotero/content/modules/filePicker.mjs')");
-	const rawComponent = body.indexOf("Components.classes['@mozilla.org/filepicker;1']");
-	assert.ok(zoteroWrapper > 0, 'Zotero 7 自带的 FilePicker 包装必须是第一选择 —— 它就是来抹平这件事的');
-	assert.ok(rawComponent > zoteroWrapper, '裸 nsIFilePicker 只作后备');
-	// 光是"文本在前面"不够: 必须真的先拿它去用(否则把它塞进一个没人读的变量,
-	// 顺序看着还是对的)。
-	const earlyReturn = body.indexOf('if (zoteroPicker) {\n\t\t\treturn zoteroPicker;');
-	assert.ok(earlyReturn > zoteroWrapper && earlyReturn < rawComponent,
-		'包装拿到手就得直接返回 —— 不能构造完又不用');
-	assert.ok(/\[\(win as \{ browsingContext\?: unknown \} \| null\)\?\.browsingContext, win\]/.test(body),
-		'裸 nsIFilePicker 必须先试 BrowsingContext 再试 window —— 顺序反了在新版 Zotero 上必挂');
-	assert.ok(/path: \(\) => pickerPath\(fp\.file\)/.test(body) && /path: \(\) => pickerPath\(raw\.file\)/.test(body),
-		'两条路都必须走 pickerPath —— 它认字符串也认 nsIFile,而且读不出来时不抛');
-	// 判"成功"而不是判"取消": 常量读不到时,判取消会把取消当成选好了 (2.8.9 真机)。
-	assert.ok(!/\.returnCancel/.test(body), '不许再按 returnCancel 判断(注释里提它没关系)');
-	assert.equal(body.split('?? RETURN_OK').length - 1, 2, '两条路都按 returnOK/returnReplace 判成功');
-	assert.equal(body.split('?? MODE_SAVE').length - 1, 2, 'modeSave 读不到时回落到写死的数值');
-	assert.ok(/if \(!initialised\) \{[\s\S]{0,60}return null;/.test(body),
-		'三条都不成要如实返回 null,交给"询问备用目录"那条分支');
-});
+// 保存对话框三级尝试与导出流程的规矩: 5.2 起是行为测试, tests/unit/exportFlow52.test.ts。
 
-test('导出流程的四条规矩都在代码里 (结构性回归闸, 2.8.8)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	// 兜底 catch: 调用方是 `void this.runExport(...)`,漏出去的 rejection 会被静默
-	// 吞掉 —— 真机上就成了"点了 Save 毫无反应"。导出可以失败,但不能没有回音。
-	const outer = src.slice(src.indexOf('private async runExport('), src.indexOf('private async runExportInner('));
-	assert.ok(/await this\.runExportInner\(kind\);/.test(outer) && /catch \(e\) \{/.test(outer)
-		&& /this\.flashNotice\(`导出失败/.test(outer),
-		'runExport 必须有兜底 catch —— 任何漏出去的异常都要变成一句提示');
-	const body = src.slice(src.indexOf('private async runExportInner('), src.indexOf('private confirmCorpusPrivacy('));
-	assert.ok(/if \(kind === 'corpus' && !this\.confirmCorpusPrivacy\(\)\) \{\s*\n\s*return;/.test(body),
-		'语料必须先过隐私确认,不同意就直接结束');
-	assert.ok(/await sink\.discardPartial\(\);/.test(body) && /导出失败\(\$\{stage\}\)/.test(body),
-		'失败要报阶段并清掉半份文件,绝不提示成功');
-	assert.ok(!/翻译成功|已完成/.test(body.slice(body.indexOf('catch'))), '失败分支里不许出现成功字样');
-	assert.ok(/revealFile\(target, this\.revealFn\(\)\)/.test(body)
-		&& /shown \? '' : ` —— \$\{target\}`/.test(body),
-		'reveal 不可用时要把路径告诉用户');
 
-	const save = src.slice(src.indexOf('private async resolveSavePath('), src.indexOf('private revealFn('));
-	assert.ok(/target\.kind === 'cancelled'[\s\S]{0,120}return null;/.test(save),
-		'取消即结束');
-	assert.ok(/是否改为保存到 \$\{target\.suggestedDir\}/.test(save)
-		&& /if \(!agreed\) \{[\s\S]{0,80}return null;/.test(save),
-		'对话框不可用时必须先问,用户不同意就不写 —— 含全文的语料尤其不能默默落到别处');
-	assert.ok(/return ensureNoOverwrite\(target\.path\);/.test(save), '选定路径也要避让重名');
-	// 对话框开出来过却没给路径: 必须在"询问备用目录"之前就结束 —— 再问一次
-	// "无法打开保存对话框"是在对用户说一件不真的事 (2.8.9 真机)。
-	const noPath = save.indexOf("target.kind === 'no-path'");
-	const askFallback = save.indexOf('是否改为保存到');
-	assert.ok(noPath > 0 && noPath < askFallback, 'no-path 要在询问备用目录之前处理掉');
-	assert.ok(/没有拿到保存位置,已取消/.test(save), '如实说没拿到位置,不谎称是用户取消或没有对话框');
-
+test('诊断 / 语料入口在「调试」闸之后,保存笔记与导出 PDF 常驻 (结构性回归闸, 3.1.4)', () => {
 	// 3.1.4 (用户决定,推翻 2.8.8): 诊断 / 语料的四个入口全部在「调试」闸之后 ——
 	// 普通阅读时不显示。
 	const pane = readFileSync(join(process.cwd(), 'src/ui/translationPane.ts'), 'utf8');
