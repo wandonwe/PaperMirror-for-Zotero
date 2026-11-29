@@ -9,24 +9,18 @@ import assert from 'node:assert/strict';
  */
 
 function makeWin(tabID: string, hasFocus: boolean): any {
-	return {
-		document: { hasFocus: () => hasFocus },
-		Zotero_Tabs: { selectedID: tabID }
-	};
+	return { document: { hasFocus: () => hasFocus }, Zotero_Tabs: { selectedID: tabID } };
 }
 
 async function makeController(winA: any, winB: any): Promise<any> {
-	(globalThis as Record<string, any>).Zotero = {
-		getMainWindow: () => winA,
-		getMainWindows: () => [winA, winB]
-	};
+	(globalThis as Record<string, any>).Zotero = { getMainWindow: () => winA, getMainWindows: () => [winA, winB] };
 	const { ReaderToolbarController } = await import('../../src/reader/readerToolbar');
 	return new ReaderToolbarController('test@local') as any;
 }
 
 test('有焦点的主窗口优先: 活动会话来自用户所在的窗口,不是 getMainWindow', async () => {
 	const winA = makeWin('tab-a', false); // getMainWindow 返回它,但没有焦点
-	const winB = makeWin('tab-b', true);  // 用户真正在操作的窗口
+	const winB = makeWin('tab-b', true); // 用户真正在操作的窗口
 	const ctl = await makeController(winA, winB);
 	const sessionA = { id: 'A' };
 	const sessionB = { id: 'B' };
@@ -49,7 +43,14 @@ test('无主窗口持有焦点 (如从设置窗口调用) → 退回 getMainWind
 
 test('窗口枚举/焦点查询抛错不致崩溃,仍能退回 getMainWindow', async () => {
 	const winA = makeWin('tab-a', false);
-	const broken = { document: { hasFocus: () => { throw new Error('window torn down'); } }, Zotero_Tabs: {} };
+	const broken = {
+		document: {
+			hasFocus: () => {
+				throw new Error('window torn down');
+			}
+		},
+		Zotero_Tabs: {}
+	};
 	const ctl = await makeController(winA, broken);
 	const sessionA = { id: 'A' };
 	ctl.sessions.set('tab-a', sessionA);

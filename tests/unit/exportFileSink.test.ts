@@ -15,8 +15,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-	FileJsonlSink, pickSavePath, uniquePathIn, ensureNoOverwrite, prepareTarget,
-	revealFile, stageLabel, pickerPath, RETURN_OK, RETURN_CANCEL, RETURN_REPLACE, MODE_SAVE,
+	FileJsonlSink,
+	pickSavePath,
+	uniquePathIn,
+	ensureNoOverwrite,
+	prepareTarget,
+	revealFile,
+	stageLabel,
+	pickerPath,
+	RETURN_OK,
+	RETURN_CANCEL,
+	RETURN_REPLACE,
+	MODE_SAVE,
 	type PickerHandle
 } from '../../src/export/fileSink';
 import { ExportStageError } from '../../src/export/jsonlWriter';
@@ -76,7 +86,9 @@ function installFs(existing: string[] = []): FakeFs {
 
 function fakePicker(over: Partial<PickerHandle> = {}): PickerHandle {
 	return {
-		async show() { return 'ok'; },
+		async show() {
+			return 'ok';
+		},
 		path: () => '/home/u/Downloads/PaperMirror_v2.8.8_diagnostics_x.jsonl',
 		...over
 	};
@@ -86,12 +98,8 @@ function fakePicker(over: Partial<PickerHandle> = {}): PickerHandle {
 
 test('对话框取消 = 直接结束,不写任何文件 (2.8.8 P3)', async () => {
 	const fs = installFs();
-	const target = await pickSavePath('a.jsonl', {
-		defaultDir: '/home/u/Zotero',
-		createPicker: () => fakePicker({ show: async () => 'cancel' })
-	});
-	assert.deepEqual(target, { kind: 'cancelled' },
-		'用户点取消表达的是"我不要这个文件",不是"你随便找个地方放吧"');
+	const target = await pickSavePath('a.jsonl', { defaultDir: '/home/u/Zotero', createPicker: () => fakePicker({ show: async () => 'cancel' }) });
+	assert.deepEqual(target, { kind: 'cancelled' }, '用户点取消表达的是"我不要这个文件",不是"你随便找个地方放吧"');
 	assert.equal(fs.writes.length, 0, '取消后一个字节都不该写');
 });
 
@@ -100,25 +108,26 @@ test('对话框开出来过,就绝不再问"无法打开保存对话框" (2.8.10
 	// 对话框",于是又追问一次"是否改为保存到 …"。取消就该是结束。
 	for (const over of [
 		{ path: (): string | null => null },
-		{ path: (): never => { throw new Error('this.file is null'); } }
+		{
+			path: (): never => {
+				throw new Error('this.file is null');
+			}
+		}
 	]) {
-		const target = await pickSavePath('a.jsonl', {
-			defaultDir: '/home/u/Zotero',
-			createPicker: () => fakePicker(over)
-		});
-		assert.equal(target.kind, 'no-path',
-			'对话框工作正常、只是没给路径 —— 既不是"没有对话框",也不能说成"用户取消了"');
+		const target = await pickSavePath('a.jsonl', { defaultDir: '/home/u/Zotero', createPicker: () => fakePicker(over) });
+		assert.equal(target.kind, 'no-path', '对话框工作正常、只是没给路径 —— 既不是"没有对话框",也不能说成"用户取消了"');
 	}
 	// 用户真的点了取消: 干净结束,不追问。
 	const cancelled = await pickSavePath('a.jsonl', {
 		defaultDir: '/home/u/Zotero',
 		createPicker: () => fakePicker({
 			show: async () => 'cancel',
-			path: () => { throw new Error('this.file is null'); }
+			path: () => {
+				throw new Error('this.file is null');
+			}
 		})
 	});
-	assert.deepEqual(cancelled, { kind: 'cancelled' },
-		'取消之后读路径抛异常也不许把结论改成"没有对话框"');
+	assert.deepEqual(cancelled, { kind: 'cancelled' }, '取消之后读路径抛异常也不许把结论改成"没有对话框"');
 });
 
 test('picker 的 file 三种形态都认,而且永远不抛 (2.8.10 真机修正)', () => {
@@ -128,7 +137,11 @@ test('picker 的 file 三种形态都认,而且永远不抛 (2.8.10 真机修正
 	assert.equal(pickerPath(''), null);
 	assert.equal(pickerPath({}), null);
 	// 取消后一读就抛的那种 —— 正是 2.8.9 真机上把"取消"变成"没有对话框"的元凶。
-	const explosive = { get path(): string { throw new Error('this.file is null'); } };
+	const explosive = {
+		get path(): string {
+			throw new Error('this.file is null');
+		}
+	};
 	assert.equal(pickerPath(explosive), null);
 });
 
@@ -140,7 +153,9 @@ test('XPCOM 常量写死,不依赖包装是否暴露 (2.8.10 真机修正)', () 
 test('对话框拉不起来 → no-picker,绝不自己挑地方写 (2.8.8 P3)', async () => {
 	for (const createPicker of [
 		(): null => null,
-		(): never => { throw new Error('no such component'); },
+		(): never => {
+			throw new Error('no such component');
+		},
 		(): PickerHandle => fakePicker({ show: () => Promise.reject(new Error('BrowsingContext expected')) })
 	]) {
 		const target = await pickSavePath('a.jsonl', { defaultDir: '/home/u/Zotero', createPicker });
@@ -177,15 +192,13 @@ test('探测到上限也不覆盖,改带时间戳 (2.8.8 P3)', async () => {
 
 test('用户在对话框里选中已存在的文件,也要避让 (2.8.8 P3)', async () => {
 	installFs(['/d/x.jsonl']);
-	assert.equal(await ensureNoOverwrite('/d/x.jsonl'), '/d/x_2.jsonl',
-		'覆盖掉的可能是上一次导出的唯一一份证据');
+	assert.equal(await ensureNoOverwrite('/d/x.jsonl'), '/d/x_2.jsonl', '覆盖掉的可能是上一次导出的唯一一份证据');
 	assert.equal(await ensureNoOverwrite('/d/new.jsonl'), '/d/new.jsonl');
 });
 
 test('目标文件已存在就拒绝追加 —— 拼出两份比不导出更糟 (2.8.8 P3)', async () => {
 	installFs(['/d/x.jsonl']);
-	await assert.rejects(() => prepareTarget('/d/x.jsonl'),
-		(e: unknown) => e instanceof ExportStageError && e.stage === 'prepare');
+	await assert.rejects(() => prepareTarget('/d/x.jsonl'), (e: unknown) => e instanceof ExportStageError && e.stage === 'prepare');
 	const fs = installFs();
 	await prepareTarget('/d/fresh.jsonl');
 	assert.deepEqual(fs.dirs, ['/d'], '先把目录建出来');
@@ -227,7 +240,9 @@ test('清理失败不抛 —— 文件里没有 result 行,读的人一眼看得
 	const io = (globalThis as unknown as Record<string, object>).IOUtils;
 	(globalThis as Record<string, unknown>).IOUtils = {
 		...io,
-		async remove(): Promise<void> { throw new Error('locked'); }
+		async remove(): Promise<void> {
+			throw new Error('locked');
+		}
 	};
 	const sink = new FileJsonlSink('/d/x.jsonl');
 	sink.started = true;
@@ -241,13 +256,16 @@ test('reveal 不可用或抛错都返回 false —— 不假装成功 (2.8.8 P3)
 	assert.equal(revealFile('/d/x.jsonl', p => seen.push(p)), true);
 	assert.deepEqual(seen, ['/d/x.jsonl']);
 	assert.equal(revealFile('/d/x.jsonl'), false, 'Zotero.File.reveal 不一定存在');
-	assert.equal(revealFile('/d/x.jsonl', () => { throw new Error('nope'); }), false);
+	assert.equal(
+		revealFile('/d/x.jsonl', () => {
+			throw new Error('nope');
+		}),
+		false
+	);
 });
 
 test('四个阶段各有中文名 —— 失败提示要说得出卡在哪一步 (2.8.8 P3)', () => {
-	assert.deepEqual(
-		['prepare', 'summary', 'write-page', 'finalize'].map(stageLabel),
-		['准备', '写入汇总', '写入页面数据', '收尾']);
+	assert.deepEqual(['prepare', 'summary', 'write-page', 'finalize'].map(stageLabel), ['准备', '写入汇总', '写入页面数据', '收尾']);
 });
 
 // ---- 版本来源 ----------------------------------------------------------------
@@ -264,12 +282,10 @@ test('版本来自运行中的插件,没设过就是空串(内核据此拒绝导
 
 test('startup 把运行中的版本喂进来,导出不读常量 (结构性回归闸, 2.8.8)', () => {
 	const startup = readFileSync(join(process.cwd(), 'src/lifecycle/startup.ts'), 'utf8');
-	assert.ok(/setPluginVersion\(params\.version\);/.test(startup),
-		'版本必须来自 startup(params) —— 硬编码的版本会把排障引到另一份代码上');
+	assert.ok(/setPluginVersion\(params\.version\);/.test(startup), '版本必须来自 startup(params) —— 硬编码的版本会把排障引到另一份代码上');
 });
 
 // 保存对话框三级尝试与导出流程的规矩: 5.2 起是行为测试, tests/unit/exportFlow52.test.ts。
-
 
 test('诊断 / 语料入口在「调试」闸之后,保存笔记与导出 PDF 常驻 (结构性回归闸, 3.1.4)', () => {
 	// 3.1.4 (用户决定,推翻 2.8.8): 诊断 / 语料的四个入口全部在「调试」闸之后 ——

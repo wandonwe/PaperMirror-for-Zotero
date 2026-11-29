@@ -15,11 +15,14 @@ import { entryNumberOf, groupIntoLines, groupIntoParagraphs, lineText, type Span
 
 const SIZE = 8;
 function linesOf(texts: string[], widths: number[] = []): SpanItem[] {
-	return texts.map((text, i) => ({ text, rect: [72, 700 - i * 10, 72 + (widths[i] ?? 230), 700 - i * 10 + SIZE] as [number, number, number, number], fontSize: SIZE }));
+	return texts.map((text, i) => ({
+		text,
+		rect: [72, 700 - i * 10, 72 + (widths[i] ?? 230), 700 - i * 10 + SIZE] as [number, number, number, number],
+		fontSize: SIZE
+	}));
 }
 const paragraphsOf = (texts: string[], widths: number[] = [], referencePage = true): string[] =>
-	groupIntoParagraphs(groupIntoLines(linesOf(texts, widths), 612, 792), 612, 792, [], null, { referencePage })
-		.map(p => p.map(lineText).join(' '));
+	groupIntoParagraphs(groupIntoLines(linesOf(texts, widths), 612, 792), 612, 792, [], null, { referencePage }).map(p => p.map(lineText).join(' '));
 
 test('5.0 r22: entryNumberOf reads list labels, not tails or years', () => {
 	assert.equal(entryNumberOf('521. Carotid Stenting Guidelines Committee: an Intercollegiate'), 521);
@@ -32,28 +35,34 @@ test('5.0 r22: entryNumberOf reads list labels, not tails or years', () => {
 test('5.0 r22 (2852 p74): the next number starts the next entry whatever follows it', () => {
 	// Synthetic, in the shape of an AHA reference column: every line fills the
 	// column, and none of the new entries starts "Surname AB,".
-	const paras = paragraphsOf([
-		'520. Ricotta JJ, Aburahma A, Ascher E. Updated guidelines for the management of',
-		'extracranial carotid disease. J Vasc Surg. 2011;54:832–836. doi: 10.1016/j.jvs.2011.07.004',
-		'521. Carotid Stenting Guidelines Committee: an Intercollegiate Committee. Guidelines for',
-		'patient selection and performance of carotid artery stenting. Intern Med J. 2011;41:344–347.',
-		'522. MasdeuJC,IrimiaP,AsenbaumS,BogousslavskyJ. Guidelines on the use of imaging in',
-		'neurology. Eur J Neurol. 2006;13:1271–1283. doi: 10.1111/j.1468-1331.2006.01507.x',
-		'523. Deleted in proof.',
-		'524. de Bruijn SF, Agema WR, Lammers GJ. Transesophageal echocardiography is superior to',
-		'transthoracic echocardiography. Stroke. 2006;37:2531–2534.'
-	], [230, 230, 230, 230, 230, 230, 80, 230, 150]);
+	const paras = paragraphsOf(
+		[
+			'520. Ricotta JJ, Aburahma A, Ascher E. Updated guidelines for the management of',
+			'extracranial carotid disease. J Vasc Surg. 2011;54:832–836. doi: 10.1016/j.jvs.2011.07.004',
+			'521. Carotid Stenting Guidelines Committee: an Intercollegiate Committee. Guidelines for',
+			'patient selection and performance of carotid artery stenting. Intern Med J. 2011;41:344–347.',
+			'522. MasdeuJC,IrimiaP,AsenbaumS,BogousslavskyJ. Guidelines on the use of imaging in',
+			'neurology. Eur J Neurol. 2006;13:1271–1283. doi: 10.1111/j.1468-1331.2006.01507.x',
+			'523. Deleted in proof.',
+			'524. de Bruijn SF, Agema WR, Lammers GJ. Transesophageal echocardiography is superior to',
+			'transthoracic echocardiography. Stroke. 2006;37:2531–2534.'
+		],
+		[230, 230, 230, 230, 230, 230, 80, 230, 150]
+	);
 	assert.deepEqual(paras.map(p => p.slice(0, 4)), ['520.', '521.', '522.', '523.', '524.']);
 });
 
 test('5.0 r22 (2852 p74): a mis-set label does not derail the sequence', () => {
-	const paras = paragraphsOf([
-		'535. Gaudron M, Bonnaud I, Ros A. Diagnostic and therapeutic value of echocardiography during',
-		'the acute phase of ischemic stroke. J Stroke Cerebrovasc Dis. 2014;23:2105–2109.',
-		'532. Kim SJ, Choe YH, Park SJ. Routine cardiac evaluation in patients with ischaemic stroke.',
-		'Eur J Neurol. 2012;19:317–323. doi: 10.1111/j.1468-1331.2011.03505.x',
-		'533. Deleted in proof.'
-	], [230, 230, 230, 230, 80]);
+	const paras = paragraphsOf(
+		[
+			'535. Gaudron M, Bonnaud I, Ros A. Diagnostic and therapeutic value of echocardiography during',
+			'the acute phase of ischemic stroke. J Stroke Cerebrovasc Dis. 2014;23:2105–2109.',
+			'532. Kim SJ, Choe YH, Park SJ. Routine cardiac evaluation in patients with ischaemic stroke.',
+			'Eur J Neurol. 2012;19:317–323. doi: 10.1111/j.1468-1331.2011.03505.x',
+			'533. Deleted in proof.'
+		],
+		[230, 230, 230, 230, 80]
+	);
 	assert.equal(paras.length, 3);
 	assert.ok(paras[2]!.startsWith('533. Deleted'));
 });
@@ -103,16 +112,39 @@ test('5.0 r22 (3322 p12): a word set sideways on the edge tab does not bridge tw
 function ref(id: string, sourceText: string, column: number, y: number, isReference = true): SourceBlock {
 	const x = column === 1 ? 315 : 50;
 	const box = { x, y, width: 250, height: 18 };
-	return { id, sourceText, pageIndex: 74, column, order: 0, type: 'paragraph', fontSize: 8, isReference,
-		boundingBox: box, lineRectsPdf: [[x, 800 - y - 9, x + 250, 800 - y], [x, 800 - y - 18, x + 250, 800 - y - 9]] };
+	return {
+		id,
+		sourceText,
+		pageIndex: 74,
+		column,
+		order: 0,
+		type: 'paragraph',
+		fontSize: 8,
+		isReference,
+		boundingBox: box,
+		lineRectsPdf: [[x, 800 - y - 9, x + 250, 800 - y], [x, 800 - y - 18, x + 250, 800 - y - 9]]
+	};
 }
 
 test('5.0 r22 (2852 p74): an entry wrapping into the next column keeps its tail as context', () => {
-	const head = ref('530', '530. Katsanos AH, Giannopoulos S, Frogoudaki A, et al. The diagnostic yield of transesophageal echocardiography in patients', 0, 740);
+	const head = ref(
+		'530',
+		'530. Katsanos AH, Giannopoulos S, Frogoudaki A, et al. The diagnostic yield of transesophageal echocardiography in patients',
+		0,
+		740
+	);
 	const tail = ref('tail', 'with cryptogenic cerebral ischaemia: a meta-analysis. Eur J Neurol. 2016;23:569–579. doi: 10.1111/ene.12897', 1, 60);
-	const next = ref('531', '531. Gaudron M, Bonnaud I, Ros A. Diagnostic and therapeutic value of echocardiography. J Stroke Cerebrovasc Dis. 2014;23:2105–2109.', 1, 80);
+	const next = ref(
+		'531',
+		'531. Gaudron M, Bonnaud I, Ros A. Diagnostic and therapeutic value of echocardiography. J Stroke Cerebrovasc Dis. 2014;23:2105–2109.',
+		1,
+		80
+	);
 	const ctx = buildContinuityContexts([head, tail, next]);
-	assert.equal(ctx.get('tail')?.before, '530. Katsanos AH, Giannopoulos S, Frogoudaki A, et al. The diagnostic yield of transesophageal echocardiography in patients'.replace(/^.*\. /, ''));
+	assert.equal(
+		ctx.get('tail')?.before,
+		'530. Katsanos AH, Giannopoulos S, Frogoudaki A, et al. The diagnostic yield of transesophageal echocardiography in patients'.replace(/^.*\. /, '')
+	);
 	assert.ok(ctx.get('530')?.after.startsWith('with cryptogenic cerebral ischaemia'));
 	assert.equal(ctx.get('531'), undefined, 'the next numbered entry is not a continuation of the DOI before it');
 });
@@ -128,11 +160,20 @@ test('5.0 r22: an entry never links to body text, nor body to an entry', () => {
 const FOOT = 'Choi HK, Burns LC, Shojania K, et al. Ann Rheum Dis (2012). doi:10.1136/annrheumdis-2011-200976';
 function bodyPage(pageIndex: number, opts: { navShift?: number } = {}): StylePage {
 	const items: SpanItem[] = [];
-	const line = (text: string, x: number, y: number, w: number, size = 9): void => { items.push({ text, rect: [x, y, x + w, y + size], fontSize: size }); };
+	const line = (text: string, x: number, y: number, w: number, size = 9): void => {
+		items.push({ text, rect: [x, y, x + w, y + size], fontSize: size });
+	};
 	line(`e${345 + pageIndex}`, 520, 740, 19, 8);
 	// body: full-width lines of a single column, ending mid-sentence at the foot
 	const words = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet', 'kilo', 'lima'];
-	for (let i = 0; i < 20; i++) line(`Body sentence ${words[(i + pageIndex) % 12]} ${words[(i * 7 + pageIndex * 3) % 12]} continues across the whole measure of the column here`, 58, 700 - i * 11, 440);
+	for (let i = 0; i < 20; i++) {
+		line(
+			`Body sentence ${words[(i + pageIndex) % 12]} ${words[(i * 7 + pageIndex * 3) % 12]} continues across the whole measure of the column here`,
+			58,
+			700 - i * 11,
+			440
+		);
+	}
 	line('of agreement analysis (Bland and Altman). We compared the', 58, 480, 440);
 	// even pages put the foot on the left, odd pages on the right
 	line(FOOT, pageIndex % 2 ? 266 : 41, 13, 288, 7.5);
@@ -157,10 +198,16 @@ test('5.0 r22: lines repeated at one spot across the document are page furniture
 test('5.0 r22: furniture never joins the body — foot, page number, sidebar heading', () => {
 	const pages = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => bodyPage(i, { navShift: i >= 4 && i <= 8 ? 31 : 0 }));
 	const style = buildDocumentStyle(pages);
-	const blocks = structureSpanPage(pages[4]!, {
-		pageIndex: 4, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: style.bodyFontSize,
-		knownGutters: style.columnGutters, paragraphIndent: style.paragraphIndent, furniture: style.furniture
-	}).blocks;
+	const blocks =
+		structureSpanPage(pages[4]!, {
+			pageIndex: 4,
+			includeReferences: true,
+			referencesAlreadyStarted: false,
+			bodyFontSize: style.bodyFontSize,
+			knownGutters: style.columnGutters,
+			paragraphIndent: style.paragraphIndent,
+			furniture: style.furniture
+		}).blocks;
 	assert.ok(!blocks.some(b => /We compared the.*Choi HK/.test(b.sourceText)), 'the foot is not glued to the last sentence');
 	assert.ok(!blocks.some(b => /^e349\s+\S/.test(b.sourceText)), 'the page number is not absorbed into a paragraph');
 	assert.ok(!blocks.some(b => b.isReference), 'the nav item "References" does not start a reference list');
@@ -200,9 +247,13 @@ test('5.0 r22 (3036 p5): a compressed reference keeps authors and journal, and a
 			requests.push(r);
 			return { translations: r.blocks.map(b => ({ id: b.id, translatedText: requests.length === 1 ? FULL : shorter })) };
 		},
-		readCache: async () => null, writeCache: async () => {},
-		getLanguages: () => ({ source: 'en', target: 'zh-CN' }), getDocumentTitle: () => 't', getGlossary: () => [],
-		useContext: () => true, pageCount: () => 6
+		readCache: async () => null,
+		writeCache: async () => {},
+		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
+		getDocumentTitle: () => 't',
+		getGlossary: () => [],
+		useContext: () => true,
+		pageCount: () => 6
 	};
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 	try {
@@ -213,24 +264,35 @@ test('5.0 r22 (3036 p5): a compressed reference keeps authors and journal, and a
 		assert.equal(manager.getPageState(5)?.translations.get('r5'), FULL);
 		shorter = '5. Choi MH, MacKenzie JD, Dalinka MK. 晶体诱导关节病影像特征。Rheum Dis Clin North Am 2006;32:427–46.';
 		assert.equal((await manager.compressBlocks(5, [{ id: 'r5', maxChars: 90 }])).get('r5'), shorter, 'a shorter title with the entry intact is fine');
-	} finally { manager.dispose(); }
+	} finally {
+		manager.dispose();
+	}
 });
 
 // ---- reference acceptance judged on the part that was not copied (2852 p74) ----
 
 test('5.0 r22 (2852 p74): a long author list does not sink a translated title', () => {
-	const head = '530. Katsanos AH, Giannopoulos S, Frogoudaki A, Vrettou AR, Ikonomidis I, Paraskevaidis I, Zompola C, Vadikolias K, Boviatsis E, Parissis J, et al. The diagnostic yield of transesophageal echocardiography in patients';
-	const authors = '530. Katsanos AH, Giannopoulos S, Frogoudaki A, Vrettou AR, Ikonomidis I, Paraskevaidis I, Zompola C, Vadikolias K, Boviatsis E, Parissis J, et al. ';
+	const head =
+		'530. Katsanos AH, Giannopoulos S, Frogoudaki A, Vrettou AR, Ikonomidis I, Paraskevaidis I, Zompola C, Vadikolias K, Boviatsis E, Parissis J, et al. The diagnostic yield of transesophageal echocardiography in patients';
+	const authors =
+		'530. Katsanos AH, Giannopoulos S, Frogoudaki A, Vrettou AR, Ikonomidis I, Paraskevaidis I, Zompola C, Vadikolias K, Boviatsis E, Parissis J, et al. ';
 	assert.equal(looksTranslated(head, authors + '经食管超声心动图在患者中的诊断价值', 'zh-CN', { isReference: true }), true);
-	assert.equal(looksTranslated(head, authors + '经食管 echocardiography in patients 的诊断价值', 'zh-CN', { isReference: true }), false, 'half the title left in English');
+	assert.equal(
+		looksTranslated(head, authors + '经食管 echocardiography in patients 的诊断价值', 'zh-CN', { isReference: true }),
+		false,
+		'half the title left in English'
+	);
 	assert.equal(looksTranslated(head, '530. 经食管超声心动图在患者中的诊断价值', 'zh-CN', { isReference: true }), false, 'authors dropped');
-	const glued = '525. MasdeuJC,IrimiaP,AsenbaumS,BogousslavskyJ,BraininM,ChabriatH, Herholz K, Markus HS, Martínez-Vila E, Niederkorn K, et al; EFNS. EFNS guidelineonneuroimaginginacutestroke:reportofanEFNStaskforce.Eur J Neurol. 2006;13:1271–1283. doi: 10.1111/j.1468-1331.2006.01507.x';
-	const spaced = '525. Masdeu JC, Irimia P, Asenbaum S, Bogousslavsky J, Brainin M, Chabriat H, Herholz K, Markus HS, Martínez-Vila E, Niederkorn K, et al; EFNS. EFNS急性卒中神经影像指南：EFNS工作组报告。Eur J Neurol. 2006;13:1271–1283. doi: 10.1111/j.1468-1331.2006.01507.x';
+	const glued =
+		'525. MasdeuJC,IrimiaP,AsenbaumS,BogousslavskyJ,BraininM,ChabriatH, Herholz K, Markus HS, Martínez-Vila E, Niederkorn K, et al; EFNS. EFNS guidelineonneuroimaginginacutestroke:reportofanEFNStaskforce.Eur J Neurol. 2006;13:1271–1283. doi: 10.1111/j.1468-1331.2006.01507.x';
+	const spaced =
+		'525. Masdeu JC, Irimia P, Asenbaum S, Bogousslavsky J, Brainin M, Chabriat H, Herholz K, Markus HS, Martínez-Vila E, Niederkorn K, et al; EFNS. EFNS急性卒中神经影像指南：EFNS工作组报告。Eur J Neurol. 2006;13:1271–1283. doi: 10.1111/j.1468-1331.2006.01507.x';
 	assert.equal(looksTranslated(glued, spaced, 'zh-CN', { isReference: true }), true, 'glued initials may come back spaced');
 });
 
 test('5.0 r22 (3036 p2): a translation opening with a stand-in "（无）" is not accepted, even from cache', () => {
-	const source = 'each index tophus using a computer automated procedure for inter-rater reproducibility. The same scans were scored twice for intra-rater reproducibility.';
+	const source =
+		'each index tophus using a computer automated procedure for inter-rater reproducibility. The same scans were scored twice for intra-rater reproducibility.';
 	assert.equal(looksTranslated(source, '（无） 同一扫描重复评分两次以评估评定者内重复性。', 'zh-CN'), false);
 	assert.equal(looksTranslated(source, '每个指标痛风石，以评估评定者间重复性。同一扫描重复评分两次以评估评定者内重复性。', 'zh-CN'), true);
 	assert.equal(looksTranslated('(None) of the patients withdrew.', '（无）患者退出。', 'zh-CN'), true, 'the source itself opens that way');
@@ -239,13 +301,22 @@ test('5.0 r22 (3036 p2): a translation opening with a stand-in "（无）" is no
 // ---- 5.0 版面模型: channel core (2852 p1 / 2721 p1 keyword line) ----
 test('5.0 第 5 步 (2852 p1): a keyword line set across a two-column page stays one line', () => {
 	const items: SpanItem[] = [];
-	const it = (text: string, x0: number, y: number, x1: number, size = 9.5): void => { items.push({ text, rect: [x0, y, x1, y + size], fontSize: size }); };
+	const it = (text: string, x0: number, y: number, x1: number, size = 9.5): void => {
+		items.push({ text, rect: [x0, y, x1, y + size], fontSize: size });
+	};
 	// a full-width abstract above
 	for (let i = 0; i < 4; i++) it(`Abstract line ${i} of the guideline runs across the whole measure of the page here.`, 58, 640 - i * 12, 538, 10);
 	// keyword rows: word gaps at 292–297 and 290–294, inside the body channel 280–304
-	it('Key Words: AHA Scientific Statements', 61, 581, 228, 10); it('◼', 233, 581, 240, 10); it('critical care', 244, 581, 292.5, 10);
-	it('◼', 296.6, 581, 303.6, 10); it('disease management', 307.7, 581, 391.8, 10); it('◼ emergency medical services', 396, 581, 523, 10);
-	it('◼', 191.4, 569, 198.4, 10); it('secondary prevention', 202.5, 569, 289.5, 10); it('◼', 293.6, 569, 300.6, 10); it('stroke ◼ therapeutics', 304.6, 569, 393, 10);
+	it('Key Words: AHA Scientific Statements', 61, 581, 228, 10);
+	it('◼', 233, 581, 240, 10);
+	it('critical care', 244, 581, 292.5, 10);
+	it('◼', 296.6, 581, 303.6, 10);
+	it('disease management', 307.7, 581, 391.8, 10);
+	it('◼ emergency medical services', 396, 581, 523, 10);
+	it('◼', 191.4, 569, 198.4, 10);
+	it('secondary prevention', 202.5, 569, 289.5, 10);
+	it('◼', 293.6, 569, 300.6, 10);
+	it('stroke ◼ therapeutics', 304.6, 569, 393, 10);
 	// two-column body below
 	for (let i = 0; i < 14; i++) {
 		const y = 537 - i * 11.4;
@@ -255,7 +326,10 @@ test('5.0 第 5 步 (2852 p1): a keyword line set across a two-column page stays
 	const lines = groupIntoLines(items, 612, 792).map(lineText);
 	assert.ok(lines.some(l => l.startsWith('Key Words:') && l.includes('disease management')), lines.slice(0, 8).join(' | '));
 	assert.ok(lines.some(l => l.startsWith('◼ secondary prevention') && l.includes('therapeutics')));
-	assert.ok(lines.some(l => l.startsWith('left column body text line number 3')) && lines.some(l => l.startsWith('right column body text line number 3')), 'body rows still split at the gutter');
+	assert.ok(
+		lines.some(l => l.startsWith('left column body text line number 3')) && lines.some(l => l.startsWith('right column body text line number 3')),
+		'body rows still split at the gutter'
+	);
 });
 
 // ---- 5.0 第 5 步: ruled recommendation tables (2852 p50) ----
@@ -263,20 +337,27 @@ test('5.0 第 5 步 (2852 p1): a keyword line set across a two-column page stays
 test('5.0 第 5 步 (2852 p50): cells of stacked ruled tables stay apart — heading, recommendation, knowledge byte', () => {
 	const H = 792;
 	const items: SpanItem[] = [];
-	const line = (text: string, x0: number, topDown: number, x1: number, size = 8): void => { items.push({ text, rect: [x0, H - topDown - size, x1, H - topDown], fontSize: size }); };
+	const line = (text: string, x0: number, topDown: number, x1: number, size = 8): void => {
+		items.push({ text, rect: [x0, H - topDown - size, x1, H - topDown], fontSize: size });
+	};
 	const table = (y0: number, title: string): BorderGrid => {
 		line(title, 54, y0 + 4, 126);
 		line('1. For most patients with the condition in this setting, it is', 54, y0 + 19, 276);
 		line('reasonable to start the treatment between 4 and 14 days after', 62, y0 + 29, 298);
 		line('onset of symptoms.', 62, y0 + 39, 165);
-		line('IIa', 332, y0 + 29, 340); line('B-NR', 376, y0 + 29, 392);
+		line('IIa', 332, y0 + 29, 340);
+		line('B-NR', 376, y0 + 29, 392);
 		line('A multicenter prospective cohort of 1029 patients showed a better', 54, y0 + 55, 388);
 		line('composite outcome when treatment was started 4 to 14 days from onset', 54, y0 + 65, 392);
 		line('than when it was started earlier; large lesions predicted poor outcome.', 54, y0 + 75, 397);
 		return { columns: [47, 408, 538], rows: [y0, y0 + 15, y0 + 50, y0 + 90], region: { left: 47, top: y0, width: 491, height: 90 } };
 	};
 	const grids = [table(66, '6.6.2. Atrial Fibrillation'), table(310, '6.6.3. Arterial Dissection')];
-	const blocks = structureSpanPage({ items, pageWidth: 612, pageHeight: H }, { pageIndex: 50, includeReferences: false, referencesAlreadyStarted: false, bodyFontSize: 8, grids, grid: grids[0]! }).blocks;
+	const blocks =
+		structureSpanPage(
+			{ items, pageWidth: 612, pageHeight: H },
+			{ pageIndex: 50, includeReferences: false, referencesAlreadyStarted: false, bodyFontSize: 8, grids, grid: grids[0]! }
+		).blocks;
 	const texts = blocks.map(b => b.sourceText);
 	for (const heading of ['6.6.2. Atrial Fibrillation', '6.6.3. Arterial Dissection']) {
 		assert.ok(texts.includes(heading), `heading on its own: ${texts.join(' | ')}`);
@@ -287,8 +368,16 @@ test('5.0 第 5 步 (2852 p50): cells of stacked ruled tables stay apart — hea
 });
 
 test('5.0 第 5 步 (wu2026-p1): a name over its e-mail address is one contact block, whatever the table guess', () => {
-	const blk = (id: string, text: string, rect: Rect5, mode?: 'preserve'): SourceBlock => ({ id, pageIndex: 0, order: 0, type: 'paragraph', sourceText: text, fontSize: 8.5,
-		lineRectsPdf: [rect], ...(mode ? { translationMode: mode } : {}) });
+	const blk = (id: string, text: string, rect: Rect5, mode?: 'preserve'): SourceBlock => ({
+		id,
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
+		sourceText: text,
+		fontSize: 8.5,
+		lineRectsPdf: [rect],
+		...(mode ? { translationMode: mode } : {})
+	});
 	const out = joinContactRecords([
 		blk('n', 'Weifeng Han', [65, 212.4, 109.8, 220.9]),
 		blk('x', 'Department of Radiology', [320, 212.4, 400, 220.9]),

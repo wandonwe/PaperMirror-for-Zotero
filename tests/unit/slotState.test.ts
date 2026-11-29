@@ -80,12 +80,9 @@ test('shouldRenderPartial: 可见 + 修订号前进 + 距上次够久,三道闸�
 	const base = { status: 'translating' as const, revision: 3, rendered: 0, lastAt: 0, now: NOW, visible: true };
 	assert.equal(shouldRenderPartial(base), true, '有新译文、页面可见、还没画过 → 画');
 
-	assert.equal(shouldRenderPartial({ ...base, visible: false }), false,
-		'后台页只更新数据,不立即排版');
-	assert.equal(shouldRenderPartial({ ...base, rendered: 3 }), false,
-		'同一修订版本只渲染一次 —— 重复通知不该再重建');
-	assert.equal(shouldRenderPartial({ ...base, rendered: 4 }), false,
-		'修订号倒退(乱序通知)也不画');
+	assert.equal(shouldRenderPartial({ ...base, visible: false }), false, '后台页只更新数据,不立即排版');
+	assert.equal(shouldRenderPartial({ ...base, rendered: 3 }), false, '同一修订版本只渲染一次 —— 重复通知不该再重建');
+	assert.equal(shouldRenderPartial({ ...base, rendered: 4 }), false, '修订号倒退(乱序通知)也不画');
 	assert.equal(shouldRenderPartial({ ...base, rendered: 2 }), true, '修订号前进就画');
 	assert.equal(shouldRenderPartial({ ...base, lastAt: NOW - MIN_INTERVAL_MS + 1 }), false, '距上次太近');
 	assert.equal(shouldRenderPartial({ ...base, lastAt: NOW - MIN_INTERVAL_MS }), true, '隔够了就画');
@@ -126,12 +123,13 @@ test('readerSession 的半成品重建不结算、不报统计 (结构性回归�
 	const body = src.slice(start, src.indexOf("return partial ? 'partial' : 'translated';", start));
 	// 半成品页对着一个还在长的页面压缩重试会白花请求,报排版统计会误报数字。
 	const settle = body.indexOf('settleStrictPage(');
-	assert.ok(body.indexOf('if (partial)', settle) < body.indexOf('this.reportPlacement(', settle),
-		'partial 闸必须在 reportPlacement / resolveStrictUnfit 之前');
+	assert.ok(
+		body.indexOf('if (partial)', settle) < body.indexOf('this.reportPlacement(', settle),
+		'partial 闸必须在 reportPlacement / resolveStrictUnfit 之前'
+	);
 	// 2.8.2: 跳过的只有压缩重试与统计入账 —— 墨迹闸与跨块碰撞检查照跑,
 	// 否则半成品页可能带着叠印显示出去。
-	assert.ok(/this\.auditPartialGeometry\(pageIndex, element\);\s*\n\s*return;/.test(body),
-		'半成品页必须先跑几何审计再返回');
+	assert.ok(/this\.auditPartialGeometry\(pageIndex, element\);\s*\n\s*return;/.test(body), '半成品页必须先跑几何审计再返回');
 	const audit = src.slice(src.indexOf('private auditPartialGeometry('), src.indexOf('private reportPlacement('));
 	assert.ok(/auditStrictGeometry\(element\)/.test(audit), '审计必须真的跑');
 	assert.ok(!/geometryAudits\.set/.test(audit), '半成品的审计数字不进诊断');
@@ -143,20 +141,21 @@ test('renderPage 的页视图真的走增量分支,且 done 仍无条件重建 (
 	const start = src.indexOf('\trenderPage(state: PageTranslationState): void {');
 	assert.ok(start > 0, '找不到 renderPage');
 	const body = src.slice(start, src.indexOf('const section = this.ensurePageSection(', start));
-	assert.ok(/if \(state\.status === 'done'\)[\s\S]*?this\.refreshPage\(state\.pageIndex\);/.test(body),
-		'done 必须仍然无条件重建');
-	assert.ok(/shouldRenderPartial\(\{[\s\S]*?visible: state\.pageIndex >= first && state\.pageIndex <= last/.test(body),
-		'途中必须过 shouldRenderPartial,可见性来自 visibleRange');
+	assert.ok(/if \(state\.status === 'done'\)[\s\S]*?this\.refreshPage\(state\.pageIndex\);/.test(body), 'done 必须仍然无条件重建');
+	assert.ok(
+		/shouldRenderPartial\(\{[\s\S]*?visible: state\.pageIndex >= first && state\.pageIndex <= last/.test(body),
+		'途中必须过 shouldRenderPartial,可见性来自 visibleRange'
+	);
 	assert.ok(/resetDegrade: false/.test(body), '半成品重建不得复位降级预算');
-	assert.ok(body.indexOf('this.slotPartialAt[state.pageIndex] = Date.now();') > 0,
-		'画过之后要记下时刻,否则节流闸永远放行');
+	assert.ok(body.indexOf('this.slotPartialAt[state.pageIndex] = Date.now();') > 0, '画过之后要记下时刻,否则节流闸永远放行');
 	// 2.8.2: 修订号驱动 —— done 也要记下最终修订号,否则同一修订的重复通知
 	// 会再触发一次整页重建。
-	assert.ok(/revision: state\.translationRevision \?\? 0|const revision = state\.translationRevision \?\? 0;/.test(body),
-		'必须读页状态上的 translationRevision');
+	assert.ok(
+		/revision: state\.translationRevision \?\? 0|const revision = state\.translationRevision \?\? 0;/.test(body),
+		'必须读页状态上的 translationRevision'
+	);
 	const doneBranch = body.slice(body.indexOf("if (state.status === 'done')"), body.indexOf('const [first, last]'));
-	assert.ok(/this\.slotRenderedRevision\[state\.pageIndex\] = revision;/.test(doneBranch),
-		'done 分支要记下最终修订号');
+	assert.ok(/this\.slotRenderedRevision\[state\.pageIndex\] = revision;/.test(doneBranch), 'done 分支要记下最终修订号');
 });
 
 test('渲染期间保留上一版页面: 不先清空、不先画遮罩 (结构性回归闸, 2.8.2 第三批)', () => {
@@ -168,6 +167,5 @@ test('渲染期间保留上一版页面: 不先清空、不先画遮罩 (结构�
 	assert.ok(!/slot\.replaceChildren\(\)/.test(body), '不得先清空槽');
 	assert.ok(!/slot\.replaceChildren\(this\.makeGhost/.test(body), '渲染期间不得先换成 ghost');
 	const built = body.indexOf('if (built) {');
-	assert.ok(built > 0 && built < body.indexOf('slot.replaceChildren(applyFit(built.element))'),
-		'先建好新页面,再一次性替换 —— 旧页面在此之前一直留在屏幕上');
+	assert.ok(built > 0 && built < body.indexOf('slot.replaceChildren(applyFit(built.element))'), '先建好新页面,再一次性替换 —— 旧页面在此之前一直留在屏幕上');
 });

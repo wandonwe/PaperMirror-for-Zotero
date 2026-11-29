@@ -14,7 +14,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { settleStrictPage, shrinkStrictBlocks, applyCompressedStrict, planStrictRetry, allowsFontShrink, type UnfitBlock } from '../../src/ui/strictPageReplacement';
+import {
+	settleStrictPage,
+	shrinkStrictBlocks,
+	applyCompressedStrict,
+	planStrictRetry,
+	allowsFontShrink,
+	type UnfitBlock
+} from '../../src/ui/strictPageReplacement';
 import { supportsCharBudget } from '../../src/translation/providers/types';
 import { getProvider } from '../../src/translation/providers/registry';
 
@@ -23,16 +30,9 @@ interface FakeFonts {
 	ready?: Promise<unknown>;
 }
 
-function fakeElement(fonts: FakeFonts | undefined, unfit: UnfitBlock[] = []): {
-	el: HTMLElement;
-	calls: { unfit: UnfitBlock[]; final: boolean }[];
-} {
+function fakeElement(fonts: FakeFonts | undefined, unfit: UnfitBlock[] = []): { el: HTMLElement; calls: { unfit: UnfitBlock[]; final: boolean }[] } {
 	const calls: { unfit: UnfitBlock[]; final: boolean }[] = [];
-	const el = {
-		isConnected: true,
-		ownerDocument: { fonts },
-		pmSettleStrict: () => unfit
-	} as unknown as HTMLElement;
+	const el = { isConnected: true, ownerDocument: { fonts }, pmSettleStrict: () => unfit } as unknown as HTMLElement;
 	return { el, calls };
 }
 
@@ -84,14 +84,8 @@ test('the final measure reports unfit blocks with a budget', async () => {
 });
 
 test('shrinkStrictBlocks delegates to pmShrinkFit and returns the leftovers', () => {
-	const el = {
-		pmShrinkFit: (ids: string[]) => ids.filter(id => id.endsWith('stubborn'))
-	} as unknown as HTMLElement;
-	assert.deepEqual(
-		shrinkStrictBlocks(el, ['a', 'b-stubborn']),
-		['b-stubborn'],
-		'only blocks that fail even the shrink stage remain revert candidates'
-	);
+	const el = { pmShrinkFit: (ids: string[]) => ids.filter(id => id.endsWith('stubborn')) } as unknown as HTMLElement;
+	assert.deepEqual(shrinkStrictBlocks(el, ['a', 'b-stubborn']), ['b-stubborn'], 'only blocks that fail even the shrink stage remain revert candidates');
 });
 
 test('allowsFontShrink: 正文不缩字(按页统一), 独立元素可缩字 (item7b LO-3)', () => {
@@ -117,18 +111,9 @@ test('shrinkStrictBlocks without the hook falls back to reverting everything', (
 });
 
 test('planStrictRetry routes budget-capable, in-budget blocks to compress', () => {
-	const unfit: UnfitBlock[] = [
-		{ id: 'a', maxChars: 40 },
-		{ id: 'b', maxChars: 40 },
-		{ id: 'c', maxChars: 40 }
-	];
+	const unfit: UnfitBlock[] = [{ id: 'a', maxChars: 40 }, { id: 'b', maxChars: 40 }, { id: 'c', maxChars: 40 }];
 	const rounds = new Map<string, number>([['a', 0], ['b', 2], ['c', 1]]);
-	const plan = planStrictRetry(unfit, {
-		shrink: ids => ids,
-		roundsFor: id => rounds.get(id) ?? 0,
-		maxRounds: 2,
-		budgetCapable: true
-	});
+	const plan = planStrictRetry(unfit, { shrink: ids => ids, roundsFor: id => rounds.get(id) ?? 0, maxRounds: 2, budgetCapable: true });
 	assert.deepEqual(plan.compress.sort(), ['a', 'c'], 'b has spent its 2 rounds → original');
 	assert.deepEqual(plan.revert, ['b']);
 });
@@ -145,7 +130,10 @@ test('planStrictRetry shrinks before it compresses (5.2, 审核 C-P1-1)', () => 
 	const unfit: UnfitBlock[] = [{ id: 'fits-smaller', maxChars: 40 }, { id: 'too-long', maxChars: 40 }];
 	const shrinkCalls: string[][] = [];
 	const plan = planStrictRetry(unfit, {
-		shrink: ids => { shrinkCalls.push(ids); return ids.filter(id => id === 'too-long'); },
+		shrink: ids => {
+			shrinkCalls.push(ids);
+			return ids.filter(id => id === 'too-long');
+		},
 		roundsFor: () => 0,
 		maxRounds: 2,
 		budgetCapable: true
@@ -159,7 +147,10 @@ test('planStrictRetry shrinks before it compresses (5.2, 审核 C-P1-1)', () => 
 test('applyCompressedStrict delegates to pmApplyCompressed', () => {
 	const seen: Map<string, string>[] = [];
 	const el = {
-		pmApplyCompressed: (m: Map<string, string>) => { seen.push(m); return [{ id: 'x', maxChars: 20 }]; }
+		pmApplyCompressed: (m: Map<string, string>) => {
+			seen.push(m);
+			return [{ id: 'x', maxChars: 20 }];
+		}
 	} as unknown as HTMLElement;
 	const still = applyCompressedStrict(el, new Map([['x', '短']]));
 	assert.equal(seen.length, 1);
@@ -218,7 +209,7 @@ test('estimateCjkCapacity grows when whitespace is folded into the box (item3 �
 test('expansion is clipped by the nearest right/below blocker with margin (算法3)', () => {
 	const box = { left: 100, top: 100, width: 100, height: 40 };
 	const blockers = [
-		{ left: 260, top: 90, width: 50, height: 60 },  // right neighbour, 60px gap
+		{ left: 260, top: 90, width: 50, height: 60 }, // right neighbour, 60px gap
 		{ left: 100, top: 180, width: 100, height: 30 } // below neighbour, 40px gap
 	];
 	const { right, down } = computeExpansionAllowance(box, blockers, 612, 792, 12);
@@ -242,9 +233,7 @@ test('expansion respects the 90% page-width / caps and never goes negative', () 
 test('auditStrictGeometry: null on a non-strict element, passthrough on the hook (1.1.0)', async () => {
 	const { auditStrictGeometry } = await import('../../src/ui/strictPageReplacement');
 	assert.equal(auditStrictGeometry({} as unknown as HTMLElement), null);
-	const el = {
-		pmGeometryAudit: () => ({ violations: 2, adjusted: 1, reverted: 1 })
-	} as unknown as HTMLElement;
+	const el = { pmGeometryAudit: () => ({ violations: 2, adjusted: 1, reverted: 1 }) } as unknown as HTMLElement;
 	assert.deepEqual(auditStrictGeometry(el), { violations: 2, adjusted: 1, reverted: 1 });
 });
 
@@ -311,7 +300,7 @@ test('probeStrictPlacement: null on a non-strict element, passthrough on the hoo
 // ---- 1.2.2 审核项: fonts.ready 永不 resolve 时的超时保险 --------------------
 
 test('fonts.ready 永不 resolve → 超时后仍有且只有一次 final 测量', async () => {
-	const never = new Promise<unknown>(() => { /* 挂起: 字体源永不就绪 */ });
+	const never = new Promise<unknown>(() => {/* 挂起: 字体源永不就绪 */});
 	const { el, calls } = fakeElement({ status: 'loading', ready: never });
 	settleStrictPage(el, (unfit, final) => calls.push({ unfit, final }), 30);
 	await new Promise(r => setTimeout(r, 90));
@@ -321,11 +310,13 @@ test('fonts.ready 永不 resolve → 超时后仍有且只有一次 final 测量
 
 test('超时先到、ready 后到 → final 仍然只有一次 (闸生效)', async () => {
 	let release: (v?: unknown) => void = () => {};
-	const slow = new Promise<unknown>(r => { release = r; });
+	const slow = new Promise<unknown>(r => {
+		release = r;
+	});
 	const { el, calls } = fakeElement({ status: 'loaded', ready: slow });
 	settleStrictPage(el, (unfit, final) => calls.push({ unfit, final }), 30);
 	await new Promise(r => setTimeout(r, 90)); // 超时先触发 final
-	release();                                  // ready 迟到
+	release(); // ready 迟到
 	await new Promise(r => setTimeout(r, 20));
 	assert.equal(calls.filter(c => c.final).length, 1, '迟到的 ready 不得再发第二次 final');
 });
@@ -370,13 +361,9 @@ test('expansionStrips: 只产出新增部分,原盒不采样(原盒底下是本�
 	const { expansionStrips } = await import('../../src/ui/strictPageReplacement');
 	const ob = { left: 100, top: 200, width: 300, height: 60 };
 	// 只向右长: 一条右条,原高。
-	assert.deepEqual(expansionStrips(ob, { ...ob, width: 340 }), [
-		{ left: 400, top: 200, width: 40, height: 60 }
-	]);
+	assert.deepEqual(expansionStrips(ob, { ...ob, width: 340 }), [{ left: 400, top: 200, width: 40, height: 60 }]);
 	// 只向下长: 一条下条,原宽。
-	assert.deepEqual(expansionStrips(ob, { ...ob, height: 90 }), [
-		{ left: 100, top: 260, width: 300, height: 30 }
-	]);
+	assert.deepEqual(expansionStrips(ob, { ...ob, height: 90 }), [{ left: 100, top: 260, width: 300, height: 30 }]);
 	// 没长 → 不产出,连采样都不必做。
 	assert.deepEqual(expansionStrips(ob, { ...ob }), []);
 });
@@ -413,7 +400,9 @@ function strip(width: number, height: number, lineAtX?: number): Uint8ClampedArr
 	if (lineAtX !== undefined) {
 		for (let y = 0; y < height; y++) {
 			const o = (y * width + lineAtX) * 4;
-			data[o] = 0; data[o + 1] = 0; data[o + 2] = 0;
+			data[o] = 0;
+			data[o + 1] = 0;
+			data[o + 2] = 0;
 		}
 	}
 	return data;
@@ -423,14 +412,8 @@ test('墨迹阈值: 1px 分栏竖线 —— 另置口径 (2%) 漏掉, 扩边口�
 	const { bitmapHasInk } = await import('../../src/ui/strictPageReplacement');
 	// 100×30 的条带里一条 1px 竖线 ≈ 1% 面积 —— 正好卡在两档口径之间。
 	const data = strip(100, 30, 50);
-	assert.equal(
-		bitmapHasInk(data, 100, 30, WHITE, { minShare: 0.02, minPoints: 1 }), false,
-		'2% 口径漏掉细线 —— 这正是 LO-10 说的失明'
-	);
-	assert.equal(
-		bitmapHasInk(data, 100, 30, WHITE, { minShare: 0.005, minPoints: 3 }), true,
-		'0.5% 口径抓到 → 该次扩展被拒,译文不会叠印在分栏线上'
-	);
+	assert.equal(bitmapHasInk(data, 100, 30, WHITE, { minShare: 0.02, minPoints: 1 }), false, '2% 口径漏掉细线 —— 这正是 LO-10 说的失明');
+	assert.equal(bitmapHasInk(data, 100, 30, WHITE, { minShare: 0.005, minPoints: 3 }), true, '0.5% 口径抓到 → 该次扩展被拒,译文不会叠印在分栏线上');
 });
 
 test('墨迹阈值: 纯白条带两档都放行 —— 真空白处照常扩边', async () => {
@@ -444,7 +427,9 @@ test('墨迹阈值: minPoints 挡住单点噪声, 不让反锯齿把扩边判死
 	const { bitmapHasInk } = await import('../../src/ui/strictPageReplacement');
 	const data = strip(60, 20);
 	// 单个孤立黑点(反锯齿残留/压缩噪声)不该否决整次扩展。
-	data[(10 * 60 + 30) * 4] = 0; data[(10 * 60 + 30) * 4 + 1] = 0; data[(10 * 60 + 30) * 4 + 2] = 0;
+	data[(10 * 60 + 30) * 4] = 0;
+	data[(10 * 60 + 30) * 4 + 1] = 0;
+	data[(10 * 60 + 30) * 4 + 2] = 0;
 	assert.equal(bitmapHasInk(data, 60, 20, WHITE, { minShare: 0.005, minPoints: 3 }), false, '单点不算墨迹');
 });
 
@@ -460,18 +445,22 @@ test('墨迹阈值: 空区域安全返回 false, 不抛', async () => {
 // 单行小字块都以 shrink-floor/height 放弃。0.35em 的容差吸收内容区超出,吸收不了
 // 真正多出的一行(≥1em)。
 test('3.1.5:ladderFits 的高度容差按字号算,不是固定 1.5px', () => {
-	const src = readFileSync(join(process.cwd(), 'src/ui/strictPageReplacement.ts'), 'utf8')
-		.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
-	assert.match(src, /const heightSlack = \(item: StrictItem\): number => Math\.max\(1\.5, item\.fontPx \* 0\.35\);/,
-		'容差 = max(1.5px, 0.35em)');
-	assert.match(src, /measured\.height <= Math\.round\(item\.box\.height \+ heightSlack\(item\)\)/,
-		'梯子的高度判据必须用字号容差 —— 固定 1.5px 让每个单行 7–9pt 块都放弃');
+	const src = readFileSync(join(process.cwd(), 'src/ui/strictPageReplacement.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(
+		/(^|[^:])\/\/.*$/gm,
+		'$1'
+	);
+	assert.match(src, /const heightSlack = \(item: StrictItem\): number => Math\.max\(1\.5, item\.fontPx \* 0\.35\);/, '容差 = max(1.5px, 0.35em)');
+	assert.match(
+		src,
+		/measured\.height <= Math\.round\(item\.box\.height \+ heightSlack\(item\)\)/,
+		'梯子的高度判据必须用字号容差 —— 固定 1.5px 让每个单行 7–9pt 块都放弃'
+	);
 	assert.ok(!/item\.node\.scrollHeight <= item\.box\.height \+ 1\.5\b/.test(src), '固定 1.5px 的旧判据不许留在梯子里');
 });
 
 test('strict source width reserves the gutter even without a neighbouring block', () => {
- const box={left:84,top:90,width:158,height:53};
- const result=computeExpansionAllowance(box,[],612,783,9,true);
- assert.equal(result.right,0);
- assert.ok(result.down>0);
+	const box = { left: 84, top: 90, width: 158, height: 53 };
+	const result = computeExpansionAllowance(box, [], 612, 783, 9, true);
+	assert.equal(result.right, 0);
+	assert.ok(result.down > 0);
 });

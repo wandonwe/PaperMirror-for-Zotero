@@ -39,17 +39,16 @@ export function samplePaper(ctx: CanvasRenderingContext2D, width: number, height
 	try {
 		const inset = Math.max(2, Math.floor(Math.min(width, height) * 0.02));
 		const points: [number, number][] = [
-			[inset, inset], [width - inset, inset],
-			[inset, height - inset], [width - inset, height - inset],
-			[Math.floor(width / 2), inset], [Math.floor(width / 2), height - inset]
+			[inset, inset],
+			[width - inset, inset],
+			[inset, height - inset],
+			[width - inset, height - inset],
+			[Math.floor(width / 2), inset],
+			[Math.floor(width / 2), height - inset]
 		];
 		const counts = new Map<string, number>();
 		for (const [x, y] of points) {
-			const data = ctx.getImageData(
-				Math.min(width - 1, Math.max(0, x)),
-				Math.min(height - 1, Math.max(0, y)),
-				1, 1
-			).data;
+			const data = ctx.getImageData(Math.min(width - 1, Math.max(0, x)), Math.min(height - 1, Math.max(0, y)), 1, 1).data;
 			if (data[3] === 0) {
 				continue;
 			}
@@ -80,7 +79,13 @@ export function samplePaper(ctx: CanvasRenderingContext2D, width: number, height
  * Sampling the block's own corners and edge midpoints (text rarely touches
  * them) yields the colour that makes the mask invisible.
  */
-export function localPaper(ctx: CanvasRenderingContext2D, box: { left: number; top: number; width: number; height: number }, scaleFactor: number, fallback: string, insideOnly = false): string {
+export function localPaper(
+	ctx: CanvasRenderingContext2D,
+	box: { left: number; top: number; width: number; height: number },
+	scaleFactor: number,
+	fallback: string,
+	insideOnly = false
+): string {
 	try {
 		// Twelve probes: the four inside corners, plus points 3px OUTSIDE each
 		// edge (margins and line gaps are text-free far more reliably than
@@ -101,23 +106,22 @@ export function localPaper(ctx: CanvasRenderingContext2D, box: { left: number; t
 			}
 		};
 		const { left, top, width, height } = box;
-        if(insideOnly) {
-         for(let y=0;y<5;y++)for(let x=0;x<9;x++)push(left+width*(x+.5)/9,top+height*(y+.5)/5);
-        } else {
-		push(left + 2, top + 2);
-		push(left + width - 2, top + 2);
-		push(left + 2, top + height - 2);
-		push(left + width - 2, top + height - 2);
-		push(left - 3, top + height / 2);
-		push(left + width + 3, top + height / 2);
-		push(left + width / 2, top - 3);
-		push(left + width / 2, top + height + 3);
-		push(left - 3, top + 2);
-		push(left + width + 3, top + 2);
-		push(left - 3, top + height - 2);
-		push(left + width + 3, top + height - 2);
-
-        }
+		if (insideOnly) {
+			for (let y = 0; y < 5; y++) for (let x = 0; x < 9; x++) push(left + width * (x + .5) / 9, top + height * (y + .5) / 5);
+		} else {
+			push(left + 2, top + 2);
+			push(left + width - 2, top + 2);
+			push(left + 2, top + height - 2);
+			push(left + width - 2, top + height - 2);
+			push(left - 3, top + height / 2);
+			push(left + width + 3, top + height / 2);
+			push(left + width / 2, top - 3);
+			push(left + width / 2, top + height + 3);
+			push(left - 3, top + 2);
+			push(left + width + 3, top + 2);
+			push(left - 3, top + height - 2);
+			push(left + width + 3, top + height - 2);
+		}
 		const buckets = new Map<string, { count: number; r: number; g: number; b: number }>();
 		for (const [x, y] of pts) {
 			const d = ctx.getImageData(x, y, 1, 1).data;
@@ -171,10 +175,7 @@ export function inkFor(paper: string): string {
  * page's translation is still on its way. The moment the translation lands,
  * the caller swaps this element for buildTranslatedPage's.
  */
-export function buildOriginalPage(
-	doc: Document,
-	render: adapter.PageRender
-): HTMLElement {
+export function buildOriginalPage(doc: Document, render: adapter.PageRender): HTMLElement {
 	const page = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 	page.className = 'pm-repage';
 	page.setAttribute('data-pm-original', 'true');
@@ -207,12 +208,7 @@ export function rectToPixels(rect: Rect, render: adapter.PageRender, pxPerViewpo
 	const [bx, by] = render.toViewport(rect[2], rect[1]); // bottom-right
 	const left = Math.min(ax, bx) * pxPerViewport;
 	const top = Math.min(ay, by) * pxPerViewport;
-	return {
-		left,
-		top,
-		width: Math.abs(bx - ax) * pxPerViewport,
-		height: Math.abs(by - ay) * pxPerViewport
-	};
+	return { left, top, width: Math.abs(bx - ax) * pxPerViewport, height: Math.abs(by - ay) * pxPerViewport };
 }
 
 /** Union of a block's line rects, in page pixels. */
@@ -238,5 +234,3 @@ export function pixelBox(block: SourceBlock, render: adapter.PageRender, pxPerVi
 	}
 	return { left, top, width: right - left, height: bottom - top };
 }
-
-

@@ -4,9 +4,7 @@
  * loader; we read them through a sync Localization instance.
  */
 
-declare const Localization: new (resourceIds: string[], sync?: boolean) => {
-	formatValueSync(id: string, args?: Record<string, unknown>): string | null;
-};
+declare const Localization: new(resourceIds: string[], sync?: boolean) => { formatValueSync(id: string, args?: Record<string, unknown>): string | null };
 
 let l10n: InstanceType<typeof Localization> | null = null;
 
@@ -29,7 +27,8 @@ const FALLBACKS: Record<string, string> = {
 	'papermirror-lang-auto': '自动 / Auto',
 	'papermirror-prefs-syncscroll': '同步滚动 / Sync scrolling',
 	'papermirror-explain-no-selection': '请先在 PDF 中选中要讲解的文字,或点击一个译文段落。 Select text in the PDF (or click a translated paragraph) first.',
-	'papermirror-explain-needs-llm': '讲解功能需要 LLM 服务商(如 DeepSeek、Kimi、Claude)。免费必应/谷歌引擎不支持讲解。 Explanation requires an LLM provider; the free Bing/Google engines cannot explain.',
+	'papermirror-explain-needs-llm':
+		'讲解功能需要 LLM 服务商(如 DeepSeek、Kimi、Claude)。免费必应/谷歌引擎不支持讲解。 Explanation requires an LLM provider; the free Bing/Google engines cannot explain.',
 	'papermirror-pane-direction': 'Direction',
 	'papermirror-status-idle': 'Ready',
 	'papermirror-status-translating': 'Translating…',
@@ -54,7 +53,8 @@ const FALLBACKS: Record<string, string> = {
 	'papermirror-close': 'Close',
 	'papermirror-swap-sides': 'Swap sides',
 	'papermirror-pending': '…',
-	'papermirror-privacy-notice': 'Translation sends the selected paper text to the third-party service you configured. Make sure you are allowed to process this document and that you understand the provider\'s data retention policy. 翻译功能会将所选论文文本发送至您配置的第三方翻译服务。请确认您有权处理相关文献,并了解服务商的数据保留政策。',
+	'papermirror-privacy-notice':
+		"Translation sends the selected paper text to the third-party service you configured. Make sure you are allowed to process this document and that you understand the provider's data retention policy. 翻译功能会将所选论文文本发送至您配置的第三方翻译服务。请确认您有权处理相关文献,并了解服务商的数据保留政策。",
 	'papermirror-privacy-accept': 'I understand, continue / 我已了解,继续',
 	'papermirror-error-no-api-key': 'No API key configured. Open PaperMirror settings to add one.',
 	'papermirror-error-invalid-api-key': 'The API key was rejected. Check it in PaperMirror settings.',

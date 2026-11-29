@@ -77,7 +77,8 @@ export interface CellPreserveEvidence {
 }
 
 const ABBR = /^[A-Z][A-Z0-9]{1,7}(?:[-/][A-Z0-9]{1,7})?$/;
-const CITATION_LABEL = /^(?:(?:van|von|de|der|den|da|del|di) )*[A-Z][\p{L}'’-]+(?: [A-Z][\p{L}'’-]+)?(?: (?:van|von|de|der|den|da|del|di) [\p{L}'’-]+)? et al[.,]?(?:[ ,]*\d{1,3}(?:[,–-]\d{1,3})*)?(?:[ ,]*\(?(?:19|20)\d{2}\)?)?$/u;
+const CITATION_LABEL =
+	/^(?:(?:van|von|de|der|den|da|del|di) )*[A-Z][\p{L}'’-]+(?: [A-Z][\p{L}'’-]+)?(?: (?:van|von|de|der|den|da|del|di) [\p{L}'’-]+)? et al[.,]?(?:[ ,]*\d{1,3}(?:[,–-]\d{1,3})*)?(?:[ ,]*\(?(?:19|20)\d{2}\)?)?$/u;
 
 /** 从本页文本里收集"已定义的缩写";noTranslate 是用户词表。pure。 */
 export function cellPreserveEvidence(pageTexts: string[], noTranslate: string[] = []): CellPreserveEvidence {
@@ -146,20 +147,18 @@ function unionBox(boxes: Box[]): Box {
 	return { left, top, width: right - left, height: bottom - top };
 }
 
-interface Band { start: number; end: number }
+interface Band {
+	start: number;
+	end: number;
+}
 
 /**
  * Cluster 1-D intervals into bands (columns from x, rows from y). Seeds bands
  * from the NARROW members first so a wide cell that straddles two real columns
  * doesn't fuse them; then every member joins the band it overlaps most.
  */
-function inferBands(
-	intervals: { start: number; end: number }[],
-	joinRatio: number
-): Band[] {
-	const seeds = [...intervals]
-		.map((v, i) => ({ v, i }))
-		.sort((a, b) => (a.v.end - a.v.start) - (b.v.end - b.v.start));
+function inferBands(intervals: { start: number; end: number }[], joinRatio: number): Band[] {
+	const seeds = [...intervals].map((v, i) => ({ v, i })).sort((a, b) => (a.v.end - a.v.start) - (b.v.end - b.v.start));
 	const bands: Band[] = [];
 	for (const { v } of seeds) {
 		let joined = false;
@@ -174,8 +173,7 @@ function inferBands(
 				// 带 (重叠超过该带宽的 joinRatio) 就保持原宽,由 assignBand 判 straddles。
 				const start = Math.min(band.start, v.start);
 				const end = Math.max(band.end, v.end);
-				const swallows = bands.some(other => other !== band
-					&& overlap1D(start, end, other.start, other.end) > joinRatio * (other.end - other.start));
+				const swallows = bands.some(other => other !== band && overlap1D(start, end, other.start, other.end) > joinRatio * (other.end - other.start));
 				if (!swallows) {
 					band.start = start;
 					band.end = end;
@@ -224,13 +222,7 @@ function assignBand(start: number, end: number, bands: Band[]): { index: number;
  * space). `emPx` scales nothing here directly but is accepted for symmetry with
  * the guard; callers pass the body size.
  */
-export function buildTableModel(
-	pageIndex: number,
-	tableIndex: number,
-	region: Box,
-	members: CellMember[],
-	evidence?: CellPreserveEvidence
-): TableModel {
+export function buildTableModel(pageIndex: number, tableIndex: number, region: Box, members: CellMember[], evidence?: CellPreserveEvidence): TableModel {
 	if (!members.length) {
 		return { region, rowCount: 0, colCount: 0, cells: [] };
 	}
@@ -243,7 +235,10 @@ export function buildTableModel(
 	// Rows from every member's vertical extent.
 	const rowBands = inferBands(members.map(m => ({ start: m.box.top, end: m.box.top + m.box.height })), 0.4);
 
-	interface Slot { members: CellMember[]; straddles: boolean }
+	interface Slot {
+		members: CellMember[];
+		straddles: boolean;
+	}
 	const slots = new Map<string, Slot>();
 	for (const m of members) {
 		const col = assignBand(m.box.left, m.box.left + m.box.width, colBands);
@@ -280,8 +275,7 @@ export function buildTableModel(
 
 	const cells: TableCell[] = [];
 	// 表级 email 探测 (2.5.13): 纯人名格保留规则的前提 —— 见下方 nameOnly。
-	const tableHasEmail = [...slots.values()].some(sl =>
-		sl.members.some(m => /\b[\w.+-]+@[\w-]+\.[A-Za-z]{2,}\b/.test(m.text)));
+	const tableHasEmail = [...slots.values()].some(sl => sl.members.some(m => /\b[\w.+-]+@[\w-]+\.[A-Za-z]{2,}\b/.test(m.text)));
 	// 表头深度 (2.7.2, chen2023-p5/p8 实证): 表头向上扫掠后表头常有两三行
 	// ("All Patients" / "(n = 708)"),只把 row 0 当表头会让第二行表头
 	// "(n = 708)"、"P Value" 落成 preserve。表头 = 首个含纯数字格的行之前的
@@ -303,8 +297,7 @@ export function buildTableModel(
 	})();
 	for (const [key, slot] of slots) {
 		const [row, col] = key.split(':').map(Number) as [number, number];
-		const ordered = [...slot.members].sort((a, b) =>
-			a.box.top - b.box.top || a.box.left - b.box.left);
+		const ordered = [...slot.members].sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left);
 		const text = ordered.map(m => m.text.trim()).filter(Boolean).join(' ');
 		const box = unionBox(ordered.map(m => m.box));
 		// A header-row cell that carries any actual word is a label to translate
@@ -328,9 +321,7 @@ export function buildTableModel(
 		const withoutIds = text.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}|https?:\/\/\S+|\b10\.\d{4,9}\/\S+/g, ' ').trim();
 		const identifierOnly = hasEmail && !withoutIds;
 		const nameTokens = withoutIds.split(/\s+/).filter(Boolean);
-		const nameOnly = tableHasEmail && withoutIds.length <= 40
-			&& nameTokens.length >= 2
-			&& nameTokens.every(w => /^[A-Z][a-zA-Z'’.-]*$/.test(w));
+		const nameOnly = tableHasEmail && withoutIds.length <= 40 && nameTokens.length >= 2 && nameTokens.every(w => /^[A-Z][a-zA-Z'’.-]*$/.test(w));
 		// 2.12.13 (内容保留规则审核第 4 条):
 		//  - 含邮箱的格**翻译**,邮箱由片段保护掩蔽 —— 以前整格保留,连说明句一起丢;
 		//  - straddles 是结构问题,不是"内容无需翻译":单独记为 structure-ambiguous,
@@ -341,18 +332,22 @@ export function buildTableModel(
 		// 时的首字母大写形态)都是猜:跨列是排版问题,交给排版侧判"能不能放";人名由提示词原样保留。
 		let preserveReason: PreserveReason | undefined = preserveReasonFor(text, evidence);
 		if (!preserveReason) {
-			if (!text) { preserveReason = 'empty'; }
-			else if (identifierOnly) { preserveReason = 'identifier'; }
-			else if (row < headerDepth && hasWord && !isPureNumeric) { preserveReason = undefined; }
-			else if (tinySymbol || CLASS_LEVEL.test(text)) { preserveReason = 'symbol'; }
-			else if (isPureTableValue(text)) { preserveReason = 'data'; }
+			if (!text) preserveReason = 'empty';
+			else if (identifierOnly) preserveReason = 'identifier';
+			else if (row < headerDepth && hasWord && !isPureNumeric) preserveReason = undefined;
+			else if (tinySymbol || CLASS_LEVEL.test(text)) preserveReason = 'symbol';
+			else if (isPureTableValue(text)) preserveReason = 'data';
 		}
 		void nameOnly;
 		const kind: TableCell['kind'] = preserveReason ? 'data' : 'text';
 		cells.push({
 			id: `page-${pageIndex}-table-${tableIndex}-r${row}-c${col}`,
 			memberIds: ordered.map(m => m.id),
-			box, text, row, col, kind,
+			box,
+			text,
+			row,
+			col,
+			kind,
 			...(preserveReason ? { preserveReason } : {})
 		});
 	}
@@ -413,7 +408,12 @@ export function buildTextTableModel(
 	const narrow = members.filter(m => m.box.width <= region.width * 0.5);
 	const bandSource = narrow.length >= 2 ? narrow : members;
 	const colBands = inferBands(bandSource.map(m => ({ start: m.box.left, end: m.box.left + m.box.width })), 0.4);
-	interface Group { members: CellMember[]; top: number; col: number; straddles: boolean }
+	interface Group {
+		members: CellMember[];
+		top: number;
+		col: number;
+		straddles: boolean;
+	}
 	const byCol: CellMember[][] = colBands.map(() => []);
 	const groups: Group[] = [];
 	for (const m of members) {
@@ -483,14 +483,10 @@ export function buildTextTableModel(
 	// 只对 2~3 列的表放开它本来就够不到的那道门。
 	const alignedStarts: number[] = [];
 	{
-		const flush = members
-			.filter(m => !groups.some(g => g.straddles && g.members[0] === m))
-			.map(m => {
-				const col = assignBand(m.box.left, m.box.left + m.box.width, colBands).index;
-				return { top: m.box.top, col, atStart: m.box.left <= colBands[col]!.start + em * 0.5 };
-			})
-			.filter(m => m.atStart)
-			.sort((a, b) => a.top - b.top);
+		const flush = members.filter(m => !groups.some(g => g.straddles && g.members[0] === m)).map(m => {
+			const col = assignBand(m.box.left, m.box.left + m.box.width, colBands).index;
+			return { top: m.box.top, col, atStart: m.box.left <= colBands[col]!.start + em * 0.5 };
+		}).filter(m => m.atStart).sort((a, b) => a.top - b.top);
 		const quorum = Math.min(3, colBands.length);
 		let run: { top: number; col: number }[] = [];
 		const commit = (): void => {
@@ -536,7 +532,12 @@ export function buildTextTableModel(
 			slots.set(key, slot);
 		}
 	}
-	interface Draft { members: CellMember[]; straddles: boolean; row: number; col: number }
+	interface Draft {
+		members: CellMember[];
+		straddles: boolean;
+		row: number;
+		col: number;
+	}
 	const drafts: Draft[] = [];
 	for (const [key, slot] of slots) {
 		const [row, col] = key.split(':').map(Number) as [number, number];
@@ -551,16 +552,19 @@ export function buildTextTableModel(
 		const tinySymbol = text.length <= 4 && !hasWord;
 		let preserveReason = preserveReasonFor(text, evidence);
 		if (!preserveReason) {
-			if (!text) { preserveReason = 'empty'; }
-			else if (!hasWord || tinySymbol || CLASS_LEVEL.test(text)) { preserveReason = 'symbol'; }
-			else if (isPureTableValue(text)) { preserveReason = 'data'; }
+			if (!text) preserveReason = 'empty';
+			else if (!hasWord || tinySymbol || CLASS_LEVEL.test(text)) preserveReason = 'symbol';
+			else if (isPureTableValue(text)) preserveReason = 'data';
 		}
 		const kind: TableCell['kind'] = preserveReason ? 'data' : 'text';
 		cells.push({
 			id: `page-${pageIndex}-table-${tableIndex}-r${d.row}-c${d.col}`,
 			memberIds: ordered.map(m => m.id),
 			box: unionBox(ordered.map(m => m.box)),
-			text, row: d.row, col: d.col, kind,
+			text,
+			row: d.row,
+			col: d.col,
+			kind,
 			...(preserveReason ? { preserveReason } : {})
 		});
 	}
@@ -578,11 +582,7 @@ export function buildTextTableModel(
  * 且上一行不是单个跨列格的子标题行 —— 它就是续行,逐格并回。数字/大写开头的格是"新行证据",
  * 一格命中就整行不并。原地改 drafts,返回并行后的行数。
  */
-function mergeContinuationRows(
-	drafts: { members: CellMember[]; straddles: boolean; row: number; col: number }[],
-	rowCount: number,
-	em: number
-): number {
+function mergeContinuationRows(drafts: { members: CellMember[]; straddles: boolean; row: number; col: number }[], rowCount: number, em: number): number {
 	const CONTINUATION_START = /^[a-z\u00DF-\u00FF,;:)\]]/;
 	const bottomOf = (d: { members: CellMember[] }): number => Math.max(...d.members.map(m => m.box.top + m.box.height));
 	const topOf = (d: { members: CellMember[] }): number => Math.min(...d.members.map(m => m.box.top));
@@ -599,8 +599,7 @@ function mergeContinuationRows(
 			// 量【成员】之间的间隙,不是草稿之间的 —— 文本表路径里折行常常已经
 			// 被 rowOf 并进同一个草稿,草稿之间就只剩行间距,尺子会失去分辨力
 			// (本文件的"小节子标题"夹具正是这样红的)。
-			const ms = drafts.filter(d => d.col === c).flatMap(d => d.members)
-				.sort((a, b) => a.box.top - b.box.top);
+			const ms = drafts.filter(d => d.col === c).flatMap(d => d.members).sort((a, b) => a.box.top - b.box.top);
 			for (let i = 1; i < ms.length; i++) {
 				gaps.push(Math.max(0, ms[i]!.box.top - (ms[i - 1]!.box.top + ms[i - 1]!.box.height)));
 			}
@@ -650,13 +649,11 @@ function mergeContinuationRows(
 				&& !/^[\d≤≥<>]/.test(firstText(prev))
 				&& !/^\(/.test(firstText(d)) && !firstText(d).includes('@')
 				&& prevRow.some(p => p.col !== d.col && p.members.some(m => /\d/.test(m.text) && looksTabular(m.text)));
-			const wrappedLabel = !!prev && (firstText(prev).length >= 40
-				|| /\b(?:and|or|of|for|with|in|the)\s*$/i.test(firstText(prev)))
+			const wrappedLabel = !!prev && (firstText(prev).length >= 40 || /\b(?:and|or|of|for|with|in|the)\s*$/i.test(firstText(prev)))
 				&& Math.max(...prev.members.map(m => m.box.left + m.box.width)) >=
 					Math.max(...drafts.filter(x => x.col === d.col).flatMap(x => x.members.map(m => m.box.left + m.box.width))) - em * 2;
 			return !d.straddles && !!prev
-				&& (CONTINUATION_START.test(firstText(d))
-					|| (fewerColumns && gap <= tightLimit && (!categoryCandidate || wrappedLabel)))
+				&& (CONTINUATION_START.test(firstText(d)) || (fewerColumns && gap <= tightLimit && (!categoryCandidate || wrappedLabel)))
 				&& gap <= em * 0.8;
 		});
 		if (!continuation) {
@@ -709,9 +706,9 @@ function contained(box: Box, region: Box): number {
  * the page model but are explicitly marked preserve.
  */
 export function structureTableCells(...args: Parameters<typeof structureTableCellsUnchecked>): SourceBlock[] {
- const result=structureTableCellsUnchecked(...args);
- const issues=[...auditTableOwnership(args[0],result), ...auditTableModel(result.filter(b => tableCellBounds(b)))];
- return preserveCollapsedPlotPanels(issues.length ? args[0].map(b=>({...b,tableStructureIssue:issues.slice(0,8).join(';')})) : result);
+	const result = structureTableCellsUnchecked(...args);
+	const issues = [...auditTableOwnership(args[0], result), ...auditTableModel(result.filter(b => tableCellBounds(b)))];
+	return preserveCollapsedPlotPanels(issues.length ? args[0].map(b => ({ ...b, tableStructureIssue: issues.slice(0, 8).join(';') })) : result);
 }
 
 function structureTableCellsUnchecked(
@@ -743,7 +740,9 @@ function structureTableCellsUnchecked(
 	pageHeight?: number
 ): SourceBlock[] {
 	// Every detector uses the same explicit ownership contract.
-	const assignedCells = blocks.filter(b => b.tableId && b.tableSource && b.tableRow !== undefined && b.tableCol !== undefined && (b.tableRectPdf || b.tableContentRectPdf));
+	const assignedCells = blocks.filter(b =>
+		b.tableId && b.tableSource && b.tableRow !== undefined && b.tableCol !== undefined && (b.tableRectPdf || b.tableContentRectPdf)
+	);
 	if (assignedCells.length) {
 		const owned = new Set(assignedCells);
 		// A recovered text table already owns its rows and columns. Its coarse
@@ -752,17 +751,20 @@ function structureTableCellsUnchecked(
 		const ownedTables = new Map<string, SourceBlock[]>();
 		for (const cell of assignedCells) {
 			const list = ownedTables.get(cell.tableId!) ?? [];
-			list.push(cell); ownedTables.set(cell.tableId!, list);
+			list.push(cell);
+			ownedTables.set(cell.tableId!, list);
 		}
 		const ownedBoxes = pageHeight === undefined ? [] : [...ownedTables.values()].map(cells => unionBox(cells.map(c => {
 			const r = tableCellBounds(c)!;
-			return {left:r[0], top:pageHeight-r[3], width:r[2]-r[0], height:r[3]-r[1]};
+			return { left: r[0], top: pageHeight - r[3], width: r[2] - r[0], height: r[3] - r[1] };
 		})));
-		const remainingGrids = (grid ? (Array.isArray(grid) ? grid : [grid]) : []).filter(g => !ownedBoxes.some(b => {
-			const overlap = Math.max(0, overlap1D(b.left,b.left+b.width,g.region.left,g.region.left+g.region.width))
-				* Math.max(0, overlap1D(b.top,b.top+b.height,g.region.top,g.region.top+g.region.height));
-			return overlap > g.region.width*g.region.height*.5 && overlap > b.width*b.height*.5;
-		}));
+		const remainingGrids = (grid ? (Array.isArray(grid) ? grid : [grid]) : []).filter(g =>
+			!ownedBoxes.some(b => {
+				const overlap = Math.max(0, overlap1D(b.left, b.left + b.width, g.region.left, g.region.left + g.region.width))
+					* Math.max(0, overlap1D(b.top, b.top + b.height, g.region.top, g.region.top + g.region.height));
+				return overlap > g.region.width * g.region.height * .5 && overlap > b.width * b.height * .5;
+			})
+		);
 		return [...structureTableCells(blocks.filter(b => !owned.has(b)), pageIndex, em, noTranslate, remainingGrids, useGrid, pageHeight), ...assignedCells];
 	}
 	const originalById = new Map(blocks.map(block => [block.id, block]));
@@ -772,18 +774,30 @@ function structureTableCellsUnchecked(
 	// 不参与区域探测与建格。参考文献 preserve 块照旧参与(2.0.8 起就是这样)。
 	// 'marks'(孤立数字)例外:表里的年份格 "2018" 在提取阶段看就是一串孤立数字,
 	// 它得进表当数据格 —— Powers p4 那两个丢了几版的年份就是它们。
-	const FURNITURE = new Set(['display-formula', 'running-head', 'watermark', 'sliver', 'banner', 'boilerplate', 'names', 'dates', 'bibliographic', 'identifier']);
-	const isFurniture = (b: SourceBlock): boolean =>
-		b.translationMode === 'preserve' && !!b.preserveReason && FURNITURE.has(b.preserveReason);
+	const FURNITURE = new Set([
+		'display-formula',
+		'running-head',
+		'watermark',
+		'sliver',
+		'banner',
+		'boilerplate',
+		'names',
+		'dates',
+		'bibliographic',
+		'identifier'
+	]);
+	const isFurniture = (b: SourceBlock): boolean => b.translationMode === 'preserve' && !!b.preserveReason && FURNITURE.has(b.preserveReason);
 	// A figure caption is prose belonging to the figure, not a table cell.
 	// Its last line can extend beyond a decorative frame's apparent last row;
 	// assigning it by the centre point would shrink the owner and clip its mask.
 	// A numbered Table badge can share a caption region with its title. Keep
 	// that type='table' badge as a detector anchor; member selection below
 	// already prevents it from becoming cell content.
-	const geometric = blocks.filter((b): b is SourceBlock & { boundingBox: NonNullable<SourceBlock['boundingBox']> } => !!b.boundingBox && !isFurniture(b) && b.type !== 'caption' && b.sourceRegion?.kind !== 'legend-item'
+	const geometric = blocks.filter((b): b is SourceBlock & { boundingBox: NonNullable<SourceBlock['boundingBox']> } =>
+		!!b.boundingBox && !isFurniture(b) && b.type !== 'caption' && b.sourceRegion?.kind !== 'legend-item'
 		// 校验 r23 (3200): list entries (a book index, an abbreviation list) are never table cells.
-		&& b.sourceRegion?.kind !== 'list-entry');
+		&& b.sourceRegion?.kind !== 'list-entry'
+	);
 	if (!geometric.length || (geometric.length < 2 && !grid)) {
 		return blocks;
 	}
@@ -802,7 +816,7 @@ function structureTableCellsUnchecked(
 	const grids = useGrid && grid ? (Array.isArray(grid) ? grid : [grid]) : [];
 	for (const [tableIndex, grid] of grids.entries()) {
 		const inGrid = geometric.filter(b => {
-			if (gridConsumed.has(b.id) || b.sourceRegion?.kind==='caption') return false;
+			if (gridConsumed.has(b.id) || b.sourceRegion?.kind === 'caption') return false;
 			const cx = b.boundingBox.x + b.boundingBox.width / 2;
 			const cy = b.boundingBox.y + b.boundingBox.height / 2;
 			return columnOfX(grid, cx) >= 0 && rowOfTop(grid, cy) >= 0;
@@ -810,50 +824,69 @@ function structureTableCellsUnchecked(
 		// BorderGrid already passed the grid evidence gate; sparse cells still belong to it.
 		if (inGrid.length >= 1) {
 			const ev = cellPreserveEvidence(blocks.map(b => b.sourceText), noTranslate);
-			const model = buildGridTableModel(pageIndex, tableIndex, grid, inGrid.map(b => ({
-				id: b.id,
-				box: { left: b.boundingBox.x, top: b.boundingBox.y, width: b.boundingBox.width, height: b.boundingBox.height },
-				text: b.sourceText,
-				fontSize: b.fontSize
-			})), ev);
-            if (model) {
-                // A coarse outer frame is not a cell when its members contain
-                // separate text columns on the same baseline. Retain each
-                // original text box instead of welding the coloured panels.
-                const contradictory=model.cells.some(cell=>{
-                 const xs=cell.memberIds.map(id=>originalById.get(id)!).filter(b=>b?.boundingBox);
-                 const ordered=[...xs].sort((a,b)=>a.boundingBox!.y-b.boundingBox!.y);
-                 // A large unoccupied band inside an apparent cell is not
-                 // evidence that text above and below it forms one flow. A
-                 // framed illustration can surround a heading, the picture,
-                 // and its notes. Keep those source boxes independent instead
-                 // of translating them together through the empty picture band.
-                 let bottom=-Infinity;
-                 const disconnected=ordered.some(b=>{
-                  const box=b.boundingBox!,gap=box.y-bottom;
-                  const split=Number.isFinite(bottom)&&gap>Math.max(6,em,b.fontSize||em)*6;
-                  bottom=Math.max(bottom,box.y+box.height);
-                  return split;
-                 });
-                 return disconnected || xs.some((a,i)=>xs.slice(i+1).some(b=>{
-                  const x=a.boundingBox!,y=b.boundingBox!,f=Math.min(a.fontSize||em,b.fontSize||em);
-                  return Math.abs(x.y-y.y)<f*.6 && Math.max(x.x,y.x)-Math.min(x.x+x.width,y.x+y.width)>f;
-                 }));
-                });
-                if(contradictory) {
-                 const originals=inGrid.slice().sort((a,b)=>a.boundingBox.y-b.boundingBox.y||a.boundingBox.x-b.boundingBox.x);
-                 originals.forEach((b,row)=>{
-                  gridConsumed.add(b.id);
-                  // Independent source regions are a conservative fallback,
-                  // not invented grid lines. No expansion into adjacent panels.
-                  gridCells.push({...b,id:`page-${pageIndex}-gridparts-${tableIndex}-${row}`,tableId:`page-${pageIndex}-gridparts-${tableIndex}`,tableRow:row,tableCol:0,
-                   tableGeometry:'inferred',tableSource:'text-alignment',tableConfidence:'tentative',
-                   tableContentRectPdf:cellPdfBounds({left:b.boundingBox.x,top:b.boundingBox.y,width:b.boundingBox.width,height:b.boundingBox.height},[b],pageHeight).tableRectPdf,
-                   memberIds:[b.id]});
-                 });
-                 continue;
-                }
-                for (const cell of model.cells) {
+			const model = buildGridTableModel(
+				pageIndex,
+				tableIndex,
+				grid,
+				inGrid.map(b => ({
+					id: b.id,
+					box: { left: b.boundingBox.x, top: b.boundingBox.y, width: b.boundingBox.width, height: b.boundingBox.height },
+					text: b.sourceText,
+					fontSize: b.fontSize
+				})),
+				ev
+			);
+			if (model) {
+				// A coarse outer frame is not a cell when its members contain
+				// separate text columns on the same baseline. Retain each
+				// original text box instead of welding the coloured panels.
+				const contradictory = model.cells.some(cell => {
+					const xs = cell.memberIds.map(id => originalById.get(id)!).filter(b => b?.boundingBox);
+					const ordered = [...xs].sort((a, b) => a.boundingBox!.y - b.boundingBox!.y);
+					// A large unoccupied band inside an apparent cell is not
+					// evidence that text above and below it forms one flow. A
+					// framed illustration can surround a heading, the picture,
+					// and its notes. Keep those source boxes independent instead
+					// of translating them together through the empty picture band.
+					let bottom = -Infinity;
+					const disconnected = ordered.some(b => {
+						const box = b.boundingBox!, gap = box.y - bottom;
+						const split = Number.isFinite(bottom) && gap > Math.max(6, em, b.fontSize || em) * 6;
+						bottom = Math.max(bottom, box.y + box.height);
+						return split;
+					});
+					return disconnected || xs.some((a, i) => xs.slice(i + 1).some(b => {
+						const x = a.boundingBox!, y = b.boundingBox!, f = Math.min(a.fontSize || em, b.fontSize || em);
+						return Math.abs(x.y - y.y) < f * .6 && Math.max(x.x, y.x) - Math.min(x.x + x.width, y.x + y.width) > f;
+					}));
+				});
+				if (contradictory) {
+					const originals = inGrid.slice().sort((a, b) => a.boundingBox.y - b.boundingBox.y || a.boundingBox.x - b.boundingBox.x);
+					originals.forEach((b, row) => {
+						gridConsumed.add(b.id);
+						// Independent source regions are a conservative fallback,
+						// not invented grid lines. No expansion into adjacent panels.
+						gridCells.push({
+							...b,
+							id: `page-${pageIndex}-gridparts-${tableIndex}-${row}`,
+							tableId: `page-${pageIndex}-gridparts-${tableIndex}`,
+							tableRow: row,
+							tableCol: 0,
+							tableGeometry: 'inferred',
+							tableSource: 'text-alignment',
+							tableConfidence: 'tentative',
+							tableContentRectPdf:
+								cellPdfBounds(
+									{ left: b.boundingBox.x, top: b.boundingBox.y, width: b.boundingBox.width, height: b.boundingBox.height },
+									[b],
+									pageHeight
+								).tableRectPdf,
+							memberIds: [b.id]
+						});
+					});
+					continue;
+				}
+				for (const cell of model.cells) {
 					const originals = cell.memberIds.map(id => originalById.get(id)).filter((b): b is SourceBlock => !!b);
 					if (!originals.length) {
 						continue;
@@ -863,31 +896,33 @@ function structureTableCellsUnchecked(
 					}
 					const sizes = originals.map(b => b.fontSize ?? 0).filter(Boolean).sort((a, b) => a - b);
 					const memberColumns = originals.map(b => b.column).filter((c): c is number => typeof c === 'number');
-					const pageColumn = memberColumns.length
-						? (memberColumns.every(c => c === memberColumns[0]) ? memberColumns[0]! : -1)
-						: undefined;
-					gridCells.push({
-						id: cell.id,
-						pageIndex,
-						order: originals[0]!.order,
-						type: 'paragraph',
-						sourceText: cell.text,
-						boundingBox: { x: cell.box.left, y: cell.box.top, width: cell.box.width, height: cell.box.height },
-						...cellPdfBounds(cell.box, originals, pageHeight),
-						tableGeometry: 'border' as const,
-						tableId: `page-${pageIndex}-border-${tableIndex}`, tableSource: 'border', tableConfidence: 'strong',
-						...(cell.rowSpan ? { tableRowSpan: cell.rowSpan } : {}),
-						...(cell.colSpan ? { tableColSpan: cell.colSpan } : {}),
-						lineRectsPdf: originals.flatMap(o => o.lineRectsPdf ?? []),
-						...mergedLayoutBarriers(originals),
-						...(sizes.length ? { fontSize: sizes[Math.floor(sizes.length / 2)] } : {}),
-						...(pageColumn !== undefined ? { column: pageColumn } : {}),
-						tableRow: cell.row,
-						tableCol: cell.col,
-						memberIds: cell.memberIds,
-						translationMode: cell.kind === 'data' ? 'preserve' : 'translate',
-						...(cell.preserveReason ? { preserveReason: cell.preserveReason } : {})
-					} as SourceBlock);
+					const pageColumn = memberColumns.length ? (memberColumns.every(c => c === memberColumns[0]) ? memberColumns[0]! : -1) : undefined;
+					gridCells.push(
+						{
+							id: cell.id,
+							pageIndex,
+							order: originals[0]!.order,
+							type: 'paragraph',
+							sourceText: cell.text,
+							boundingBox: { x: cell.box.left, y: cell.box.top, width: cell.box.width, height: cell.box.height },
+							...cellPdfBounds(cell.box, originals, pageHeight),
+							tableGeometry: 'border' as const,
+							tableId: `page-${pageIndex}-border-${tableIndex}`,
+							tableSource: 'border',
+							tableConfidence: 'strong',
+							...(cell.rowSpan ? { tableRowSpan: cell.rowSpan } : {}),
+							...(cell.colSpan ? { tableColSpan: cell.colSpan } : {}),
+							lineRectsPdf: originals.flatMap(o => o.lineRectsPdf ?? []),
+							...mergedLayoutBarriers(originals),
+							...(sizes.length ? { fontSize: sizes[Math.floor(sizes.length / 2)] } : {}),
+							...(pageColumn !== undefined ? { column: pageColumn } : {}),
+							tableRow: cell.row,
+							tableCol: cell.col,
+							memberIds: cell.memberIds,
+							translationMode: cell.kind === 'data' ? 'preserve' : 'translate',
+							...(cell.preserveReason ? { preserveReason: cell.preserveReason } : {})
+						} as SourceBlock
+					);
 				}
 			}
 		}
@@ -895,24 +930,36 @@ function structureTableCellsUnchecked(
 	if (gridCells.length) {
 		// 网格已经把这些块处理掉了;剩下的块照旧走文字几何那条路。
 		const rest = blocks.filter(b => !gridConsumed.has(b.id));
-		const restStructured = rest.length >= 2 ? structureTableCells(rest, pageIndex, em, noTranslate, undefined, true, pageHeight).map(b => {
-			if (typeof b.tableRow !== 'number') return b;
-			return { ...b, id: b.id.replace(/-table-(\d+)-/, (_, n: string) => `-table-${Number(n) + grids.length}-`) };
-		}) : rest;
+		const restStructured = rest.length >= 2 ?
+			structureTableCells(rest, pageIndex, em, noTranslate, undefined, true, pageHeight).map(b => {
+				if (typeof b.tableRow !== 'number') return b;
+				return { ...b, id: b.id.replace(/-table-(\d+)-/, (_, n: string) => `-table-${Number(n) + grids.length}-`) };
+			}) :
+			rest;
 		return [...restStructured, ...gridCells];
 	}
 	// Leader dots plus destination page numbers identify contents entries, not cells.
 	// Do not infer a row joining unrelated entries in adjacent page columns.
 	const contentsEntries = geometric.filter(b => /(?:\.\s*){3,}\s*(?:[a-z]\d+|\d+)\b/i.test(b.sourceText));
 	if (contentsEntries.length >= 3) return blocks;
-	const guard = detectTableRegions(geometric.map(b => ({
-		id: b.id,
-		text: b.sourceText,
-		type: b.type,
-		box: b.type==='table'&&b.sourceRegion ? {left:b.sourceRegion.boundsPdf[0],top:b.boundingBox.y + Math.max(...b.lineRectsPdf!.map(r=>r[3]!))-b.sourceRegion.boundsPdf[3],width:b.sourceRegion.boundsPdf[2]-b.sourceRegion.boundsPdf[0],height:b.sourceRegion.boundsPdf[3]-b.sourceRegion.boundsPdf[1]} : { left: b.boundingBox.x, top: b.boundingBox.y, width: b.boundingBox.width, height: b.boundingBox.height },
-		fontSize: b.fontSize,
-		column: b.column
-	})), Math.max(6, em));
+	const guard = detectTableRegions(
+		geometric.map(b => ({
+			id: b.id,
+			text: b.sourceText,
+			type: b.type,
+			box: b.type === 'table' && b.sourceRegion
+				? {
+					left: b.sourceRegion.boundsPdf[0],
+					top: b.boundingBox.y + Math.max(...b.lineRectsPdf!.map(r => r[3]!)) - b.sourceRegion.boundsPdf[3],
+					width: b.sourceRegion.boundsPdf[2] - b.sourceRegion.boundsPdf[0],
+					height: b.sourceRegion.boundsPdf[3] - b.sourceRegion.boundsPdf[1]
+				}
+				: { left: b.boundingBox.x, top: b.boundingBox.y, width: b.boundingBox.width, height: b.boundingBox.height },
+			fontSize: b.fontSize,
+			column: b.column
+		})),
+		Math.max(6, em)
+	);
 	if (!guard.regions.length && !guard.textRegions.length) {
 		return blocks;
 	}
@@ -924,15 +971,12 @@ function structureTableCellsUnchecked(
 	const cells: SourceBlock[] = [];
 	// 文本表区域接在种子区域之后编号 (2.6.0) —— 渲染端按同样顺序重建,格 id
 	// 两端必须一致。
-	const allRegions = [
-		...guard.regions.map(region => ({ region, text: false })),
-		...guard.textRegions.map(region => ({ region, text: true }))
-	];
+	const allRegions = [...guard.regions.map(region => ({ region, text: false })), ...guard.textRegions.map(region => ({ region, text: true }))];
 	allRegions.forEach(({ region, text: isTextTable }, tableIndex) => {
-		const members = geometric.filter(b => b.sourceRegion?.kind!=='caption' && !consumed.has(b.id) && contained({
-			left: b.boundingBox.x, top: b.boundingBox.y,
-			width: b.boundingBox.width, height: b.boundingBox.height
-		}, region) >= 0.5).map(b => ({
+		const members = geometric.filter(b =>
+			b.sourceRegion?.kind !== 'caption' && !consumed.has(b.id) &&
+			contained({ left: b.boundingBox.x, top: b.boundingBox.y, width: b.boundingBox.width, height: b.boundingBox.height }, region) >= 0.5
+		).map(b => ({
 			id: b.id,
 			box: { left: b.boundingBox.x, top: b.boundingBox.y, width: b.boundingBox.width, height: b.boundingBox.height },
 			text: b.sourceText,
@@ -940,8 +984,10 @@ function structureTableCellsUnchecked(
 		}));
 		// A trailing explanatory note is outside the records, even when the
 		// table detector's padded region includes it. Leave it as prose.
-		const lastDataTop = Math.max(-Infinity,...members.filter(m=>/\d/.test(m.text) && looksTabular(m.text)).map(m=>m.box.top));
-		const recordMembers = members.filter(m=>!(m.box.top>lastDataTop && /^(?:Values?|Data)\s+(?:are\s+)?(?:presented|expressed|reported|shown)\b/i.test(m.text.trim())));
+		const lastDataTop = Math.max(-Infinity, ...members.filter(m => /\d/.test(m.text) && looksTabular(m.text)).map(m => m.box.top));
+		const recordMembers = members.filter(m =>
+			!(m.box.top > lastDataTop && /^(?:Values?|Data)\s+(?:are\s+)?(?:presented|expressed|reported|shown)\b/i.test(m.text.trim()))
+		);
 		const model = isTextTable
 			? buildTextTableModel(pageIndex, tableIndex, region, recordMembers, Math.max(6, em), evidence)
 			: buildTableModel(pageIndex, tableIndex, region, recordMembers, evidence);
@@ -955,12 +1001,8 @@ function structureTableCellsUnchecked(
 			// a fake 3-column layout. The cell inherits the page column of its
 			// member fragments (unanimous → that column, mixed → -1 full-width);
 			// the table-internal column index lives in `tableCol`.
-			const memberColumns = originals
-				.map(b => b.column)
-				.filter((c): c is number => typeof c === 'number');
-			const pageColumn = memberColumns.length
-				? (memberColumns.every(c => c === memberColumns[0]) ? memberColumns[0]! : -1)
-				: undefined;
+			const memberColumns = originals.map(b => b.column).filter((c): c is number => typeof c === 'number');
+			const pageColumn = memberColumns.length ? (memberColumns.every(c => c === memberColumns[0]) ? memberColumns[0]! : -1) : undefined;
 			cells.push({
 				id: cell.id,
 				pageIndex,
@@ -969,7 +1011,9 @@ function structureTableCellsUnchecked(
 				sourceText: cell.text,
 				boundingBox: { x: cell.box.left, y: cell.box.top, width: cell.box.width, height: cell.box.height },
 				tableGeometry: 'inferred' as const,
-				tableId: `page-${pageIndex}-inferred-${tableIndex}`, tableSource: 'text-alignment', tableConfidence: 'tentative',
+				tableId: `page-${pageIndex}-inferred-${tableIndex}`,
+				tableSource: 'text-alignment',
+				tableConfidence: 'tentative',
 				tableContentRectPdf: cellPdfBounds(inferredCellBox(cell, model, em), originals, pageHeight).tableRectPdf,
 				...(cell.rowSpan ? { tableRowSpan: cell.rowSpan } : {}),
 				...(cell.colSpan ? { tableColSpan: cell.colSpan } : {}),
@@ -990,8 +1034,7 @@ function structureTableCellsUnchecked(
 			});
 		}
 	});
-	const out = [...blocks.filter(b => !consumed.has(b.id)), ...cells]
-		.sort((a, b) => a.order - b.order || (a.boundingBox?.x ?? 0) - (b.boundingBox?.x ?? 0));
+	const out = [...blocks.filter(b => !consumed.has(b.id)), ...cells].sort((a, b) => a.order - b.order || (a.boundingBox?.x ?? 0) - (b.boundingBox?.x ?? 0));
 	return out.map((b, order) => ({ ...b, order }));
 }
 
@@ -1025,18 +1068,21 @@ export function buildGridTableModel(
 	if (grid.columns.length < 2 || grid.rows.length < 2) {
 		return null;
 	}
-	grid = { ...grid, spans: grid.spans?.filter(span => {
-		if (span.colSpan < 2 || span.rowSpan !== 1) return true;
-		const rowMembers=members.filter(m=>rowOfTop(grid,m.box.top+m.box.height/2)===span.row);
-		const occupied=new Set<number>();
-		for(const m of rowMembers) {
-			const col=columnOfX(grid,m.box.left+m.box.width/2);
-			if(col<span.col || col>=span.col+span.colSpan) continue;
-			if(spansColumns(grid,m.box,col)) return true;
-			occupied.add(col);
-		}
-		return occupied.size < span.colSpan;
-	}) };
+	grid = {
+		...grid,
+		spans: grid.spans?.filter(span => {
+			if (span.colSpan < 2 || span.rowSpan !== 1) return true;
+			const rowMembers = members.filter(m => rowOfTop(grid, m.box.top + m.box.height / 2) === span.row);
+			const occupied = new Set<number>();
+			for (const m of rowMembers) {
+				const col = columnOfX(grid, m.box.left + m.box.width / 2);
+				if (col < span.col || col >= span.col + span.colSpan) continue;
+				if (spansColumns(grid, m.box, col)) return true;
+				occupied.add(col);
+			}
+			return occupied.size < span.colSpan;
+		})
+	};
 	const slots = new Map<string, CellMember[]>();
 	for (const m of members) {
 		// 归属按**文字框中心**判 —— 用左上角会让贴着边界的字跑到邻格。
@@ -1051,7 +1097,10 @@ export function buildGridTableModel(
 		// 掉进 35pt 宽的 Level 列,127 个字符塞不进去。均匀网格表达不了合并单元格 ——
 		// 这样的块退回段落路径,按自己的框摆放。判据:框比所在列宽出一格以上。
 		const span = grid.spans?.find(s => row >= s.row && row < s.row + s.rowSpan && col >= s.col && col < s.col + s.colSpan);
-		if (span) { row = span.row; col = span.col; }
+		if (span) {
+			row = span.row;
+			col = span.col;
+		}
 		if (!span && spansColumns(grid, m.box, col)) {
 			continue;
 		}
@@ -1073,9 +1122,9 @@ export function buildGridTableModel(
 		const tinySymbol = text.length <= 4 && !hasWord;
 		let preserveReason = preserveReasonFor(text, evidence);
 		if (!preserveReason) {
-			if (!text) { preserveReason = 'empty'; }
-			else if (!hasWord || tinySymbol || CLASS_LEVEL.test(text)) { preserveReason = 'symbol'; }
-			else if (isPureTableValue(text)) { preserveReason = 'data'; }
+			if (!text) preserveReason = 'empty';
+			else if (!hasWord || tinySymbol || CLASS_LEVEL.test(text)) preserveReason = 'symbol';
+			else if (isPureTableValue(text)) preserveReason = 'data';
 		}
 		const kind: TableCell['kind'] = preserveReason ? 'data' : 'text';
 		cells.push({
@@ -1089,7 +1138,10 @@ export function buildGridTableModel(
 				width: grid.columns[col + (span?.colSpan ?? 1)]! - grid.columns[col]!,
 				height: grid.rows[row + (span?.rowSpan ?? 1)]! - grid.rows[row]!
 			},
-			text, row, col, kind,
+			text,
+			row,
+			col,
+			kind,
 			...(span ? { rowSpan: span.rowSpan, colSpan: span.colSpan } : {}),
 			...(preserveReason ? { preserveReason } : {})
 		});
@@ -1100,32 +1152,34 @@ export function buildGridTableModel(
 
 /** Keep non-text layout barriers when member fragments become a new cell. */
 function mergedLayoutBarriers(originals: SourceBlock[]): Pick<SourceBlock, 'layoutBarriersPdf'> {
- const barriers = [...new Map(originals.flatMap(b => b.layoutBarriersPdf ?? [])
-  .map(r => [r.join(','), [...r] as [number, number, number, number]])).values()];
- return barriers.length ? { layoutBarriersPdf: barriers } : {};
+	const barriers = [
+		...new Map(originals.flatMap(b => b.layoutBarriersPdf ?? []).map(r => [r.join(','), [...r] as [number, number, number, number]])).values()
+	];
+	return barriers.length ? { layoutBarriersPdf: barriers } : {};
 }
 
 /** Source blocks use top-down bounding boxes and bottom-up PDF ink rectangles. */
 function cellPdfBounds(box: Box, originals: SourceBlock[], explicitHeight?: number): Pick<SourceBlock, 'tableRectPdf'> {
- const anchor = originals.find(b => b.boundingBox && b.lineRectsPdf?.length && !b.tableRectPdf);
- if (!explicitHeight && !anchor?.boundingBox) return {};
- const pageHeight = explicitHeight ?? anchor!.boundingBox!.y + Math.max(...anchor!.lineRectsPdf!.map(r => r[3]));
- return { tableRectPdf: [box.left, pageHeight - box.top - box.height, box.left + box.width, pageHeight - box.top] };
+	const anchor = originals.find(b => b.boundingBox && b.lineRectsPdf?.length && !b.tableRectPdf);
+	if (!explicitHeight && !anchor?.boundingBox) return {};
+	const pageHeight = explicitHeight ?? anchor!.boundingBox!.y + Math.max(...anchor!.lineRectsPdf!.map(r => r[3]));
+	return { tableRectPdf: [box.left, pageHeight - box.top - box.height, box.left + box.width, pageHeight - box.top] };
 }
 
 /** Statistical labels and sentence fragments are language, even when digits dominate. */
 export function isPureTableValue(text: string): boolean {
- const residue = text.replace(/\b(?:CI|SD|SE|IQR|HR|OR|RR|CT|MRI|HU|mmHg|mm|cm|kg|mL|keV|mGy|ms|msec|n|N|P|p)\b/g, '');
- return !/[A-Za-z\u3400-\u9fff]/.test(residue);
+	const residue = text.replace(/\b(?:CI|SD|SE|IQR|HR|OR|RR|CT|MRI|HU|mmHg|mm|cm|kg|mL|keV|mGy|ms|msec|n|N|P|p)\b/g, '');
+	return !/[A-Za-z\u3400-\u9fff]/.test(residue);
 }
 
 /** Use row/column whitespace without crossing another cell's source ink. */
 export function inferredCellBox(cell: TableCell, model: TableModel, em: number): Box {
- const b=cell.box, gap=Math.max(0.5, em*0.12);
- const rightCandidates=model.cells.filter(c=>c!==cell && c.col>cell.col
-  && c.box.top < b.top+b.height && c.box.top+c.box.height>b.top).map(c=>c.box.left-gap);
- const nextRow=model.cells.filter(c=>c.row>cell.row).map(c=>c.box.top-gap);
- const right=Math.max(b.left+b.width,Math.min(model.region.left+model.region.width,...rightCandidates));
- const bottom=Math.max(b.top+b.height,Math.min(model.region.top+model.region.height,...nextRow));
- return {...b,width:right-b.left,height:bottom-b.top};
+	const b = cell.box, gap = Math.max(0.5, em * 0.12);
+	const rightCandidates = model.cells.filter(c => c !== cell && c.col > cell.col && c.box.top < b.top + b.height && c.box.top + c.box.height > b.top).map(c =>
+		c.box.left - gap
+	);
+	const nextRow = model.cells.filter(c => c.row > cell.row).map(c => c.box.top - gap);
+	const right = Math.max(b.left + b.width, Math.min(model.region.left + model.region.width, ...rightCandidates));
+	const bottom = Math.max(b.top + b.height, Math.min(model.region.top + model.region.height, ...nextRow));
+	return { ...b, width: right - b.left, height: bottom - b.top };
 }

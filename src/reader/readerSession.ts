@@ -11,20 +11,35 @@ import { showUnplacedTranslations } from '../ui/unplacedTranslations';
 
 import * as cacheManager from '../cache/cacheManager';
 import { hashSourceTexts, type CacheKeyParts, type SegmentContextParts } from '../cache/cacheSchema';
-import {
-	buildAttachmentSelectURI,
-	explanationToPlainText,
-	saveExplanationNote,
-	saveTranslationNote
-} from '../notes/noteService';
+import { buildAttachmentSelectURI, explanationToPlainText, saveExplanationNote, saveTranslationNote } from '../notes/noteService';
 import { getApiKey, providersWithSavedKeys } from '../security/credentialStore';
 import { configuredProviderIds } from '../translation/providerAvailability';
 import { registerUrlCredentials } from '../security/logSanitizer';
 import { getProvider, listProviders } from '../translation/providers/registry';
-import { buildPool, pickProviderForPage, routeProviderForPage, fastestProvider, rankProvidersForPage, poolLanePlan, prefetchWindowFor, normalizePerfMode, normalizeGlobalMax, DEFAULT_PERF_MODE, GLOBAL_MAX_DEFAULT, type ProviderCapability } from '../translation/providerPool';
+import {
+	buildPool,
+	pickProviderForPage,
+	routeProviderForPage,
+	fastestProvider,
+	rankProvidersForPage,
+	poolLanePlan,
+	prefetchWindowFor,
+	normalizePerfMode,
+	normalizeGlobalMax,
+	DEFAULT_PERF_MODE,
+	GLOBAL_MAX_DEFAULT,
+	type ProviderCapability
+} from '../translation/providerPool';
 import { endpointHost, supportsCharBudget } from '../translation/providers/types';
 import { canExplain, explainText, parseExplanationSections, type ExplanationSection } from '../translation/explainer';
-import { TranslationManager, displayTranslations, type ManagerEvents, type PageTranslationState, type TranslateHooks, type TranslationDeps } from '../translation/translationManager';
+import {
+	TranslationManager,
+	displayTranslations,
+	type ManagerEvents,
+	type PageTranslationState,
+	type TranslateHooks,
+	type TranslationDeps
+} from '../translation/translationManager';
 import { PROMPT_VERSION } from '../translation/promptBuilder';
 import { PageLedger } from './pageLedger';
 import { joinPlacementOutcome } from './diagnosticsJoin';
@@ -37,8 +52,17 @@ import { writeDiagnosticsJsonl, ExportStageError } from '../export/diagnosticsJs
 import { exportFileName, type ExportKind } from '../export/exportNaming';
 import { pluginVersion } from '../export/pluginVersion';
 import {
-	FileJsonlSink, pickSavePath, prepareTarget, ensureNoOverwrite, uniquePathIn,
-	revealFile, stageLabel, pickerPath, MODE_SAVE, RETURN_OK, RETURN_REPLACE,
+	FileJsonlSink,
+	pickSavePath,
+	prepareTarget,
+	ensureNoOverwrite,
+	uniquePathIn,
+	revealFile,
+	stageLabel,
+	pickerPath,
+	MODE_SAVE,
+	RETURN_OK,
+	RETURN_REPLACE,
 	type PickerHandle
 } from '../export/fileSink';
 import { parseGlossaryJSON, serializeGlossary, dedupeLearnedTerms } from '../translation/glossary';
@@ -47,7 +71,22 @@ import type { GlossaryRule, ProviderSettings, SourceBlock, TranslatedBlock, Tran
 import { PaperMirrorError } from '../types/models';
 import { TranslationPane, type PageRenderResult, type PaneStrings } from '../ui/translationPane';
 import { buildOriginalPage } from '../ui/translatedPageView';
-import { buildStrictPage, revertStrictBlocks, settleStrictPage, shrinkStrictBlocks, expandStrictBlocks, applyCompressedStrict, planStrictRetry, strictPageStats, placementTally, auditStrictGeometry, probeStrictPlacement, strictAbandonedBlocks, flashKeptIndicator, type UnfitBlock } from '../ui/strictPageReplacement';
+import {
+	buildStrictPage,
+	revertStrictBlocks,
+	settleStrictPage,
+	shrinkStrictBlocks,
+	expandStrictBlocks,
+	applyCompressedStrict,
+	planStrictRetry,
+	strictPageStats,
+	placementTally,
+	auditStrictGeometry,
+	probeStrictPlacement,
+	strictAbandonedBlocks,
+	flashKeptIndicator,
+	type UnfitBlock
+} from '../ui/strictPageReplacement';
 import { buildTranslatedPdf, type PageTranslationData } from '../pdfgen/translatedPdfBuilder';
 import { getString } from '../utils/l10n';
 import * as logger from '../utils/logger';
@@ -147,17 +186,29 @@ function paneStrings(): PaneStrings {
 /** Human display name for a language code (for the header pill). */
 function languageLabel(code: string): string {
 	switch (code) {
-		case 'en': return 'English';
-		case 'zh': case 'zh-CN': return '简体中文';
-		case 'zh-TW': return '繁體中文';
-		case 'ja': return '日本語';
-		case 'ko': return '한국어';
-		case 'de': return 'Deutsch';
-		case 'fr': return 'Français';
-		case 'es': return 'Español';
-		case 'ru': return 'Русский';
-		case 'auto': return getString('papermirror-lang-auto');
-		default: return code;
+		case 'en':
+			return 'English';
+		case 'zh':
+		case 'zh-CN':
+			return '简体中文';
+		case 'zh-TW':
+			return '繁體中文';
+		case 'ja':
+			return '日本語';
+		case 'ko':
+			return '한국어';
+		case 'de':
+			return 'Deutsch';
+		case 'fr':
+			return 'Français';
+		case 'es':
+			return 'Español';
+		case 'ru':
+			return 'Русский';
+		case 'auto':
+			return getString('papermirror-lang-auto');
+		default:
+			return code;
 	}
 }
 
@@ -166,10 +217,7 @@ function languageLabel(code: string): string {
  * 2.7.8 起三处共用: 提示词掩蔽、抽取期表格短格证据、严格排版期表格短格证据。
  */
 function readNoTranslateList(): string[] {
-	return String(getPref<string>('noTranslateList', '') ?? '')
-		.split(/\r?\n/)
-		.map(l => l.trim())
-		.filter(l => l.length >= 2 && !l.startsWith('#'));
+	return String(getPref<string>('noTranslateList', '') ?? '').split(/\r?\n/).map(l => l.trim()).filter(l => l.length >= 2 && !l.startsWith('#'));
 }
 
 export class ReaderSession {
@@ -281,8 +329,8 @@ export class ReaderSession {
 	/** 每页 placement 探针 (审核: 封面标题空洞定位): 每块的 base 位图/遮罩取样
 	 *  (baseInk/maskOpaque),分辨「底图缺字」与「遮罩误盖」。只几何+布尔,无文本。 */
 	private pageArchive = temporaryPageArchive();
- private continuationUnits = new ContinuationUnitStore();
- private placementKeys = this.ledger.view<string>('placementKeys');
+	private continuationUnits = new ContinuationUnitStore();
+	private placementKeys = this.ledger.view<string>('placementKeys');
 	private placementProbe = this.ledger.view<import('../ui/strictPageReplacement').StrictProbeRow[]>('placementProbe');
 	/** 放弃清单 (2.7.0, 审核 B-1): 页索引 → 放弃块 id + 原因枚举串,无文本。 */
 	private abandonedBlocks = this.ledger.view<import('../ui/strictPageReplacement').AbandonedBlock[]>('abandonedBlocks');
@@ -347,8 +395,7 @@ export class ReaderSession {
 				// 只在 offset === 0 时加权:offset 非零意味着熔断/手动轮换正在
 				// 让这一页退让,那时要的是"下一名"这个确定的序,不是重新按权重挑。
 				// 5.0: 当前页给最快的引擎,临近页避开慢引擎(routeProviderForPage)。
-				return routeProviderForPage(this.pool, pageIndex,
-					this.manager?.currentPageIndex() ?? pageIndex, this.manager?.providerThroughput() ?? {});
+				return routeProviderForPage(this.pool, pageIndex, this.manager?.currentPageIndex() ?? pageIndex, this.manager?.providerThroughput() ?? {});
 			}
 			const rank = rankProvidersForPage(this.pool, pageIndex);
 			return rank[offset % rank.length]!;
@@ -422,8 +469,7 @@ export class ReaderSession {
 		// the translation panel popping open and then vanishing on its own,
 		// which is exactly what it looked like. Settle it before anything can
 		// be seen.
-		this.split.setPaneVisible(this.viewMode === 'split'
-			|| !getPref<boolean>('privacyNoticeAccepted', false));
+		this.split.setPaneVisible(this.viewMode === 'split' || !getPref<boolean>('privacyNoticeAccepted', false));
 
 		const item = adapter.getReaderItem(this.reader);
 		const title = item?.getDisplayTitle?.() ?? (item ? String(item.getField('title') ?? '') : '') ?? 'PDF';
@@ -433,7 +479,9 @@ export class ReaderSession {
 		this.sync = createSyncController({
 			scrollPaneToPage: pageIndex => this.pane?.scrollToPage(pageIndex),
 			scrollPaneToPosition: (pageIndex, fraction) => this.pane?.setPdfScrollFraction(pageIndex, fraction),
-			scrollPdfToPosition: (pageIndex, fraction) => { adapter.setPageScrollFraction(this.reader, pageIndex, fraction); },
+			scrollPdfToPosition: (pageIndex, fraction) => {
+				adapter.setPageScrollFraction(this.reader, pageIndex, fraction);
+			},
 			navigatePdfToPage: pageIndex => adapter.navigateToPage(this.reader, pageIndex)
 		});
 		this.sync.enabled = getPref<boolean>('syncScroll', true);
@@ -560,7 +608,7 @@ export class ReaderSession {
 			this.pane.setProviderChoices(this.providerChoicesFrom(new Set()), providerId);
 			void this.configuredProviderChoices().then(choices => {
 				this.pane?.setProviderChoices(choices, getPref<string>('provider', 'bing-free'));
-			}).catch(() => { /* 保留占位清单 */ });
+			}).catch(() => {/* 保留占位清单 */});
 			this.pane.setProviderInfo(getProvider(providerId).displayName, providerId);
 			const prefSource = getPref<string>('sourceLanguage', 'auto');
 			const prefTarget = getPref<string>('targetLanguage', 'auto');
@@ -594,7 +642,10 @@ export class ReaderSession {
 				phase: 'translating',
 				currentPage: adapter.getCurrentPageIndex(this.reader) + 1,
 				totalPages: adapter.getPageCount(this.reader),
-				segTotal: 0, segTranslated: 0, segPlaced: 0, kept: 0
+				segTotal: 0,
+				segTranslated: 0,
+				segPlaced: 0,
+				kept: 0
 			});
 			this.startTranslating();
 		}
@@ -664,9 +715,17 @@ export class ReaderSession {
 	 */
 	private installIdentityPrefObservers(): void {
 		const IDENTITY_PREFS = [
-			'providerProfiles', 'customPrompt', 'glossaryGlobal', 'noTranslateList',
-			'useContext', 'parallelProviders', 'provider', 'apiBaseURL', 'model',
-			'sourceLanguage', 'targetLanguage'
+			'providerProfiles',
+			'customPrompt',
+			'glossaryGlobal',
+			'noTranslateList',
+			'useContext',
+			'parallelProviders',
+			'provider',
+			'apiBaseURL',
+			'model',
+			'sourceLanguage',
+			'targetLanguage'
 		] as const;
 		for (const key of IDENTITY_PREFS) {
 			try {
@@ -715,13 +774,11 @@ export class ReaderSession {
 		// 空,canonicalProviderForPage/providerForPage 都退化为主引擎: 多服务
 		// 商池的首屏页 readCache/writeCache 键与 lane 都落在错误引擎(上一
 		// 会话写的是池内规范键 → 必然 miss 白重译)。
-		void this.rebuildPool()
-			.catch(() => { /* 池判定尽力而为 */ })
-			.then(() => {
-				if (!this.destroyed) {
-					this.startTranslatingWithPool();
-				}
-			});
+		void this.rebuildPool().catch(() => {/* 池判定尽力而为 */}).then(() => {
+			if (!this.destroyed) {
+				this.startTranslatingWithPool();
+			}
+		});
 	}
 
 	private startTranslatingWithPool(): void {
@@ -731,18 +788,14 @@ export class ReaderSession {
 			}
 			return;
 		}
-		this.manager = new TranslationManager(
-			this.translationDeps(),
-			this.translationEvents(),
-			{
-				// The global cap is set properly by applyConcurrencyPlan() below
-				// (sum of each enabled provider's own lane cap); this initial value
-				// is just a safe floor until that runs.
-				maxConcurrent: 24,
-				reservedForeground: 1,
-				prefetch: getPref<boolean>('autoPrefetch', true)
-			}
-		);
+		this.manager = new TranslationManager(this.translationDeps(), this.translationEvents(), {
+			// The global cap is set properly by applyConcurrencyPlan() below
+			// (sum of each enabled provider's own lane cap); this initial value
+			// is just a safe floor until that runs.
+			maxConcurrent: 24,
+			reservedForeground: 1,
+			prefetch: getPref<boolean>('autoPrefetch', true)
+		});
 		this.applyConcurrencyPlan();
 		const page = adapter.getCurrentPageIndex(this.reader);
 		this.lastPageIndex = page;
@@ -760,21 +813,30 @@ export class ReaderSession {
 			extractPathOf: pageIndex => this.extractor.extractPathFor(pageIndex),
 			extractPhasesOf: pageIndex => this.extractor.extractPhasesFor(pageIndex),
 			translateRequest: (request, signal, hooks) => this.translateRequest(request, signal, hooks),
-                restoreSnapshot: async pageIndex => {
-                    const saved = await this.pageArchive.get(pageIndex);
-                    if (!saved?.blocks?.length || !saved.translations?.length) return null;
-                    const diagnostics = saved.diagnostics as {status?: string; metrics?: PageTranslationState['diagnostics']} | undefined;
-                    const translations = new Map(saved.translations.map(t => [t.id, t.translatedText]));
-                    const blocks = saved.blocks as SourceBlock[];
-                    return {pageIndex, blocks, translations,
-                        status:diagnostics?.status === 'done' ? 'done' : 'idle',
-                        diagnostics:diagnostics?.metrics,
-                        cached:blocks.every(b => b.translationMode === 'preserve' || translations.has(b.id))};
-                },
+			restoreSnapshot: async pageIndex => {
+				const saved = await this.pageArchive.get(pageIndex);
+				if (!saved?.blocks?.length || !saved.translations?.length) return null;
+				const diagnostics = saved.diagnostics as { status?: string; metrics?: PageTranslationState['diagnostics'] } | undefined;
+				const translations = new Map(saved.translations.map(t => [t.id, t.translatedText]));
+				const blocks = saved.blocks as SourceBlock[];
+				return {
+					pageIndex,
+					blocks,
+					translations,
+					status: diagnostics?.status === 'done' ? 'done' : 'idle',
+					diagnostics: diagnostics?.metrics,
+					cached: blocks.every(b => b.translationMode === 'preserve' || translations.has(b.id))
+				};
+			},
 			readCache: (pageIndex, blocks) => this.readPageCacheAnyProvider(pageIndex, blocks),
 			writeCache: async (pageIndex, blocks, translations) => {
 				if (!this.identityWriteGate.writesAllowed) return false; // 5.2 (D-01)
-				const parts = await this.cacheKey(pageIndex, blocks.map(contextualSourceText), undefined, blocks.map(b=>b.sourceText).join('\n').slice(0,2000));
+				const parts = await this.cacheKey(
+					pageIndex,
+					blocks.map(contextualSourceText),
+					undefined,
+					blocks.map(b => b.sourceText).join('\n').slice(0, 2000)
+				);
 				if (parts) {
 					// producedBy = 运行时引擎 (P3, 2.0.10, 仅诊断): 键是规范引擎的。
 					return await cacheManager.writePage(parts, translations, this.providerForPage(pageIndex));
@@ -810,7 +872,7 @@ export class ReaderSession {
 				// 保护,读完立即释放,不在整个导出期间全局暂停淘汰。
 				|| this.exportPins.has(pageIndex),
 			useContext: () => getPref<boolean>('useContext', true),
-    continuityIdentity: () => this.continuityNamespace(),
+			continuityIdentity: () => this.continuityNamespace(),
 			pageCount: () => adapter.getPageCount(this.reader),
 			// Each page's provider LANE — lets the scheduler cap providers
 			// independently and reserve a foreground slot for the current one.
@@ -847,36 +909,36 @@ export class ReaderSession {
 	 * (2.2.1, 发送前查全服务商缓存),任一家译过就直接复用。
 	 */
 	private async readPageCacheAnyProvider(pageIndex: number, blocks: SourceBlock[]): Promise<TranslatedBlock[] | null> {
-			const texts = blocks.map(contextualSourceText);
-     const sample = blocks.map(b=>b.sourceText).join('\n').slice(0,2000);
-			const parts = await this.cacheKey(pageIndex, texts, undefined, sample);
-			if (parts) {
-				const hit = await cacheManager.readPage(parts);
+		const texts = blocks.map(contextualSourceText);
+		const sample = blocks.map(b => b.sourceText).join('\n').slice(0, 2000);
+		const parts = await this.cacheKey(pageIndex, texts, undefined, sample);
+		if (parts) {
+			const hit = await cacheManager.readPage(parts);
+			if (hit) {
+				return hit;
+			}
+		}
+		// 发送前查全服务商缓存 (2.2.1, 计划 第三批 item1 · Codex API-P1):
+		// 规范键 miss 后,遍历池内其余已启用服务商各自的完整页缓存 ——
+		// 只要**任一**服务商曾译过这页(上个会话主译的引擎、池变动前的
+		// 拥有者、熔断换过的引擎),就直接复用、绝不重付费。跨会话/增删
+		// 服务商后最常见的「白重译一整篇」由此根治。命中键与规范键不同
+		// 不回写(读写键仍恒等,下次仍靠这层探测,成本只是几次文件存在性
+		// 检查;getApiKey 已 memoize,构键几乎零开销)。
+		if (this.pool.length > 1) {
+			const canonical = parts?.provider;
+			for (const pid of this.pool) {
+				const alt = await this.cacheKey(pageIndex, texts, pid, sample);
+				if (!alt || alt.provider === canonical) {
+					continue;
+				}
+				const hit = await cacheManager.readPage(alt);
 				if (hit) {
 					return hit;
 				}
 			}
-			// 发送前查全服务商缓存 (2.2.1, 计划 第三批 item1 · Codex API-P1):
-			// 规范键 miss 后,遍历池内其余已启用服务商各自的完整页缓存 ——
-			// 只要**任一**服务商曾译过这页(上个会话主译的引擎、池变动前的
-			// 拥有者、熔断换过的引擎),就直接复用、绝不重付费。跨会话/增删
-			// 服务商后最常见的「白重译一整篇」由此根治。命中键与规范键不同
-			// 不回写(读写键仍恒等,下次仍靠这层探测,成本只是几次文件存在性
-			// 检查;getApiKey 已 memoize,构键几乎零开销)。
-			if (this.pool.length > 1) {
-				const canonical = parts?.provider;
-				for (const pid of this.pool) {
-					const alt = await this.cacheKey(pageIndex, texts, pid, sample);
-					if (!alt || alt.provider === canonical) {
-						continue;
-					}
-					const hit = await cacheManager.readPage(alt);
-					if (hit) {
-						return hit;
-					}
-				}
-			}
-			return null;
+		}
+		return null;
 	}
 
 	/**
@@ -901,7 +963,12 @@ export class ReaderSession {
 		this.manager.setGlobalConcurrency(globalMax);
 		const win = prefetchWindowFor(mode, Math.max(1, this.pool.length));
 		this.manager.setPrefetchWindow(win.forward, win.backward);
-		logger.info(MODULE, `Concurrency plan: mode=${mode}, global ${globalMax}, ~${Math.min(globalMax, plan.initialSum)} parallel, lanes ${JSON.stringify(plan.laneBands)}, prefetch +${win.forward}/-${win.backward}`);
+		logger.info(
+			MODULE,
+			`Concurrency plan: mode=${mode}, global ${globalMax}, ~${Math.min(globalMax, plan.initialSum)} parallel, lanes ${
+				JSON.stringify(plan.laneBands)
+			}, prefetch +${win.forward}/-${win.backward}`
+		);
 	}
 
 	/**
@@ -949,8 +1016,7 @@ export class ReaderSession {
 	private poolCapabilities(): ProviderCapability[] {
 		const caps: ProviderCapability[] = this.pool.map((id) => {
 			const p = getProvider(id);
-			const local = id === 'ollama'
-				|| /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(p.defaultBaseURL || '');
+			const local = id === 'ollama' || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(p.defaultBaseURL || '');
 			return { id, requiresApiKey: p.requiresApiKey, local };
 		});
 		return caps.length ? caps : [{ id: 'bing-free', requiresApiKey: false, local: false }];
@@ -963,9 +1029,7 @@ export class ReaderSession {
 		// the first (possibly two-word) sample.
 		this.detectedSource = this.sourceLatch.resolve(sample);
 		const source = prefSource !== 'auto' ? prefSource : this.detectedSource;
-		const target = prefTarget !== 'auto'
-			? prefTarget
-			: defaultTargetFor(/^zh(?:-|$)/i.test(source) ? 'zh' : source === 'en' ? 'en' : 'other');
+		const target = prefTarget !== 'auto' ? prefTarget : defaultTargetFor(/^zh(?:-|$)/i.test(source) ? 'zh' : source === 'en' ? 'en' : 'other');
 		// Display the same effective pair sent to providers; explicit choices win.
 		this.pane?.setLanguagePair(languageLabel(source), languageLabel(target));
 		return { source, target };
@@ -1042,8 +1106,7 @@ export class ReaderSession {
 
 	/** Shared by page translation and manual/automatic deep analysis. */
 	private providerEndpointAllowed(settings: ProviderSettings, defaultBaseURL: string): boolean {
-		return !getPref<boolean>('localOnlyMode', false)
-			|| /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(endpointHost(settings, defaultBaseURL));
+		return !getPref<boolean>('localOnlyMode', false) || /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(endpointHost(settings, defaultBaseURL));
 	}
 
 	private assertProviderEndpointAllowed(settings: ProviderSettings, defaultBaseURL: string): void {
@@ -1056,63 +1119,75 @@ export class ReaderSession {
 		const chosen = hooks?.provider && this.pool.includes(hooks.provider)
 			? hooks.provider
 			: typeof request.pageIndex === 'number'
-				? this.providerForPage(request.pageIndex)
-				: getPref<string>('provider', 'bing-free');
+			? this.providerForPage(request.pageIndex)
+			: getPref<string>('provider', 'bing-free');
 		const settings = await this.providerSettingsFor(chosen);
 		const provider = getProvider(settings.providerId);
 		if (provider.requiresApiKey && !settings.apiKey) {
 			throw new PaperMirrorError('NO_API_KEY', getString('papermirror-error-no-api-key'), { retryable: false });
 		}
 		this.assertProviderEndpointAllowed(settings, provider.defaultBaseURL);
-  // A sentence boundary is a translation unit, even when the display retains
-  // separate page/column blocks. MT services without structured part output
-  // keep their existing contract; language-model providers translate the parts
-  // together and the response is assembled back into the original block IDs.
+		// A sentence boundary is a translation unit, even when the display retains
+		// separate page/column blocks. MT services without structured part output
+		// keep their existing contract; language-model providers translate the parts
+		// together and the response is assembled back into the original block IDs.
 		// Scale the request timeout with the PAYLOAD: a fixed 60 s was fine for a
 		// one-block salvage but structurally too short for an 8000-char batch on a
 		// slow/thinking model (whose honest generation time is 70–200 s) — the old
 		// behavior was timeout → retry → same timeout → page dies "stuck". Rule:
 		// base + 12 ms per source char, capped at 120 s (the manager's idle
 		// watchdog is 150 s, so a full-length request can never trip it).
-  const translateRaw = (outgoing:TranslationRequest, activeSignal:AbortSignal=signal):Promise<TranslationResponse> => {
-   const payloadChars = outgoing.blocks.reduce((n, b) => n + b.text.length + (b.continuationUnit?.source.length ?? 0), 0);
-   const scaled = Math.min(120000, Math.max(settings.timeoutMs, 20000 + payloadChars * 12));
-   return provider.translate(outgoing, { ...settings, timeoutMs: scaled }, { signal:activeSignal, onAttempt: hooks?.onAttempt, onUsage: hooks?.onUsage, onParamHeal: hooks?.onParamHeal })
-    .finally(()=>{hooks?.onProgress?.();});
-  };
-  if (['bing-free','google-free','deepl'].includes(provider.id)) return translateRaw(request);
-  // Explicit settings scope the shared unit; dynamic learned terms must not
-  // split one sentence back into independent translations on adjacent pages.
-  // 5.2 (审核 D-03): the unit's identity is the provider that translates it, not every profile.
-  const namespace = unitNamespace(this.configIdentity(), getPref<boolean>('useContext', true),
-   { providerId: settings.providerId, model: settings.model, settingsHash: this.settingsIdentityHash(settings) },
-   PROMPT_VERSION, { source: request.sourceLanguage, target: request.targetLanguage });
-  return this.continuationUnits.translate(request, translateRaw, signal, namespace,
-   {
-    noTranslate:readNoTranslateList(), glossary:this.loadGlossary(), onProgress:hooks?.onProgress,
-    readUnit:async key => {
-     const parts=await this.segmentContext(0);
-     if(!parts)return null;
-     const stored=(await cacheManager.readSegments(parts,[key])).get(key);
-     if(!stored)return null;
-     try {
-      const parsed:unknown=JSON.parse(stored);
-      return Array.isArray(parsed) && parsed.every(t=>typeof t==='string') ? parsed as string[] : null;
-     } catch {return null;}
-    },
-    writeUnit:async (key,translations) => {
-     if(!this.identityWriteGate.writesAllowed)return; // 5.2 (D-01): settings changed mid-flight
-     const parts=await this.segmentContext(0);
-     if(!parts)throw new PaperMirrorError('CACHE_CORRUPT','完整源句译文未能持久保存，请重试。',{retryable:true});
-     const encoded=JSON.stringify(translations);
-     await cacheManager.writeSegments(parts,[{hash:key,translatedText:encoded}]);
-     const persisted=(await cacheManager.readSegments(parts,[key])).get(key);
-     if(persisted!==encoded)throw new PaperMirrorError('CACHE_CORRUPT','完整源句译文未能持久保存，请重试。',{retryable:true});
-    }
-   });
+		const translateRaw = (outgoing: TranslationRequest, activeSignal: AbortSignal = signal): Promise<TranslationResponse> => {
+			const payloadChars = outgoing.blocks.reduce((n, b) => n + b.text.length + (b.continuationUnit?.source.length ?? 0), 0);
+			const scaled = Math.min(120000, Math.max(settings.timeoutMs, 20000 + payloadChars * 12));
+			return provider.translate(
+				outgoing,
+				{ ...settings, timeoutMs: scaled },
+				{ signal: activeSignal, onAttempt: hooks?.onAttempt, onUsage: hooks?.onUsage, onParamHeal: hooks?.onParamHeal }
+			).finally(() => {
+				hooks?.onProgress?.();
+			});
+		};
+		if (['bing-free', 'google-free', 'deepl'].includes(provider.id)) return translateRaw(request);
+		// Explicit settings scope the shared unit; dynamic learned terms must not
+		// split one sentence back into independent translations on adjacent pages.
+		// 5.2 (审核 D-03): the unit's identity is the provider that translates it, not every profile.
+		const namespace = unitNamespace(
+			this.configIdentity(),
+			getPref<boolean>('useContext', true),
+			{ providerId: settings.providerId, model: settings.model, settingsHash: this.settingsIdentityHash(settings) },
+			PROMPT_VERSION,
+			{ source: request.sourceLanguage, target: request.targetLanguage }
+		);
+		return this.continuationUnits.translate(request, translateRaw, signal, namespace, {
+			noTranslate: readNoTranslateList(),
+			glossary: this.loadGlossary(),
+			onProgress: hooks?.onProgress,
+			readUnit: async key => {
+				const parts = await this.segmentContext(0);
+				if (!parts) return null;
+				const stored = (await cacheManager.readSegments(parts, [key])).get(key);
+				if (!stored) return null;
+				try {
+					const parsed: unknown = JSON.parse(stored);
+					return Array.isArray(parsed) && parsed.every(t => typeof t === 'string') ? parsed as string[] : null;
+				} catch {
+					return null;
+				}
+			},
+			writeUnit: async (key, translations) => {
+				if (!this.identityWriteGate.writesAllowed) return; // 5.2 (D-01): settings changed mid-flight
+				const parts = await this.segmentContext(0);
+				if (!parts) throw new PaperMirrorError('CACHE_CORRUPT', '完整源句译文未能持久保存，请重试。', { retryable: true });
+				const encoded = JSON.stringify(translations);
+				await cacheManager.writeSegments(parts, [{ hash: key, translatedText: encoded }]);
+				const persisted = (await cacheManager.readSegments(parts, [key])).get(key);
+				if (persisted !== encoded) throw new PaperMirrorError('CACHE_CORRUPT', '完整源句译文未能持久保存，请重试。', { retryable: true });
+			}
+		});
 	}
 
-	private async cacheKey(pageIndex: number, texts: string[], providerId?: string, sourceSample?:string): Promise<CacheKeyParts | null> {
+	private async cacheKey(pageIndex: number, texts: string[], providerId?: string, sourceSample?: string): Promise<CacheKeyParts | null> {
 		const item = adapter.getReaderItem(this.reader);
 		if (!item) {
 			return null;
@@ -1155,7 +1230,9 @@ export class ReaderSession {
 	 * 页面+段落缓存全量重译一遍(数万 token 白烧)。移出后:调高上限只让个别
 	 * 曾截断的段重译,其余照旧命中;调低的极端情形至多个别长段重译。
 	 */
-	private settingsIdentityHash(settings: { apiBaseURL?: string; apiPath?: string; reasoning?: string; maxOutputTokens?: number; temperature?: number }): string {
+	private settingsIdentityHash(
+		settings: { apiBaseURL?: string; apiPath?: string; reasoning?: string; maxOutputTokens?: number; temperature?: number }
+	): string {
 		return hashSourceTexts([
 			settings.apiBaseURL ?? '',
 			settings.apiPath ?? '',
@@ -1208,35 +1285,52 @@ export class ReaderSession {
 		};
 	}
 
- private archivePage(state: PageTranslationState, placement=false): void {
-  this.pageArchive.put(state.pageIndex, pageContentKey(state.blocks,state.translations), {
-   spans:null, spansMissing:'missing:not-rendered', blocks:state.blocks, blocksSource:'archived',
-   diagnostics: (placement ? joinPlacementOutcome([this.manager?.exportPageDiagnostics(state.pageIndex)] as Parameters<typeof joinPlacementOutcome>[0],this.abandonedBlocks)[0] : this.manager?.exportPageDiagnostics(state.pageIndex)) as Record<string,unknown>,
-   check:{structureMatch:'as-translated',blocksCompared:state.blocks.length},
-   translations:[...state.translations].map(([id,translatedText])=>({id,translatedText})),translationSource:'archived',
-   ...(placement ? {placement: {stats:this.placementStats.get(state.pageIndex),abandoned:this.abandonedBlocks.get(state.pageIndex),geometryAudit:this.geometryAudits.get(state.pageIndex)}} : {}),
-   ...(placement && this.placementProbe.has(state.pageIndex) ? {probe:this.placementProbe.get(state.pageIndex)} : {})
-  }, placement);
- }
- private resetPageArchive(): void {
-  this.continuationUnits.clear();
-  void this.pageArchive.close();this.pageArchive=temporaryPageArchive();
-  this.ledger.resetPlacementAll();
- }
+	private archivePage(state: PageTranslationState, placement = false): void {
+		this.pageArchive.put(state.pageIndex, pageContentKey(state.blocks, state.translations), {
+			spans: null,
+			spansMissing: 'missing:not-rendered',
+			blocks: state.blocks,
+			blocksSource: 'archived',
+			diagnostics: (placement
+				? joinPlacementOutcome(
+					[this.manager?.exportPageDiagnostics(state.pageIndex)] as Parameters<typeof joinPlacementOutcome>[0],
+					this.abandonedBlocks
+				)[0]
+				: this.manager?.exportPageDiagnostics(state.pageIndex)) as Record<string, unknown>,
+			check: { structureMatch: 'as-translated', blocksCompared: state.blocks.length },
+			translations: [...state.translations].map(([id, translatedText]) => ({ id, translatedText })),
+			translationSource: 'archived',
+			...(placement
+				? {
+					placement: {
+						stats: this.placementStats.get(state.pageIndex),
+						abandoned: this.abandonedBlocks.get(state.pageIndex),
+						geometryAudit: this.geometryAudits.get(state.pageIndex)
+					}
+				}
+				: {}),
+			...(placement && this.placementProbe.has(state.pageIndex) ? { probe: this.placementProbe.get(state.pageIndex) } : {})
+		}, placement);
+	}
+	private resetPageArchive(): void {
+		this.continuationUnits.clear();
+		void this.pageArchive.close();
+		this.pageArchive = temporaryPageArchive();
+		this.ledger.resetPlacementAll();
+	}
 	private onPageUpdate(state: PageTranslationState): void {
 		if (this.destroyed) {
 			return;
 		}
-  const key = pageContentKey(state.blocks, state.translations);
-  if (this.placementKeys.get(state.pageIndex) !== key) {
-   this.ledger.resetPlacement(state.pageIndex);
-  }
-  if (state.blocks.length && (state.status === 'done' || state.status === 'error' || (state.status === 'idle' && state.translations.size > 0))) this.archivePage(state);
+		const key = pageContentKey(state.blocks, state.translations);
+		if (this.placementKeys.get(state.pageIndex) !== key) {
+			this.ledger.resetPlacement(state.pageIndex);
+		}
+		if (state.blocks.length && (state.status === 'done' || state.status === 'error' || (state.status === 'idle' && state.translations.size > 0))) {
+			this.archivePage(state);
+		}
 		this.pane?.renderPage(state);
-		this.overlay?.setPageData(state.pageIndex, {
-			blocks: state.blocks,
-			translations: state.translations
-		});
+		this.overlay?.setPageData(state.pageIndex, { blocks: state.blocks, translations: state.translations });
 		if (state.pageIndex === this.lastPageIndex) {
 			// ONE status system: the capsule. All translation-process feedback
 			// flows through pushOverlayProgress — never the old pane.setStatus,
@@ -1262,17 +1356,15 @@ export class ReaderSession {
 					break;
 				case 'error':
 					this.pushOverlayProgress({
-						...common, phase: 'failed',
+						...common,
+						phase: 'failed',
 						message: state.error?.message ?? getString('papermirror-status-error'),
-						segPlaced: 0, kept: 0
+						segPlaced: 0,
+						kept: 0
 					});
 					break;
 				case 'no-text-layer':
-					this.pushOverlayProgress({
-						...common, phase: 'failed',
-						message: getString('papermirror-no-text-layer'),
-						segPlaced: 0, kept: 0
-					});
+					this.pushOverlayProgress({ ...common, phase: 'failed', message: getString('papermirror-no-text-layer'), segPlaced: 0, kept: 0 });
 					break;
 			}
 		}
@@ -1295,10 +1387,15 @@ export class ReaderSession {
 	 */
 	private pushFailure(message: string): void {
 		this.setTask('notice', {
-			phase: 'failed', message, retryable: false,
+			phase: 'failed',
+			message,
+			retryable: false,
 			currentPage: adapter.getCurrentPageIndex(this.reader) + 1,
 			totalPages: adapter.getPageCount(this.reader),
-			segTotal: 0, segTranslated: 0, segPlaced: 0, kept: 0
+			segTotal: 0,
+			segTranslated: 0,
+			segPlaced: 0,
+			kept: 0
 		});
 	}
 
@@ -1330,14 +1427,17 @@ export class ReaderSession {
 		if (model.phase === 'done' || model.phase === 'cancelled' || model.phase === 'notice') {
 			const collapseAfter = model.phase === 'done';
 			const ms = model.phase === 'notice' ? 1900 : 2200;
-			this.taskHideTimers.set(id, setTimeout(() => {
-				this.taskHideTimers.delete(id);
-				this.tasks.delete(id);
-				if (collapseAfter) {
-					this.setCapsuleCollapsed(true);
-				}
-				this.renderTopTask();
-			}, ms));
+			this.taskHideTimers.set(
+				id,
+				setTimeout(() => {
+					this.taskHideTimers.delete(id);
+					this.tasks.delete(id);
+					if (collapseAfter) {
+						this.setCapsuleCollapsed(true);
+					}
+					this.renderTopTask();
+				}, ms)
+			);
 		}
 		this.renderTopTask();
 	}
@@ -1353,10 +1453,14 @@ export class ReaderSession {
 			return; // a promise resolving after teardown must not spawn a zombie toast
 		}
 		this.setTask('flash', {
-			phase: 'notice', message,
+			phase: 'notice',
+			message,
 			currentPage: adapter.getCurrentPageIndex(this.reader) + 1,
 			totalPages: adapter.getPageCount(this.reader),
-			segTotal: 0, segTranslated: 0, segPlaced: 0, kept: 0
+			segTotal: 0,
+			segTranslated: 0,
+			segPlaced: 0,
+			kept: 0
 		});
 	}
 
@@ -1401,8 +1505,13 @@ export class ReaderSession {
 	private idleCapsuleState(): OverlayProgress {
 		const pageIndex = adapter.getCurrentPageIndex(this.reader);
 		const stats = this.placementStats.get(pageIndex);
-		return idleProgressFor(pageIndex + 1, adapter.getPageCount(this.reader),
-			this.translatedPages.has(pageIndex), stats ? placementTally(stats) : undefined, this.pageNote(pageIndex).note);
+		return idleProgressFor(
+			pageIndex + 1,
+			adapter.getPageCount(this.reader),
+			this.translatedPages.has(pageIndex),
+			stats ? placementTally(stats) : undefined,
+			this.pageNote(pageIndex).note
+		);
 	}
 
 	/** Shared collapsed state → mirror onto BOTH surfaces' capsules. */
@@ -1433,25 +1542,21 @@ export class ReaderSession {
 	 */
 	private viewKeptOriginal(): void {
 		const target = this.lastPartial;
-		const topPage = this.topTaskId
-			? this.tasks.get(this.topTaskId)?.currentPage
-			: undefined;
+		const topPage = this.topTaskId ? this.tasks.get(this.topTaskId)?.currentPage : undefined;
 		const pageIndex = topPage ? topPage - 1 : adapter.getCurrentPageIndex(this.reader);
 		const state = this.manager?.getPageState(pageIndex);
-  const failures = this.abandonedBlocks.get(pageIndex) ?? [];
-  const rows = failures.flatMap(f => {
-   const id=f.id.replace(/::p\d+$/, '');
-   const b = state?.blocks.find(b => b.id === id), t = state?.translations.get(id);
-   return b && t && f.reason !== 'echo' ? [{ source: b.sourceText, translation: t, reason: f.reason }] : [];
-  });
-  const doc = this.getMainWindow()?.document;
-  if (doc && showUnplacedTranslations(doc, rows, pageIndex + 1)) return;
-  // Bring the PDF (and thus any on-page overlay) to the right page first.
+		const failures = this.abandonedBlocks.get(pageIndex) ?? [];
+		const rows = failures.flatMap(f => {
+			const id = f.id.replace(/::p\d+$/, '');
+			const b = state?.blocks.find(b => b.id === id), t = state?.translations.get(id);
+			return b && t && f.reason !== 'echo' ? [{ source: b.sourceText, translation: t, reason: f.reason }] : [];
+		});
+		const doc = this.getMainWindow()?.document;
+		if (doc && showUnplacedTranslations(doc, rows, pageIndex + 1)) return;
+		// Bring the PDF (and thus any on-page overlay) to the right page first.
 		adapter.navigateToPage(this.reader, pageIndex);
 		if (target?.pageIndex === pageIndex && target.element.isConnected) {
-			const boxes = Array.from(
-				target.element.querySelectorAll('[data-pm-unfit="true"]')
-			) as HTMLElement[];
+			const boxes = Array.from(target.element.querySelectorAll('[data-pm-unfit="true"]')) as HTMLElement[];
 			// P2-19 (2.0.5): unfit 节点是 visibility:hidden 的译文 div,直接
 			// 描边看不见 —— 改为按其几何画独立的可见标记层 (flashKeptIndicator)。
 			// 只有**确实闪出了**至少一个标记才算完成;找到节点但一个都画不出
@@ -1485,10 +1590,7 @@ export class ReaderSession {
 	 * 右侧就一直空白(用户截图)。这里把已有的每页状态重新喂一遍,和
 	 * applyOverlay 对覆盖层做的一样;然后滚到要看的页。
 	 */
-	private applyPaneViewKind(
-		kind: 'page' | 'article',
-		opts: { persist: boolean; pageIndex?: number }
-	): void {
+	private applyPaneViewKind(kind: 'page' | 'article', opts: { persist: boolean; pageIndex?: number }): void {
 		if (opts.persist) {
 			setPref('paneView', kind);
 		}
@@ -1669,9 +1771,7 @@ export class ReaderSession {
 		// 取消并进世代闸 (2.8.0 第一批): current() 是这条路径上**唯一**的"我还
 		// 该不该动这个槽"判据 —— 把 signal 折进来,于是每一处已有的检查点
 		// (每次 await 之后、每次提交 DOM 之前) 自动同时是取消检查点。
-		const current = (): boolean => !this.destroyed
-			&& this.renderToken.get(pageIndex) === token
-			&& signal?.aborted !== true;
+		const current = (): boolean => !this.destroyed && this.renderToken.get(pageIndex) === token && signal?.aborted !== true;
 		if (!current()) {
 			return false;
 		}
@@ -1700,16 +1800,20 @@ export class ReaderSession {
 		// 扫描/纯图页提示 (BabelDOC detect_scanned_file 思想的用户侧一半):
 		// 提取干净地得到 0 块时,这页不是"翻译失败"而是"没有可译文本"——
 		// 明说一次,免得用户对着原样页面点圆环等翻译。每页只提示一次。
-		if (state && state.status === 'done' && !state.blocks.length
+		if (
+			state && state.status === 'done' && !state.blocks.length
 			&& pageIndex === adapter.getCurrentPageIndex(this.reader)
-			&& !this.scannedNoticeShown.has(pageIndex)) {
+			&& !this.scannedNoticeShown.has(pageIndex)
+		) {
 			this.scannedNoticeShown.add(pageIndex);
 			this.flashNotice(`第 ${pageIndex + 1} 页未检测到可翻译文本(纯图或扫描页),已保留原样`);
 		}
 		// 增量显示 (2.7.10): 途中也可以重建 —— 已到的块画译文,没到的保持原文。
 		// 但半成品页**不**做压缩重试、不报排版统计、不弹排版失败提示: 那些都是
 		// 对"这页最终结果"的判断,对着一个还在长的页面做只会白花请求、误报数字。
-		const partial = !!(state && (state.status === 'translating' || state.status === 'idle' || state.status === 'extracting') && state.blocks.length && state.translations.size);
+		const partial =
+			!!(state && (state.status === 'translating' || state.status === 'idle' || state.status === 'extracting') && state.blocks.length &&
+				state.translations.size);
 		if (state && (state.status === 'done' || partial) && state.blocks.length) {
 			// Real image boundaries (operator list) — fetched once per page and
 			// cached for the document's lifetime; null = fall back to the grid.
@@ -1854,8 +1958,7 @@ export class ReaderSession {
 			node.addEventListener('dblclick', () => {
 				focusBlock();
 				const id = node.getAttribute('data-pm-block');
-				const block = state.blocks.find(b => b.id === id)
-					?? state.blocks.find(b => b.id === id?.replace(/::p\d+$/, ''));
+				const block = state.blocks.find(b => b.id === id) ?? state.blocks.find(b => b.id === id?.replace(/::p\d+$/, ''));
 				if (block?.sourceText.trim()) void this.explainSelection(block.sourceText);
 			});
 			// 右键 = 重译此段 (单段 replay, 参照 retain-pdf item replay):
@@ -1865,7 +1968,7 @@ export class ReaderSession {
 				event.preventDefault();
 				event.stopPropagation();
 				focusBlock();
-				const id = node.getAttribute('data-pm-block')?.split('::')[0];  // 段落拆分块 id 形如 <region>::pN,取区域 id
+				const id = node.getAttribute('data-pm-block')?.split('::')[0]; // 段落拆分块 id 形如 <region>::pN,取区域 id
 				if (!id || !this.manager) {
 					return;
 				}
@@ -1951,7 +2054,15 @@ export class ReaderSession {
 	 * resolveStrictUnfit 拆出: 对这些块发一次页级压缩重译(同页最多一个在飞),
 	 * 结果就地套用;仍放不下的进入下一轮,全部处理完做最终清点。
 	 */
-	private runStrictCompress(pageIndex: number, element: HTMLElement, remaining: UnfitBlock[], compressIds: string[], token: number, live: () => boolean, manager: TranslationManager): void {
+	private runStrictCompress(
+		pageIndex: number,
+		element: HTMLElement,
+		remaining: UnfitBlock[],
+		compressIds: string[],
+		token: number,
+		live: () => boolean,
+		manager: TranslationManager
+	): void {
 		const generation = this.ledger.beginCompress(pageIndex);
 		if (!generation) return; // resolveStrictUnfit already checked; defensive
 		// A render turned away during the previous round (released early to let
@@ -1961,65 +2072,62 @@ export class ReaderSession {
 			this.compressRounds.set(id, (this.compressRounds.get(id) ?? 0) + 1);
 		}
 		const entries = remaining.filter(u => compressIds.includes(u.id));
-		void manager.compressBlocks(pageIndex, entries)
-			.then((accepted) => {
-				if (!live()) {
-					// 注意: compressPending 的清理在下面的 finally,不在这里 ——
-					// 这条早退路径此前不清理,而 catch 分支清理,那个不对称正是
-					// 缺陷本身 (审核 P1-6)。压缩请求可飞行 120 s,期间只要该页
-					// 被重渲染或滚出可视区(releaseFarSlots / relayoutSlots),
-					// live() 即为假,pageIndex 就永久留在 compressPending 里。
-					// 此后该页任何渲染都被 resolveStrictUnfit 的入口闸挡回,且
-					// 「无压缩计划」那条分支也因同一个标记恒假 —— reportPlacement
-					// 永不执行: 几何复核不跑、tally 不产出、胶囊停在「正在适配
-					// 排版」、未适配块永远显示英文且不计入 kept。只有手动
-					// 「刷新本页」能恢复。
-					return;
+		void manager.compressBlocks(pageIndex, entries).then((accepted) => {
+			if (!live()) {
+				// 注意: compressPending 的清理在下面的 finally,不在这里 ——
+				// 这条早退路径此前不清理,而 catch 分支清理,那个不对称正是
+				// 缺陷本身 (审核 P1-6)。压缩请求可飞行 120 s,期间只要该页
+				// 被重渲染或滚出可视区(releaseFarSlots / relayoutSlots),
+				// live() 即为假,pageIndex 就永久留在 compressPending 里。
+				// 此后该页任何渲染都被 resolveStrictUnfit 的入口闸挡回,且
+				// 「无压缩计划」那条分支也因同一个标记恒假 —— reportPlacement
+				// 永不执行: 几何复核不跑、tally 不产出、胶囊停在「正在适配
+				// 排版」、未适配块永远显示英文且不计入 kept。只有手动
+				// 「刷新本页」能恢复。
+				return;
+			}
+			// Apply shorter retries in place; whatever still overflows (plus
+			// any block the service failed to shorten) goes round again.
+			const stillUnfit = applyCompressedStrict(element, accepted);
+			const noProgress = entries.filter(e => !accepted.has(e.id));
+			const next = [...stillUnfit, ...noProgress.filter(e => !stillUnfit.some(s => s.id === e.id))];
+			// 这处 delete 必须留在递归调用之前,不能只靠下面的 finally ——
+			// finally 在 then 体跑完之后才执行,而 resolveStrictUnfit 的入口
+			// 就查 compressPending,届时下一轮会被自己挡回。
+			this.ledger.releaseCompress(pageIndex, generation);
+			if (next.length) {
+				this.resolveStrictUnfit(pageIndex, element, next, token);
+			}
+			else {
+				this.reportPlacement(pageIndex, element);
+			}
+		}).catch(() => {
+			// 压缩请求异常退出也必须走一次最终清点 (1.2.2, 审核项): 否则
+			// 几何复核与 placement tally 永不发生,胶囊停在「排版中」。
+			// (清理交给 finally。)
+			if (live()) {
+				this.reportPlacement(pageIndex, element);
+			}
+		}).finally(() => {
+			// 兜底清理 (审核 P1-6): 无论 then 早退、then 正常、还是 catch,
+			// 这个标记都必须落地清除。Set.delete 幂等,与上面 then 里那次
+			// 提前清除并存无害。
+			// 5.0: release only THIS generation. Before, this delete also wiped the
+			// flag of a round that the then-branch had just started, so a third
+			// render could start a concurrent compress for the same page.
+			// P2-10 (2.0.9): 压缩期间被挡回的最新渲染在这里接力 —— 旧 token
+			// 由 resolveStrictUnfit 自己的 live() 拦截,无需在此判活。若下一轮已
+			// 经开始,被挡回的渲染已交给它(adoptCarried),这里拿到的是 null。
+			const blocked = this.ledger.endCompress(pageIndex, generation) ?? this.ledger.takeCarried(pageIndex);
+			if (blocked) {
+				if (!this.destroyed && blocked.unfit.length) {
+					this.resolveStrictUnfit(pageIndex, blocked.element, blocked.unfit, blocked.token);
 				}
-				// Apply shorter retries in place; whatever still overflows (plus
-				// any block the service failed to shorten) goes round again.
-				const stillUnfit = applyCompressedStrict(element, accepted);
-				const noProgress = entries.filter(e => !accepted.has(e.id));
-				const next = [...stillUnfit, ...noProgress.filter(e => !stillUnfit.some(s => s.id === e.id))];
-				// 这处 delete 必须留在递归调用之前,不能只靠下面的 finally ——
-				// finally 在 then 体跑完之后才执行,而 resolveStrictUnfit 的入口
-				// 就查 compressPending,届时下一轮会被自己挡回。
-				this.ledger.releaseCompress(pageIndex, generation);
-				if (next.length) {
-					this.resolveStrictUnfit(pageIndex, element, next, token);
+				else if (!this.destroyed && blocked.element.isConnected && this.renderToken.get(pageIndex) === blocked.token) {
+					this.reportPlacement(pageIndex, blocked.element);
 				}
-				else {
-					this.reportPlacement(pageIndex, element);
-				}
-			})
-			.catch(() => {
-				// 压缩请求异常退出也必须走一次最终清点 (1.2.2, 审核项): 否则
-				// 几何复核与 placement tally 永不发生,胶囊停在「排版中」。
-				// (清理交给 finally。)
-				if (live()) {
-					this.reportPlacement(pageIndex, element);
-				}
-			})
-			.finally(() => {
-				// 兜底清理 (审核 P1-6): 无论 then 早退、then 正常、还是 catch,
-				// 这个标记都必须落地清除。Set.delete 幂等,与上面 then 里那次
-				// 提前清除并存无害。
-				// 5.0: release only THIS generation. Before, this delete also wiped the
-				// flag of a round that the then-branch had just started, so a third
-				// render could start a concurrent compress for the same page.
-				// P2-10 (2.0.9): 压缩期间被挡回的最新渲染在这里接力 —— 旧 token
-				// 由 resolveStrictUnfit 自己的 live() 拦截,无需在此判活。若下一轮已
-				// 经开始,被挡回的渲染已交给它(adoptCarried),这里拿到的是 null。
-				const blocked = this.ledger.endCompress(pageIndex, generation) ?? this.ledger.takeCarried(pageIndex);
-				if (blocked) {
-					if (!this.destroyed && blocked.unfit.length) {
-						this.resolveStrictUnfit(pageIndex, blocked.element, blocked.unfit, blocked.token);
-					}
-					else if (!this.destroyed && blocked.element.isConnected && this.renderToken.get(pageIndex) === blocked.token) {
-						this.reportPlacement(pageIndex, blocked.element);
-					}
-				}
-			});
+			}
+		});
 	}
 
 	/**
@@ -2043,10 +2151,10 @@ export class ReaderSession {
 	}
 
 	private reportPlacement(pageIndex: number, element: HTMLElement): void {
-  const state = this.manager?.getPageState(pageIndex);
-  if (!state || element.getAttribute('data-pm-content-key') !== pageContentKey(state.blocks,state.translations)) return;
-  this.placementKeys.set(pageIndex, pageContentKey(state.blocks,state.translations));
-  this.placementProbe.delete(pageIndex);
+		const state = this.manager?.getPageState(pageIndex);
+		if (!state || element.getAttribute('data-pm-content-key') !== pageContentKey(state.blocks, state.translations)) return;
+		this.placementKeys.set(pageIndex, pageContentKey(state.blocks, state.translations));
+		this.placementProbe.delete(pageIndex);
 
 		this.auditFinalGeometry(pageIndex, element);
 		const s = strictPageStats(element);
@@ -2059,9 +2167,9 @@ export class ReaderSession {
 		logger.info(
 			MODULE,
 			`page ${pageIndex + 1} placement: ${s.committed}/${s.replaceable} shown, `
-			+ `${s.abandoned} won't fit, ${s.untranslated} untranslated, `
-			+ `${s.tableFailed} table-failed, ${s.tableIntentional} table-kept, `
-			+ `${s.imageExcluded} on images, ${s.tooSmall} too small`
+				+ `${s.abandoned} won't fit, ${s.untranslated} untranslated, `
+				+ `${s.tableFailed} table-failed, ${s.tableIntentional} table-kept, `
+				+ `${s.imageExcluded} on images, ${s.tooSmall} too small`
 		);
 		if (this.destroyed) {
 			return;
@@ -2123,7 +2231,7 @@ export class ReaderSession {
 				logger.info(
 					MODULE,
 					`page ${pageIndex + 1} geometry audit: ${audit.violations} violation(s) → `
-					+ `${audit.adjusted} re-fit within original box, ${audit.reverted} kept original`
+						+ `${audit.adjusted} re-fit within original box, ${audit.reverted} kept original`
 				);
 			}
 		}
@@ -2201,8 +2309,7 @@ export class ReaderSession {
 	/** Push the current mode onto the split view and the overlay. */
 	private applyViewMode(): void {
 		if (this.pane && this.split) {
-			this.pane.setExplanationHost(this.viewMode === 'split'
-				? this.split.paneHost : this.split.explanationHost);
+			this.pane.setExplanationHost(this.viewMode === 'split' ? this.split.paneHost : this.split.explanationHost);
 		}
 		// Until the privacy notice is accepted the pane must stay visible —
 		// that is where the notice is shown.
@@ -2257,10 +2364,7 @@ export class ReaderSession {
 		this.exportingPdf = true;
 		this.pushExport('translating', { pct: 0, message: getString('papermirror-export-running').replace('%n%', '0') });
 		const report = (pct: number): void => {
-			this.pushExport('translating', {
-				pct,
-				message: getString('papermirror-export-running').replace('%n%', String(Math.round(pct)))
-			});
+			this.pushExport('translating', { pct, message: getString('papermirror-export-running').replace('%n%', String(Math.round(pct))) });
 		};
 		try {
 			// 条目/路径解析也在 try 里 (2.3.8): 旧版这两个 await 在 try 之外,
@@ -2306,16 +2410,14 @@ export class ReaderSession {
 					catch { /* 权限收紧尽力而为 */ }
 					await (Zotero as unknown as {
 						Attachments: { importFromFile(options: { file: string; parentItemID?: number; title?: string }): Promise<unknown> };
-					}).Attachments.importFromFile({
-						file: tmp,
-						parentItemID: parentID,
-						title: suffix === 'mono' ? `${stem} (译文)` : `${stem} (双语对照)`
-					});
+					}).Attachments.importFromFile({ file: tmp, parentItemID: parentID, title: suffix === 'mono' ? `${stem} (译文)` : `${stem} (双语对照)` });
 				}
 				finally {
 					// A failed write/import can still leave a complete private PDF.
 					// Clean it on every outcome, including attachment import failure.
-					try { await IOUtils.remove(tmp, { ignoreAbsent: true }); }
+					try {
+						await IOUtils.remove(tmp, { ignoreAbsent: true });
+					}
 					catch { /* temp cleanup is best-effort */ }
 				}
 			};
@@ -2394,10 +2496,7 @@ export class ReaderSession {
 		if (!pages.size) {
 			throw new PaperMirrorError('EXTRACTION_FAILED', '没有任何页面翻译成功。', { retryable: true });
 		}
-		const built = await buildTranslatedPdf(sourceBytes, pages, {
-			dual: true,
-			onProgress: (done, total) => report(70 + (done / total) * 28)
-		});
+		const built = await buildTranslatedPdf(sourceBytes, pages, { dual: true, onProgress: (done, total) => report(70 + (done / total) * 28) });
 		if (built.keptOriginal > 0) {
 			// LO-1 (2.2.8): 放不下的块保留原文,不再涂白截断丢正文。
 			logger.info(MODULE, `${built.keptOriginal} block(s) kept original in exported PDF (translation would not fit)`);
@@ -2414,9 +2513,11 @@ export class ReaderSession {
 		for (const r of reports) {
 			lines.push(`  ${r.ok ? 'OK  ' : 'FAIL'} ${r.path}: ${r.detail}`);
 		}
-		lines.push(reports.some(r => r.ok)
-			? 'This PDF HAS a text layer — translation should work.'
-			: 'No path found text on this page. If other pages work, this page is image-only.');
+		lines.push(
+			reports.some(r => r.ok)
+				? 'This PDF HAS a text layer — translation should work.'
+				: 'No path found text on this page. If other pages work, this page is image-only.'
+		);
 		return lines.join('\n');
 	}
 
@@ -2463,12 +2564,14 @@ export class ReaderSession {
 	/** 菜单栏「翻译服务」的候选: 只含已设置的引擎(见 providerAvailability)。 */
 	private providerChoicesFrom(withKey: ReadonlySet<string>): { id: string; displayName: string }[] {
 		const all = listProviders();
-		const ids = new Set(configuredProviderIds({
-			providers: all.map(p => ({ id: p.id, requiresApiKey: p.requiresApiKey })),
-			withKey,
-			profiles: parseProviderProfiles(getPref<string>('providerProfiles', '{}')),
-			current: getPref<string>('provider', 'bing-free')
-		}));
+		const ids = new Set(
+			configuredProviderIds({
+				providers: all.map(p => ({ id: p.id, requiresApiKey: p.requiresApiKey })),
+				withKey,
+				profiles: parseProviderProfiles(getPref<string>('providerProfiles', '{}')),
+				current: getPref<string>('provider', 'bing-free')
+			})
+		);
 		return all.filter(p => ids.has(p.id)).map(p => ({ id: p.id, displayName: p.displayName }));
 	}
 
@@ -2508,7 +2611,7 @@ export class ReaderSession {
 			const manager = this.manager;
 			if (manager) {
 				// 等所有 in-flight(含它们的 persistPartial 落盘)在**旧身份**下结束
-				await manager.resetAllAndWait().catch(() => { /* 尽力而为 */ });
+				await manager.resetAllAndWait().catch(() => {/* 尽力而为 */});
 				if (this.destroyed || this.manager !== manager) {
 					return;
 				}
@@ -2547,14 +2650,11 @@ export class ReaderSession {
 			void this.rebuildPool();
 			return;
 		}
-		void Promise.all([
-			this.rebuildPool().catch(() => { /* 尽力而为 */ }),
-			manager.resetAllAndWait()
-		]).then(() => {
+		void Promise.all([this.rebuildPool().catch(() => {/* 尽力而为 */}), manager.resetAllAndWait()]).then(() => {
 			if (this.destroyed || this.manager !== manager) {
 				return;
 			}
-   this.resetPageArchive();
+			this.resetPageArchive();
 			if (getPref<boolean>('privacyNoticeAccepted', false)) {
 				manager.setCurrentPage(adapter.getCurrentPageIndex(this.reader));
 			}
@@ -2604,8 +2704,13 @@ export class ReaderSession {
 		// not deleted, but no segment is taken from it for this document. A prompt
 		// that cannot be shown no longer means yes.
 		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
-		if (confirmDestructive(win, '清缓存重译全文',
-			'将清除本文档的页面缓存,并对每一段重新请求翻译(不复用已有的段落译文),现有译文会被新译文替换。确定继续?')) {
+		if (
+			confirmDestructive(
+				win,
+				'清缓存重译全文',
+				'将清除本文档的页面缓存,并对每一段重新请求翻译(不复用已有的段落译文),现有译文会被新译文替换。确定继续?'
+			)
+		) {
 			void this.retranslateAll();
 		}
 	}
@@ -2619,7 +2724,10 @@ export class ReaderSession {
 			phase: 'cancelled',
 			currentPage: page + 1,
 			totalPages: adapter.getPageCount(this.reader),
-			segTotal: 0, segTranslated: 0, segPlaced: 0, kept: 0
+			segTotal: 0,
+			segTranslated: 0,
+			segPlaced: 0,
+			kept: 0
 		});
 	}
 
@@ -2646,7 +2754,7 @@ export class ReaderSession {
 		// 「强制全量」不成立。resetAllAndWait 与 quiesceThenReconfigure 同构。
 		await this.manager.resetAllAndWait();
 		this.manager.requireFreshSegments();
- this.resetPageArchive();
+		this.resetPageArchive();
 		if (this.destroyed) {
 			return;
 		}
@@ -2665,7 +2773,6 @@ export class ReaderSession {
 			this.manager.setCurrentPage(adapter.getCurrentPageIndex(this.reader));
 		}
 	}
-
 
 	private async saveSelectionToNote(): Promise<void> {
 		if (!this.pane || !this.manager) {
@@ -2687,9 +2794,7 @@ export class ReaderSession {
 		const selectedId = this.pane.getSelectedBlockId();
 		if (selection) {
 			translated = selection;
-			original = adapter.getSelectedText(this.reader) || (selectedId
-				? state.blocks.find(b => b.id === selectedId)?.sourceText ?? ''
-				: '');
+			original = adapter.getSelectedText(this.reader) || (selectedId ? state.blocks.find(b => b.id === selectedId)?.sourceText ?? '' : '');
 		}
 		else if (selectedId) {
 			const block = state.blocks.find(b => b.id === selectedId);
@@ -2746,11 +2851,12 @@ export class ReaderSession {
 		this.disposeAutoExplain = watchAutoExplainSelection({
 			document: doc,
 			readText: () => adapter.getOriginalSelectedText(this.reader),
-			enabled: () => !this.destroyed && !this.isWindowHidden()
-				&& getPref<boolean>('privacyNoticeAccepted', false)
-				&& getPref<boolean>('autoExplainSelection', true),
+			enabled: () =>
+				!this.destroyed && !this.isWindowHidden() && getPref<boolean>('privacyNoticeAccepted', false) && getPref<boolean>('autoExplainSelection', true),
 			onChange: cancelAutomatic,
-			onSelection: text => { void this.explainSelection(text, true); }
+			onSelection: text => {
+				void this.explainSelection(text, true);
+			}
 		});
 		// Hover-to-peek hides translated nodes, so native PDF text receives the
 		// double click. Resolve the paragraph geometrically instead of using
@@ -2766,8 +2872,12 @@ export class ReaderSession {
 			const blocks = this.manager?.getPageState(pageIndex)?.blocks;
 			if (!view || !blocks) return;
 			const rect = view.div.getBoundingClientRect();
-			const block = sourceBlockAtPoint(blocks, event.clientX - rect.left - view.div.clientLeft,
-				event.clientY - rect.top - view.div.clientTop, view.toCss);
+			const block = sourceBlockAtPoint(
+				blocks,
+				event.clientX - rect.left - view.div.clientLeft,
+				event.clientY - rect.top - view.div.clientTop,
+				view.toCss
+			);
 			if (!block?.sourceText.trim()) return;
 			void this.explainSelection(block.sourceText);
 		};
@@ -2791,10 +2901,11 @@ export class ReaderSession {
 		this.explanationRequest = request;
 		this.explanationIsAutomatic = automatic;
 		let endpointStillAllowed = () => true;
-		const live = () => !this.destroyed && !request.signal.aborted
+		const live = () =>
+			!this.destroyed && !request.signal.aborted
 			&& this.explanationRequest === request && !!this.pane && endpointStillAllowed()
-			&& (!automatic || (getPref<boolean>('autoExplainSelection', true)
-				&& !this.isWindowHidden() && adapter.getOriginalSelectedText(this.reader).trim() === text));
+			&& (!automatic ||
+				(getPref<boolean>('autoExplainSelection', true) && !this.isWindowHidden() && adapter.getOriginalSelectedText(this.reader).trim() === text));
 		// 1. Resolve the passage: explicit text > PDF selection > selected block
 		let text = (explicitText ?? '').trim() || adapter.getSelectedText(this.reader).trim();
 		let context = '';
@@ -2854,9 +2965,7 @@ export class ReaderSession {
 		catch (e) {
 			if (!live()) return;
 			const error = e instanceof PaperMirrorError ? e : new PaperMirrorError('UNKNOWN', String(e));
-			const message = error.code === 'NO_API_KEY'
-				? getString('papermirror-error-no-api-key')
-				: error.message;
+			const message = error.code === 'NO_API_KEY' ? getString('papermirror-error-no-api-key') : error.message;
 			this.pane.showExplanation({ error: message });
 			logger.warn(MODULE, 'explainSelection failed', e);
 		}
@@ -2875,9 +2984,7 @@ export class ReaderSession {
 			pageNumber: this.lastExplanation.pageNumber
 		});
 		try {
-			Components.classes['@mozilla.org/widget/clipboardhelper;1']
-				.getService(Components.interfaces.nsIClipboardHelper)
-				.copyString(text);
+			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(text);
 			this.flashNotice(getString('papermirror-toast-copied'));
 		}
 		catch (e) {
@@ -2900,17 +3007,12 @@ export class ReaderSession {
 			const provider = getProvider(id);
 			try {
 				const s = await this.providerSettingsFor(id);
-				engines.push(engineExportRow(id, s, {
-					defaultBaseURL: provider?.defaultBaseURL,
-					keyConfigured: !!s.apiKey,
-					requiresKey: !!provider?.requiresApiKey
-				}));
+				engines.push(
+					engineExportRow(id, s, { defaultBaseURL: provider?.defaultBaseURL, keyConfigured: !!s.apiKey, requiresKey: !!provider?.requiresApiKey })
+				);
 			}
 			catch {
-				engines.push(engineExportRow(id, null, {
-					keyConfigured: false,
-					requiresKey: !!provider?.requiresApiKey
-				}));
+				engines.push(engineExportRow(id, null, { keyConfigured: false, requiresKey: !!provider?.requiresApiKey }));
 			}
 		}
 		return engines;
@@ -2976,20 +3078,26 @@ export class ReaderSession {
 				cacheWrites: cacheManager.cacheWriteStats()
 			}),
 			readPage: async (pageIndex: number) => {
-    const state=manager.getPageState(pageIndex);
-    const archived=await this.pageArchive.get(pageIndex,state?.blocks.length?pageContentKey(state.blocks,state.translations):undefined);
-    if(archived?.diagnostics) {
-     const placement=archived.placement as {stats?:unknown;geometryAudit?:unknown}|undefined;
-     return {...archived.diagnostics,snapshotSource:'archived',currentLifecycle:state?.status??'released',geometryAudit:placement?.geometryAudit??null,placement:placement?.stats??null,placementProbe:archived.probe??'not-sampled'};
-    }
+				const state = manager.getPageState(pageIndex);
+				const archived = await this.pageArchive.get(pageIndex, state?.blocks.length ? pageContentKey(state.blocks, state.translations) : undefined);
+				if (archived?.diagnostics) {
+					const placement = archived.placement as { stats?: unknown; geometryAudit?: unknown } | undefined;
+					return {
+						...archived.diagnostics,
+						snapshotSource: 'archived',
+						currentLifecycle: state?.status ?? 'released',
+						geometryAudit: placement?.geometryAudit ?? null,
+						placement: placement?.stats ?? null,
+						placementProbe: archived.probe ?? 'not-sampled'
+					};
+				}
 				const row = manager.exportPageDiagnostics(pageIndex);
 				if (!row) {
 					throw new PaperMirrorError('UNKNOWN', 'page state is gone', { retryable: false });
 				}
 				// 块级口径联表 (2.7.0, 审核 B-1): 排版放弃的块 state → 'unplaced'
 				// + abandonReason —— 与一次性诊断走同一个 joinPlacementOutcome。
-				const joined = joinPlacementOutcome(
-					[row] as Parameters<typeof joinPlacementOutcome>[0], this.abandonedBlocks)[0] ?? row;
+				const joined = joinPlacementOutcome([row] as Parameters<typeof joinPlacementOutcome>[0], this.abandonedBlocks)[0] ?? row;
 				return {
 					...joined,
 					geometryAudit: this.geometryAudits.get(pageIndex) ?? null,
@@ -2998,8 +3106,12 @@ export class ReaderSession {
 					placementProbe: this.placementProbe.get(pageIndex) ?? 'not-sampled'
 				};
 			},
-			pin: (pageIndex: number) => { this.exportPins.add(pageIndex); },
-			unpin: (pageIndex: number) => { this.exportPins.delete(pageIndex); }
+			pin: (pageIndex: number) => {
+				this.exportPins.add(pageIndex);
+			},
+			unpin: (pageIndex: number) => {
+				this.exportPins.delete(pageIndex);
+			}
 		};
 	}
 
@@ -3039,9 +3151,7 @@ export class ReaderSession {
 		}
 		let source: DiagnosticsExportSource | CorpusExportSource;
 		try {
-			source = kind === 'corpus'
-				? await this.corpusExportSource(version)
-				: await this.diagnosticsExportSource(version);
+			source = kind === 'corpus' ? await this.corpusExportSource(version) : await this.diagnosticsExportSource(version);
 		}
 		catch (e) {
 			logger.warn(MODULE, 'export could not be prepared', e);
@@ -3068,16 +3178,16 @@ export class ReaderSession {
 			const result = kind === 'corpus'
 				? await writeCorpusJsonl(sink, source as CorpusExportSource)
 				: await writeDiagnosticsJsonl(sink, source as DiagnosticsExportSource);
-			const missing = result.pageReadFailures
-				? `,其中 ${result.pageReadFailures} 页读取失败(文件里已逐页标注)`
-				: '';
+			const missing = result.pageReadFailures ? `,其中 ${result.pageReadFailures} 页读取失败(文件里已逐页标注)` : '';
 			const withheld = kind === 'corpus' && (result as CorpusExportResult).translationsWithheld
 				? `,${(result as CorpusExportResult).translationsWithheld} 页因结构不匹配未附译文`
 				: '';
 			const shown = revealFile(target, this.revealFn());
-			this.flashNotice(`已导出 ${result.pagesWritten} 页${missing}${withheld}`
-				+ (shown ? '' : ` —— ${target}`)
-				+ (kind === 'corpus' ? ';文件含原文与译文,分享前请确认可公开' : ''));
+			this.flashNotice(
+				`已导出 ${result.pagesWritten} 页${missing}${withheld}`
+					+ (shown ? '' : ` —— ${target}`)
+					+ (kind === 'corpus' ? ';文件含原文与译文,分享前请确认可公开' : '')
+			);
 			logger.info(MODULE, `export written: ${result.linesWritten} lines`);
 		}
 		catch (e) {
@@ -3091,17 +3201,14 @@ export class ReaderSession {
 
 	/** 语料的隐私确认。**弹不出对话框就不导出** —— 含全文的文件不能默默写出去。 */
 	private confirmCorpusPrivacy(): boolean {
-		const prompt = (Services as unknown as {
-			prompt?: { confirm(parent: unknown, title: string, text: string): boolean };
-		}).prompt;
+		const prompt = (Services as unknown as { prompt?: { confirm(parent: unknown, title: string, text: string): boolean } }).prompt;
 		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
 		if (!prompt?.confirm) {
 			this.flashNotice('无法弹出确认对话框,已取消语料导出(该文件含原文与译文)');
 			return false;
 		}
 		try {
-			return prompt.confirm(win, '导出翻译语料',
-				'文件包含当前文档已处理页面的原文、译文和布局数据。分享前请确认你有权提供这些内容;不会导出 API 密钥。');
+			return prompt.confirm(win, '导出翻译语料', '文件包含当前文档已处理页面的原文、译文和布局数据。分享前请确认你有权提供这些内容;不会导出 API 密钥。');
 		}
 		catch {
 			return false;
@@ -3126,8 +3233,7 @@ export class ReaderSession {
 		})();
 		const target = await pickSavePath(fileName, {
 			defaultDir: fallbackDir,
-			createPicker: (name) => this.createSavePicker(name,
-				kind === 'corpus' ? '保存翻译语料' : '保存诊断文件', win)
+			createPicker: (name) => this.createSavePicker(name, kind === 'corpus' ? '保存翻译语料' : '保存诊断文件', win)
 		});
 		if (target.kind === 'cancelled') {
 			this.flashNotice('已取消');
@@ -3148,13 +3254,10 @@ export class ReaderSession {
 			this.flashNotice('无法打开保存对话框,且没有可用的备用目录 —— 已取消');
 			return null;
 		}
-		const prompt = (Services as unknown as {
-			prompt?: { confirm(parent: unknown, title: string, text: string): boolean };
-		}).prompt;
+		const prompt = (Services as unknown as { prompt?: { confirm(parent: unknown, title: string, text: string): boolean } }).prompt;
 		const agreed = ((): boolean => {
 			try {
-				return prompt?.confirm(win, '无法打开保存对话框',
-					`是否改为保存到 ${target.suggestedDir}?`) === true;
+				return prompt?.confirm(win, '无法打开保存对话框', `是否改为保存到 ${target.suggestedDir}?`) === true;
 			}
 			catch {
 				return false;
@@ -3186,18 +3289,21 @@ export class ReaderSession {
 	private createSavePicker(fileName: string, title: string, win: unknown): PickerHandle | null {
 		const zoteroPicker = ((): PickerHandle | null => {
 			try {
-				const mod = (ChromeUtils as unknown as { importESModule(url: string): Record<string, unknown> })
-					.importESModule('chrome://zotero/content/modules/filePicker.mjs');
-				const Ctor = mod.FilePicker as (new () => {
-					init(win: unknown, title: string, mode: number): void;
-					appendFilter(title: string, filter: string): void;
-					defaultString: string;
-					show(): Promise<number>;
-					file: unknown;
-					modeSave?: number;
-					returnOK?: number;
-					returnReplace?: number;
-				}) | undefined;
+				const mod = (ChromeUtils as unknown as { importESModule(url: string): Record<string, unknown> }).importESModule(
+					'chrome://zotero/content/modules/filePicker.mjs'
+				);
+				const Ctor = mod.FilePicker as
+					(new() => {
+						init(win: unknown, title: string, mode: number): void;
+						appendFilter(title: string, filter: string): void;
+						defaultString: string;
+						show(): Promise<number>;
+						file: unknown;
+						modeSave?: number;
+						returnOK?: number;
+						returnReplace?: number;
+					}) |
+					undefined;
 				if (!Ctor) {
 					return null;
 				}
@@ -3211,9 +3317,7 @@ export class ReaderSession {
 					// 而那一步一抛就被算成"没有对话框" —— 2.8.9 真机上的原样。
 					show: async () => {
 						const result = await fp.show();
-						return result === (fp.returnOK ?? RETURN_OK) || result === (fp.returnReplace ?? RETURN_REPLACE)
-							? 'ok'
-							: 'cancel';
+						return result === (fp.returnOK ?? RETURN_OK) || result === (fp.returnReplace ?? RETURN_REPLACE) ? 'ok' : 'cancel';
 					},
 					path: () => pickerPath(fp.file)
 				};
@@ -3227,23 +3331,21 @@ export class ReaderSession {
 			return zoteroPicker;
 		}
 
-		const raw = Components.classes['@mozilla.org/filepicker;1']
-			?.createInstance(Components.interfaces.nsIFilePicker) as {
-				init(parent: unknown, title: string, mode: number): void;
-				appendFilter(title: string, filter: string): void;
-				defaultString: string;
-				open(cb: (result: number) => void): void;
-				file: unknown;
-				modeSave?: number;
-				returnOK?: number;
-				returnReplace?: number;
-			} | undefined;
+		const raw = Components.classes['@mozilla.org/filepicker;1']?.createInstance(Components.interfaces.nsIFilePicker) as {
+			init(parent: unknown, title: string, mode: number): void;
+			appendFilter(title: string, filter: string): void;
+			defaultString: string;
+			open(cb: (result: number) => void): void;
+			file: unknown;
+			modeSave?: number;
+			returnOK?: number;
+			returnReplace?: number;
+		} | undefined;
 		if (!raw) {
 			return null;
 		}
 		// Firefox 111+ 要 BrowsingContext;更老的要 window。两个都试,谁不抛用谁。
-		const parents = [(win as { browsingContext?: unknown } | null)?.browsingContext, win]
-			.filter(p => p !== undefined && p !== null);
+		const parents = [(win as { browsingContext?: unknown } | null)?.browsingContext, win].filter(p => p !== undefined && p !== null);
 		let initialised = false;
 		for (const parent of parents) {
 			try {
@@ -3263,9 +3365,7 @@ export class ReaderSession {
 		return {
 			show: async () => {
 				const result = await new Promise<number>(resolve => raw.open(resolve));
-				return result === (raw.returnOK ?? RETURN_OK) || result === (raw.returnReplace ?? RETURN_REPLACE)
-					? 'ok'
-					: 'cancel';
+				return result === (raw.returnOK ?? RETURN_OK) || result === (raw.returnReplace ?? RETURN_REPLACE) ? 'ok' : 'cancel';
 			},
 			path: () => pickerPath(raw.file)
 		};
@@ -3321,9 +3421,9 @@ export class ReaderSession {
 			readPage: async (pageIndex: number): Promise<CorpusPageRecord> => {
 				const state = manager.getPageState(pageIndex);
 				const spans = this.pageSpans(pageIndex);
-    const key = state?.blocks.length ? pageContentKey(state.blocks,state.translations) : undefined;
-    const archived = await this.pageArchive.get(pageIndex,key);
-    if (archived) return archived;
+				const key = state?.blocks.length ? pageContentKey(state.blocks, state.translations) : undefined;
+				const archived = await this.pageArchive.get(pageIndex, key);
+				if (archived) return archived;
 
 				// —— 内存里还有原件就用原件 (2.8.12 真机修正)。
 				//
@@ -3340,7 +3440,7 @@ export class ReaderSession {
 						blocksSource: 'live',
 						check: { structureMatch: 'as-translated', blocksCompared: state.blocks.length },
 						translations: [...state.translations].map(([id, translatedText]) => ({ id, translatedText })),
-						translationSource: 'live',
+						translationSource: 'live'
 					};
 				}
 				// —— 原件已被淘汰: 只能重解析,而且必须如实标注它的可信度。
@@ -3348,10 +3448,7 @@ export class ReaderSession {
 				// 与翻译当时**同一条**流水线,不是"另写一份检查用的解析"。
 				const rebuilt = await this.extractor.extractPage(pageIndex);
 				const after = this.extractor.extractPathFor(pageIndex);
-				const inputsChanged = changedExtractInputs(before, {
-					...this.extractor.currentExtractInputs(pageIndex),
-					...(after ? { path: after } : {})
-				});
+				const inputsChanged = changedExtractInputs(before, { ...this.extractor.currentExtractInputs(pageIndex), ...(after ? { path: after } : {}) });
 				// 一块都没重建出来 ≠ 这页没内容 —— 多半是文本层不在。如实说。
 				if (!rebuilt.length) {
 					return {
@@ -3360,20 +3457,15 @@ export class ReaderSession {
 						blocks: [],
 						blocksSource: 're-extracted',
 						blocksMissing: 'missing:not-rendered',
-						check: {
-							structureMatch: 'unverifiable',
-							blocksCompared: 0,
-							unverifiableReasons: ['re-extraction-unavailable']
-						},
+						check: { structureMatch: 'unverifiable', blocksCompared: 0, unverifiableReasons: ['re-extraction-unavailable'] },
 						translations: null,
-						translationsMissing: state?.evicted ? 'missing:evicted' : 'missing:never-processed',
+						translationsMissing: state?.evicted ? 'missing:evicted' : 'missing:never-processed'
 					};
 				}
 				// 被卸过的页没有留存结构可比 —— checkStructure 如实报 no-stored-structure,
 				// 不是"比过了且相等";这时缓存里的译文按块 id 贴过来会错位,不贴。
 				const check = checkStructure(null, rebuilt, { inputsChanged });
-				const { translations, translationSource, translationsMissing } =
-					await this.corpusTranslations(pageIndex, state, rebuilt);
+				const { translations, translationSource, translationsMissing } = await this.corpusTranslations(pageIndex, state, rebuilt);
 				return {
 					spans: spans ?? null,
 					...(spans ? {} : { spansMissing: 'missing:not-rendered' as const }),
@@ -3382,11 +3474,15 @@ export class ReaderSession {
 					check,
 					translations,
 					...(translationSource ? { translationSource } : {}),
-					...(translationsMissing ? { translationsMissing } : {}),
+					...(translationsMissing ? { translationsMissing } : {})
 				};
 			},
-			pin: (pageIndex: number) => { this.exportPins.add(pageIndex); },
-			unpin: (pageIndex: number) => { this.exportPins.delete(pageIndex); }
+			pin: (pageIndex: number) => {
+				this.exportPins.add(pageIndex);
+			},
+			unpin: (pageIndex: number) => {
+				this.exportPins.delete(pageIndex);
+			}
 		};
 	}
 
@@ -3395,26 +3491,26 @@ export class ReaderSession {
 		pageIndex: number,
 		state: PageTranslationState | undefined,
 		rebuilt: SourceBlock[]
-	): Promise<{
-		translations: { id: string; translatedText: string }[] | null;
-		translationSource?: TranslationSource;
-		translationsMissing?: TranslationMissing;
-	}> {
+	): Promise<
+		{ translations: { id: string; translatedText: string }[] | null; translationSource?: TranslationSource; translationsMissing?: TranslationMissing }
+	> {
 		if (state && state.translations.size) {
-			return {
-				translations: [...state.translations].map(([id, translatedText]) => ({ id, translatedText })),
-				translationSource: 'live'
-			};
+			return { translations: [...state.translations].map(([id, translatedText]) => ({ id, translatedText })), translationSource: 'live' };
 		}
 		if (!state) {
 			return { translations: null, translationsMissing: 'missing:never-processed' };
 		}
 		try {
-   // Rebuilt display text alone cannot identify a translated continuation.
-   // Recover the same source-only evidence as the normal cache read path.
-   if (!this.manager) return {translations:null, translationsMissing:'missing:cache-miss'};
-   const contextual = await this.manager.contextualizeSource(pageIndex, rebuilt);
-			const parts = await this.cacheKey(pageIndex, contextual.map(contextualSourceText), undefined, rebuilt.map(b=>b.sourceText).join('\n').slice(0,2000));
+			// Rebuilt display text alone cannot identify a translated continuation.
+			// Recover the same source-only evidence as the normal cache read path.
+			if (!this.manager) return { translations: null, translationsMissing: 'missing:cache-miss' };
+			const contextual = await this.manager.contextualizeSource(pageIndex, rebuilt);
+			const parts = await this.cacheKey(
+				pageIndex,
+				contextual.map(contextualSourceText),
+				undefined,
+				rebuilt.map(b => b.sourceText).join('\n').slice(0, 2000)
+			);
 			const hit = parts ? await cacheManager.readPage(parts) : null;
 			if (hit && hit.length) {
 				return { translations: hit, translationSource: 'restored-from-cache' };
@@ -3424,10 +3520,7 @@ export class ReaderSession {
 			logger.debug(MODULE, `corpus: cache restore failed for page ${pageIndex + 1}`, e);
 		}
 		// 被卸过、缓存也没有 —— 两种缺失分开说,后者不冒充前者。
-		return {
-			translations: null,
-			translationsMissing: state.evicted ? 'missing:evicted' : 'missing:cache-miss'
-		};
+		return { translations: null, translationsMissing: state.evicted ? 'missing:evicted' : 'missing:cache-miss' };
 	}
 
 	/** 这一页的文本层 spans(夹具同格式);没渲染过就拿不到,返回 null。 */
@@ -3490,31 +3583,25 @@ export class ReaderSession {
 						: diag;
 				})(),
 				// 几何安全复核结果 (1.1.2 诊断闭环): 页号 → 违例/调整/保留计数。
-				geometryAudits: [...this.geometryAudits.entries()]
-					.sort((a, b) => a[0] - b[0])
-					.map(([page, r]) => ({ page: page + 1, ...r })),
+				geometryAudits: [...this.geometryAudits.entries()].sort((a, b) => a[0] - b[0]).map(([page, r]) => ({ page: page + 1, ...r })),
 				// 放置统计全类目 (P3, 2.0.10): committed 之外的「有意保留」口径
 				// (imageExcluded/tooSmall/tableIntentional) 显式可见 —— 图像准入
 				// 阈值收紧 (P2-15) 后误拒面变大能在这里被发现。纯计数,无文本。
-				placement: [...this.placementStats.entries()]
-					.sort((a, b) => a[0] - b[0])
-					.map(([page, p]) => ({ page: page + 1, ...p })),
+				placement: [...this.placementStats.entries()].sort((a, b) => a[0] - b[0]).map(([page, p]) => ({ page: page + 1, ...p })),
 				// Placement 探针 (审核: 封面标题空洞): 每块 base 位图/遮罩取样。
 				// baseInk=false → 底图就没画这些字 (独立 page.render 的字形/时序缺口,
 				// 放弃兜底无原文可露); baseInk=true & maskOpaque 且非 committed →
 				// 遮罩误盖真原文。只几何+布尔,无文本。
-				placementProbe: [...this.placementProbe.entries()]
-					.sort((a, b) => a[0] - b[0])
-					.map(([page, rows]) => ({ page: page + 1, blocks: rows })),
+				placementProbe: [...this.placementProbe.entries()].sort((a, b) => a[0] - b[0]).map(([page, rows]) => ({ page: page + 1, blocks: rows })),
 				// 2.8.4 (性能第五批: 先量再改): 渲染与缓存写盘的计量。纯计数与
 				// 毫秒,不含路径、不含内容。第五批**只加计量、不改行为** ——
 				// 分片与补译尾部的改动要等这几个数字在真实长文档上说话。
 				render: this.pane?.renderMetrics() ?? null,
 				cacheWrites: cacheManager.cacheWriteStats()
 			};
-			Components.classes['@mozilla.org/widget/clipboardhelper;1']
-				.getService(Components.interfaces.nsIClipboardHelper)
-				.copyString(JSON.stringify(payload, null, 2));
+			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(
+				JSON.stringify(payload, null, 2)
+			);
 			this.flashNotice('诊断已复制(仅脱敏指标;不含原文、译文与密钥)');
 		}
 		catch (e) {
@@ -3543,9 +3630,9 @@ export class ReaderSession {
 				note: 'CONTAINS SOURCE TEXT of the current page (layout corpus for regression tests).',
 				currentPageCorpus: corpus
 			};
-			Components.classes['@mozilla.org/widget/clipboardhelper;1']
-				.getService(Components.interfaces.nsIClipboardHelper)
-				.copyString(JSON.stringify(payload, null, 2));
+			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(
+				JSON.stringify(payload, null, 2)
+			);
 			this.flashNotice('语料已复制 —— 含本页原文,分享前请确认可公开');
 		}
 		catch (e) {
@@ -3564,9 +3651,7 @@ export class ReaderSession {
 	private copyTermsTsv(terms: { source: string; target: string }[]): void {
 		try {
 			const tsv = terms.map(t => `${t.source}\t${t.target}`).join('\n');
-			Components.classes['@mozilla.org/widget/clipboardhelper;1']
-				.getService(Components.interfaces.nsIClipboardHelper)
-				.copyString(tsv);
+			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(tsv);
 			this.flashNotice(`已复制 ${terms.length} 条术语对照(TSV)`);
 		}
 		catch (e) {
@@ -3592,21 +3677,29 @@ export class ReaderSession {
 		const existing = parseGlossaryJSON(existingJson);
 		// 去重: 先对既有词汇表,再对本篇自身(纯函数,单测覆盖)。
 		const fresh = dedupeLearnedTerms(existing, terms);
-		const prompt = (Services as unknown as {
-			prompt?: {
-				confirm(parent: unknown, title: string, text: string): boolean;
-				confirmEx?(parent: unknown, title: string, text: string, flags: number,
-					b0: string | null, b1: string | null, b2: string | null,
-					check: string | null, state: { value: boolean }): number;
-			};
-		}).prompt;
+		const prompt =
+			(Services as unknown as {
+				prompt?: {
+					confirm(parent: unknown, title: string, text: string): boolean;
+					confirmEx?(
+						parent: unknown,
+						title: string,
+						text: string,
+						flags: number,
+						b0: string | null,
+						b1: string | null,
+						b2: string | null,
+						check: string | null,
+						state: { value: boolean }
+					): number;
+				};
+			}).prompt;
 		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
 		if (!fresh.length) {
 			// 全部已在词汇表 → 提供撤销上次保存(若有)。
 			if (this.glossaryUndo && prompt?.confirm) {
 				const undo = this.glossaryUndo;
-				if (prompt.confirm(win, '术语已全部在词汇表中',
-					`本篇学得的 ${terms.length} 条术语已全部在词汇表中。撤销上次保存的 ${undo.added} 条?`)) {
+				if (prompt.confirm(win, '术语已全部在词汇表中', `本篇学得的 ${terms.length} 条术语已全部在词汇表中。撤销上次保存的 ${undo.added} 条?`)) {
 					setPref('glossaryGlobal', undo.json);
 					this.glossaryUndo = null;
 					this.flashNotice(`已撤销上次保存的 ${undo.added} 条术语`);
@@ -3631,9 +3724,17 @@ export class ReaderSession {
 			if (prompt?.confirmEx) {
 				// STD flags: (BUTTON_TITLE_IS_STRING=127) 每键位 <<0/8/16。
 				const IS_STRING = 127;
-				choice = prompt.confirmEx(win, '保存术语到词汇表', text,
+				choice = prompt.confirmEx(
+					win,
+					'保存术语到词汇表',
+					text,
 					IS_STRING | (IS_STRING << 8) | (IS_STRING << 16),
-					'保存到词汇表', '仅复制 TSV', '取消', null, { value: false });
+					'保存到词汇表',
+					'仅复制 TSV',
+					'取消',
+					null,
+					{ value: false }
+				);
 			}
 			else if (prompt?.confirm) {
 				choice = prompt.confirm(win, '保存术语到词汇表', text) ? 0 : 2;
@@ -3721,8 +3822,9 @@ export class ReaderSession {
 
 	private openSettings(): void {
 		try {
-			(Zotero as unknown as { Utilities: { Internal: { openPreferences?: (pane: string) => void } } })
-				.Utilities.Internal.openPreferences?.('papermirror-prefpane');
+			(Zotero as unknown as { Utilities: { Internal: { openPreferences?: (pane: string) => void } } }).Utilities.Internal.openPreferences?.(
+				'papermirror-prefpane'
+			);
 		}
 		catch (e) {
 			logger.warn(MODULE, 'openSettings failed', e);
@@ -3753,11 +3855,15 @@ export class ReaderSession {
 		this.disposeOriginalDoubleClick?.();
 		this.disposeOriginalDoubleClick = null;
 		if (this.autoExplainPrefObserver !== null) {
-			try { unregisterPrefObserver(this.autoExplainPrefObserver); } catch { /* best-effort */ }
+			try {
+				unregisterPrefObserver(this.autoExplainPrefObserver);
+			} catch { /* best-effort */ }
 			this.autoExplainPrefObserver = null;
 		}
 		if (this.localOnlyPrefObserver !== null) {
-			try { unregisterPrefObserver(this.localOnlyPrefObserver); } catch { /* best-effort */ }
+			try {
+				unregisterPrefObserver(this.localOnlyPrefObserver);
+			} catch { /* best-effort */ }
 			this.localOnlyPrefObserver = null;
 		}
 		if (this.pollTimer !== null) {
@@ -3803,7 +3909,8 @@ export class ReaderSession {
 		this.overlay?.destroy();
 		this.overlay = null;
 		this.manager?.dispose();
- void this.pageArchive.close();this.continuationUnits.clear();
+		void this.pageArchive.close();
+		this.continuationUnits.clear();
 		this.manager = null;
 		this.pane?.destroy();
 		this.pane = null;

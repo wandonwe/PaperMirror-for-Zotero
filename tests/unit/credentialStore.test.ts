@@ -9,11 +9,9 @@ import assert from 'node:assert/strict';
  * 只 mock 平台层 (Services.logins / Zotero.Prefs / Components)。
  */
 
-function installPlatform(opts: { loginWriteFails?: boolean; prefWriteFails?: boolean }): {
-	prefs: Map<string, unknown>;
-	logins: { username: string; password: string }[];
-	teardown: () => void;
-} {
+function installPlatform(
+	opts: { loginWriteFails?: boolean; prefWriteFails?: boolean }
+): { prefs: Map<string, unknown>; logins: { username: string; password: string }[]; teardown: () => void } {
 	const prefs = new Map<string, unknown>();
 	const logins: { username: string; password: string }[] = [];
 	(globalThis as Record<string, any>).Zotero = {
@@ -25,7 +23,9 @@ function installPlatform(opts: { loginWriteFails?: boolean; prefWriteFails?: boo
 				}
 				prefs.set(k, v);
 			},
-			clear: (k: string) => { prefs.delete(k); }
+			clear: (k: string) => {
+				prefs.delete(k);
+			}
 		}
 	};
 	(globalThis as Record<string, any>).Services = {
@@ -88,7 +88,9 @@ test('凭据库可用 → secure,且不留明文回退副本', async () => {
 		assert.equal(p.prefs.has('bilingualReader.apiKeyFallback'), false, '不得留明文副本');
 		assert.equal(await getApiKey('openai'), 'sk-test-secure-1');
 	}
-	finally { p.teardown(); }
+	finally {
+		p.teardown();
+	}
 });
 
 test('凭据库写入失败 → 明文回退,且**必须**返回 plaintext 供 UI 告知', async () => {
@@ -100,7 +102,9 @@ test('凭据库写入失败 → 明文回退,且**必须**返回 plaintext 供 U
 		const raw = String(p.prefs.get('bilingualReader.apiKeyFallback') ?? '');
 		assert.equal((JSON.parse(raw) as Record<string, string>)['gemini'], 'AIza-test-fallback-2');
 	}
-	finally { p.teardown(); }
+	finally {
+		p.teardown();
+	}
 });
 
 test('两条路都失败 → failed(密钥没有被保存,UI 必须知道)', async () => {
@@ -110,7 +114,9 @@ test('两条路都失败 → failed(密钥没有被保存,UI 必须知道)', asy
 		const result = await setApiKey('anthropic', 'sk-ant-test-3');
 		assert.equal(result, 'failed');
 	}
-	finally { p.teardown(); }
+	finally {
+		p.teardown();
+	}
 });
 
 test('空密钥 = 删除 → removed', async () => {
@@ -122,7 +128,9 @@ test('空密钥 = 删除 → removed', async () => {
 		assert.equal(result, 'removed');
 		assert.equal(p.logins.length, 0);
 	}
-	finally { p.teardown(); }
+	finally {
+		p.teardown();
+	}
 });
 
 test('P2-7 (2.0.7): 凭据库恢复后删除密钥,明文回退副本必须一并清除', async () => {
@@ -135,7 +143,9 @@ test('P2-7 (2.0.7): 凭据库恢复后删除密钥,明文回退副本必须一�
 		prefs = p1.prefs;
 		assert.ok(String(prefs.get('bilingualReader.apiKeyFallback')).includes('dl-key-fallback'));
 	}
-	finally { p1.teardown(); }
+	finally {
+		p1.teardown();
+	}
 	// 第二阶段: 凭据库恢复(登录管理器无该项)→ 用户清空密钥。
 	const p2 = installPlatform({});
 	try {
@@ -146,11 +156,12 @@ test('P2-7 (2.0.7): 凭据库恢复后删除密钥,明文回退副本必须一�
 		const { setApiKey, getApiKey } = await import('../../src/security/credentialStore');
 		assert.equal(await setApiKey('deepl', ''), 'removed');
 		const raw = String(p2.prefs.get('bilingualReader.apiKeyFallback') ?? '');
-		assert.ok(!raw.includes('dl-key-fallback'),
-			'被删除的密钥绝不能留在 prefs.js 明文回退里 —— 它会随备份/同步外流且继续被请求使用');
+		assert.ok(!raw.includes('dl-key-fallback'), '被删除的密钥绝不能留在 prefs.js 明文回退里 —— 它会随备份/同步外流且继续被请求使用');
 		assert.equal(await getApiKey('deepl'), '', '删除后任何路径都不得再返回该密钥');
 	}
-	finally { p2.teardown(); }
+	finally {
+		p2.teardown();
+	}
 });
 
 test('P3-B (2.1.1): clearKeyCache 清空会话缓存,下次 getApiKey 重新查库', async () => {
@@ -167,7 +178,9 @@ test('P3-B (2.1.1): clearKeyCache 清空会话缓存,下次 getApiKey 重新查�
 		clearKeyCache();
 		assert.equal(await getApiKey('cc-openai'), 'sk-second', 'clearKeyCache 后必须重新查库');
 	}
-	finally { p.teardown(); }
+	finally {
+		p.teardown();
+	}
 });
 
 test('P2 (2.1.1): getApiKey 查库期间被 setApiKey 抢先,旧值不得回填缓存(TOCTOU 代次防护)', async () => {
@@ -176,9 +189,7 @@ test('P2 (2.1.1): getApiKey 查库期间被 setApiKey 抢先,旧值不得回填�
 	const logins: { username: string; password: string }[] = [{ username: 'toctou-x', password: 'old' }];
 	let callCount = 0;
 	let resolveFirst: (() => void) | null = null;
-	(globalThis as Record<string, any>).Zotero = {
-		Prefs: { get: () => undefined, set: () => {}, clear: () => {} }
-	};
+	(globalThis as Record<string, any>).Zotero = { Prefs: { get: () => undefined, set: () => {}, clear: () => {} } };
 	(globalThis as Record<string, any>).Services = {
 		logins: {
 			searchLoginsAsync: () => {
@@ -190,14 +201,16 @@ test('P2 (2.1.1): getApiKey 查库期间被 setApiKey 抢先,旧值不得回填�
 				}
 				return Promise.resolve(logins.slice());
 			},
-			addLoginAsync: async (login: any) => { logins.push({ username: login.username, password: login.password }); },
+			addLoginAsync: async (login: any) => {
+				logins.push({ username: login.username, password: login.password });
+			},
 			modifyLogin: (_old: any, updated: any) => {
 				const i = logins.findIndex(l => l.username === updated.username);
-				if (i >= 0) { logins[i] = { username: updated.username, password: updated.password }; }
+				if (i >= 0) logins[i] = { username: updated.username, password: updated.password };
 			},
 			removeLogin: (login: any) => {
 				const i = logins.findIndex(l => l.username === login.username);
-				if (i >= 0) { logins.splice(i, 1); }
+				if (i >= 0) logins.splice(i, 1);
 			}
 		}
 	};
@@ -217,12 +230,12 @@ test('P2 (2.1.1): getApiKey 查库期间被 setApiKey 抢先,旧值不得回填�
 	try {
 		const { setApiKey, getApiKey, clearKeyCache } = await import('../../src/security/credentialStore');
 		clearKeyCache(); // 隔离此前用例可能遗留的 toctou-x 缓存(此处无)与代次基线
-		const inflight = getApiKey('toctou-x');   // call#1: 挂起在旧值上
-		await setApiKey('toctou-x', 'new');        // 抢先写新值: 代次++、缓存删除
-		resolveFirst!();                            // 现在放行 call#1,让它带着旧值返回
+		const inflight = getApiKey('toctou-x'); // call#1: 挂起在旧值上
+		await setApiKey('toctou-x', 'new'); // 抢先写新值: 代次++、缓存删除
+		resolveFirst!(); // 现在放行 call#1,让它带着旧值返回
 		const v1 = await inflight;
 		assert.equal(v1, 'old', '在途调用返回它开始时读到的旧值(可接受)');
-		const v2 = await getApiKey('toctou-x');    // call#3: 缓存应为空 → 重新查库
+		const v2 = await getApiKey('toctou-x'); // call#3: 缓存应为空 → 重新查库
 		assert.equal(v2, 'new', '旧值绝不能被回填缓存,否则整场会话都用错密钥');
 	}
 	finally {
@@ -245,17 +258,23 @@ test('5.0: providersWithSavedKeys 合并凭据库用户名与明文回退,不返
 			assert.ok(!id.includes('sk-'), '只返回服务商 id');
 		}
 	}
-	finally { p.teardown(); }
+	finally {
+		p.teardown();
+	}
 });
 
 test('5.0: 凭据库抛错时 providersWithSavedKeys 退回明文回退,不抛出', async () => {
 	const p = installPlatform({});
 	try {
-		(globalThis as Record<string, any>).Services.logins.searchLoginsAsync = async () => { throw new Error('locked'); };
+		(globalThis as Record<string, any>).Services.logins.searchLoginsAsync = async () => {
+			throw new Error('locked');
+		};
 		p.prefs.set('bilingualReader.apiKeyFallback', JSON.stringify({ moonshot: 'k' }));
 		const { providersWithSavedKeys, clearKeyCache } = await import('../../src/security/credentialStore');
 		clearKeyCache();
 		assert.deepEqual([...await providersWithSavedKeys()], ['moonshot']);
 	}
-	finally { p.teardown(); }
+	finally {
+		p.teardown();
+	}
 });

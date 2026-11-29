@@ -31,8 +31,7 @@ export const ALLOWED = [
 
 /** Debris patterns that must never appear (macOS junk, build markers). */
 export function forbiddenEntries(entries) {
-	return entries.filter(entry =>
-		/(^|\/)\.DS_Store$/.test(entry) || /(^|\/)\._/.test(entry) || entry === '.built');
+	return entries.filter(entry => /(^|\/)\.DS_Store$/.test(entry) || /(^|\/)\._/.test(entry) || entry === '.built');
 }
 
 /** Every non-directory entry that is NOT on the allow-list. */

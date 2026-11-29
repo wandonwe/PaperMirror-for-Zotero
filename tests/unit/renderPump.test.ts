@@ -9,9 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-	RenderPump, orderRenderCandidates, shouldAbortInFlight, KEEP_PAGES
-} from '../../src/ui/renderPump';
+import { RenderPump, orderRenderCandidates, shouldAbortInFlight, KEEP_PAGES } from '../../src/ui/renderPump';
 import type { PageRenderResult } from '../../src/ui/translationPane';
 
 // ---- 排序 -------------------------------------------------------------------
@@ -31,15 +29,13 @@ test('orderRenderCandidates: 可视页整体先于预取页,再近的预取页�
 
 test('orderRenderCandidates: 只排要重画的页,负页码不进候选', () => {
 	const done = new Set([5, 6]);
-	assert.deepEqual(
-		orderRenderCandidates({ current: 6, first: 4, last: 8, buffer: 0, needs: p => !done.has(p) }),
-		[7, 4, 8], '已完成的页不进候选');
+	assert.deepEqual(orderRenderCandidates({ current: 6, first: 4, last: 8, buffer: 0, needs: p => !done.has(p) }), [7, 4, 8], '已完成的页不进候选');
 	assert.deepEqual(
 		orderRenderCandidates({ current: 0, first: 0, last: 1, buffer: 2, needs: p => p <= 1 }),
-		[0, 1], '第 0 页之前没有页可预取(负页码被 needs 之外的下界挡住)');
-	assert.deepEqual(
-		orderRenderCandidates({ current: 3, first: 3, last: 3, buffer: 0, needs: () => false }), [],
-		'没有要重画的页就返回空');
+		[0, 1],
+		'第 0 页之前没有页可预取(负页码被 needs 之外的下界挡住)'
+	);
+	assert.deepEqual(orderRenderCandidates({ current: 3, first: 3, last: 3, buffer: 0, needs: () => false }), [], '没有要重画的页就返回空');
 });
 
 test('shouldAbortInFlight: 离开「可视范围前后各 1 页」才取消', () => {
@@ -103,11 +99,18 @@ function harness(initial: { current: number; first: number; last: number; buffer
 			timers.set(handle, { fn, ms });
 			return handle;
 		},
-		clearTimer: handle => { timers.delete(handle); },
+		clearTimer: handle => {
+			timers.delete(handle);
+		},
 		schedule: () => {}
 	});
 	return {
-		pump, started, committed, abortedAtFinish, timers, signals,
+		pump,
+		started,
+		committed,
+		abortedAtFinish,
+		timers,
+		signals,
 		finish: (page, result = 'translated') => {
 			const entry = pendingRenders.get(page);
 			if (!entry) {
@@ -128,7 +131,9 @@ function harness(initial: { current: number; first: number; last: number; buffer
 			timers.delete(handle);
 			t?.fn();
 		},
-		settle: async () => { await new Promise(r => setTimeout(r, 0)); }
+		settle: async () => {
+			await new Promise(r => setTimeout(r, 0));
+		}
 	};
 }
 
@@ -181,8 +186,7 @@ test('20 秒超时同时触发取消,且正常完成会清掉定时器 (2.8.0 �
 	h.fireTimer(handle); // 超时
 	await h.settle();
 	assert.equal(h.committed[0]!.aborted, true, '超时必须 abort,不能只让 race 先返回');
-	assert.equal(h.signals[0]!.aborted, true,
-		'超时那一趟的 signal 必须已取消 —— 渲染器据此在返回前放弃提交 DOM');
+	assert.equal(h.signals[0]!.aborted, true, '超时那一趟的 signal 必须已取消 —— 渲染器据此在返回前放弃提交 DOM');
 
 	// 下一页正常完成: 超时定时器必须被清掉,不留 20 秒挂单。
 	const h2 = harness({ current: 1, first: 1, last: 1 });
@@ -202,17 +206,21 @@ test('泵送期间到达的更新不会被吞掉: 用满步数退出时补排一
 		needsRender: page => !done.has(page),
 		anyWaiting: () => false,
 		render: page => new Promise<PageRenderResult>(resolve => pending.set(page, resolve)),
-		commit: (page, _r, aborted) => { if (!aborted) done.add(page); },
+		commit: (page, _r, aborted) => {
+			if (!aborted) done.add(page);
+		},
 		now: () => 0,
 		setTimer: () => 1,
 		clearTimer: () => {},
-		schedule: ms => { scheduled.push(ms); },
+		schedule: ms => {
+			scheduled.push(ms);
+		},
 		// 一趟只渲染一页 —— 模拟"步数用满,但活还没干完"。
 		maxSteps: 1
 	});
 	void pump.run();
 	await new Promise(r => setTimeout(r, 0));
-	pump.request();             // 泵送期间到达的更新
+	pump.request(); // 泵送期间到达的更新
 	scheduled = [];
 	pending.get(0)!('translated');
 	await new Promise(r => setTimeout(r, 0));
@@ -226,33 +234,31 @@ test('renderDocPage 把 signal 折进 current(),取消后不提交 DOM (结构�
 	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
 	const start = src.indexOf('private async renderDocPage(');
 	assert.ok(start > 0, '找不到 renderDocPage');
-	assert.ok(/renderDocPage\(pageIndex: number, slot: HTMLElement, width: number, signal\?: AbortSignal\)/.test(src),
-		'renderDocPage 必须接收 AbortSignal');
+	assert.ok(/renderDocPage\(pageIndex: number, slot: HTMLElement, width: number, signal\?: AbortSignal\)/.test(src), 'renderDocPage 必须接收 AbortSignal');
 	const body = src.slice(start, src.indexOf('private ', start + 40));
-	assert.ok(/const current = \(\): boolean => !this\.destroyed[\s\S]*?signal\?\.aborted !== true;/.test(body),
-		'signal 必须折进 current() —— 否则每个已有检查点都不是取消检查点');
+	assert.ok(
+		/const current = \(\): boolean => !this\.destroyed[\s\S]*?signal\?\.aborted !== true;/.test(body),
+		'signal 必须折进 current() —— 否则每个已有检查点都不是取消检查点'
+	);
 	for (const commit of body.split('slot.replaceChildren(').slice(1)) {
 		void commit;
 	}
 	const commits = body.split('slot.replaceChildren(').length - 1;
 	assert.equal(commits, 2, 'renderDocPage 有两处提交 DOM(译文页 / 原文兜底)');
-	assert.equal(body.split('return false; // 取消后绝不提交 DOM').length - 1, 2,
-		'两处提交前都必须有取消闸');
-	assert.ok(/this\.pane\.setPageRenderer\(\(pageIndex, slot, width, signal\)/.test(src),
-		'渲染器注册时必须把 signal 透传下去');
+	assert.equal(body.split('return false; // 取消后绝不提交 DOM').length - 1, 2, '两处提交前都必须有取消闸');
+	assert.ok(/this\.pane\.setPageRenderer\(\(pageIndex, slot, width, signal\)/.test(src), '渲染器注册时必须把 signal 透传下去');
 });
 
 test('面板经 RenderPump 泵送,不再自己按页码扫描 (结构性回归闸, 2.8.0)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/ui/translationPane.ts'), 'utf8');
 	assert.ok(!/private async pumpRenders/.test(src), '老的 pumpRenders 循环必须已经拆掉');
 	assert.ok(/this\.pump\.request\(\)/.test(src), 'scheduleEnsure 必须走 pump.request(),它会先取消过时任务');
-	assert.ok(/render: \(page, signal\) => this\.renderSlot\(page, signal\)/.test(src),
-		'渲染必须带 signal');
-	assert.ok(/current: Math\.max\(first, Math\.min\(last, this\.currentPage\)\)/.test(src),
-		'窗口必须带上当前页,否则"当前页优先"无从谈起');
+	assert.ok(/render: \(page, signal\) => this\.renderSlot\(page, signal\)/.test(src), '渲染必须带 signal');
+	assert.ok(/current: Math\.max\(first, Math\.min\(last, this\.currentPage\)\)/.test(src), '窗口必须带上当前页,否则"当前页优先"无从谈起');
 	const commit = src.slice(src.indexOf('private commitRender('), src.indexOf('private releaseFarSlots('));
-	assert.ok(/if \(aborted\) \{[\s\S]{0,120}?this\.slotDirty\[page\] = true;\s*\n\s*return;/.test(commit),
-		'被取消的一页只标脏、不写状态');
-	assert.ok(!/nextSlotState/.test(commit.slice(commit.indexOf('if (aborted)'), commit.indexOf('return;', commit.indexOf('if (aborted)')))),
-		'取消分支里不得写槽状态机');
+	assert.ok(/if \(aborted\) \{[\s\S]{0,120}?this\.slotDirty\[page\] = true;\s*\n\s*return;/.test(commit), '被取消的一页只标脏、不写状态');
+	assert.ok(
+		!/nextSlotState/.test(commit.slice(commit.indexOf('if (aborted)'), commit.indexOf('return;', commit.indexOf('if (aborted)')))),
+		'取消分支里不得写槽状态机'
+	);
 });

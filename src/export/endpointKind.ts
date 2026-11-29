@@ -20,8 +20,7 @@ export type EndpointKind = 'official' | 'custom' | 'local' | 'invalid' | 'unknow
 
 /** 回环地址: 本机跑的模型,既不是官方端点也不该算"自定义远端"。 */
 function isLoopback(hostname: string): boolean {
-	return hostname === 'localhost' || hostname === '127.0.0.1'
-		|| hostname === '[::1]' || hostname === '::1';
+	return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
 }
 
 /** 尾斜杠与大小写不该让同一个端点被判成 custom。 */

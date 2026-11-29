@@ -68,13 +68,16 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 	const origin = page.origin;
 	if (hasOrigin(origin)) {
 		const [ox, oy] = origin;
-		const result = structureSpanPage({ items: normalizeItems(page.items, origin), pageWidth: page.pageWidth, pageHeight: page.pageHeight }, {
-			...context,
-			obstacles: context.obstacles?.map(r => shiftRect(r, -ox, -oy)),
-			grid: context.grid ? shiftGrid(context.grid, -ox, -oy) : context.grid,
-			grids: context.grids?.map(g => shiftGrid(g, -ox, -oy)),
-			legendSegmentsPdf: context.legendSegmentsPdf?.map(r => shiftRect(r, -ox, -oy))
-		});
+		const result = structureSpanPage(
+			{ items: normalizeItems(page.items, origin), pageWidth: page.pageWidth, pageHeight: page.pageHeight },
+			{
+				...context,
+				obstacles: context.obstacles?.map(r => shiftRect(r, -ox, -oy)),
+				grid: context.grid ? shiftGrid(context.grid, -ox, -oy) : context.grid,
+				grids: context.grids?.map(g => shiftGrid(g, -ox, -oy)),
+				legendSegmentsPdf: context.legendSegmentsPdf?.map(r => shiftRect(r, -ox, -oy))
+			}
+		);
 		return { ...result, blocks: result.blocks.map(b => shiftBlock(b, ox, oy)) };
 	}
 	const obstacles = context.obstacles ?? [];
@@ -97,11 +100,14 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 	const sourceBlockCount = result.blocks.length;
 	// Canonical reading order BEFORE coalescing: row-wise streams interleave
 	// the columns, and the coalescer only merges adjacent blocks.
-	const structured = structureTableCells(orderBlocksForReading(result.blocks), context.pageIndex,
-		context.bodyFontSize || 10, context.noTranslate ?? [], context.grids ?? context.grid ?? null, true, page.pageHeight);
-	return {
-		blocks: finalizePageRegions(structured, page.pageHeight, obstacles),
-		sourceBlockCount,
-		referencesStarted: result.referencesStarted
-	};
+	const structured = structureTableCells(
+		orderBlocksForReading(result.blocks),
+		context.pageIndex,
+		context.bodyFontSize || 10,
+		context.noTranslate ?? [],
+		context.grids ?? context.grid ?? null,
+		true,
+		page.pageHeight
+	);
+	return { blocks: finalizePageRegions(structured, page.pageHeight, obstacles), sourceBlockCount, referencesStarted: result.referencesStarted };
 }

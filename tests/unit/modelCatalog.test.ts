@@ -48,10 +48,7 @@ test('catalogHasModel distinguishes catalog picks from custom ones', () => {
 test('every catalog model has a valid group', () => {
 	for (const [id, entry] of Object.entries(MODEL_CATALOG)) {
 		for (const m of entry.models) {
-			assert.ok(
-				['recommended', 'quality', 'fast', 'preview', 'legacy'].includes(m.group),
-				`${id}/${m.id} group`
-			);
+			assert.ok(['recommended', 'quality', 'fast', 'preview', 'legacy'].includes(m.group), `${id}/${m.id} group`);
 		}
 		// exactly one recommended, and it is in the 'recommended' group
 		const rec = entry.models.filter(m => m.recommended);

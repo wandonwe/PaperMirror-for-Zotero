@@ -17,12 +17,17 @@ const timingTail = 'and/or nitroglycerin are administered, and patients are coac
 function body(id: string, text: string, pageIndex = 0, column = 0, y = 100, height = 24): SourceBlock {
 	const x = column === 0 ? 40 : 310;
 	return {
-		id, pageIndex, order: 0, readingIndex: 0, type: 'paragraph', sourceText: text,
-		column, fontSize: 8,
+		id,
+		pageIndex,
+		order: 0,
+		readingIndex: 0,
+		type: 'paragraph',
+		sourceText: text,
+		column,
+		fontSize: 8,
 		boundingBox: { x, y, width: 240, height },
 		lineRectsPdf: [[x, 792 - y - height, x + 240, 792 - y - height + 8]],
-		sourceRegion: { id: `${id}-body`, kind: 'body-column',
-			boundsPdf: [x, 792 - y - height, x + 240, 792 - y], evidence: 'column-geometry' }
+		sourceRegion: { id: `${id}-body`, kind: 'body-column', boundsPdf: [x, 792 - y - height, x + 240, 792 - y], evidence: 'column-geometry' }
 	};
 }
 
@@ -42,7 +47,10 @@ function harness(pages: Map<number, SourceBlock[]>, overrides: Partial<Translati
 	const requests: TranslationRequest[] = [];
 	const extracted: number[] = [];
 	const deps: TranslationDeps = {
-		extractPage: async p => { extracted.push(p); return structuredClone(pages.get(p) ?? []); },
+		extractPage: async p => {
+			extracted.push(p);
+			return structuredClone(pages.get(p) ?? []);
+		},
 		translateRequest: async req => {
 			requests.push(structuredClone(req));
 			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: translation(b.text) })) };
@@ -56,8 +64,7 @@ function harness(pages: Map<number, SourceBlock[]>, overrides: Partial<Translati
 		pageCount: () => Math.max(1, ...[...pages.keys()].map(p => p + 1)),
 		...overrides
 	};
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} },
-		{ prefetch: false, delayFn: () => Promise.resolve() });
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 	return { manager, deps, requests, extracted };
 }
 
@@ -66,14 +73,16 @@ function requested(requests: TranslationRequest[], id: string) {
 }
 
 test('disabling context strips stale continuation metadata from incoming source blocks', async () => {
- const pages = splitColumn().map(b => ({...b, continuationContext: {before:'Old source evidence', after:''}}));
- const h = harness(new Map([[0,pages]]), {useContext:()=>false});
- try {
-  await h.manager.ensurePage(0,10);
-  assert.ok(h.manager.getPageState(0)!.blocks.every(b=>b.continuationContext===undefined));
-  assert.ok(h.requests.flatMap(r=>r.blocks).every(b=>b.continuationContext===undefined));
-  assert.deepEqual(h.extracted,[0]);
- } finally {h.manager.dispose();}
+	const pages = splitColumn().map(b => ({ ...b, continuationContext: { before: 'Old source evidence', after: '' } }));
+	const h = harness(new Map([[0, pages]]), { useContext: () => false });
+	try {
+		await h.manager.ensurePage(0, 10);
+		assert.ok(h.manager.getPageState(0)!.blocks.every(b => b.continuationContext === undefined));
+		assert.ok(h.requests.flatMap(r => r.blocks).every(b => b.continuationContext === undefined));
+		assert.deepEqual(h.extracted, [0]);
+	} finally {
+		h.manager.dispose();
+	}
 });
 
 test('cross-column requests carry both source directions while retaining ids and source geometry', async () => {
@@ -91,14 +100,13 @@ test('cross-column requests carry both source directions while retaining ids and
 		assert.deepEqual(state.blocks.map(b => [b.boundingBox, b.lineRectsPdf]), before.map(b => [b.boundingBox, b.lineRectsPdf]));
 		assert.deepEqual(blocks, before, 'source extractor objects are not mutated');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('opening a page directly reads the previous source page without translating it', async () => {
-	const h = harness(new Map([
-		[0, [body('previous', timingHead, 0, 1, 700)]],
-		[1, [body('current', timingTail, 1, 0, 500)]]
-	]));
+	const h = harness(new Map([[0, [body('previous', timingHead, 0, 1, 700)]], [1, [body('current', timingTail, 1, 0, 500)]]]));
 	try {
 		await h.manager.ensurePage(1, 10);
 		assert.ok(h.extracted.includes(0), 'source context must not depend on visiting the preceding page');
@@ -106,32 +114,39 @@ test('opening a page directly reads the previous source page without translating
 		assert.ok(h.requests.every(r => r.pageIndex === 1), 'neighbour extraction is source-only');
 		assert.equal(h.manager.getPageState(0), undefined, 'context extraction is not a completed translation page');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('opening the earlier page reads following source before translating an unfinished timing clause', async () => {
-	const h = harness(new Map([
-		[0, [body('current', timingHead, 0, 1, 700)]],
-		[1, [body('following', timingTail, 1, 0, 500)]]
-	]));
+	const h = harness(new Map([[0, [body('current', timingHead, 0, 1, 700)]], [1, [body('following', timingTail, 1, 0, 500)]]]));
 	try {
 		await h.manager.ensurePage(0, 10);
 		assert.ok(h.extracted.includes(1));
 		assert.ok(requested(h.requests, 'current')[0]?.continuationContext?.after.includes('nitroglycerin are administered'));
 		assert.ok(h.requests.every(r => r.pageIndex === 0));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('adjacent-page context chooses body flow rather than trailing table cells or preceding captions', async () => {
-	const cell: SourceBlock = { ...body('table', 'Reconstruction software.', 0, 1, 600), tableRow: 1, tableCol: 1,
-		sourceRegion: { id: 'table-cell', kind: 'table-cell', boundsPdf: [40, 100, 280, 120], evidence: 'table-model' } };
-	const caption: SourceBlock = { ...body('caption', 'Figure 2 Scan phases.', 1, 0, 100), type: 'caption',
-		sourceRegion: { id: 'caption-region', kind: 'caption', boundsPdf: [40, 600, 280, 625], evidence: 'label-aligned-lines' } };
-	const h = harness(new Map([
-		[0, ordered([body('previous', timingHead, 0, 1, 700), cell])],
-		[1, ordered([caption, body('current', timingTail, 1, 0, 500)])]
-	]));
+	const cell: SourceBlock = {
+		...body('table', 'Reconstruction software.', 0, 1, 600),
+		tableRow: 1,
+		tableCol: 1,
+		sourceRegion: { id: 'table-cell', kind: 'table-cell', boundsPdf: [40, 100, 280, 120], evidence: 'table-model' }
+	};
+	const caption: SourceBlock = {
+		...body('caption', 'Figure 2 Scan phases.', 1, 0, 100),
+		type: 'caption',
+		sourceRegion: { id: 'caption-region', kind: 'caption', boundsPdf: [40, 600, 280, 625], evidence: 'label-aligned-lines' }
+	};
+	const h = harness(
+		new Map([[0, ordered([body('previous', timingHead, 0, 1, 700), cell])], [1, ordered([caption, body('current', timingTail, 1, 0, 500)])]])
+	);
 	try {
 		await h.manager.ensurePage(1, 10);
 		const c = requested(h.requests, 'current')[0]?.continuationContext;
@@ -140,7 +155,9 @@ test('adjacent-page context chooses body flow rather than trailing table cells o
 		assert.ok(!c?.before.includes('Figure 2'));
 		assert.equal(requested(h.requests, 'caption')[0]?.continuationContext, undefined);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('a cached preceding fragment still supplies source context to a missing fragment', async () => {
@@ -153,12 +170,16 @@ test('a cached preceding fragment still supplies source context to a missing fra
 	});
 	try {
 		await h.manager.ensurePage(0, 10);
-		assert.ok(cacheBlocks.find(b => b.id === 'right')?.continuationContext?.before.includes('no failed'),
-			'continuity identity exists before the page-cache lookup');
+		assert.ok(
+			cacheBlocks.find(b => b.id === 'right')?.continuationContext?.before.includes('no failed'),
+			'continuity identity exists before the page-cache lookup'
+		);
 		assert.equal(requested(h.requests, 'left').length, 0);
 		assert.ok(requested(h.requests, 'right')[0]?.continuationContext?.before.includes('no failed'));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('an isolated slow chunk retains the source continuation omitted from its request batch', async () => {
@@ -171,7 +192,9 @@ test('an isolated slow chunk retains the source continuation omitted from its re
 		assert.ok(slow.blocks[0]?.continuationContext?.before.includes('no failed'));
 		assert.equal(h.manager.getPageState(0)?.status, 'done');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('segment identity includes continuation but preserves the old hash for independent text', () => {
@@ -179,8 +202,7 @@ test('segment identity includes continuation but preserves the old hash for inde
 	const b = { before: 'The participants experienced failed', after: '' };
 	assert.notEqual(segmentHash(negatedTail, 'en', 'zh-CN', a), segmentHash(negatedTail, 'en', 'zh-CN', b));
 	assert.notEqual(segmentHash(negatedTail, 'en', 'zh-CN', a), segmentHash(negatedTail, 'en', 'zh-CN'));
-	assert.equal(segmentHash('A complete independent sentence.', 'en', 'zh-CN'),
-		fnv1a64('A complete independent sentence.\u0000en\u0000zh-CN'));
+	assert.equal(segmentHash('A complete independent sentence.', 'en', 'zh-CN'), fnv1a64('A complete independent sentence.\u0000en\u0000zh-CN'));
 });
 
 test('page-cache source identity changes with the adjoining sentence rather than display text', () => {
@@ -208,14 +230,18 @@ test('the old context-free fragment cache cannot prefill a contextual fragment',
 		assert.ok(requested(h.requests, 'right').length > 0);
 		assert.notEqual(h.manager.getPageState(0)?.translations.get('right'), '发生采集或不耐受。');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('identical fragments with different adjoining clauses are not deduplicated together', async () => {
 	const tail = 'acquisitions or intolerance).';
 	const blocks = ordered([
-		body('negative-head', negatedHead, 0, 0, 100), body('negative-tail', tail, 0, 0, 126),
-		body('positive-head', 'Some participants experienced failed', 0, 0, 200), body('positive-tail', tail, 0, 0, 226)
+		body('negative-head', negatedHead, 0, 0, 100),
+		body('negative-tail', tail, 0, 0, 126),
+		body('positive-head', 'Some participants experienced failed', 0, 0, 200),
+		body('positive-tail', tail, 0, 0, 226)
 	]);
 	const h = harness(new Map([[0, blocks]]));
 	try {
@@ -228,38 +254,45 @@ test('identical fragments with different adjoining clauses are not deduplicated 
 		assert.ok(negative.continuationContext?.before.includes('no failed'));
 		assert.ok(positive.continuationContext?.before.includes('experienced failed'));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('stable neighbouring source reuses contextual segments while changed source invalidates only that identity', async () => {
-	const pages = new Map([
-		[0, [body('previous', negatedHead, 0, 1, 700)]],
-		[1, [body('current', negatedTail, 1, 0, 60)]]
-	]);
+	const pages = new Map([[0, [body('previous', negatedHead, 0, 1, 700)]], [1, [body('current', negatedTail, 1, 0, 60)]]]);
 	const segments = new Map<string, string>();
 	const storage: Partial<TranslationDeps> = {
 		readSegments: async (_p, hashes) => new Map(hashes.flatMap(hash => {
 			const value = segments.get(hash);
 			return value === undefined ? [] : [[hash, value] as [string, string]];
 		})),
-		writeSegments: async (_p, entries) => { for (const entry of entries) segments.set(entry.hash, entry.translatedText); }
+		writeSegments: async (_p, entries) => {
+			for (const entry of entries) segments.set(entry.hash, entry.translatedText);
+		}
 	};
 	const first = harness(pages, storage);
 	try {
 		await first.manager.ensurePage(1, 10);
 		assert.ok(first.requests.length > 0);
 		const block = first.manager.getPageState(1)!.blocks[0]!;
-		assert.ok(segments.has(segmentHash(block.sourceText, 'en', 'zh-CN', block.continuationContext)),
-			'initial and partial persistence use the contextual key');
+		assert.ok(
+			segments.has(segmentHash(block.sourceText, 'en', 'zh-CN', block.continuationContext)),
+			'initial and partial persistence use the contextual key'
+		);
 	}
-	finally { first.manager.dispose(); }
+	finally {
+		first.manager.dispose();
+	}
 	const repeat = harness(pages, storage);
 	try {
 		await repeat.manager.ensurePage(1, 10);
 		assert.equal(repeat.requests.length, 0, 'same adjoining source costs no new translation');
 		assert.equal(repeat.manager.getPageState(1)?.diagnostics?.segmentHits, 1);
 	}
-	finally { repeat.manager.dispose(); }
+	finally {
+		repeat.manager.dispose();
+	}
 	pages.set(0, [body('previous', 'Some participants experienced failed', 0, 1, 700)]);
 	const changed = harness(pages, storage);
 	try {
@@ -267,12 +300,18 @@ test('stable neighbouring source reuses contextual segments while changed source
 		assert.ok(changed.requests.length > 0, 'changed source context cannot reuse the previous negative translation');
 		assert.ok(requested(changed.requests, 'current')[0]?.continuationContext?.before.includes('experienced failed'));
 	}
-	finally { changed.manager.dispose(); }
+	finally {
+		changed.manager.dispose();
+	}
 });
 
 test('one-block retranslation retains source-only continuation and writes its contextual segment hash', async () => {
 	const written: { hash: string; translatedText: string }[] = [];
-	const h = harness(new Map([[0, splitColumn()]]), { writeSegments: async (_p, entries) => { written.push(...entries); } });
+	const h = harness(new Map([[0, splitColumn()]]), {
+		writeSegments: async (_p, entries) => {
+			written.push(...entries);
+		}
+	});
 	try {
 		await h.manager.ensurePage(0, 10);
 		h.requests.length = 0;
@@ -284,12 +323,18 @@ test('one-block retranslation retains source-only continuation and writes its co
 		const expected = segmentHash(saved.sourceText, 'en', 'zh-CN', saved.continuationContext);
 		assert.equal(written.at(-1)?.hash, expected);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('layout compression preserves the same continuation and cache identity', async () => {
 	const written: { hash: string; translatedText: string }[] = [];
-	const h = harness(new Map([[0, splitColumn()]]), { writeSegments: async (_p, entries) => { written.push(...entries); } });
+	const h = harness(new Map([[0, splitColumn()]]), {
+		writeSegments: async (_p, entries) => {
+			written.push(...entries);
+		}
+	});
 	try {
 		await h.manager.ensurePage(0, 10);
 		const before = h.manager.getPageState(0)!.blocks.find(b => b.id === 'right')!.continuationContext;
@@ -304,7 +349,9 @@ test('layout compression preserves the same continuation and cache identity', as
 		assert.deepEqual(compressed.continuationContext, before);
 		assert.equal(written.at(-1)?.hash, segmentHash(negatedTail, 'en', 'zh-CN', before));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('missing-id and single-block salvage requests retain continuation evidence', async () => {
@@ -323,25 +370,35 @@ test('missing-id and single-block salvage requests retain continuation evidence'
 		assert.ok(tailRequests.every(b => b.continuationContext?.before.includes('no failed')));
 		assert.equal(h.manager.getPageState(0)?.translations.get('right'), '没有采集失败或不耐受。');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('grouped salvage keeps each missing fragment paired with its own source clause', async () => {
 	const names = ['first', 'second', 'third'];
-	const blocks = ordered(names.flatMap((name, i) => [
-		body(`head-${name}`, `The ${name} cohort completed the examination without complications (i.e. no failed`, 0, 0, 100 + i * 100),
-		body(`tail-${name}`, 'acquisitions or intolerance).', 0, 0, 126 + i * 100)
-	]));
+	const blocks = ordered(
+		names.flatMap((
+			name,
+			i
+		) => [
+			body(`head-${name}`, `The ${name} cohort completed the examination without complications (i.e. no failed`, 0, 0, 100 + i * 100),
+			body(`tail-${name}`, 'acquisitions or intolerance).', 0, 0, 126 + i * 100)
+		])
+	);
 	const h = harness(new Map([[0, blocks]]));
 	h.deps.translateRequest = async req => {
 		h.requests.push(structuredClone(req));
-		return { translations: req.blocks.filter(b => !b.id.startsWith('tail-') || h.requests.length >= 3)
-			.map(b => ({ id: b.id, translatedText: translation(b.text) })) };
+		return {
+			translations: req.blocks.filter(b => !b.id.startsWith('tail-') || h.requests.length >= 3).map(b => ({
+				id: b.id,
+				translatedText: translation(b.text)
+			}))
+		};
 	};
 	try {
 		await h.manager.ensurePage(0, 10);
-		const grouped = h.requests.find((r, i) => i >= 2 && r.blocks.length === 3
-			&& r.blocks.every(b => b.id.startsWith('tail-')));
+		const grouped = h.requests.find((r, i) => i >= 2 && r.blocks.length === 3 && r.blocks.every(b => b.id.startsWith('tail-')));
 		assert.ok(grouped, 'three missing ids reach grouped salvage');
 		for (const fragment of grouped.blocks) {
 			const name = fragment.id.slice('tail-'.length);
@@ -349,15 +406,21 @@ test('grouped salvage keeps each missing fragment paired with its own source cla
 			assert.ok(fragment.continuationContext?.before.includes('no failed'));
 		}
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('plain final recovery receives continuation in both request and actual prompt payload', async () => {
 	const h = harness(new Map([[0, splitColumn()]]));
 	h.deps.translateRequest = async req => {
 		h.requests.push(structuredClone(req));
-		return { translations: req.blocks.filter(b => b.id === 'left' || req.plain)
-			.map(b => ({ id: b.id, translatedText: req.plain ? '没有采集失败或不耐受。' : translation(b.text) })) };
+		return {
+			translations: req.blocks.filter(b => b.id === 'left' || req.plain).map(b => ({
+				id: b.id,
+				translatedText: req.plain ? '没有采集失败或不耐受。' : translation(b.text)
+			}))
+		};
 	};
 	try {
 		await h.manager.ensurePage(0, 10);
@@ -367,21 +430,27 @@ test('plain final recovery receives continuation in both request and actual prom
 		assert.ok(buildUserPayload(plain).includes('no failed'), 'the provider sees continuation, not only the bare fragment');
 		assert.ok(/continu|scope|negat|fragment|sentence/i.test(buildSystemPrompt(plain)), 'plain system retains the source-sentence rule');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('complete independent prose needs no neighbouring source-page extraction', async () => {
-	const h = harness(new Map([
-		[0, [body('before', 'The earlier independent paragraph ends here.', 0)]],
-		[1, [body('complete', 'An independent complete sentence starts and ends on this page.', 1)]],
-		[2, [body('after', 'The following independent paragraph ends here.', 2)]]
-	]));
+	const h = harness(
+		new Map([
+			[0, [body('before', 'The earlier independent paragraph ends here.', 0)]],
+			[1, [body('complete', 'An independent complete sentence starts and ends on this page.', 1)]],
+			[2, [body('after', 'The following independent paragraph ends here.', 2)]]
+		])
+	);
 	try {
 		await h.manager.ensurePage(1, 10);
 		assert.deepEqual(h.extracted, [1]);
 		assert.ok(h.requests.flatMap(r => r.blocks).every(b => b.continuationContext === undefined));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('independent prose continues to reuse its existing context-free segment cache', async () => {
@@ -398,20 +467,21 @@ test('independent prose continues to reuse its existing context-free segment cac
 		assert.equal(h.requests.length, 0);
 		assert.equal(h.manager.getPageState(0)?.diagnostics?.segmentHits, 1);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('disabled contextual reading does not extract adjoining pages or inject their source', async () => {
-	const h = harness(new Map([
-		[0, [body('before', timingHead, 0, 1, 700)]],
-		[1, [body('current', timingTail, 1, 0, 500)]]
-	]), { useContext: () => false });
+	const h = harness(new Map([[0, [body('before', timingHead, 0, 1, 700)]], [1, [body('current', timingTail, 1, 0, 500)]]]), { useContext: () => false });
 	try {
 		await h.manager.ensurePage(1, 10);
 		assert.deepEqual(h.extracted, [1]);
 		assert.ok(h.requests.flatMap(r => r.blocks).every(b => b.continuationContext === undefined));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('unavailable adjoining source never invents continuation or translates that page', async () => {
@@ -428,62 +498,67 @@ test('unavailable adjoining source never invents continuation or translates that
 		assert.ok(h.extracted.filter(p => p === 1).length <= 2, 'missing context does not recursively walk the document');
 		assert.ok(requested(h.requests, 'current').every(b => !b.continuationContext?.after));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('idle partial snapshot drops the old translation when missing source continuation becomes available', async () => {
 	const current = body('current', negatedTail, 1, 0, 60);
 	const independent = body('independent', 'A new complete independent sentence follows.', 1, 0, 150);
-	const h = harness(new Map([
-		[0, [body('previous', negatedHead, 0, 1, 700)]],
-		[1, ordered([current, independent])]
-	]), {
-		restoreSnapshot: async p => p !== 1 ? null : {
-			pageIndex: 1, status: 'idle', cached: false,
-			blocks: ordered([{ ...current, continuationContext: { before: '', after: '' } }, independent]),
-			translations: new Map([['current', '旧的无上下文误译残片。']])
-		}
+	const h = harness(new Map([[0, [body('previous', negatedHead, 0, 1, 700)]], [1, ordered([current, independent])]]), {
+		restoreSnapshot: async p =>
+			p !== 1 ?
+				null :
+				{
+					pageIndex: 1,
+					status: 'idle',
+					cached: false,
+					blocks: ordered([{ ...current, continuationContext: { before: '', after: '' } }, independent]),
+					translations: new Map([['current', '旧的无上下文误译残片。']])
+				}
 	});
 	try {
 		await h.manager.ensurePage(1, 10);
-		assert.ok(requested(h.requests, 'current').length > 0,
-			'a resumed translation must not survive its changed source identity');
+		assert.ok(requested(h.requests, 'current').length > 0, 'a resumed translation must not survive its changed source identity');
 		assert.ok(requested(h.requests, 'current')[0]?.continuationContext?.before.includes('no failed'));
 		assert.notEqual(h.manager.getPageState(1)?.translations.get('current'), '旧的无上下文误译残片。');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('idle partial snapshot preserves a translation when its verified source continuation is unchanged', async () => {
 	const current = body('current', negatedTail, 1, 0, 60);
 	const independent = body('independent', 'A new complete independent sentence follows.', 1, 0, 150);
-	const h = harness(new Map([
-		[0, [body('previous', negatedHead, 0, 1, 700)]],
-		[1, ordered([current, independent])]
-	]), {
-		restoreSnapshot: async p => p !== 1 ? null : {
-			pageIndex: 1, status: 'idle', cached: false,
-			blocks: ordered([{ ...current, continuationContext: { before: negatedHead, after: '' } }, independent]),
-			translations: new Map([['current', '没有采集失败或不耐受。']])
-		}
+	const h = harness(new Map([[0, [body('previous', negatedHead, 0, 1, 700)]], [1, ordered([current, independent])]]), {
+		restoreSnapshot: async p =>
+			p !== 1 ?
+				null :
+				{
+					pageIndex: 1,
+					status: 'idle',
+					cached: false,
+					blocks: ordered([{ ...current, continuationContext: { before: negatedHead, after: '' } }, independent]),
+					translations: new Map([['current', '没有采集失败或不耐受。']])
+				}
 	});
 	try {
 		await h.manager.ensurePage(1, 10);
-		assert.equal(requested(h.requests, 'current').length, 0,
-			'an unchanged verified fragment remains a reusable partial translation');
+		assert.equal(requested(h.requests, 'current').length, 0, 'an unchanged verified fragment remains a reusable partial translation');
 		assert.equal(h.manager.getPageState(1)?.translations.get('current'), '没有采集失败或不耐受。');
 		assert.ok(requested(h.requests, 'independent').length > 0);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('normal retry recovers newly available neighbour source and cannot reuse the fallback identity', async () => {
 	let available = false;
 	const segments = new Map<string, string>();
-	const h = harness(new Map([
-		[0, [body('previous', negatedHead, 0, 1, 700)]],
-		[1, [body('current', negatedTail, 1, 0, 60)]]
-	]), {
+	const h = harness(new Map([[0, [body('previous', negatedHead, 0, 1, 700)]], [1, [body('current', negatedTail, 1, 0, 60)]]]), {
 		extractPage: async p => {
 			if (p === 0 && !available) throw new Error('source page is not ready');
 			return p === 0 ? [body('previous', negatedHead, 0, 1, 700)] : [body('current', negatedTail, 1, 0, 60)];
@@ -492,7 +567,9 @@ test('normal retry recovers newly available neighbour source and cannot reuse th
 			const value = segments.get(hash);
 			return value === undefined ? [] : [[hash, value] as [string, string]];
 		})),
-		writeSegments: async (_p, entries) => { for (const entry of entries) segments.set(entry.hash, entry.translatedText); }
+		writeSegments: async (_p, entries) => {
+			for (const entry of entries) segments.set(entry.hash, entry.translatedText);
+		}
 	});
 	try {
 		await h.manager.ensurePage(1, 10);
@@ -507,20 +584,26 @@ test('normal retry recovers newly available neighbour source and cannot reuse th
 		assert.notEqual(segmentHash(recovered.sourceText, 'en', 'zh-CN', recovered.continuationContext), fallbackIdentity);
 		assert.ok(requested(h.requests, 'current').length > 0);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('cancelling while adjacent source extraction is pending prevents a later translation request', async () => {
 	let signalStarted!: () => void;
-	const neighbourStarted = new Promise<void>(resolve => { signalStarted = resolve; });
+	const neighbourStarted = new Promise<void>(resolve => {
+		signalStarted = resolve;
+	});
 	let finishNeighbour!: (blocks: SourceBlock[]) => void;
-	const neighbour = new Promise<SourceBlock[]>(resolve => { finishNeighbour = resolve; });
-	const h = harness(new Map([
-		[0, [body('current', timingHead, 0, 1, 700)]],
-		[1, [body('following', timingTail, 1, 0, 500)]]
-	]), {
+	const neighbour = new Promise<SourceBlock[]>(resolve => {
+		finishNeighbour = resolve;
+	});
+	const h = harness(new Map([[0, [body('current', timingHead, 0, 1, 700)]], [1, [body('following', timingTail, 1, 0, 500)]]]), {
 		extractPage: async p => {
-			if (p === 1) { signalStarted(); return neighbour; }
+			if (p === 1) {
+				signalStarted();
+				return neighbour;
+			}
 			return [body('current', timingHead, 0, 1, 700)];
 		}
 	});
@@ -532,27 +615,41 @@ test('cancelling while adjacent source extraction is pending prevents a later tr
 		await work;
 		assert.equal(h.requests.length, 0, 'the pending context phase must respect explicit page cancellation');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('navigation beyond the wanted window while source context is pending releases stale work', async () => {
 	let signalStarted!: () => void;
-	const neighbourStarted = new Promise<void>(resolve => { signalStarted = resolve; });
-	let finishNeighbour!: (blocks: SourceBlock[]) => void;
-	const neighbour = new Promise<SourceBlock[]>(resolve => { finishNeighbour = resolve; });
-	let signalFarTranslated!: () => void;
-	const farTranslated = new Promise<void>(resolve => { signalFarTranslated = resolve; });
-	const h = harness(new Map([
-		[0, [body('current', timingHead, 0, 1, 700)]],
-		[1, [body('following', timingTail, 1, 0, 500)]],
-		[3, [body('far', 'An independent complete sentence occupies the selected page.', 3)]]
-	]), {
-		extractPage: async p => {
-			if (p === 1) { signalStarted(); return neighbour; }
-			if (p === 3) return [body('far', 'An independent complete sentence occupies the selected page.', 3)];
-			return [body('current', timingHead, 0, 1, 700)];
-		}
+	const neighbourStarted = new Promise<void>(resolve => {
+		signalStarted = resolve;
 	});
+	let finishNeighbour!: (blocks: SourceBlock[]) => void;
+	const neighbour = new Promise<SourceBlock[]>(resolve => {
+		finishNeighbour = resolve;
+	});
+	let signalFarTranslated!: () => void;
+	const farTranslated = new Promise<void>(resolve => {
+		signalFarTranslated = resolve;
+	});
+	const h = harness(
+		new Map([
+			[0, [body('current', timingHead, 0, 1, 700)]],
+			[1, [body('following', timingTail, 1, 0, 500)]],
+			[3, [body('far', 'An independent complete sentence occupies the selected page.', 3)]]
+		]),
+		{
+			extractPage: async p => {
+				if (p === 1) {
+					signalStarted();
+					return neighbour;
+				}
+				if (p === 3) return [body('far', 'An independent complete sentence occupies the selected page.', 3)];
+				return [body('current', timingHead, 0, 1, 700)];
+			}
+		}
+	);
 	h.deps.translateRequest = async req => {
 		h.requests.push(structuredClone(req));
 		if (req.pageIndex === 3) signalFarTranslated();
@@ -568,20 +665,26 @@ test('navigation beyond the wanted window while source context is pending releas
 		assert.ok(h.requests.every(r => r.pageIndex === 3), 'late source context cannot restart an unwanted page');
 		assert.notEqual(h.manager.getPageState(0)?.status, 'done');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('cancelling all pending work also covers pre-scheduler neighbouring source reads', async () => {
 	let signalStarted!: () => void;
-	const neighbourStarted = new Promise<void>(resolve => { signalStarted = resolve; });
+	const neighbourStarted = new Promise<void>(resolve => {
+		signalStarted = resolve;
+	});
 	let finishNeighbour!: (blocks: SourceBlock[]) => void;
-	const neighbour = new Promise<SourceBlock[]>(resolve => { finishNeighbour = resolve; });
-	const h = harness(new Map([
-		[0, [body('current', timingHead, 0, 1, 700)]],
-		[1, [body('following', timingTail, 1, 0, 500)]]
-	]), {
+	const neighbour = new Promise<SourceBlock[]>(resolve => {
+		finishNeighbour = resolve;
+	});
+	const h = harness(new Map([[0, [body('current', timingHead, 0, 1, 700)]], [1, [body('following', timingTail, 1, 0, 500)]]]), {
 		extractPage: async p => {
-			if (p === 1) { signalStarted(); return neighbour; }
+			if (p === 1) {
+				signalStarted();
+				return neighbour;
+			}
 			return [body('current', timingHead, 0, 1, 700)];
 		}
 	});
@@ -594,20 +697,26 @@ test('cancelling all pending work also covers pre-scheduler neighbouring source 
 		assert.equal(h.requests.length, 0);
 		assert.notEqual(h.manager.getPageState(0)?.status, 'done');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('reset while neighbouring source is pending cannot revive the discarded page state', async () => {
 	let signalStarted!: () => void;
-	const neighbourStarted = new Promise<void>(resolve => { signalStarted = resolve; });
+	const neighbourStarted = new Promise<void>(resolve => {
+		signalStarted = resolve;
+	});
 	let finishNeighbour!: (blocks: SourceBlock[]) => void;
-	const neighbour = new Promise<SourceBlock[]>(resolve => { finishNeighbour = resolve; });
-	const h = harness(new Map([
-		[0, [body('current', timingHead, 0, 1, 700)]],
-		[1, [body('following', timingTail, 1, 0, 500)]]
-	]), {
+	const neighbour = new Promise<SourceBlock[]>(resolve => {
+		finishNeighbour = resolve;
+	});
+	const h = harness(new Map([[0, [body('current', timingHead, 0, 1, 700)]], [1, [body('following', timingTail, 1, 0, 500)]]]), {
 		extractPage: async p => {
-			if (p === 1) { signalStarted(); return neighbour; }
+			if (p === 1) {
+				signalStarted();
+				return neighbour;
+			}
 			return [body('current', timingHead, 0, 1, 700)];
 		}
 	});
@@ -620,7 +729,9 @@ test('reset while neighbouring source is pending cannot revive the discarded pag
 		assert.equal(h.requests.length, 0);
 		assert.equal(h.manager.getPageState(0), undefined);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('source-context bleed in a non-first batch fragment is rejected and retried', async () => {
@@ -628,8 +739,9 @@ test('source-context bleed in a non-first batch fragment is rejected and retried
 	const h = harness(new Map([[0, splitColumn(bleedTail)]]));
 	h.deps.translateRequest = async req => {
 		h.requests.push(structuredClone(req));
-		return { translations: req.blocks.map(b => ({ id: b.id,
-			translatedText: h.requests.length === 1 && b.id === 'right' ? bloated : translation(b.text) })) };
+		return {
+			translations: req.blocks.map(b => ({ id: b.id, translatedText: h.requests.length === 1 && b.id === 'right' ? bloated : translation(b.text) }))
+		};
 	};
 	try {
 		await h.manager.ensurePage(0, 10);
@@ -637,7 +749,9 @@ test('source-context bleed in a non-first batch fragment is rejected and retried
 		assert.ok(requested(h.requests, 'right').length >= 2, 'the oversized context echo must enter retry');
 		assert.notEqual(h.manager.getPageState(0)?.translations.get('right'), bloated);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('one-block salvage with an existing sibling id still checks the unique requested source for bleed', async () => {
@@ -660,7 +774,9 @@ test('one-block salvage with an existing sibling id still checks the unique requ
 		assert.ok(h.requests.some(r => r.plain), 'bad single salvage must fall through to plain recovery');
 		assert.equal(h.manager.getPageState(0)?.translations.get('right'), '没有采集失败或不耐受。');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('compression cannot replace an oversized old cached result with another source-context echo', async () => {
@@ -669,11 +785,10 @@ test('compression cannot replace an oversized old cached result with another sou
 	assert.ok(bloated.length < oldOversized.length, 'shorter alone is insufficient evidence for acceptance');
 	const written: { hash: string; translatedText: string }[] = [];
 	const h = harness(new Map([[0, splitColumn(bleedTail)]]), {
-		readCache: async () => [
-			{ id: 'left', translatedText: '所有参与者均完成检查，未出现失败的' },
-			{ id: 'right', translatedText: oldOversized }
-		],
-		writeSegments: async (_p, entries) => { written.push(...entries); }
+		readCache: async () => [{ id: 'left', translatedText: '所有参与者均完成检查，未出现失败的' }, { id: 'right', translatedText: oldOversized }],
+		writeSegments: async (_p, entries) => {
+			written.push(...entries);
+		}
 	});
 	try {
 		await h.manager.ensurePage(0, 10);
@@ -687,15 +802,20 @@ test('compression cannot replace an oversized old cached result with another sou
 		assert.equal(h.manager.getPageState(0)?.translations.get('right'), oldOversized);
 		assert.ok(!written.some(entry => entry.translatedText === bloated));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('shared-unit cache-only responses add no fallback HTTP attempt or missing-usage report', async () => {
 	const h = harness(new Map([[0, [body('complete', 'A complete independent source paragraph ends here.')]]]));
 	h.deps.translateRequest = async req => {
 		h.requests.push(structuredClone(req));
-		return { translations: req.blocks.map(b => ({ id: b.id, translatedText: translation(b.text) })), cacheOnly: true,
-			usage: { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 } };
+		return {
+			translations: req.blocks.map(b => ({ id: b.id, translatedText: translation(b.text) })),
+			cacheOnly: true,
+			usage: { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 }
+		};
 	};
 	try {
 		await h.manager.ensurePage(0, 10);
@@ -708,7 +828,9 @@ test('shared-unit cache-only responses add no fallback HTTP attempt or missing-u
 		assert.equal(usage.outputTokens, 0);
 		assert.equal(h.manager.getPageState(0)?.diagnostics?.attempts ?? 0, 0);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('legacy provider stubs without attempt hooks retain one fallback HTTP attempt', async () => {
@@ -720,7 +842,9 @@ test('legacy provider stubs without attempt hooks retain one fallback HTTP attem
 		assert.equal(usage.usageMissing, 1);
 		assert.equal(usage.usageReports, 0);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('an actual reported HTTP attempt cannot be hidden by a contradictory cache-only response flag', async () => {
@@ -735,19 +859,18 @@ test('an actual reported HTTP attempt cannot be hidden by a contradictory cache-
 		assert.equal(usage.httpAttempts, 1);
 		assert.equal(usage.usageMissing, 1);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('metered source metadata is built from each real parent registry without sharing PM token scope', async () => {
 	const leftText = 'The baseline matrix was 1024² and no failed';
 	const rightText = 'acquisitions or intolerance). A second matrix was 768².';
-	const h = harness(new Map([[0, ordered([
-		body('left', leftText, 0, 0, 700), body('right', rightText, 0, 1, 60)
-	])]]));
+	const h = harness(new Map([[0, ordered([body('left', leftText, 0, 0, 700), body('right', rightText, 0, 1, 60)])]]));
 	h.deps.translateRequest = async req => {
 		h.requests.push(structuredClone(req));
-		return { translations: req.blocks.map(b => ({ id: b.id,
-			translatedText: translation(b.text) + ' ' + (b.text.match(/⟦PM\d+⟧/g) ?? []).join(' ') })) };
+		return { translations: req.blocks.map(b => ({ id: b.id, translatedText: translation(b.text) + ' ' + (b.text.match(/⟦PM\d+⟧/g) ?? []).join(' ') })) };
 	};
 	try {
 		await h.manager.ensurePage(0, 10);
@@ -764,7 +887,9 @@ test('metered source metadata is built from each real parent registry without sh
 		assert.ok(h.manager.getPageState(0)?.translations.get('left')?.includes('1024²'));
 		assert.ok(h.manager.getPageState(0)?.translations.get('right')?.includes('768²'));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('disabling contextual reading before a block retry removes internal source and placeholder metadata', async () => {
@@ -784,7 +909,9 @@ test('disabling contextual reading before a block retry removes internal source 
 		assert.equal(sent.rawText, undefined);
 		assert.equal(sent.continuationUnit, undefined);
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('stable policy identity versions continuation segments without invalidating independent prose or leaking into requests', async () => {
@@ -797,7 +924,9 @@ test('stable policy identity versions continuation segments without invalidating
 			const value = segments.get(hash);
 			return value === undefined ? [] : [[hash, value] as [string, string]];
 		})),
-		writeSegments: async (_p, entries) => { for (const entry of entries) segments.set(entry.hash, entry.translatedText); }
+		writeSegments: async (_p, entries) => {
+			for (const entry of entries) segments.set(entry.hash, entry.translatedText);
+		}
 	});
 	try {
 		await h.manager.ensurePage(0, 10);
@@ -813,15 +942,21 @@ test('stable policy identity versions continuation segments without invalidating
 		const secondLeft = secondBlocks.find(b => b.id === 'left')!, secondIndependent = secondBlocks.find(b => b.id === 'independent')!;
 		assert.equal(secondLeft.sourceText, firstLeft.sourceText);
 		assert.equal(secondLeft.continuationContext?.identity, identity);
-		assert.notEqual(segmentHash(firstLeft.sourceText, 'en', 'zh-CN', firstLeft.continuationContext),
-			segmentHash(secondLeft.sourceText, 'en', 'zh-CN', secondLeft.continuationContext));
-		assert.equal(segmentHash(firstIndependent.sourceText, 'en', 'zh-CN', firstIndependent.continuationContext),
-			segmentHash(secondIndependent.sourceText, 'en', 'zh-CN', secondIndependent.continuationContext));
+		assert.notEqual(
+			segmentHash(firstLeft.sourceText, 'en', 'zh-CN', firstLeft.continuationContext),
+			segmentHash(secondLeft.sourceText, 'en', 'zh-CN', secondLeft.continuationContext)
+		);
+		assert.equal(
+			segmentHash(firstIndependent.sourceText, 'en', 'zh-CN', firstIndependent.continuationContext),
+			segmentHash(secondIndependent.sourceText, 'en', 'zh-CN', secondIndependent.continuationContext)
+		);
 		assert.ok(requested(h.requests, 'left').length > 0);
 		assert.equal(requested(h.requests, 'independent').length, 0, 'independent text still reuses its existing cache');
 		assert.ok(h.requests.every(r => !JSON.stringify(r).includes('config-identity-B')));
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });
 
 test('provider progress hooks keep the logical request active without adding HTTP attempts or usage', async () => {
@@ -829,7 +964,10 @@ test('provider progress hooks keep the logical request active without adding HTT
 	let progressCalls = 0;
 	h.deps.translateRequest = async (req, _signal, hooks) => {
 		assert.equal(typeof hooks?.onProgress, 'function');
-		for (let i = 0; i < 4; i++) { hooks!.onProgress!(); progressCalls++; }
+		for (let i = 0; i < 4; i++) {
+			hooks!.onProgress!();
+			progressCalls++;
+		}
 		return { translations: req.blocks.map(b => ({ id: b.id, translatedText: translation(b.text) })), cacheOnly: true };
 	};
 	try {
@@ -843,5 +981,7 @@ test('provider progress hooks keep the logical request active without adding HTT
 		assert.equal(usage.outputTokens, 0);
 		assert.equal(h.manager.getPageState(0)?.status, 'done');
 	}
-	finally { h.manager.dispose(); }
+	finally {
+		h.manager.dispose();
+	}
 });

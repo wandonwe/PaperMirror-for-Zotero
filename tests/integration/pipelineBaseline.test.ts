@@ -73,8 +73,8 @@ export function measurePage(dump: SpanDump): PageBaseline {
 		b.translationMode !== 'preserve'
 		&& !!b.sourceText.trim()
 		&& !isMetadataBlock(b.sourceText)
-		&& (b.type === 'paragraph' || b.type === 'list' || b.type === 'caption'
-			|| b.type === 'heading' || b.type === 'title'));
+		&& (b.type === 'paragraph' || b.type === 'list' || b.type === 'caption' || b.type === 'heading' || b.type === 'title')
+	);
 
 	// API-2 同页去重: 相同 sourceText 只送代表块。
 	const seen = new Set<string>();
@@ -86,8 +86,7 @@ export function measurePage(dump: SpanDump): PageBaseline {
 		}
 	}
 	const modules = buildLayoutModules(unique);
-	const riskOf = (b: SourceBlock): boolean =>
-		b.type === 'table' || b.sourceText.length > 2400 || isFormulaDenseRisk(b.sourceText, 0);
+	const riskOf = (b: SourceBlock): boolean => b.type === 'table' || b.sourceText.length > 2400 || isFormulaDenseRisk(b.sourceText, 0);
 	const chunks = planChunks(unique, modules, { riskOf });
 	return {
 		blocks: blocks.length,
@@ -125,10 +124,12 @@ test('流水线请求计划基线: 语料页的 chunk 形状与基线一致 (第
 	const baseline = JSON.parse(readFileSync(baselinePath, 'utf8')) as Record<string, PageBaseline>;
 	const missing = Object.keys(current).filter(n => !(n in baseline)).sort();
 	const stale = Object.keys(baseline).filter(n => !(n in current)).sort();
-	assert.deepEqual({ missing, stale }, { missing: [], stale: [] },
-		`语料页与基线条目集合不一致 (缺基线: ${missing.join(', ') || '无'}; 基线多余: ${stale.join(', ') || '无'}) —— UPDATE_BASELINE=1 重生成并审阅 diff`);
+	assert.deepEqual(
+		{ missing, stale },
+		{ missing: [], stale: [] },
+		`语料页与基线条目集合不一致 (缺基线: ${missing.join(', ') || '无'}; 基线多余: ${stale.join(', ') || '无'}) —— UPDATE_BASELINE=1 重生成并审阅 diff`
+	);
 	for (const [name, cur] of Object.entries(current)) {
-		assert.deepEqual(cur, baseline[name],
-			`${name}: 请求计划形状偏离基线 —— 若为有意优化,UPDATE_BASELINE=1 重新生成并把 diff 进 PR`);
+		assert.deepEqual(cur, baseline[name], `${name}: 请求计划形状偏离基线 —— 若为有意优化,UPDATE_BASELINE=1 重新生成并把 diff 进 PR`);
 	}
 });

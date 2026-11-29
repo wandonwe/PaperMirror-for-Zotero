@@ -18,26 +18,19 @@ function block(id: string, column: number, top: number, height: number, left = 5
 	return { id, column, left, top, width, height, sourceHeight: height };
 }
 
-const topOf = (blocks: PlacedBlock[], id: string): number =>
-	blocks.find(b => b.id === id)!.top;
+const topOf = (blocks: PlacedBlock[], id: string): number => blocks.find(b => b.id === id)!.top;
 
 // ---- the normal case: Chinese is shorter, so nothing moves -------------------
 
 test('a translation shorter than its source leaves the grid untouched', () => {
 	// Source paragraphs at 100 and 200; the first now needs only 60px.
-	const out = resolveColumnFlow([
-		block('a', 0, 100, 60),
-		block('b', 0, 200, 80)
-	], OPTS);
+	const out = resolveColumnFlow([block('a', 0, 100, 60), block('b', 0, 200, 80)], OPTS);
 	assert.equal(topOf(out, 'a'), 100);
 	assert.equal(topOf(out, 'b'), 200, 'the second paragraph stays where the original was');
 });
 
 test('paragraphs are never pulled upward to close a gap', () => {
-	const out = resolveColumnFlow([
-		block('a', 0, 100, 10),
-		block('b', 0, 400, 10)
-	], OPTS);
+	const out = resolveColumnFlow([block('a', 0, 100, 10), block('b', 0, 400, 10)], OPTS);
 	assert.equal(topOf(out, 'b'), 400);
 });
 
@@ -53,29 +46,18 @@ test('a translation that runs long pushes the next paragraph down', () => {
 });
 
 test('pushes cascade down the whole column', () => {
-	const out = resolveColumnFlow([
-		block('a', 0, 100, 200),
-		block('b', 0, 200, 100),
-		block('c', 0, 320, 40)
-	], OPTS);
+	const out = resolveColumnFlow([block('a', 0, 100, 200), block('b', 0, 200, 100), block('c', 0, 320, 40)], OPTS);
 	assert.equal(topOf(out, 'b'), 304);
 	assert.equal(topOf(out, 'c'), 408);
 });
 
 test('a push in one column never moves the other column', () => {
-	const out = resolveColumnFlow([
-		block('left', 0, 100, 300, 50, 200),
-		block('right', 1, 120, 40, 320, 200)
-	], OPTS);
+	const out = resolveColumnFlow([block('left', 0, 100, 300, 50, 200), block('right', 1, 120, 40, 320, 200)], OPTS);
 	assert.equal(topOf(out, 'right'), 120, 'the right column is independent');
 });
 
 test('blocks are flowed in visual order regardless of input order', () => {
-	const out = resolveColumnFlow([
-		block('c', 0, 320, 40),
-		block('a', 0, 100, 200),
-		block('b', 0, 200, 100)
-	], OPTS);
+	const out = resolveColumnFlow([block('c', 0, 320, 40), block('a', 0, 100, 200), block('b', 0, 200, 100)], OPTS);
 	assert.equal(topOf(out, 'a'), 100);
 	assert.equal(topOf(out, 'b'), 304);
 });
@@ -113,10 +95,7 @@ test('a spanning block participates in every column', () => {
 });
 
 test('collapseSpanningLanes keeps the lowest position of a duplicated block', () => {
-	const collapsed = collapseSpanningLanes([
-		block('x', 0, 100, 20),
-		block('x', 1, 260, 20)
-	]);
+	const collapsed = collapseSpanningLanes([block('x', 0, 100, 20), block('x', 1, 260, 20)]);
 	assert.equal(collapsed.length, 1);
 	assert.equal(collapsed[0]!.top, 260);
 });
@@ -191,11 +170,16 @@ test('parseFactor clamps and defaults', () => {
 // 基准字号只统一同一档的正文。7pt 的作者单位脚注被排成 10pt 放不下;四条 7pt 脚注把基准
 // 拉到 7 时,10pt 的正文整页缩成 7pt。带 = [0.8, 1.25]×基准。
 test('3.1.10:严格页只对字号带内的段落套用页面基准字号', () => {
-	const src = readFileSync(join(process.cwd(), 'src/ui/strictPageReplacement.ts'), 'utf8')
-		.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+	const src = readFileSync(join(process.cwd(), 'src/ui/strictPageReplacement.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(
+		/(^|[^:])\/\/.*$/gm,
+		'$1'
+	);
 	assert.match(src, /const inBand = anchorPt > 0 && ownPt >= anchorPt \* 0\.8 && ownPt <= anchorPt \* 1\.25;/);
-	assert.match(src, /\(block\.type === 'paragraph' \|\| block\.type === 'list'\) && inBand && !isTableCellBlock\(block\) && block\.sourceRegion\?\.kind !== 'legend-item'\s*\? anchorPt\s*: ownPt/,
-		'带外的块(脚注、表注)必须用自己的字号,不能被基准拉大或拉小');
+	assert.match(
+		src,
+		/\(block\.type === 'paragraph' \|\| block\.type === 'list'\) && inBand && !isTableCellBlock\(block\) && block\.sourceRegion\?\.kind !== 'legend-item'\s*\? anchorPt\s*: ownPt/,
+		'带外的块(脚注、表注)必须用自己的字号,不能被基准拉大或拉小'
+	);
 	// 一致性:带的边界与 bodyAnchorPt 选带的边界相同。
 	assert.equal(bodyAnchorPt([7, 7, 7, 7, 8.5, 10, 10, 20]), 7, 'CAD-RADS p1:四条 7pt 脚注让基准落在 7');
 	assert.ok(10 > 7 * 1.25, '10pt 正文在带外 → 保留 10pt,不再整页缩成 7pt');

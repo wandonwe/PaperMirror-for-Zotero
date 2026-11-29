@@ -24,9 +24,7 @@ export interface DeferredRender<E, U> {
 	token: number;
 }
 
-type CompressState<E, U> =
-	| { kind: 'idle' }
-	| { kind: 'pending'; generation: number; deferred: DeferredRender<E, U> | null };
+type CompressState<E, U> = { kind: 'idle' } | { kind: 'pending'; generation: number; deferred: DeferredRender<E, U> | null };
 
 interface PageRecord<E, U> {
 	compress: CompressState<E, U>;
@@ -77,37 +75,59 @@ export class PageLedger<E = unknown, U = unknown> {
 
 	view<V>(field: string): PageMapView<V> {
 		const ledger = this;
-		const pagesWith = function* (): IterableIterator<[number, V]> {
+		const pagesWith = function*(): IterableIterator<[number, V]> {
 			for (const [page, r] of ledger.pages) if (r.fields.has(field)) yield [page, r.fields.get(field) as V];
 		};
 		const view: PageMapView<V> = {
 			get: page => ledger.pages.get(page)?.fields.get(field) as V | undefined,
-			set: (page, value) => { ledger.record(page).fields.set(field, value); return view; },
+			set: (page, value) => {
+				ledger.record(page).fields.set(field, value);
+				return view;
+			},
 			has: page => !!ledger.pages.get(page)?.fields.has(field),
 			delete: page => !!ledger.pages.get(page)?.fields.delete(field),
-			clear: () => { for (const r of ledger.pages.values()) r.fields.delete(field); },
-			keys: function* () { for (const [page] of pagesWith()) yield page; },
-			values: function* () { for (const [, v] of pagesWith()) yield v; },
+			clear: () => {
+				for (const r of ledger.pages.values()) r.fields.delete(field);
+			},
+			keys: function*() {
+				for (const [page] of pagesWith()) yield page;
+			},
+			values: function*() {
+				for (const [, v] of pagesWith()) yield v;
+			},
 			entries: pagesWith,
 			[Symbol.iterator]: pagesWith,
-			get size() { let n = 0; for (const r of ledger.pages.values()) if (r.fields.has(field)) n++; return n; }
+			get size() {
+				let n = 0;
+				for (const r of ledger.pages.values()) if (r.fields.has(field)) n++;
+				return n;
+			}
 		};
 		return view;
 	}
 
 	flag(name: string): PageSetView {
 		const ledger = this;
-		const pagesWith = function* (): IterableIterator<number> {
+		const pagesWith = function*(): IterableIterator<number> {
 			for (const [page, r] of ledger.pages) if (r.flags.has(name)) yield page;
 		};
 		const view: PageSetView = {
 			has: page => !!ledger.pages.get(page)?.flags.has(name),
-			add: page => { ledger.record(page).flags.add(name); return view; },
+			add: page => {
+				ledger.record(page).flags.add(name);
+				return view;
+			},
 			delete: page => !!ledger.pages.get(page)?.flags.delete(name),
-			clear: () => { for (const r of ledger.pages.values()) r.flags.delete(name); },
+			clear: () => {
+				for (const r of ledger.pages.values()) r.flags.delete(name);
+			},
 			values: pagesWith,
 			[Symbol.iterator]: pagesWith,
-			get size() { let n = 0; for (const r of ledger.pages.values()) if (r.flags.has(name)) n++; return n; }
+			get size() {
+				let n = 0;
+				for (const r of ledger.pages.values()) if (r.flags.has(name)) n++;
+				return n;
+			}
 		};
 		return view;
 	}
@@ -194,7 +214,7 @@ export class PageLedger<E = unknown, U = unknown> {
 	/** Page content changed: every placement result for it is stale. */
 	resetPlacement(page: number): void {
 		const r = this.pages.get(page);
-		if (r) for (const f of PLACEMENT_FIELDS) r.fields.delete(f);
+		if (r) { for (const f of PLACEMENT_FIELDS) r.fields.delete(f); }
 	}
 
 	resetPlacementAll(): void {

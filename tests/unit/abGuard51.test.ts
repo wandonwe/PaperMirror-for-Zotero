@@ -18,16 +18,42 @@ function device(initial: { localOnly: boolean; autoUpdate: boolean }) {
 	const system = new Map<string, boolean>([[AUTO_UPDATE, initial.autoUpdate]]);
 	const env = {
 		Zotero: {
-			File: { putContentsAsync: async (p: string, t: string) => { files.set(p, t); }, getContentsAsync: async (p: string) => files.get(p)! },
-			Prefs: { get: (k: string) => prefs.get(k), set: (k: string, v: unknown) => { prefs.set(k, v); }, clear: (k: string) => { prefs.delete(k); } }
+			File: {
+				putContentsAsync: async (p: string, t: string) => {
+					files.set(p, t);
+				},
+				getContentsAsync: async (p: string) => files.get(p)!
+			},
+			Prefs: {
+				get: (k: string) => prefs.get(k),
+				set: (k: string, v: unknown) => {
+					prefs.set(k, v);
+				},
+				clear: (k: string) => {
+					prefs.delete(k);
+				}
+			}
 		},
-		Services: { prefs: { getBoolPref: (k: string, d: boolean) => system.get(k) ?? d, setBoolPref: (k: string, v: boolean) => { system.set(k, v); } } },
-		IOUtils: { exists: async (p: string) => files.has(p), remove: async (p: string) => { files.delete(p); } }
+		Services: {
+			prefs: {
+				getBoolPref: (k: string, d: boolean) => system.get(k) ?? d,
+				setBoolPref: (k: string, v: boolean) => {
+					system.set(k, v);
+				}
+			}
+		},
+		IOUtils: {
+			exists: async (p: string) => files.has(p),
+			remove: async (p: string) => {
+				files.delete(p);
+			}
+		}
 	};
 	const guard = () => (runInNewContext(source, {}) as (file: string, e: typeof env) => any)(FILE, env);
 	// What acceptance-ab.js does to the prefs while it runs.
 	const audit = (stepPrefs: Record<string, unknown> = {}) => {
-		prefs.set(LOCAL_ONLY, true); system.set(AUTO_UPDATE, false);
+		prefs.set(LOCAL_ONLY, true);
+		system.set(AUTO_UPDATE, false);
 		for (const [k, v] of Object.entries(stepPrefs)) prefs.set(k, v);
 	};
 	return { files, prefs, system, guard, audit };
@@ -71,7 +97,11 @@ test('5.1: a run that finished leaves nothing behind; an unreadable guard file i
 
 test('5.1: acceptance-ab.js recovers before it reads the previous values, arms before changing them, and disarms after restoring', () => {
 	const ab = readFileSync(resolve('scripts/zotero/acceptance-ab.js'), 'utf8');
-	const at = (s: string) => { const i = ab.indexOf(s); assert.ok(i >= 0, s); return i; };
+	const at = (s: string) => {
+		const i = ab.indexOf(s);
+		assert.ok(i >= 0, s);
+		return i;
+	};
 	assert.ok(at('guard.recover()') < at('prev = Zotero.Prefs.get(PREF, true)'));
 	assert.ok(at('guard.arm(cfg.tag)') < at('Zotero.Prefs.set(PREF, true, true)'));
 	assert.ok(at('guard.stepPrefs(') < at('Zotero.Prefs.set(k, v, true)'));
@@ -80,7 +110,11 @@ test('5.1: acceptance-ab.js recovers before it reads the previous values, arms b
 
 test('5.1: prime-cache.js restores local-only mode and auto-update in its finally block and hands over to the A/B only after a clean prime', () => {
 	const prime = readFileSync(resolve('scripts/zotero/prime-cache.js'), 'utf8');
-	const at = (s: string) => { const i = prime.indexOf(s); assert.ok(i >= 0, s); return i; };
+	const at = (s: string) => {
+		const i = prime.indexOf(s);
+		assert.ok(i >= 0, s);
+		return i;
+	};
 	assert.ok(at('prev = Zotero.Prefs.get(PREF, true)') < at('Zotero.Prefs.set(PREF, false, true)'));
 	assert.ok(at('finally {') < at('Zotero.Prefs.set(PREF, prev, true)'));
 	assert.ok(at('Zotero.Prefs.set(PREF, prev, true)') < at("cfg.prime.then === 'ab' && !out.errors.length"));

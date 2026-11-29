@@ -65,11 +65,7 @@ declare interface ZoteroReaderEvent {
 
 declare interface ZoteroReaderAPI {
 	_readers: any[];
-	registerEventListener(
-		type: string,
-		handler: (event: ZoteroReaderEvent) => void,
-		pluginID?: string
-	): void;
+	registerEventListener(type: string, handler: (event: ZoteroReaderEvent) => void, pluginID?: string): void;
 	unregisterEventListener(type: string, handler: (event: ZoteroReaderEvent) => void): void;
 	getByTabID(tabID: string): any;
 	open(itemID: number, location?: any, options?: any): Promise<any>;
@@ -85,36 +81,34 @@ declare interface ZoteroPDFWorkerAPI {
 }
 
 declare interface ZoteroPreferencePanesAPI {
-	register(options: {
-		pluginID: string;
-		src: string;
-		id?: string;
-		parent?: string;
-		label?: string;
-		image?: string;
-		scripts?: string[];
-		stylesheets?: string[];
-		helpURL?: string;
-	}): Promise<string>;
+	register(
+		options: {
+			pluginID: string;
+			src: string;
+			id?: string;
+			parent?: string;
+			label?: string;
+			image?: string;
+			scripts?: string[];
+			stylesheets?: string[];
+			helpURL?: string;
+		}
+	): Promise<string>;
 	unregister(id: string): void;
 }
 
 declare interface ZoteroHTTPAPI {
-	request(
-		method: string,
-		url: string,
-		options?: {
-			body?: string;
-			headers?: Record<string, string>;
-			timeout?: number;
-			responseType?: string;
-			successCodes?: number[] | false;
-			/** 0 keeps request bodies out of the debug log (privacy). */
-			logBodyLength?: number;
-			requestObserver?: (xhr: any) => void;
-			noCache?: boolean;
-		}
-	): Promise<{ status: number; responseText: string; response: any; getAllResponseHeaders?: () => string }>;
+	request(method: string, url: string, options?: {
+		body?: string;
+		headers?: Record<string, string>;
+		timeout?: number;
+		responseType?: string;
+		successCodes?: number[] | false;
+		/** 0 keeps request bodies out of the debug log (privacy). */
+		logBodyLength?: number;
+		requestObserver?: (xhr: any) => void;
+		noCache?: boolean;
+	}): Promise<{ status: number; responseText: string; response: any; getAllResponseHeaders?: () => string }>;
 }
 
 declare interface ZoteroAPI {
@@ -134,23 +128,16 @@ declare interface ZoteroAPI {
 	PDFWorker: ZoteroPDFWorkerAPI;
 	PreferencePanes: ZoteroPreferencePanesAPI;
 	DataDirectory: { dir: string };
-	File: {
-		getContentsAsync(path: string): Promise<string>;
-		putContentsAsync(path: string, contents: string): Promise<void>;
-		pathToFile(path: string): any;
-	};
+	File: { getContentsAsync(path: string): Promise<string>; putContentsAsync(path: string, contents: string): Promise<void>; pathToFile(path: string): any };
 	Utilities: {
 		randomString(len?: number, chars?: string): string;
 		debounce<T extends (...args: any[]) => any>(fn: T, delay: number): T;
 		throttle<T extends (...args: any[]) => any>(fn: T, wait: number, options?: any): T;
-		Internal: {
-			md5(input: any, base64?: boolean): string;
-			md5Async(file: string | any, base64?: boolean): Promise<string>;
-		};
+		Internal: { md5(input: any, base64?: boolean): string; md5Async(file: string | any, base64?: boolean): Promise<string> };
 	};
 	Promise: { delay(ms: number): Promise<void> };
 	Items_?: never;
-	Item: new (itemType: string) => any;
+	Item: new(itemType: string) => any;
 	locale: string;
 	platformMajorVersion: number;
 	version: string;
@@ -173,14 +160,8 @@ declare interface MozServices {
 		removeLogin(login: any): void;
 	};
 	prefs: any;
-	wm: {
-		getMostRecentWindow(type: string): any;
-		getEnumerator(type: string): any;
-	};
-	obs: {
-		addObserver(observer: any, topic: string, weak?: boolean): void;
-		removeObserver(observer: any, topic: string): void;
-	};
+	wm: { getMostRecentWindow(type: string): any; getEnumerator(type: string): any };
+	obs: { addObserver(observer: any, topic: string, weak?: boolean): void; removeObserver(observer: any, topic: string): void };
 	locale: { appLocalesAsBCP47: string[] };
 }
 
@@ -197,9 +178,7 @@ declare var Cu: { cloneInto(obj: any, scope: any, options?: any): any };
 declare var Cc: Record<string, any>;
 declare var Ci: Record<string, any>;
 
-declare var ChromeUtils: {
-	importESModule(url: string): any;
-};
+declare var ChromeUtils: { importESModule(url: string): any };
 
 declare var IOUtils: {
 	read(path: string): Promise<Uint8Array>;
@@ -215,8 +194,4 @@ declare var IOUtils: {
 	stat(path: string): Promise<{ size: number; lastModified: number; type: string }>;
 };
 
-declare var PathUtils: {
-	join(...parts: string[]): string;
-	filename(path: string): string;
-	parent(path: string): string | null;
-};
+declare var PathUtils: { join(...parts: string[]): string; filename(path: string): string; parent(path: string): string | null };

@@ -14,8 +14,7 @@ const ORIGIN = 'chrome://zotero-bilingual-reader';
 const REALM = 'PaperMirror API key';
 
 function loginInfoContract(): any {
-	return Components.classes['@mozilla.org/login-manager/loginInfo;1']
-		.createInstance(Components.interfaces.nsILoginInfo);
+	return Components.classes['@mozilla.org/login-manager/loginInfo;1'].createInstance(Components.interfaces.nsILoginInfo);
 }
 
 /**
@@ -51,27 +50,18 @@ class LoginLookupTimeout extends Error {}
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
 		const timer = setTimeout(() => reject(new LoginLookupTimeout(`Login Manager did not respond within ${ms} ms`)), ms);
-		promise.then(
-			(value) => {
-				clearTimeout(timer);
-				resolve(value);
-			},
-			(error) => {
-				clearTimeout(timer);
-				reject(error);
-			}
-		);
+		promise.then((value) => {
+			clearTimeout(timer);
+			resolve(value);
+		}, (error) => {
+			clearTimeout(timer);
+			reject(error);
+		});
 	});
 }
 
 async function findLogin(providerId: string): Promise<any | null> {
-	const logins = await withTimeout(
-		Services.logins.searchLoginsAsync({
-			origin: ORIGIN,
-			httpRealm: REALM
-		}),
-		LOGIN_LOOKUP_TIMEOUT_MS
-	);
+	const logins = await withTimeout(Services.logins.searchLoginsAsync({ origin: ORIGIN, httpRealm: REALM }), LOGIN_LOOKUP_TIMEOUT_MS);
 	return logins.find((l: any) => l.username === providerId) ?? null;
 }
 
@@ -152,10 +142,7 @@ export async function providersWithSavedKeys(): Promise<Set<string>> {
 		// 损坏的回退首选项不影响菜单
 	}
 	try {
-		const logins = await withTimeout(
-			Services.logins.searchLoginsAsync({ origin: ORIGIN, httpRealm: REALM }),
-			LOGIN_LOOKUP_TIMEOUT_MS
-		);
+		const logins = await withTimeout(Services.logins.searchLoginsAsync({ origin: ORIGIN, httpRealm: REALM }), LOGIN_LOOKUP_TIMEOUT_MS);
 		for (const login of logins as { username?: string; password?: string }[]) {
 			if (login.username && login.password) {
 				out.add(login.username);

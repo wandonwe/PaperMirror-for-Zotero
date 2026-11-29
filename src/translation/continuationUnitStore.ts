@@ -20,8 +20,13 @@ type Options = {
 type Group = { source: string; parts: Block[] };
 type UnitResult = { texts: string[]; usage?: Usage; fromDisk?: boolean };
 type Entry = {
-	key: string; promise: Promise<UnitResult>; controller: AbortController; waiters: number;
-	state: 'pending' | 'fulfilled'; owner: symbol; usageDelivered: boolean;
+	key: string;
+	promise: Promise<UnitResult>;
+	controller: AbortController;
+	waiters: number;
+	state: 'pending' | 'fulfilled';
+	owner: symbol;
+	usageDelivered: boolean;
 	callers: Map<symbol, { translateRaw: RawTranslator; signal: AbortSignal; pageIndex?: number }>;
 };
 
@@ -33,10 +38,14 @@ const cancelled = (): PaperMirrorError => new PaperMirrorError('CANCELLED', 'can
 const invalid = (): PaperMirrorError => new PaperMirrorError('BAD_RESPONSE', 'Incomplete shared sentence translation');
 
 function progress(options: Options): void {
-	try { options.onProgress?.(); } catch { /* Observers cannot invalidate translated content. */ }
+	try {
+		options.onProgress?.();
+	} catch { /* Observers cannot invalidate translated content. */ }
 }
 
-function checkSignal(signal: AbortSignal): void { if (signal.aborted) throw cancelled(); }
+function checkSignal(signal: AbortSignal): void {
+	if (signal.aborted) throw cancelled();
+}
 
 function rawText(block: Block): string {
 	if (typeof block.rawText === 'string') return block.rawText;
@@ -64,15 +73,20 @@ function groupUnits(blocks: Block[]): Group[] {
 	for (const block of blocks) {
 		if (!block.continuationUnit) continue;
 		const group = groups.get(block.continuationUnit.id) ?? [];
-		group.push(block); groups.set(block.continuationUnit.id, group);
+		group.push(block);
+		groups.set(block.continuationUnit.id, group);
 	}
 	return [...groups.values()].map(parts => {
 		parts.sort((a, b) => a.continuationUnit!.partIndex - b.continuationUnit!.partIndex);
 		const unit = parts[0]!.continuationUnit!;
-		if (unit.parts < 2 || unit.parts > 3 || parts.length !== unit.parts
-			|| parts.some((part, index) => part.continuationUnit!.parts !== unit.parts
+		if (
+			unit.parts < 2 || unit.parts > 3 || parts.length !== unit.parts
+			|| parts.some((part, index) =>
+				part.continuationUnit!.parts !== unit.parts
 				|| part.continuationUnit!.partIndex !== index
-				|| canonical(part.continuationUnit!.source) !== canonical(unit.source))) throw invalid();
+				|| canonical(part.continuationUnit!.source) !== canonical(unit.source)
+			)
+		) throw invalid();
 		const source = parts.map(rawText).join(' ');
 		if (canonical(source) !== canonical(unit.source)) throw invalid();
 		return { source, parts };
@@ -84,18 +98,24 @@ function matchingGlossary(request: TranslationRequest, source: string, options: 
 	return [...(options.glossary ?? []), ...(request.glossary ?? [])].filter(rule => {
 		const key = rule.source.trim().toLowerCase();
 		if (!key || seen.has(key) || !haystack.includes(key)) return false;
-		seen.add(key); return true;
+		seen.add(key);
+		return true;
 	});
 }
 
 function unitKey(group: Group, request: TranslationRequest, glossary: GlossaryRule[], options: Options, namespace?: string): string {
-	return 'continuation-unit-v3:' + fnv1a64(JSON.stringify(['PaperMirror.shared-sentence.v3', namespace ?? null,
-		request.sourceLanguage, request.targetLanguage, canonical(group.source),
+	return 'continuation-unit-v3:' + fnv1a64(JSON.stringify([
+		'PaperMirror.shared-sentence.v3',
+		namespace ?? null,
+		request.sourceLanguage,
+		request.targetLanguage,
+		canonical(group.source),
 		group.parts.map(part => canonical(rawText(part))),
 		// An explicit stable configuration namespace covers user glossary changes
 		// without treating evolving document-memory suggestions as a new sentence.
 		namespace === undefined ? glossary.map(r => [r.source, r.target, r.mode]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))) : null,
-		namespace === undefined ? [...(options.noTranslate ?? [])].sort() : null]));
+		namespace === undefined ? [...(options.noTranslate ?? [])].sort() : null
+	]));
 }
 
 function numericInventory(text: string, commas: 'thousands' | 'join' = 'thousands'): string {
@@ -104,9 +124,7 @@ function numericInventory(text: string, commas: 'thousands' | 'join' = 'thousand
 	// 113197,而译文写成 "(113, 197)" 就成了两个数 —— 整句被判废、页面不进缓存。
 	// 第二种读法把数字间的逗号(连同空格)全部并掉,两种读法任一一致即可。
 	const c = canonical(text);
-	const plain = commas === 'join'
-		? c.replace(/(\d)\s*[,，、]\s*(?=\d)/g, '$1')
-		: c.replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+	const plain = commas === 'join' ? c.replace(/(\d)\s*[,，、]\s*(?=\d)/g, '$1') : c.replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
 	return JSON.stringify((plain.match(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\d+(?:[.,]\d+)*(?:[eE][+−-]?\d+)?/g) ?? []).sort());
 }
 
@@ -118,9 +136,16 @@ export function sameNumericInventory(source: string, text: string): boolean {
 /** A part "translated" as nothing: （无） / (空) / N/A / none / — / … */
 const PART_STAND_IN = /^[（(【\[]?\s*(?:无|空|略|省略|同上|none|empty|n\/?a|nil|—+|-+|…+|\.{3,})\s*[)）】\]]?$/i;
 
-type IntegrityReason = 'part-count' | 'empty-or-invalid-text' | 'raw-placeholder-residue'
-	| 'numeric-inventory' | 'technical-unit' | 'technical-unit-value' | 'numeric-power'
-	| 'placeholder-reencode' | 'placeholder-validation';
+type IntegrityReason =
+	'part-count' |
+	'empty-or-invalid-text' |
+	'raw-placeholder-residue'
+	| 'numeric-inventory' |
+	'technical-unit' |
+	'technical-unit-value' |
+	'numeric-power'
+	| 'placeholder-reencode' |
+	'placeholder-validation';
 
 function validateRawTexts(group: Group, registries: PlaceholderRegistry[], texts: unknown, warnFresh = false): texts is string[] {
 	const reject = (reason: IntegrityReason, partIndex: number): false => {
@@ -149,7 +174,9 @@ function validateRawTexts(group: Group, registries: PlaceholderRegistry[], texts
 			const encoded = encodeForCaller(text, { id: '', type: 'paragraph', text: registry.text, protectedLiterals: registry.entries });
 			return registry.ok(encoded) || reject('placeholder-validation', index);
 		}
-		catch { return reject('placeholder-reencode', index); }
+		catch {
+			return reject('placeholder-reencode', index);
+		}
 	});
 }
 
@@ -165,7 +192,9 @@ function encodeForCaller(text: string, block: Block): string {
 	for (const token of block.text.match(TOKEN) ?? []) {
 		const original = entries.get(token);
 		if (!original) throw invalid();
-		const list = needed.get(original) ?? []; list.push(token); needed.set(original, list);
+		const list = needed.get(original) ?? [];
+		list.push(token);
+		needed.set(original, list);
 	}
 	if (!needed.size) return text;
 	const originals = [...needed.keys()].sort((a, b) => b.length - a.length);
@@ -173,7 +202,10 @@ function encodeForCaller(text: string, block: Block): string {
 	let extra = false;
 	const encoded = text.replace(pattern, original => {
 		const token = needed.get(original)?.shift();
-		if (!token) { extra = true; return original; }
+		if (!token) {
+			extra = true;
+			return original;
+		}
 		return token;
 	});
 	if (extra || [...needed.values()].some(list => list.length)) throw invalid();
@@ -188,7 +220,8 @@ export class ContinuationUnitStore {
 	private degraded = new Set<string>();
 
 	private markDegraded(key: string): void {
-		this.degraded.delete(key); this.degraded.add(key);
+		this.degraded.delete(key);
+		this.degraded.add(key);
 		if (this.degraded.size > MAX_DEGRADED) this.degraded.delete(this.degraded.values().next().value as string);
 	}
 	private lifecycle = new AbortController();
@@ -197,7 +230,8 @@ export class ContinuationUnitStore {
 	clear(): void {
 		this.generation++;
 		this.degraded.clear();
-		this.lifecycle.abort(); this.lifecycle = new AbortController();
+		this.lifecycle.abort();
+		this.lifecycle = new AbortController();
 		for (const entry of this.units.values()) entry.controller.abort();
 		this.units.clear();
 	}
@@ -220,7 +254,8 @@ export class ContinuationUnitStore {
 				return response;
 			}
 			finally {
-				signal.removeEventListener('abort', abort); lifetime.removeEventListener('abort', abort);
+				signal.removeEventListener('abort', abort);
+				lifetime.removeEventListener('abort', abort);
 			}
 		});
 		return task;
@@ -234,36 +269,68 @@ export class ContinuationUnitStore {
 		if (this.units.size >= MAX_UNITS) throw invalid();
 	}
 
-	private entry(group: Group, request: TranslationRequest, translateRaw: RawTranslator, owner: symbol, callerSignal: AbortSignal, namespace: string | undefined, options: Options): Entry {
+	private entry(
+		group: Group,
+		request: TranslationRequest,
+		translateRaw: RawTranslator,
+		owner: symbol,
+		callerSignal: AbortSignal,
+		namespace: string | undefined,
+		options: Options
+	): Entry {
 		const glossary = matchingGlossary(request, group.source, options);
 		const key = unitKey(group, request, glossary, options, namespace);
 		const prior = this.units.get(key);
 		if (prior && !prior.controller.signal.aborted) {
 			if (prior.state === 'pending') prior.callers.set(owner, { translateRaw, signal: callerSignal, pageIndex: request.pageIndex });
-			this.units.delete(key); this.units.set(key, prior); return prior;
+			this.units.delete(key);
+			this.units.set(key, prior);
+			return prior;
 		}
 		if (prior) this.units.delete(key);
 		this.prune();
-		const registries = group.parts.map(part => PlaceholderRegistry.protect(rawText(part),
-			[...(options.noTranslate ?? []), ...(part.protectedLiterals ?? []).map(entry => entry.original),
-				...(rawText(part).match(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g) ?? [])].filter(Boolean)));
+		const registries = group.parts.map(part =>
+			PlaceholderRegistry.protect(
+				rawText(part),
+				[
+					...(options.noTranslate ?? []),
+					...(part.protectedLiterals ?? []).map(entry => entry.original),
+					...(rawText(part).match(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g) ?? [])
+				].filter(Boolean)
+			)
+		);
 		const unitRequest: TranslationRequest = {
-			...request, plain: false, previousContext: '', moduleContext: undefined, glossary,
+			...request,
+			plain: false,
+			previousContext: '',
+			moduleContext: undefined,
+			glossary,
 			blocks: group.parts.map((part, index) => ({
-				id: `__pm_shared_part_${index}`, type: part.type, text: registries[index]!.text,
+				id: `__pm_shared_part_${index}`,
+				type: part.type,
+				text: registries[index]!.text,
 				continuationUnit: { id: '__pm_shared_sentence', partIndex: index, parts: group.parts.length, source: group.source }
 			}))
 		};
 		const controller = new AbortController(), generation = this.generation;
-		const entry: Entry = { key, promise: undefined as unknown as Promise<UnitResult>, controller,
-			waiters: 0, state: 'pending', owner, usageDelivered: false,
-			callers: new Map([[owner, { translateRaw, signal: callerSignal, pageIndex: request.pageIndex }]]) };
+		const entry: Entry = {
+			key,
+			promise: undefined as unknown as Promise<UnitResult>,
+			controller,
+			waiters: 0,
+			state: 'pending',
+			owner,
+			usageDelivered: false,
+			callers: new Map([[owner, { translateRaw, signal: callerSignal, pageIndex: request.pageIndex }]])
+		};
 		entry.promise = (async (): Promise<UnitResult> => {
 			const saved = await options.readUnit?.(key).catch(() => null);
 			checkSignal(controller.signal);
 			if (generation !== this.generation) throw cancelled();
 			if (validateRawTexts(group, registries, saved)) {
-				entry.state = 'fulfilled'; entry.callers.clear(); return { texts: [...saved], fromDisk: true };
+				entry.state = 'fulfilled';
+				entry.callers.clear();
+				return { texts: [...saved], fromDisk: true };
 			}
 			const execute: RawTranslator = (payload, activeSignal) => {
 				const live = [...entry.callers].find(([, caller]) => !caller.signal.aborted);
@@ -298,13 +365,17 @@ export class ContinuationUnitStore {
 	}
 
 	private wait(entry: Entry, signal: AbortSignal, owner: symbol): Promise<UnitResult> {
-		checkSignal(signal); entry.waiters++;
+		checkSignal(signal);
+		entry.waiters++;
 		return new Promise((resolve, reject) => {
 			let released = false;
 			const release = (): void => {
 				if (released) return;
-				released = true; entry.waiters--; entry.callers.delete(owner);
-				signal.removeEventListener('abort', abort); entry.controller.signal.removeEventListener('abort', abort);
+				released = true;
+				entry.waiters--;
+				entry.callers.delete(owner);
+				signal.removeEventListener('abort', abort);
+				entry.controller.signal.removeEventListener('abort', abort);
 			};
 			const abort = (): void => {
 				release();
@@ -316,27 +387,51 @@ export class ContinuationUnitStore {
 			};
 			signal.addEventListener('abort', abort, { once: true });
 			entry.controller.signal.addEventListener('abort', abort, { once: true });
-			if (signal.aborted || entry.controller.signal.aborted) { abort(); return; }
-			entry.promise.then(value => { if (signal.aborted) abort(); else { release(); resolve(value); } }, error => { release(); reject(error); });
+			if (signal.aborted || entry.controller.signal.aborted) {
+				abort();
+				return;
+			}
+			entry.promise.then(value => {
+				if (signal.aborted) abort(); else {
+					release();
+					resolve(value);
+				}
+			}, error => {
+				release();
+				reject(error);
+			});
 		});
 	}
 
-	async translate(request: TranslationRequest, translateRaw: RawTranslator, signal: AbortSignal, namespace?: string, options: Options = {}): Promise<TranslationResponse> {
+	async translate(
+		request: TranslationRequest,
+		translateRaw: RawTranslator,
+		signal: AbortSignal,
+		namespace?: string,
+		options: Options = {}
+	): Promise<TranslationResponse> {
 		checkSignal(signal);
 		const plan = planContinuationRequest(request), groups = groupUnits(plan.request.blocks);
 		if (!groups.length) {
 			const response = await this.enqueue(plan.request, translateRaw, signal, this.generation);
-			progress(options); return plan.restore(response);
+			progress(options);
+			return plan.restore(response);
 		}
 		const owner = Symbol('sentence caller'), generation = this.generation;
 		let freshRawCalls = 0, usageMissing = false;
 		const usage = zeroUsage();
 		const freshTranslate: RawTranslator = async (payload, activeSignal) => {
-			freshRawCalls++; return translateRaw(payload, activeSignal);
+			freshRawCalls++;
+			return translateRaw(payload, activeSignal);
 		};
 		const addUsage = (value: Usage | undefined): void => {
-			if (!value) { usageMissing = true; return; }
-			usage.inputTokens += value.inputTokens; usage.outputTokens += value.outputTokens; usage.cachedInputTokens += value.cachedInputTokens;
+			if (!value) {
+				usageMissing = true;
+				return;
+			}
+			usage.inputTokens += value.inputTokens;
+			usage.outputTokens += value.outputTokens;
+			usage.cachedInputTokens += value.cachedInputTokens;
 		};
 		const translated: TranslationResponse['translations'] = [];
 		// 整句失败的降级 (5.0): 此前一句判废就抛错,整个请求(含同批的普通段落)
@@ -349,36 +444,51 @@ export class ContinuationUnitStore {
 			checkSignal(signal);
 			if (generation !== this.generation) throw cancelled();
 			const key = unitKey(group, plan.request, matchingGlossary(plan.request, group.source, options), options, namespace);
-			if (this.degraded.has(key)) { fallback.push(...group.parts); continue; }
+			if (this.degraded.has(key)) {
+				fallback.push(...group.parts);
+				continue;
+			}
 			const entry = this.entry(group, plan.request, freshTranslate, owner, signal, namespace, options);
 			let result: UnitResult;
-			try { result = await this.wait(entry, signal, owner); }
+			try {
+				result = await this.wait(entry, signal, owner);
+			}
 			catch (error) {
 				if (!(error instanceof PaperMirrorError) || error.code !== 'BAD_RESPONSE' || signal.aborted) throw error;
 				if (entry.owner === owner && !entry.usageDelivered) usageMissing = true;
-				this.markDegraded(key); fallback.push(...group.parts); continue;
+				this.markDegraded(key);
+				fallback.push(...group.parts);
+				continue;
 			}
 			progress(options);
-			if (entry.owner === owner && !entry.usageDelivered) { entry.usageDelivered = true; if (!result.fromDisk) addUsage(result.usage); }
-			try {
-				for (const [index, part] of group.parts.entries()) translated.push({ id: part.id, translatedText: encodeForCaller(result.texts[index]!, part) });
+			if (entry.owner === owner && !entry.usageDelivered) {
+				entry.usageDelivered = true;
+				if (!result.fromDisk) addUsage(result.usage);
 			}
-			catch (error) { if (this.units.get(entry.key) === entry) this.units.delete(entry.key); throw error; }
+			try {
+				for (const [index, part] of group.parts.entries()) {
+					translated.push({ id: part.id, translatedText: encodeForCaller(result.texts[index]!, part) });
+				}
+			}
+			catch (error) {
+				if (this.units.get(entry.key) === entry) this.units.delete(entry.key);
+				throw error;
+			}
 		}
 		const fallbackIds = new Set(fallback.map(part => part.id));
-		const ordinary = [
-			...plan.request.blocks.filter(block => !block.continuationUnit),
-			...fallback.map(({ continuationUnit: _unit, ...part }) => part)
-		];
+		const ordinary = [...plan.request.blocks.filter(block => !block.continuationUnit), ...fallback.map(({ continuationUnit: _unit, ...part }) => part)];
 		if (ordinary.length) {
 			const response = await this.enqueue({ ...plan.request, blocks: ordinary }, freshTranslate, signal, generation);
 			progress(options);
-			translated.push(...response.translations); addUsage(response.usage);
+			translated.push(...response.translations);
+			addUsage(response.usage);
 		}
 		checkSignal(signal);
 		if (generation !== this.generation) throw cancelled();
-		return plan.restore({ translations: translated,
+		return plan.restore({
+			translations: translated,
 			...(fallbackIds.size ? { provisionalIds: [...fallbackIds] } : {}),
-			...(freshRawCalls === 0 ? { cacheOnly: true, usage: zeroUsage() } : { usage: usageMissing ? undefined : usage }) });
+			...(freshRawCalls === 0 ? { cacheOnly: true, usage: zeroUsage() } : { usage: usageMissing ? undefined : usage })
+		});
 	}
 }

@@ -25,12 +25,7 @@ test('buildNoteHTML places original in blockquote and translation after', () => 
 });
 
 test('buildNoteHTML escapes malicious document titles', () => {
-	const html = buildNoteHTML({
-		originalText: 'x',
-		translatedText: 'y',
-		documentTitle: '<script>alert(1)</script>',
-		pageNumber: 1
-	});
+	const html = buildNoteHTML({ originalText: 'x', translatedText: 'y', documentTitle: '<script>alert(1)</script>', pageNumber: 1 });
 	assert.ok(!html.includes('<script>'));
 });
 
@@ -40,10 +35,7 @@ test('buildExplanationNoteHTML escapes everything and keeps section order', asyn
 	const { buildExplanationNoteHTML } = await import('../../src/notes/noteService');
 	const html = buildExplanationNoteHTML({
 		passage: 'Instead of <b>a single</b> attention function…',
-		sections: [
-			{ label: '整体翻译', text: '我们发现投影 h 次更有益。' },
-			{ label: '关键术语', text: 'linearly project = 线性投影' }
-		],
+		sections: [{ label: '整体翻译', text: '我们发现投影 h 次更有益。' }, { label: '关键术语', text: 'linearly project = 线性投影' }],
 		documentTitle: 'Attention Is All You Need',
 		pageNumber: 6,
 		attachmentURI: 'zotero://open-pdf/library/items/ABCD'
@@ -59,10 +51,7 @@ test('explanationToPlainText renders labeled blocks without blank runs', async (
 	const { explanationToPlainText } = await import('../../src/notes/noteService');
 	const text = explanationToPlainText({
 		passage: '原句',
-		sections: [
-			{ label: '整体翻译', text: '译文' },
-			{ label: '', text: '补充' }
-		],
+		sections: [{ label: '整体翻译', text: '译文' }, { label: '', text: '补充' }],
 		documentTitle: 'T',
 		pageNumber: 1
 	});

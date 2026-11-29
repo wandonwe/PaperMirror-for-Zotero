@@ -70,11 +70,9 @@ test('a burst of same-key hits keeps size at 1 (revisit/zoom-back reuse)', () =>
 
 test('计权时 capacity 是权重总量,不是条数', () => {
 	const evicted: string[] = [];
-	const cache = new LruCache<{ px: number }>(
-		100,
-		(k) => { evicted.push(k); },
-		(v) => v.px
-	);
+	const cache = new LruCache<{ px: number }>(100, (k) => {
+		evicted.push(k);
+	}, (v) => v.px);
 	cache.set('a', { px: 40 });
 	cache.set('b', { px: 40 });
 	assert.equal(cache.size, 2);
@@ -92,7 +90,9 @@ test('计权时 capacity 是权重总量,不是条数', () => {
 
 test('计权时 get 命中同样保命', () => {
 	const evicted: string[] = [];
-	const cache = new LruCache<{ px: number }>(100, (k) => { evicted.push(k); }, (v) => v.px);
+	const cache = new LruCache<{ px: number }>(100, (k) => {
+		evicted.push(k);
+	}, (v) => v.px);
 	cache.set('a', { px: 40 });
 	cache.set('b', { px: 40 });
 	cache.get('a'); // a 变成最近使用
@@ -111,7 +111,9 @@ test('刷新同一个键要按新权重重新计账', () => {
 
 test('单条就超预算时也要留住它,否则缓存等于永远为空', () => {
 	const evicted: string[] = [];
-	const cache = new LruCache<{ px: number }>(100, (k) => { evicted.push(k); }, (v) => v.px);
+	const cache = new LruCache<{ px: number }>(100, (k) => {
+		evicted.push(k);
+	}, (v) => v.px);
 	cache.set('huge', { px: 500 });
 	assert.equal(cache.size, 1);
 	assert.deepEqual(evicted, []);
@@ -122,7 +124,9 @@ test('单条就超预算时也要留住它,否则缓存等于永远为空', () =
 
 test('clear 归零权重账,并对每条触发 onEvict', () => {
 	const evicted: string[] = [];
-	const cache = new LruCache<{ px: number }>(100, (k) => { evicted.push(k); }, (v) => v.px);
+	const cache = new LruCache<{ px: number }>(100, (k) => {
+		evicted.push(k);
+	}, (v) => v.px);
 	cache.set('a', { px: 30 });
 	cache.set('b', { px: 30 });
 	cache.clear();

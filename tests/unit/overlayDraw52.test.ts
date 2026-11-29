@@ -18,46 +18,108 @@ class El {
 	connected = false;
 	clientWidth = 0;
 	clientHeight = 0;
-	get isConnected(): boolean { return this.connected || !!this.parent?.isConnected; }
-	appendChild(c: El): El { c.parent = this; this.children.push(c); return c; }
-	remove(): void { if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this); this.parent = null; }
-	setAttribute(k: string, v: string): void { this.attrs.set(k, v); }
-	getAttribute(k: string): string | null { return this.attrs.get(k) ?? null; }
-	getBoundingClientRect(): { height: number } { return { height: this.clientHeight }; }
-	querySelectorAll(sel: string): El[] { const cls = sel.replace(/^\./, ''); return this.children.filter(c => c.className === cls); }
-	querySelector(sel: string): El | null { return this.querySelectorAll(sel)[0] ?? null; }
+	get isConnected(): boolean {
+		return this.connected || !!this.parent?.isConnected;
+	}
+	appendChild(c: El): El {
+		c.parent = this;
+		this.children.push(c);
+		return c;
+	}
+	remove(): void {
+		if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this);
+		this.parent = null;
+	}
+	setAttribute(k: string, v: string): void {
+		this.attrs.set(k, v);
+	}
+	getAttribute(k: string): string | null {
+		return this.attrs.get(k) ?? null;
+	}
+	getBoundingClientRect(): { height: number } {
+		return { height: this.clientHeight };
+	}
+	querySelectorAll(sel: string): El[] {
+		const cls = sel.replace(/^\./, '');
+		return this.children.filter(c => c.className === cls);
+	}
+	querySelector(sel: string): El | null {
+		return this.querySelectorAll(sel)[0] ?? null;
+	}
 	addEventListener(): void {}
 }
 
-function pageDiv(): El { const d = new El(); d.connected = true; d.clientWidth = 600; d.clientHeight = 800; return d; }
+function pageDiv(): El {
+	const d = new El();
+	d.connected = true;
+	d.clientWidth = 600;
+	d.clientHeight = 800;
+	return d;
+}
 
 function harness(result: string) {
 	const frames: (() => void)[] = [];
-	const doc = { createElement: () => new El(), defaultView: { requestAnimationFrame: (cb: () => void) => { frames.push(cb); return 0; } } };
+	const doc = {
+		createElement: () => new El(),
+		defaultView: {
+			requestAnimationFrame: (cb: () => void) => {
+				frames.push(cb);
+				return 0;
+			}
+		}
+	};
 	let div = pageDiv();
 	const viewport = { width: 600, height: 800, rotation: 0, convertToViewportPoint: (x: number, y: number) => [x, y] };
-	const reader = { _internalReader: { _primaryView: { _iframeWindow: { document: doc, PDFViewerApplication: { pdfViewer: {
-		pagesRotation: 0, getPageView: () => ({ div, viewport })
-	} } } } } };
+	const reader = {
+		_internalReader: {
+			_primaryView: {
+				_iframeWindow: { document: doc, PDFViewerApplication: { pdfViewer: { pagesRotation: 0, getPageView: () => ({ div, viewport }) } } }
+			}
+		}
+	};
 	const seenAtRender: { connected: boolean; parent: El | null }[] = [];
 	let finish: (r: string) => void = () => {};
 	const redraws: number[] = [];
 	const overlay = Object.assign(Object.create(PdfOverlay.prototype), {
-		reader, pages: new Map([[0, {}]]), drawnSignature: new Map(), inFlight: new Map(), inFlightGeometry: new Map(),
-		displayMode: 'translation', peekOnHover: false, destroyed: false, enabled: true,
-		applyPaperColour: () => {}, bindPeekHover: () => {},
-		scheduleRedraw: (p: number) => { redraws.push(p); },
+		reader,
+		pages: new Map([[0, {}]]),
+		drawnSignature: new Map(),
+		inFlight: new Map(),
+		inFlightGeometry: new Map(),
+		displayMode: 'translation',
+		peekOnHover: false,
+		destroyed: false,
+		enabled: true,
+		applyPaperColour: () => {},
+		bindPeekHover: () => {},
+		scheduleRedraw: (p: number) => {
+			redraws.push(p);
+		},
 		renderer: (_p: number, layer: El) => {
 			seenAtRender.push({ connected: layer.isConnected, parent: layer.parent });
-			return new Promise<string>(r => { finish = r; });
+			return new Promise<string>(r => {
+				finish = r;
+			});
 		}
 	}) as { drawPage(p: number): void };
 	return {
-		overlay, frames, redraws, seenAtRender,
-		get div() { return div; },
-		swapDiv: () => { div = pageDiv(); },
-		finish: async () => { finish(result); for (let i = 0; i < 5; i++) await Promise.resolve(); },
-		runFrames: () => { while (frames.length) frames.shift()!(); }
+		overlay,
+		frames,
+		redraws,
+		seenAtRender,
+		get div() {
+			return div;
+		},
+		swapDiv: () => {
+			div = pageDiv();
+		},
+		finish: async () => {
+			finish(result);
+			for (let i = 0; i < 5; i++) await Promise.resolve();
+		},
+		runFrames: () => {
+			while (frames.length) frames.shift()!();
+		}
 	};
 }
 
@@ -74,7 +136,9 @@ test('渲染之前层已经进了文档 —— 严格页的量测只对在文档
 
 test('新层有译文之后才摘旧层,且要等两帧;没有译文就新旧一起撤 (3.1.0)', async () => {
 	const ok = harness('translated');
-	const old = new El(); old.className = 'pm-overlay-layer'; ok.div.appendChild(old);
+	const old = new El();
+	old.className = 'pm-overlay-layer';
+	ok.div.appendChild(old);
 	ok.overlay.drawPage(0);
 	assert.equal(layers(ok.div).length, 2, '渲染期间旧层留在页上 —— 不露一帧原文');
 	await ok.finish();
@@ -83,7 +147,9 @@ test('新层有译文之后才摘旧层,且要等两帧;没有译文就新旧一
 	assert.deepEqual(layers(ok.div).map(l => l === old), [false], '只剩新层');
 
 	const none = harness('original');
-	const stale = new El(); stale.className = 'pm-overlay-layer'; none.div.appendChild(stale);
+	const stale = new El();
+	stale.className = 'pm-overlay-layer';
+	none.div.appendChild(stale);
 	none.overlay.drawPage(0);
 	await none.finish();
 	assert.equal(layers(none.div).length, 0, '原文页不许盖一张原文副本,过期译文也要撤');

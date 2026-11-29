@@ -5,13 +5,7 @@ import { getProvider, listProviders } from '../../src/translation/providers/regi
 import type { ProviderSettings } from '../../src/types/models';
 import { PaperMirrorError } from '../../src/types/models';
 
-const settings: ProviderSettings = {
-	providerId: 'deepseek',
-	apiBaseURL: '',
-	apiKey: 'k',
-	model: '',
-	timeoutMs: 1000
-};
+const settings: ProviderSettings = { providerId: 'deepseek', apiBaseURL: '', apiKey: 'k', model: '', timeoutMs: 1000 };
 
 test('buildExplainPrompt includes passage, sections, and context rules', () => {
 	const prompt = buildExplainPrompt({
@@ -48,10 +42,7 @@ test('explainText rejects MT providers and empty input', async () => {
 		explainText(getProvider('bing-free'), settings, { text: 'hello', targetLanguage: 'zh-CN' }),
 		(e: unknown) => e instanceof PaperMirrorError && e.message === 'EXPLAIN_UNSUPPORTED'
 	);
-	await assert.rejects(
-		explainText(getProvider('anthropic'), settings, { text: '   ', targetLanguage: 'zh-CN' }),
-		PaperMirrorError
-	);
+	await assert.rejects(explainText(getProvider('anthropic'), settings, { text: '   ', targetLanguage: 'zh-CN' }), PaperMirrorError);
 });
 
 test('explainText requires an API key for key-based providers', async () => {
@@ -146,10 +137,7 @@ test('displayBaseURL exposes the effective endpoint users recognise', () => {
 	// Providers whose base already carries a version segment stay unchanged
 	assert.equal(providers.find(p => p.id === 'openrouter')!.displayBaseURL, 'https://openrouter.ai/api/v1');
 	// Gemini runs on the NATIVE API (Bob-plugin style): the base is the host.
-	assert.equal(
-		providers.find(p => p.id === 'gemini')!.displayBaseURL,
-		'https://generativelanguage.googleapis.com'
-	);
+	assert.equal(providers.find(p => p.id === 'gemini')!.displayBaseURL, 'https://generativelanguage.googleapis.com');
 	// Non-OpenAI-compatible providers keep their own base
 	assert.equal(providers.find(p => p.id === 'bing-free')!.displayBaseURL, undefined);
 });

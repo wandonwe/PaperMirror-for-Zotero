@@ -24,7 +24,9 @@ function session(extra: Record<string, unknown> = {}): ExportSession & { notices
 	const notices: string[] = [];
 	return Object.assign(Object.create(ReaderSession.prototype), {
 		notices,
-		flashNotice: (m: string) => { notices.push(m); },
+		flashNotice: (m: string) => {
+			notices.push(m);
+		},
 		...extra
 	});
 }
@@ -32,8 +34,13 @@ function session(extra: Record<string, unknown> = {}): ExportSession & { notices
 /** 安装平台桩,返回还原函数。 */
 function platform(stubs: G): () => void {
 	const saved = new Map<string, unknown>();
-	for (const [k, v] of Object.entries(stubs)) { saved.set(k, g[k]); g[k] = v; }
-	return () => { for (const [k, v] of saved) { if (v === undefined) delete g[k]; else g[k] = v; } };
+	for (const [k, v] of Object.entries(stubs)) {
+		saved.set(k, g[k]);
+		g[k] = v;
+	}
+	return () => {
+		for (const [k, v] of saved) if (v === undefined) delete g[k]; else g[k] = v;
+	};
 }
 
 class RawPicker {
@@ -42,12 +49,24 @@ class RawPicker {
 	static result = 0;
 	file: unknown = { path: '/picked/raw.jsonl' };
 	defaultString = '';
-	init(parent: unknown): void { RawPicker.parents.push(parent); if (!RawPicker.accepts(parent)) throw new Error('bad parent'); }
+	init(parent: unknown): void {
+		RawPicker.parents.push(parent);
+		if (!RawPicker.accepts(parent)) throw new Error('bad parent');
+	}
 	appendFilter(): void {}
-	open(cb: (r: number) => void): void { cb(RawPicker.result); }
+	open(cb: (r: number) => void): void {
+		cb(RawPicker.result);
+	}
 }
 const rawComponents = (made: { n: number }) => ({
-	classes: { '@mozilla.org/filepicker;1': { createInstance: () => { made.n++; return new RawPicker(); } } },
+	classes: {
+		'@mozilla.org/filepicker;1': {
+			createInstance: () => {
+				made.n++;
+				return new RawPicker();
+			}
+		}
+	},
 	interfaces: { nsIFilePicker: {} }
 });
 
@@ -58,10 +77,17 @@ test('保存对话框: Zotero 的 FilePicker 包装优先,拿到就用,不碰裸
 		defaultString = '';
 		init(): void {}
 		appendFilter(): void {}
-		async show(): Promise<number> { return 0; }
+		async show(): Promise<number> {
+			return 0;
+		}
 	}
 	const restore = platform({
-		ChromeUtils: { importESModule: (url: string) => { assert.match(url, /filePicker\.mjs$/); return { FilePicker: ZoteroPicker }; } },
+		ChromeUtils: {
+			importESModule: (url: string) => {
+				assert.match(url, /filePicker\.mjs$/);
+				return { FilePicker: ZoteroPicker };
+			}
+		},
 		Components: rawComponents(made)
 	});
 	try {
@@ -71,18 +97,25 @@ test('保存对话框: Zotero 的 FilePicker 包装优先,拿到就用,不碰裸
 		assert.equal(picker.path(), '/picked/zotero.jsonl', '包装给的就是路径字符串');
 		assert.equal(made.n, 0, '包装可用时不构造裸 nsIFilePicker');
 	}
-	finally { restore(); }
+	finally {
+		restore();
+	}
 });
 
 test('保存对话框: 包装不可用时,裸 nsIFilePicker 先试 BrowsingContext 再试 window;都不成返回 null (2.8.8)', async () => {
 	const made = { n: 0 };
 	const restore = platform({
-		ChromeUtils: { importESModule: () => { throw new Error('no module'); } },
+		ChromeUtils: {
+			importESModule: () => {
+				throw new Error('no module');
+			}
+		},
 		Components: rawComponents(made)
 	});
 	const bc = { kind: 'browsingContext' }, win = { browsingContext: bc };
 	try {
-		RawPicker.parents = []; RawPicker.accepts = p => p === bc;
+		RawPicker.parents = [];
+		RawPicker.accepts = p => p === bc;
 		const picker = session().createSavePicker('x.jsonl', 't', win);
 		assert.ok(picker);
 		assert.deepEqual(RawPicker.parents, [bc], 'Firefox 111+ 要 BrowsingContext —— 先试它');
@@ -94,21 +127,32 @@ test('保存对话框: 包装不可用时,裸 nsIFilePicker 先试 BrowsingConte
 		assert.equal(await picker.show(), 'ok', 'returnReplace 也是选好了');
 		RawPicker.result = 0;
 
-		RawPicker.parents = []; RawPicker.accepts = p => p === win;
+		RawPicker.parents = [];
+		RawPicker.accepts = p => p === win;
 		assert.ok(session().createSavePicker('x.jsonl', 't', win));
 		assert.deepEqual(RawPicker.parents, [bc, win], 'BrowsingContext 被拒再退到 window');
 
 		RawPicker.accepts = () => false;
 		assert.equal(session().createSavePicker('x.jsonl', 't', win), null, '三条都不成如实返回 null');
 	}
-	finally { restore(); RawPicker.accepts = () => true; }
+	finally {
+		restore();
+		RawPicker.accepts = () => true;
+	}
 });
 
 test('选保存位置: 取消即结束;对话框开过却没给路径不再追问备用目录 (2.8.8 / 2.8.9 真机)', async () => {
 	let confirms = 0;
 	const restore = platform({
 		Zotero: { getMainWindow: () => null, DataDirectory: { dir: '/data' } },
-		Services: { prompt: { confirm: () => { confirms++; return true; } } }
+		Services: {
+			prompt: {
+				confirm: () => {
+					confirms++;
+					return true;
+				}
+			}
+		}
 	});
 	try {
 		const cancel = session({ createSavePicker: () => ({ show: async () => 'cancel', path: () => null }) });
@@ -119,7 +163,9 @@ test('选保存位置: 取消即结束;对话框开过却没给路径不再追�
 		assert.deepEqual(noPath.notices, ['没有拿到保存位置,已取消']);
 		assert.equal(confirms, 0, '对话框开出来过,就绝不再问"无法打开保存对话框"');
 	}
-	finally { restore(); }
+	finally {
+		restore();
+	}
 });
 
 test('选保存位置: 对话框拉不起来时先问,不同意就不写;没有备用目录直接结束 (2.8.8 P3)', async () => {
@@ -127,7 +173,14 @@ test('选保存位置: 对话框拉不起来时先问,不同意就不写;没有�
 	let answer = false;
 	const restore = platform({
 		Zotero: { getMainWindow: () => null, DataDirectory: { dir: '/data' } },
-		Services: { prompt: { confirm: (_w: unknown, _t: string, text: string) => { asked.push(text); return answer; } } }
+		Services: {
+			prompt: {
+				confirm: (_w: unknown, _t: string, text: string) => {
+					asked.push(text);
+					return answer;
+				}
+			}
+		}
 	});
 	try {
 		const s = session({ createSavePicker: () => null });
@@ -141,30 +194,45 @@ test('选保存位置: 对话框拉不起来时先问,不同意就不写;没有�
 		assert.equal(asked.length, 1, '没有备用目录就不问');
 		assert.match(none.notices[0]!, /没有可用的备用目录/);
 	}
-	finally { restore(); }
+	finally {
+		restore();
+	}
 });
 
 test('导出: 语料先过隐私确认,不同意就不准备数据;漏出的异常变成一句带阶段的提示 (2.8.8)', async () => {
-	const restore = platform({
-		Zotero: { getMainWindow: () => null },
-		Services: { prompt: { confirm: () => false } }
-	});
+	const restore = platform({ Zotero: { getMainWindow: () => null }, Services: { prompt: { confirm: () => false } } });
 	try {
 		let prepared = 0;
-		const declined = session({ manager: {}, corpusExportSource: async () => { prepared++; throw new Error('unreachable'); } });
+		const declined = session({
+			manager: {},
+			corpusExportSource: async () => {
+				prepared++;
+				throw new Error('unreachable');
+			}
+		});
 		await declined.runExport('corpus');
 		assert.equal(prepared, 0, '不同意就直接结束');
 		assert.deepEqual(declined.notices, []);
 
-		const leaking = session({ runExportInner: async () => { throw new ExportStageError('write-page', 'disk full'); } });
+		const leaking = session({
+			runExportInner: async () => {
+				throw new ExportStageError('write-page', 'disk full');
+			}
+		});
 		await leaking.runExport('diagnostics');
 		assert.equal(leaking.notices.length, 1, '`void runExport()` 漏出去的异常会被静默吞掉 —— 必须变成提示');
 		assert.match(leaking.notices[0]!, /^导出失败\((?!未知阶段).+\)$/);
-		const unknown = session({ runExportInner: async () => { throw new Error('boom'); } });
+		const unknown = session({
+			runExportInner: async () => {
+				throw new Error('boom');
+			}
+		});
 		await unknown.runExport('diagnostics');
 		assert.deepEqual(unknown.notices, ['导出失败(未知阶段)']);
 	}
-	finally { restore(); }
+	finally {
+		restore();
+	}
 });
 
 /** 内存里的 IOUtils: `failOnWrite` 为第几次写入时抛错(0 = 不抛)。 */
@@ -179,7 +247,10 @@ function memoryIO(failOnWrite = 0): { io: G; files: Map<string, string>; removed
 			files.set(p, (files.get(p) ?? '') + new TextDecoder().decode(bytes));
 			return bytes.length;
 		},
-		remove: async (p: string) => { removed.push(p); files.delete(p); }
+		remove: async (p: string) => {
+			removed.push(p);
+			files.delete(p);
+		}
 	};
 	return { io, files, removed };
 }
@@ -188,8 +259,11 @@ function diagnosticsSession(target: string, revealed: boolean): ExportSession & 
 	return session({
 		manager: {},
 		diagnosticsExportSource: async (version: string) => ({
-			pluginVersion: version || '5.2.0-test', generatedAt: new Date(0),
-			scope: [{ pageIndex: 0, status: 'done' }], summary: () => ({}), readPage: () => ({ page: 1 })
+			pluginVersion: version || '5.2.0-test',
+			generatedAt: new Date(0),
+			scope: [{ pageIndex: 0, status: 'done' }],
+			summary: () => ({}),
+			readPage: () => ({ page: 1 })
 		}),
 		resolveSavePath: async () => target,
 		revealFn: () => revealed ? () => {} : undefined
@@ -207,7 +281,9 @@ test('导出: 写到一半失败要报阶段、清掉半份文件,绝不提示�
 		assert.match(last, /^导出失败\(.+\)—— 未生成完整文件$/);
 		assert.ok(!s.notices.some(n => /已导出/.test(n)), '失败分支里不许出现成功字样');
 	}
-	finally { restore(); }
+	finally {
+		restore();
+	}
 });
 
 test('导出: 成功后 reveal 不可用就把路径告诉用户 (2.8.8)', async () => {
@@ -222,5 +298,7 @@ test('导出: 成功后 reveal 不可用就把路径告诉用户 (2.8.8)', async
 		await shown.runExport('diagnostics');
 		assert.equal(shown.notices.at(-1), '已导出 1 页', '能在访达里显示就不重复路径');
 	}
-	finally { restore(); }
+	finally {
+		restore();
+	}
 });

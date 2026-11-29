@@ -17,14 +17,32 @@
  */
 import { hashSourceTexts } from '../cache/cacheSchema';
 
-export interface ConfigIdentity { customPromptHash: string; glossaryHash: string; noTranslateHash: string }
+export interface ConfigIdentity {
+	customPromptHash: string;
+	glossaryHash: string;
+	noTranslateHash: string;
+}
 
 export function blockContinuityIdentity(config: ConfigIdentity, useContext: boolean): string {
 	return hashSourceTexts(['continuity.v2', JSON.stringify(config), String(useContext)]);
 }
 
-export function unitNamespace(config: ConfigIdentity, useContext: boolean, translator: { providerId: string; model: string; settingsHash: string },
-	promptVersion: number | string, languages: { source: string; target: string }): string {
-	return hashSourceTexts(['continuity-unit.v2', JSON.stringify(config), String(useContext), translator.providerId, translator.model,
-		translator.settingsHash, String(promptVersion), languages.source, languages.target]);
+export function unitNamespace(
+	config: ConfigIdentity,
+	useContext: boolean,
+	translator: { providerId: string; model: string; settingsHash: string },
+	promptVersion: number | string,
+	languages: { source: string; target: string }
+): string {
+	return hashSourceTexts([
+		'continuity-unit.v2',
+		JSON.stringify(config),
+		String(useContext),
+		translator.providerId,
+		translator.model,
+		translator.settingsHash,
+		String(promptVersion),
+		languages.source,
+		languages.target
+	]);
 }

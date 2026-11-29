@@ -8,7 +8,11 @@ import type { SourceBlock, TranslationRequest } from '../../src/types/models';
 const SRC = 'Mortality was not reduced in the treated group (12.4% vs 15.0%), and 230 patients were lost to follow-up.';
 const FULL = '治疗组的死亡率并未降低(12.4% vs 15.0%),且有230名患者失访。';
 
-function deps(blocks: SourceBlock[], translate: (req: TranslationRequest, block: TranslationRequest['blocks'][number]) => string | undefined, target = 'zh-CN'): TranslationDeps {
+function deps(
+	blocks: SourceBlock[],
+	translate: (req: TranslationRequest, block: TranslationRequest['blocks'][number]) => string | undefined,
+	target = 'zh-CN'
+): TranslationDeps {
 	return {
 		extractPage: async () => blocks,
 		readCache: async () => null,
@@ -36,7 +40,9 @@ test('contentIssue: a lost number or negation is caught; formatting and extra nu
 	assert.deepEqual(missingNumbers('Two-sided tests; 2 readers; 2-sided P', '双侧检验;两名读者;双侧P'), []);
 	assert.deepEqual(missingNumbers('a threshold of 0.80', '阈值为0。80'), ['0.80'], 'a decimal broken by a full stop is lost');
 	// Negation in Chinese takes many forms.
-	for (const zh of ['未见差异', '无显著差异', '并非如此', '是否有效', '不仅如此']) assert.equal(contentIssue('There was no difference, not only here.', zh, 'zh-CN'), null, zh);
+	for (const zh of ['未见差异', '无显著差异', '并非如此', '是否有效', '不仅如此']) {
+		assert.equal(contentIssue('There was no difference, not only here.', zh, 'zh-CN'), null, zh);
+	}
 	// Negation is only judged for a Chinese target.
 	assert.equal(contentIssue('It was not reduced.', 'Es wurde reduziert.', 'de'), null);
 });
@@ -75,7 +81,9 @@ test('compressBlocks rejects a shorter text that drops a number, a negation, or 
 		reply = '治疗组死亡率未降(12.4% vs 15.0%),230人失访。';
 		assert.equal((await m.compressBlocks(0, [{ id: 'b', maxChars: 30 }])).get('b'), reply, 'a faithful shorter text is still accepted');
 	}
-	finally { m.dispose(); }
+	finally {
+		m.dispose();
+	}
 });
 
 test('unmasked plain recovery must keep the masked statistics (审核 C-P1-2)', async () => {
@@ -86,14 +94,26 @@ test('unmasked plain recovery must keep the masked statistics (审核 C-P1-2)', 
 	];
 	let bareSeen = 0;
 	const run = async (bareReply: string): Promise<string | undefined> => {
-		const m = new TranslationManager(deps(blocks, (req, b) => {
-			if (b.id === 'good') return '邻居段落的完整中文译文内容示例。';
-			if (req.plain && !/⟦PM\d+⟧/.test(b.text)) { bareSeen++; return bareReply; }
-			// Masked rounds: good Chinese that loses its placeholders.
-			return '校正后各组之间的差异在最终模型中仍然显著。';
-		}), { onPageUpdate: () => {} }, { prefetch: false, delayFn: async () => {} });
-		try { await m.ensurePage(0, 10); return m.getPageState(0)!.translations.get('s'); }
-		finally { m.dispose(); }
+		const m = new TranslationManager(
+			deps(blocks, (req, b) => {
+				if (b.id === 'good') return '邻居段落的完整中文译文内容示例。';
+				if (req.plain && !/⟦PM\d+⟧/.test(b.text)) {
+					bareSeen++;
+					return bareReply;
+				}
+				// Masked rounds: good Chinese that loses its placeholders.
+				return '校正后各组之间的差异在最终模型中仍然显著。';
+			}),
+			{ onPageUpdate: () => {} },
+			{ prefetch: false, delayFn: async () => {} }
+		);
+		try {
+			await m.ensurePage(0, 10);
+			return m.getPageState(0)!.translations.get('s');
+		}
+		finally {
+			m.dispose();
+		}
 	};
 	assert.equal(await run('校正后各组之间的差异在最终模型中仍然显著 [4]。'), undefined, 'P < 0.05 dropped');
 	assert.ok(bareSeen >= 1, 'the unmasked retry was sent');
@@ -108,8 +128,13 @@ test('a layout-compressed text is display-only: page state, page cache and segme
 	let reply = FULL;
 	const cacheWrites: string[] = [], segmentWrites: string[] = [];
 	const d = deps(blocks, () => reply);
-	d.writeCache = async (_p, _blocks, rows) => { cacheWrites.push(...rows.map(r => r.translatedText)); return true; };
-	d.writeSegments = async (_p, rows) => { segmentWrites.push(...rows.map(r => r.translatedText)); };
+	d.writeCache = async (_p, _blocks, rows) => {
+		cacheWrites.push(...rows.map(r => r.translatedText));
+		return true;
+	};
+	d.writeSegments = async (_p, rows) => {
+		segmentWrites.push(...rows.map(r => r.translatedText));
+	};
 	const m = new TranslationManager(d, { onPageUpdate: () => {} }, { prefetch: false, delayFn: async () => {} });
 	try {
 		await m.ensurePage(0, 10);
@@ -125,5 +150,7 @@ test('a layout-compressed text is display-only: page state, page cache and segme
 		state.translations.set('b', FULL + '另');
 		assert.equal(displayTranslations(state).get('b'), FULL + '另');
 	}
-	finally { m.dispose(); }
+	finally {
+		m.dispose();
+	}
 });

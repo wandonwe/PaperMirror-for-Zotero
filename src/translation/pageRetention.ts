@@ -51,11 +51,7 @@ export interface RetentionOptions {
  * 受保护的页不会被强行淘汰: 如果可淘汰的页不够,持有量就停在上限之上 ——
  * 宁可多占内存,也不丢一份没落盘的译文。
  */
-export function pagesToEvict(
-	pages: RetainCandidate[],
-	currentPage: number,
-	options: RetentionOptions = {}
-): number[] {
+export function pagesToEvict(pages: RetainCandidate[], currentPage: number, options: RetentionOptions = {}): number[] {
 	const limit = options.limit ?? RETAIN_LIMIT;
 	const keepRadius = options.keepRadius ?? KEEP_RADIUS;
 	const holding = pages.filter(p => !p.evicted);
@@ -63,12 +59,7 @@ export function pagesToEvict(
 	if (excess <= 0) {
 		return [];
 	}
-	return holding
-		.filter(p => p.status === 'done'
-			&& p.cached
-			&& !p.inUse
-			&& Math.abs(p.pageIndex - currentPage) > keepRadius)
-		.sort((a, b) => a.touchedAt - b.touchedAt || a.pageIndex - b.pageIndex)
-		.slice(0, excess)
-		.map(p => p.pageIndex);
+	return holding.filter(p => p.status === 'done' && p.cached && !p.inUse && Math.abs(p.pageIndex - currentPage) > keepRadius).sort((a, b) =>
+		a.touchedAt - b.touchedAt || a.pageIndex - b.pageIndex
+	).slice(0, excess).map(p => p.pageIndex);
 }

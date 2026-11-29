@@ -83,11 +83,7 @@ export interface FlowOptions {
 /**
  * Assign every item a top. Items are processed per column, in source order.
  */
-export function planFlow(
-	items: FlowItem[],
-	obstacles: FlowObstacle[],
-	options: FlowOptions
-): FlowPlacement[] {
+export function planFlow(items: FlowItem[], obstacles: FlowObstacle[], options: FlowOptions): FlowPlacement[] {
 	const bottomLimit = options.pageHeight - (options.bottomMargin ?? 0);
 	const byColumn = new Map<number, FlowItem[]>();
 	for (const item of items) {
@@ -98,9 +94,7 @@ export function planFlow(
 
 	const placements: FlowPlacement[] = [];
 	for (const [column, list] of byColumn) {
-		const columnObstacles = obstacles
-			.filter(o => o.column === column && o.bottom > o.top)
-			.sort((a, b) => a.top - b.top);
+		const columnObstacles = obstacles.filter(o => o.column === column && o.bottom > o.top).sort((a, b) => a.top - b.top);
 		const ordered = [...list].sort((a, b) => a.sourceTop - b.sourceTop);
 		let cursor = -Infinity;
 		for (const item of ordered) {
@@ -122,15 +116,10 @@ export function planFlow(
 			// obstacle carrying a tight ink extent must not stall blocks that
 			// pass beside it in the same column.
 			const relevant = columnObstacles.filter(o =>
-				o.leftPx === undefined || o.rightPx === undefined
-				|| (o.rightPx > item.left && o.leftPx < item.left + item.width));
+				o.leftPx === undefined || o.rightPx === undefined || (o.rightPx > item.left && o.leftPx < item.left + item.width)
+			);
 			top = clearObstacles(top, item.naturalHeight, relevant);
-			placements.push({
-				id: item.id,
-				top,
-				displaced: top > item.sourceTop + 0.5,
-				overflow: top + item.naturalHeight > bottomLimit
-			});
+			placements.push({ id: item.id, top, displaced: top > item.sourceTop + 0.5, overflow: top + item.naturalHeight > bottomLimit });
 			cursor = top + item.naturalHeight + options.gap;
 		}
 	}
@@ -167,7 +156,10 @@ export function clearObstacles(top: number, height: number, obstacles: FlowObsta
  * 100%, joins it, and then widens the band until both columns are one.
  */
 export function assignColumns(rects: { left: number; width: number }[]): number[] {
-	interface Band { left: number; right: number }
+	interface Band {
+		left: number;
+		right: number;
+	}
 	const bands: Band[] = [];
 	const assignment: number[] = [];
 	for (const rect of rects) {
@@ -189,10 +181,7 @@ export function assignColumns(rects: { left: number; width: number }[]): number[
 		}
 		else {
 			// Widen the band to the union so later rects match it too.
-			bands[found] = {
-				left: Math.min(bands[found]!.left, left),
-				right: Math.max(bands[found]!.right, right)
-			};
+			bands[found] = { left: Math.min(bands[found]!.left, left), right: Math.max(bands[found]!.right, right) };
 			assignment.push(found);
 		}
 	}
@@ -222,11 +211,7 @@ export function inkToObstacles(
 		let runMaxCol = -Infinity;
 		const flush = (row: number): void => {
 			if (runStart >= 0 && row - runStart >= minRows) {
-				const obstacle: FlowObstacle = {
-					column: range.column,
-					top: runStart * cellHeight,
-					bottom: row * cellHeight
-				};
+				const obstacle: FlowObstacle = { column: range.column, top: runStart * cellHeight, bottom: row * cellHeight };
 				// Tight horizontal extent: the actually-inked cells, so a small
 				// local figure does not block its whole column downstream.
 				if (cellWidth > 0 && runMinCol <= runMaxCol) {
@@ -278,10 +263,7 @@ export interface Box {
  * figure, and nothing re-checked. Handing the obstacles to the sweep as fixed
  * boxes closes that gap. Each obstacle takes its column's full x-band.
  */
-export function obstaclesToBoxes(
-	obstacles: FlowObstacle[],
-	columnBands: Map<number, { left: number; right: number }>
-): Box[] {
+export function obstaclesToBoxes(obstacles: FlowObstacle[], columnBands: Map<number, { left: number; right: number }>): Box[] {
 	const boxes: Box[] = [];
 	for (const obstacle of obstacles) {
 		if (obstacle.bottom <= obstacle.top) {
@@ -290,26 +272,15 @@ export function obstaclesToBoxes(
 		// Prefer the obstacle's OWN ink extent: a small inline figure must not
 		// wall off its entire column. The column band is only the fallback for
 		// obstacles that don't carry one.
-		if (obstacle.leftPx !== undefined && obstacle.rightPx !== undefined
-			&& obstacle.rightPx - obstacle.leftPx > 0) {
-			boxes.push({
-				left: obstacle.leftPx,
-				top: obstacle.top,
-				width: obstacle.rightPx - obstacle.leftPx,
-				height: obstacle.bottom - obstacle.top
-			});
+		if (obstacle.leftPx !== undefined && obstacle.rightPx !== undefined && obstacle.rightPx - obstacle.leftPx > 0) {
+			boxes.push({ left: obstacle.leftPx, top: obstacle.top, width: obstacle.rightPx - obstacle.leftPx, height: obstacle.bottom - obstacle.top });
 			continue;
 		}
 		const band = columnBands.get(obstacle.column);
 		if (!band || band.right - band.left <= 0) {
 			continue;
 		}
-		boxes.push({
-			left: band.left,
-			top: obstacle.top,
-			width: band.right - band.left,
-			height: obstacle.bottom - obstacle.top
-		});
+		boxes.push({ left: band.left, top: obstacle.top, width: band.right - band.left, height: obstacle.bottom - obstacle.top });
 	}
 	return boxes;
 }
@@ -345,11 +316,7 @@ export interface LayoutProblem {
  * exemption). The caller decides what to do with a failing page — the checker
  * only reports.
  */
-export function findLayoutProblems(
-	movable: (Box & { id: string })[],
-	fixed: Box[],
-	slack = 4
-): LayoutProblem[] {
+export function findLayoutProblems(movable: (Box & { id: string })[], fixed: Box[], slack = 4): LayoutProblem[] {
 	const problems: LayoutProblem[] = [];
 	const penetrates = (a: Box, b: Box): boolean => {
 		const w = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
@@ -377,12 +344,7 @@ export function findLayoutProblems(
 	return problems;
 }
 
-export function resolveOverlaps(
-	movable: (Box & { id: string })[],
-	fixed: Box[],
-	gap: number,
-	_pageHeight: number
-): Map<string, number> {
+export function resolveOverlaps(movable: (Box & { id: string })[], fixed: Box[], gap: number, _pageHeight: number): Map<string, number> {
 	const horizontallyClear = (a: Box, b: Box): boolean => {
 		const overlap = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
 		// A sliver of shared edge is not a collision — columns often abut.

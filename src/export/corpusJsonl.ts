@@ -21,10 +21,7 @@
  * 文件唯一不能出错的地方。
  */
 
-import {
-	LineWriter, readPinned, requireVersion, sortedScope, statusTally,
-	type JsonlSink, type PageScopeEntry
-} from './jsonlWriter';
+import { LineWriter, readPinned, requireVersion, sortedScope, statusTally, type JsonlSink, type PageScopeEntry } from './jsonlWriter';
 import { mayAttachTranslations, type StructureCheckResult, type StructureMatch } from './structureMatch';
 
 export { ExportStageError, type ExportStage, type JsonlSink, type PageScopeEntry } from './jsonlWriter';
@@ -33,11 +30,7 @@ export { ExportStageError, type ExportStage, type JsonlSink, type PageScopeEntry
 export type TranslationSource = 'live' | 'restored-from-cache' | 'archived';
 
 /** 缺译文的原因枚举。 */
-export type TranslationMissing =
-	| 'missing:structure-mismatch'
-	| 'missing:cache-miss'
-	| 'missing:never-processed'
-	| 'missing:evicted';
+export type TranslationMissing = 'missing:structure-mismatch' | 'missing:cache-miss' | 'missing:never-processed' | 'missing:evicted';
 
 export interface CorpusPageRecord {
 	/** 重新解析出的 spans(夹具同格式)。恒标 re-extracted。 */
@@ -50,7 +43,7 @@ export interface CorpusPageRecord {
 	 *   `live` —— **内存里那份原件**,就是翻译当时用的结构。译文与它同源同 id,
 	 *             对齐是定义上成立的,不需要核对,也不该被"结构不匹配"扣下;
 	 *   `re-extracted` —— 页已被淘汰,只能重新解析。这份是重建的近似,译文能不能贴
-     *             取决于 `check`。
+	 *             取决于 `check`。
 	 */
 	blocksSource: 'live' | 're-extracted' | 'archived';
 	/**
@@ -67,9 +60,9 @@ export interface CorpusPageRecord {
 	translationsMissing?: TranslationMissing;
 	/** 排版探针: 只有调试日志开着才采样。 */
 	probe?: unknown;
- /** Placement from the same immutable page snapshot. */
- placement?: unknown;
- diagnostics?: Record<string, unknown>;
+	/** Placement from the same immutable page snapshot. */
+	placement?: unknown;
+	diagnostics?: Record<string, unknown>;
 	/**
 	 * spans 拿不到时的原因。**永远只能比 `re-extracted` 更差,不能更好** ——
 	 * 非当前页没渲染过就没有文本层,这时如实说拿不到,不拿重建的结构冒充 spans。
@@ -118,7 +111,8 @@ export async function writeCorpusJsonl(sink: JsonlSink, source: CorpusExportSour
 		snapshotPolicy: 'page-at-a-time',
 		// spans 不留存,导出时重解析 —— 写进文件,读的人才知道这份 spans 的性质。
 		spansPolicy: 're-extracted-at-export',
-		note: 'structureMatch=matched 只说明用同样的流水线重建出了同样的结构,不等于这就是翻译当时的 spans;as-translated 表示当次翻译使用的结构（内存或会话存档）。'
+		note:
+			'structureMatch=matched 只说明用同样的流水线重建出了同样的结构,不等于这就是翻译当时的 spans;as-translated 表示当次翻译使用的结构（内存或会话存档）。'
 			+ ' spans 与重解析都依赖 PDF.js 的文本层,而文本层只对当前渲染着的页存在 —— 已翻过去的页会标 missing:not-rendered。',
 		scope: {
 			pagesTotal: scope.length,
@@ -130,9 +124,7 @@ export async function writeCorpusJsonl(sink: JsonlSink, source: CorpusExportSour
 
 	await writer.write('summary', { kind: 'summary', ...(source.summary() as object ?? {}) });
 
-	const structureMatch: Record<StructureMatch, number> = {
-		'as-translated': 0, matched: 0, mismatched: 0, unverifiable: 0
-	};
+	const structureMatch: Record<StructureMatch, number> = { 'as-translated': 0, matched: 0, mismatched: 0, unverifiable: 0 };
 	let pagesWritten = 0;
 	let pageReadFailures = 0;
 	let translationsAttached = 0;
@@ -190,9 +182,7 @@ export async function writeCorpusJsonl(sink: JsonlSink, source: CorpusExportSour
 				// 会把排查引到结构上去。
 				translations: attach
 					? (record.translationSource ?? 'live')
-					: (hasTranslations
-						? 'missing:structure-mismatch'
-						: (record.translationsMissing ?? 'missing:cache-miss')),
+					: (hasTranslations ? 'missing:structure-mismatch' : (record.translationsMissing ?? 'missing:cache-miss')),
 				probe: record.probe === undefined ? 'missing:not-sampled' : record.blocksSource === 'archived' ? 'archived' : 'live'
 			},
 			structureMatch: record.check.structureMatch,
@@ -205,7 +195,7 @@ export async function writeCorpusJsonl(sink: JsonlSink, source: CorpusExportSour
 			blocks: record.blocks,
 			...(attach ? { translations: record.translations } : {}),
 			...(record.probe === undefined ? {} : { probe: record.probe }),
-   ...(record.placement === undefined ? {} : { placement: record.placement })
+			...(record.placement === undefined ? {} : { placement: record.placement })
 		});
 		pagesWritten++;
 		source.onProgress?.(pagesWritten, scope.length);
@@ -222,8 +212,5 @@ export async function writeCorpusJsonl(sink: JsonlSink, source: CorpusExportSour
 		complete: true
 	});
 
-	return {
-		pagesWritten, pageReadFailures, linesWritten: writer.linesWritten,
-		structureMatch, blocksBySource, translationsAttached, translationsWithheld
-	};
+	return { pagesWritten, pageReadFailures, linesWritten: writer.linesWritten, structureMatch, blocksBySource, translationsAttached, translationsWithheld };
 }

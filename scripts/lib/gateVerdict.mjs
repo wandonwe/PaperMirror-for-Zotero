@@ -29,7 +29,10 @@ export function gateVerdict(report, o) {
 		const e = allow.find(a => a.kind === kind && a.name === name);
 		if (!e) return false;
 		used.add(e);
-		if (!(e.expires >= o.today)) { failures.push(`allowlist entry for ${kind} ${name} expired on ${e.expires} (${e.reason})`); return true; }
+		if (!(e.expires >= o.today)) {
+			failures.push(`allowlist entry for ${kind} ${name} expired on ${e.expires} (${e.reason})`);
+			return true;
+		}
 		notes.push(`allowed ${kind} ${name} until ${e.expires}: ${e.reason}`);
 		return true;
 	};

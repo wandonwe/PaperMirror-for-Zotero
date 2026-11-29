@@ -25,7 +25,8 @@ test('5.0 按页账本: views behave like the Map / Set they replace', () => {
 test('5.0 按页账本: placement reset drops every placement result for that page only', () => {
 	const ledger = new PageLedger();
 	for (const f of ['placementStats', 'placementProbe', 'abandonedBlocks', 'geometryAudits']) {
-		ledger.view(f).set(1, 'x'); ledger.view(f).set(2, 'y');
+		ledger.view(f).set(1, 'x');
+		ledger.view(f).set(2, 'y');
 	}
 	ledger.view('renderToken').set(1, 7);
 	ledger.resetPlacement(1);

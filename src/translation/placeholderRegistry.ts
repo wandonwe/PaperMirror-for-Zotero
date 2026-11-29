@@ -44,9 +44,9 @@ export class PlaceholderRegistry {
 		const marked = insertStyleMarkers(sourceText, styleRuns);
 		const { text, placeholders } = protectFormulas(marked, extraLiterals);
 		let index = placeholders.reduce((next, entry) => Math.max(next, Number(entry.token.match(/\d+/)?.[0] ?? -1) + 1), 0);
-		const maskLiteral = (original:string):string => {
+		const maskLiteral = (original: string): string => {
 			const token = makePlaceholder(index++);
-			placeholders.push({token, original});
+			placeholders.push({ token, original });
 			return token;
 		};
 		const protectedText = protectNumericPowers(protectTechnicalUnits(text, maskLiteral), maskLiteral);

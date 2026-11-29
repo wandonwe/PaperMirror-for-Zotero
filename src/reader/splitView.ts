@@ -207,7 +207,7 @@ export function createSplitView(container: Element, readerBrowser: Element): Spl
 	// Keep the pixel split correct when the window (or tab) resizes.
 	let resizeObserver: { disconnect(): void } | null = null;
 	try {
-		const win = doc.defaultView as (Window & { ResizeObserver?: new (cb: () => void) => { observe(el: Element): void; disconnect(): void } }) | null;
+		const win = doc.defaultView as (Window & { ResizeObserver?: new(cb: () => void) => { observe(el: Element): void; disconnect(): void } }) | null;
 		if (win?.ResizeObserver) {
 			const observer = new win.ResizeObserver(() => {
 				if (paneVisible) {
@@ -362,7 +362,10 @@ export function createSplitView(container: Element, readerBrowser: Element): Spl
 					const actual = browserEl.getBoundingClientRect().width;
 					const pinLost = !browserEl.style.getPropertyValue('max-width');
 					if (pinLost || Math.abs(actual - lastPx) > 24) {
-						logger.warn(MODULE, `Split drifted (pinned ${lastPx}px, actual ${Math.round(actual)}px${pinLost ? ', styles cleared' : ''}); re-pinning`);
+						logger.warn(
+							MODULE,
+							`Split drifted (pinned ${lastPx}px, actual ${Math.round(actual)}px${pinLost ? ', styles cleared' : ''}); re-pinning`
+						);
 						applyRatio(ratio);
 						return;
 					}

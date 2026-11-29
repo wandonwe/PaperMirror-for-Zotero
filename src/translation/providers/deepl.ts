@@ -26,12 +26,18 @@ function translateURL(settings: ProviderSettings): string {
 
 function mapLang(code: string, isTarget: boolean): string {
 	switch (code) {
-		case 'zh-CN': return 'ZH-HANS';
-		case 'zh-TW': return 'ZH-HANT';
-		case 'zh': return isTarget ? 'ZH-HANS' : 'ZH';
-		case 'en': return isTarget ? 'EN-US' : 'EN';
-		case 'auto': return '';
-		default: return code.toUpperCase();
+		case 'zh-CN':
+			return 'ZH-HANS';
+		case 'zh-TW':
+			return 'ZH-HANT';
+		case 'zh':
+			return isTarget ? 'ZH-HANS' : 'ZH';
+		case 'en':
+			return isTarget ? 'EN-US' : 'EN';
+		case 'auto':
+			return '';
+		default:
+			return code.toUpperCase();
 	}
 }
 
@@ -52,10 +58,7 @@ export const deeplProvider: TranslationProvider = {
 		}
 		try {
 			const { status, elapsedMs } = await requestJSON(translateURL(settings), {
-				headers: {
-					'Content-Type': 'application/json',
-					Authorization: `DeepL-Auth-Key ${settings.apiKey}`
-				},
+				headers: { 'Content-Type': 'application/json', Authorization: `DeepL-Auth-Key ${settings.apiKey}` },
 				body: { text: ['ok'], target_lang: 'ZH-HANS' },
 				timeoutMs: Math.min(settings.timeoutMs, 30000)
 			});
@@ -69,20 +72,13 @@ export const deeplProvider: TranslationProvider = {
 
 	async translate(request: TranslationRequest, settings: ProviderSettings, options: TranslateOptions): Promise<TranslationResponse> {
 		const texts = request.blocks.map(b => b.text);
-		const body: Record<string, unknown> = {
-			text: texts,
-			target_lang: mapLang(request.targetLanguage, true),
-			preserve_formatting: true
-		};
+		const body: Record<string, unknown> = { text: texts, target_lang: mapLang(request.targetLanguage, true), preserve_formatting: true };
 		const source = mapLang(request.sourceLanguage, false);
 		if (source) {
 			body.source_lang = source;
 		}
 		const { json } = await requestJSON(translateURL(settings), {
-			headers: {
-				'Content-Type': 'application/json',
-				Authorization: `DeepL-Auth-Key ${settings.apiKey}`
-			},
+			headers: { 'Content-Type': 'application/json', Authorization: `DeepL-Auth-Key ${settings.apiKey}` },
 			body,
 			timeoutMs: settings.timeoutMs,
 			signal: options.signal
@@ -91,11 +87,6 @@ export const deeplProvider: TranslationProvider = {
 		if (!Array.isArray(translations) || translations.length !== request.blocks.length) {
 			throw new PaperMirrorError('BAD_RESPONSE', 'DeepL returned an unexpected number of translations.');
 		}
-		return {
-			translations: request.blocks.map((block, i) => ({
-				id: block.id,
-				translatedText: translations[i]?.text ?? ''
-			}))
-		};
+		return { translations: request.blocks.map((block, i) => ({ id: block.id, translatedText: translations[i]?.text ?? '' })) };
 	}
 };

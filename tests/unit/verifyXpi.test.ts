@@ -12,12 +12,25 @@ import { disallowedEntries, forbiddenEntries, missingRequired, semverCompare } f
  */
 
 const GOOD_ENTRIES = [
-	'LICENSE', 'THIRD-PARTY-NOTICES.md', 'manifest.json', 'bootstrap.js', 'prefs.js',
-	'content/', 'content/index.js', 'content/preferences.js', 'content/preferences.xhtml',
-	'content/fonts/', 'content/fonts/NotoSansSC-PM.ttf',
-	'content/icons/', 'content/icons/icon.svg', 'content/icons/icon128.png',
-	'locale/', 'locale/en-US/', 'locale/en-US/papermirror.ftl',
-	'locale/zh-CN/', 'locale/zh-CN/papermirror.ftl'
+	'LICENSE',
+	'THIRD-PARTY-NOTICES.md',
+	'manifest.json',
+	'bootstrap.js',
+	'prefs.js',
+	'content/',
+	'content/index.js',
+	'content/preferences.js',
+	'content/preferences.xhtml',
+	'content/fonts/',
+	'content/fonts/NotoSansSC-PM.ttf',
+	'content/icons/',
+	'content/icons/icon.svg',
+	'content/icons/icon128.png',
+	'locale/',
+	'locale/en-US/',
+	'locale/en-US/papermirror.ftl',
+	'locale/zh-CN/',
+	'locale/zh-CN/papermirror.ftl'
 ];
 
 test('allow-list: 干净的条目集合零违规', () => {
@@ -29,11 +42,11 @@ test('allow-list: 干净的条目集合零违规', () => {
 test('allow-list: 拦截混入的源码/映射/密钥/依赖文件', () => {
 	const bad = [
 		...GOOD_ENTRIES,
-		'content/index.js.map',      // 源码映射: 泄露源码
-		'src/secret.ts',              // 未编译源码
-		'.env',                       // 环境变量/密钥
-		'apikey.txt',                 // 密钥文件
-		'node_modules/foo/index.js'   // 依赖残留
+		'content/index.js.map', // 源码映射: 泄露源码
+		'src/secret.ts', // 未编译源码
+		'.env', // 环境变量/密钥
+		'apikey.txt', // 密钥文件
+		'node_modules/foo/index.js' // 依赖残留
 	];
 	const flagged = disallowedEntries(bad);
 	for (const leak of ['content/index.js.map', 'src/secret.ts', '.env', 'apikey.txt', 'node_modules/foo/index.js']) {

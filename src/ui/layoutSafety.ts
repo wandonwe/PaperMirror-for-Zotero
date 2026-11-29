@@ -56,17 +56,10 @@ export interface AuditObstacles {
  * 复核已放置的翻译块。容差:新增侵入 > max(12px², 2% × 较小盒面积) 才算
  * 违例——低于它的是渲染取整噪声。返回按新增面积降序(先修最严重的)。
  */
-export function auditPlacedBoxes(
-	placed: AuditBox[],
-	obstacles: AuditObstacles,
-	pageW: number,
-	pageH: number
-): LayoutViolation[] {
+export function auditPlacedBoxes(placed: AuditBox[], obstacles: AuditObstacles, pageW: number, pageH: number): LayoutViolation[] {
 	const out: LayoutViolation[] = [];
-	const tol = (a: PixelBox, b: PixelBox): number =>
-		Math.max(12, 0.02 * Math.min(a.width * a.height, b.width * b.height));
-	const growth = (p: AuditBox): number =>
-		p.box.width * p.box.height - p.originalBox.width * p.originalBox.height;
+	const tol = (a: PixelBox, b: PixelBox): number => Math.max(12, 0.02 * Math.min(a.width * a.height, b.width * b.height));
+	const growth = (p: AuditBox): number => p.box.width * p.box.height - p.originalBox.width * p.originalBox.height;
 
 	// 1. 翻译块互相压盖:归责给扩展得更多的一方。
 	for (let i = 0; i < placed.length; i++) {
@@ -122,20 +115,14 @@ export function auditPlacedBoxes(
  * 容差的违例跳过。offender 或 counterpart 已不在 placed(本轮被回退)时视
  * 为不成立。
  */
-export function violationStillPresent(
-	v: LayoutViolation,
-	placed: AuditBox[],
-	obstacles: AuditObstacles,
-	pageW: number,
-	pageH: number
-): boolean {
-	const tol = (a: PixelBox, b: PixelBox): number =>
-		Math.max(12, 0.02 * Math.min(a.width * a.height, b.width * b.height));
+export function violationStillPresent(v: LayoutViolation, placed: AuditBox[], obstacles: AuditObstacles, pageW: number, pageH: number): boolean {
+	const tol = (a: PixelBox, b: PixelBox): number => Math.max(12, 0.02 * Math.min(a.width * a.height, b.width * b.height));
 	const selves = placed.filter(p => p.id === v.id);
 	if (v.kind === 'overlap') {
 		const others = placed.filter(p => p.id === v.otherId);
-		return selves.some(self => others.some(other => self !== other
-			&& inter(self.box, other.box) - inter(self.originalBox, other.originalBox) > tol(self.box, other.box)));
+		return selves.some(self =>
+			others.some(other => self !== other && inter(self.box, other.box) - inter(self.originalBox, other.originalBox) > tol(self.box, other.box))
+		);
 	}
 	if (selves.length > 1) {
 		return selves.some(self => violationStillPresent(v, [self], obstacles, pageW, pageH));
@@ -180,15 +167,8 @@ export function violationStillPresent(
  * 非扩展块(box === originalBox)对每一项的「新增侵入」恒为 0 → 恒通过,所以
  * 首屏原字号揭示不受影响,只有扩展盒才会被这道闸拦下。
  */
-export function boxNewlyViolates(
-	self: AuditBox,
-	committedOthers: AuditBox[],
-	obstacles: AuditObstacles,
-	pageW: number,
-	pageH: number
-): boolean {
-	const tol = (a: PixelBox, b: PixelBox): number =>
-		Math.max(12, 0.02 * Math.min(a.width * a.height, b.width * b.height));
+export function boxNewlyViolates(self: AuditBox, committedOthers: AuditBox[], obstacles: AuditObstacles, pageW: number, pageH: number): boolean {
+	const tol = (a: PixelBox, b: PixelBox): number => Math.max(12, 0.02 * Math.min(a.width * a.height, b.width * b.height));
 	for (const o of committedOthers) {
 		if (o.id === self.id) {
 			continue;
@@ -253,7 +233,8 @@ export function planOverlapClips(blocks: ClipCandidate[]): Map<string, PixelBox>
 			const left = Math.max(boxA.left, boxB.left);
 			const top = Math.max(boxA.top, boxB.top);
 			const zone: PixelBox = {
-				left, top,
+				left,
+				top,
 				width: Math.min(boxA.left + boxA.width, boxB.left + boxB.width) - left,
 				height: Math.min(boxA.top + boxA.height, boxB.top + boxB.height) - top
 			};
@@ -265,9 +246,19 @@ export function planOverlapClips(blocks: ClipCandidate[]): Map<string, PixelBox>
 			}
 			const candidates: PixelBox[] = [
 				{ ...targetBox, width: zone.left - targetBox.left },
-				{ left: zone.left + zone.width, top: targetBox.top, width: targetBox.left + targetBox.width - (zone.left + zone.width), height: targetBox.height },
+				{
+					left: zone.left + zone.width,
+					top: targetBox.top,
+					width: targetBox.left + targetBox.width - (zone.left + zone.width),
+					height: targetBox.height
+				},
 				{ ...targetBox, height: zone.top - targetBox.top },
-				{ left: targetBox.left, top: zone.top + zone.height, width: targetBox.width, height: targetBox.top + targetBox.height - (zone.top + zone.height) }
+				{
+					left: targetBox.left,
+					top: zone.top + zone.height,
+					width: targetBox.width,
+					height: targetBox.top + targetBox.height - (zone.top + zone.height)
+				}
 			].filter(c => c.width >= 40 && c.height >= 12);
 			if (!candidates.length) {
 				continue;
@@ -284,48 +275,56 @@ export function planOverlapClips(blocks: ClipCandidate[]): Map<string, PixelBox>
  * route overflow to the full translation view rather than painting on images.
  */
 export function imageSafeBox(box: PixelBox, images: PixelBox[]): PixelBox | null {
- let candidates = [box];
- for (const img of images) {
-  candidates = candidates.flatMap(b => {
-   if (inter(b, img) === 0) return [b];
-   const right = b.left + b.width, bottom = b.top + b.height;
-   return [
-    { ...b, width: Math.max(0, img.left - b.left) },
-    { ...b, left: Math.max(b.left, img.left + img.width), width: Math.max(0, right - Math.max(b.left, img.left + img.width)) },
-    { ...b, height: Math.max(0, img.top - b.top) },
-    { ...b, top: Math.max(b.top, img.top + img.height), height: Math.max(0, bottom - Math.max(b.top, img.top + img.height)) }
-   ].filter(r => r.width > 0 && r.height > 0);
-  });
-  // Remove duplicate/contained candidates without dropping a potential optimum.
-  candidates = candidates.filter((a, i, all) => !all.some((b, j) => j !== i
-   && b.left <= a.left && b.top <= a.top
-   && b.left + b.width >= a.left + a.width && b.top + b.height >= a.top + a.height
-   && (b.width * b.height > a.width * a.height || j < i)));
- }
- return candidates.sort((a,b) => b.width*b.height-a.width*a.height)[0] ?? null;
+	let candidates = [box];
+	for (const img of images) {
+		candidates = candidates.flatMap(b => {
+			if (inter(b, img) === 0) return [b];
+			const right = b.left + b.width, bottom = b.top + b.height;
+			return [
+				{ ...b, width: Math.max(0, img.left - b.left) },
+				{ ...b, left: Math.max(b.left, img.left + img.width), width: Math.max(0, right - Math.max(b.left, img.left + img.width)) },
+				{ ...b, height: Math.max(0, img.top - b.top) },
+				{ ...b, top: Math.max(b.top, img.top + img.height), height: Math.max(0, bottom - Math.max(b.top, img.top + img.height)) }
+			].filter(r => r.width > 0 && r.height > 0);
+		});
+		// Remove duplicate/contained candidates without dropping a potential optimum.
+		candidates = candidates.filter((a, i, all) =>
+			!all.some((b, j) =>
+				j !== i
+				&& b.left <= a.left && b.top <= a.top
+				&& b.left + b.width >= a.left + a.width && b.top + b.height >= a.top + a.height
+				&& (b.width * b.height > a.width * a.height || j < i)
+			)
+		);
+	}
+	return candidates.sort((a, b) => b.width * b.height - a.width * a.height)[0] ?? null;
 }
 
 /** Disjoint horizontal bands, in reading order, covering all image-free space. */
 export function imageSafeRegions(box: PixelBox, images: PixelBox[]): PixelBox[] {
- const touching=images.filter(i=>inter(box,i)>0);
- if(!touching.length) return [box];
- const ys=[...new Set([box.top,box.top+box.height,...touching.flatMap(i=>[
-  Math.max(box.top,i.top),Math.min(box.top+box.height,i.top+i.height)])])].sort((a,b)=>a-b);
- const result:PixelBox[]=[];
- for(let n=0;n<ys.length-1;n++) {
-  const top=ys[n]!,bottom=ys[n+1]!;
-  let intervals:[number,number][]=[[box.left,box.left+box.width]];
-  for(const img of touching.filter(i=>i.top<bottom && i.top+i.height>top)) {
-   intervals=intervals.flatMap(([l,r]):[number,number][]=> img.left>=r || img.left+img.width<=l ? [[l,r]] :
-    [[l,Math.max(l,img.left)],[Math.min(r,img.left+img.width),r]].filter(([a,b])=>b!>a!) as [number,number][]);
-  }
-  for(const [left,right] of intervals) {
-   const previous=[...result].reverse().find(p=>p.left===left && p.width===right-left && p.top+p.height===top);
-   if(previous) previous.height+=bottom-top;
-   else result.push({left,top,width:right-left,height:bottom-top});
-  }
- }
- return result.sort((a,b)=>a.top-b.top || a.left-b.left);
+	const touching = images.filter(i => inter(box, i) > 0);
+	if (!touching.length) return [box];
+	const ys = [
+		...new Set([box.top, box.top + box.height, ...touching.flatMap(i => [Math.max(box.top, i.top), Math.min(box.top + box.height, i.top + i.height)])])
+	].sort((a, b) => a - b);
+	const result: PixelBox[] = [];
+	for (let n = 0; n < ys.length - 1; n++) {
+		const top = ys[n]!, bottom = ys[n + 1]!;
+		let intervals: [number, number][] = [[box.left, box.left + box.width]];
+		for (const img of touching.filter(i => i.top < bottom && i.top + i.height > top)) {
+			intervals = intervals.flatMap(([l, r]): [number, number][] =>
+				img.left >= r || img.left + img.width <= l ?
+					[[l, r]] :
+					[[l, Math.max(l, img.left)], [Math.min(r, img.left + img.width), r]].filter(([a, b]) => b! > a!) as [number, number][]
+			);
+		}
+		for (const [left, right] of intervals) {
+			const previous = [...result].reverse().find(p => p.left === left && p.width === right - left && p.top + p.height === top);
+			if (previous) previous.height += bottom - top;
+			else result.push({ left, top, width: right - left, height: bottom - top });
+		}
+	}
+	return result.sort((a, b) => a.top - b.top || a.left - b.left);
 }
 
 /** Reserve neighbouring source ink even when subtraction leaves only one band.
@@ -333,99 +332,106 @@ export function imageSafeRegions(box: PixelBox, images: PixelBox[]): PixelBox[] 
  * translation can be placed here; it must stay original. Neither case may be
  * inferred from the number of surviving bands alone.
  */
-export function sourcePlacementFlow(
- region: PixelBox, sourceBands: PixelBox[], obstacles: PixelBox[], fontPx: number, minSize: number
-): PixelBox[] | undefined {
- const rectangular = sourceBands.every(b => b.top >= region.top - .5
-  && b.top + b.height <= region.top + region.height + .5
-  && b.left >= region.left - .5 && b.left + b.width <= region.left + region.width + .5
-  && Math.abs(b.left - region.left) <= fontPx * 1.5)
-  && !obstacles.some(b => inter(region,b) > 0);
- const safe = (sourceBands.length > 1 && !rectangular ? sourceBands : [region])
-  .flatMap(b => imageSafeRegions(b,obstacles))
-  .filter(b => b.width >= minSize && b.height >= minSize);
- const only = safe[0];
- const unchanged = safe.length === 1 && only !== undefined
-  && (['left','top','width','height'] as const).every(k => Math.abs(only[k]-region[k]) < .01);
- return unchanged ? undefined : safe;
+export function sourcePlacementFlow(region: PixelBox, sourceBands: PixelBox[], obstacles: PixelBox[], fontPx: number, minSize: number): PixelBox[] | undefined {
+	const rectangular =
+		sourceBands.every(b =>
+			b.top >= region.top - .5
+			&& b.top + b.height <= region.top + region.height + .5
+			&& b.left >= region.left - .5 && b.left + b.width <= region.left + region.width + .5
+			&& Math.abs(b.left - region.left) <= fontPx * 1.5
+		) && !obstacles.some(b => inter(region, b) > 0);
+	const safe = (sourceBands.length > 1 && !rectangular ? sourceBands : [region]).flatMap(b => imageSafeRegions(b, obstacles)).filter(b =>
+		b.width >= minSize && b.height >= minSize
+	);
+	const only = safe[0];
+	const unchanged = safe.length === 1 && only !== undefined && (['left', 'top', 'width', 'height'] as const).every(k => Math.abs(only[k] - region[k]) < .01);
+	return unchanged ? undefined : safe;
 }
 
 /** Split without loss; measurement is provided by the actual renderer/font. */
-export function flowText<T>(text: string, regions: T[], fits: (text: string, region: T, index: number, offset: number)=>boolean): string[] | null {
- const chars=Array.from(text),parts:string[]=[];
- let offset=0;
- for(let i=0;i<regions.length;i++) {
-  const start=chars.slice(0,offset).join('').length;
-  const remaining=chars.slice(offset).join('');
-  // Try the complete remaining paragraph before binary searching prefixes.
-  // This avoids unnecessary fragmentation when the main band already fits.
-  if (remaining && fits(remaining,regions[i]!,i,start)) {
-   parts.push(remaining);offset=chars.length;
-   while(parts.length<regions.length) parts.push('');
-   break;
-  }
-  let lo=0,hi=chars.length-offset;
-  while(lo<hi) {
-   const mid=Math.ceil((lo+hi)/2);
-   if(fits(chars.slice(offset,offset+mid).join(''),regions[i]!,i,start)) lo=mid;else hi=mid-1;
-  }
-  // 5.0 (联网校验 3278 "10. Zhan|g X"): a piece must not end inside a Latin
-  // word or number. Back off to the last break opportunity when there is one;
-  // a single unbreakable token (a long URL) keeps the measured cut.
-  if (lo > 0 && offset + lo < chars.length && WORD_CHAR.test(chars[offset+lo-1]!) && WORD_CHAR.test(chars[offset+lo]!)) {
-   let k = lo;
-   while (k > 0 && WORD_CHAR.test(chars[offset+k-1]!)) k--;
-   if (k > 0 && fits(chars.slice(offset,offset+k).join(''),regions[i]!,i,start)) lo = k;
-  }
-  parts.push(chars.slice(offset,offset+lo).join(''));offset+=lo;
- }
- return offset===chars.length ? parts : null;
+export function flowText<T>(text: string, regions: T[], fits: (text: string, region: T, index: number, offset: number) => boolean): string[] | null {
+	const chars = Array.from(text), parts: string[] = [];
+	let offset = 0;
+	for (let i = 0; i < regions.length; i++) {
+		const start = chars.slice(0, offset).join('').length;
+		const remaining = chars.slice(offset).join('');
+		// Try the complete remaining paragraph before binary searching prefixes.
+		// This avoids unnecessary fragmentation when the main band already fits.
+		if (remaining && fits(remaining, regions[i]!, i, start)) {
+			parts.push(remaining);
+			offset = chars.length;
+			while (parts.length < regions.length) parts.push('');
+			break;
+		}
+		let lo = 0, hi = chars.length - offset;
+		while (lo < hi) {
+			const mid = Math.ceil((lo + hi) / 2);
+			if (fits(chars.slice(offset, offset + mid).join(''), regions[i]!, i, start)) lo = mid; else hi = mid - 1;
+		}
+		// 5.0 (联网校验 3278 "10. Zhan|g X"): a piece must not end inside a Latin
+		// word or number. Back off to the last break opportunity when there is one;
+		// a single unbreakable token (a long URL) keeps the measured cut.
+		if (lo > 0 && offset + lo < chars.length && WORD_CHAR.test(chars[offset + lo - 1]!) && WORD_CHAR.test(chars[offset + lo]!)) {
+			let k = lo;
+			while (k > 0 && WORD_CHAR.test(chars[offset + k - 1]!)) k--;
+			if (k > 0 && fits(chars.slice(offset, offset + k).join(''), regions[i]!, i, start)) lo = k;
+		}
+		parts.push(chars.slice(offset, offset + lo).join(''));
+		offset += lo;
+	}
+	return offset === chars.length ? parts : null;
 }
 const WORD_CHAR = /[A-Za-z0-9\u00C0-\u024F]/;
 
 /** Recover the available bands of an L-shaped source paragraph, including vector figures. */
 export function sourceFlowRegions(lines: PixelBox[], fontPx: number): PixelBox[] {
- // PDF font switches split one printed line into runs. Rejoin only gaps
- // smaller than one em on the same baseline; actual column gutters remain.
- const joined:PixelBox[]=[];
- for(const line of [...lines].sort((a,b)=>a.top-b.top || a.left-b.left)) {
-  const prev=joined[joined.length-1];
-  if(prev && Math.abs(prev.top-line.top)<fontPx*.2 && Math.abs(prev.height-line.height)<fontPx*.2
-   && line.left>=prev.left && line.left-(prev.left+prev.width)<=fontPx) {
-   prev.width=Math.max(prev.left+prev.width,line.left+line.width)-prev.left;
-   prev.height=Math.max(prev.top+prev.height,line.top+line.height)-prev.top;
-  } else joined.push({...line});
- }
- lines=joined;
- const sortedX = [...lines].sort((a,b) => a.left-b.left);
- let right = sortedX[0] ? sortedX[0].left+sortedX[0].width : 0;
- for (let i=1;i<sortedX.length;i++) {
-  const line=sortedX[i]!;
-  if (line.left-right > fontPx) {
-   const leftLines=sortedX.slice(0,i), rightLines=sortedX.slice(i);
-   const overlap=Math.min(Math.max(...leftLines.map(l=>l.top+l.height)), Math.max(...rightLines.map(l=>l.top+l.height)))
-    - Math.max(Math.min(...leftLines.map(l=>l.top)),Math.min(...rightLines.map(l=>l.top)));
-   if(leftLines.length>=2 && rightLines.length>=2 && overlap>fontPx) {
-    return [...sourceFlowRegions(leftLines,fontPx),...sourceFlowRegions(rightLines,fontPx)];
-   }
-  }
-  right=Math.max(right,line.left+line.width);
- }
- const groups:PixelBox[]=[];
- for(const line of [...lines].sort((a,b)=>a.top-b.top || a.left-b.left)) {
-  const previous=groups[groups.length-1];
-  if(!previous || previous.left-line.left>fontPx*0.75 || Math.abs(line.left-previous.left)>fontPx*2
-   || line.left+line.width>previous.left+previous.width+fontPx*2) groups.push({...line});
-  else {
-   const right=Math.max(previous.left+previous.width,line.left+line.width);
-   const bottom=Math.max(previous.top+previous.height,line.top+line.height);
-   previous.left=Math.min(previous.left,line.left);previous.width=right-previous.left;previous.height=bottom-previous.top;
-  }
- }
- // A list marker can extend the previous band to a row whose text starts a
- // new band. Give earlier bands ownership of shared space; never count or
- // render the same area twice. Subtraction preserves the union and gutters.
- const disjoint:PixelBox[]=[];
- for(const group of groups) disjoint.push(...imageSafeRegions(group,disjoint));
- return disjoint;
+	// PDF font switches split one printed line into runs. Rejoin only gaps
+	// smaller than one em on the same baseline; actual column gutters remain.
+	const joined: PixelBox[] = [];
+	for (const line of [...lines].sort((a, b) => a.top - b.top || a.left - b.left)) {
+		const prev = joined[joined.length - 1];
+		if (
+			prev && Math.abs(prev.top - line.top) < fontPx * .2 && Math.abs(prev.height - line.height) < fontPx * .2
+			&& line.left >= prev.left && line.left - (prev.left + prev.width) <= fontPx
+		) {
+			prev.width = Math.max(prev.left + prev.width, line.left + line.width) - prev.left;
+			prev.height = Math.max(prev.top + prev.height, line.top + line.height) - prev.top;
+		} else joined.push({ ...line });
+	}
+	lines = joined;
+	const sortedX = [...lines].sort((a, b) => a.left - b.left);
+	let right = sortedX[0] ? sortedX[0].left + sortedX[0].width : 0;
+	for (let i = 1; i < sortedX.length; i++) {
+		const line = sortedX[i]!;
+		if (line.left - right > fontPx) {
+			const leftLines = sortedX.slice(0, i), rightLines = sortedX.slice(i);
+			const overlap = Math.min(Math.max(...leftLines.map(l => l.top + l.height)), Math.max(...rightLines.map(l => l.top + l.height)))
+				- Math.max(Math.min(...leftLines.map(l => l.top)), Math.min(...rightLines.map(l => l.top)));
+			if (leftLines.length >= 2 && rightLines.length >= 2 && overlap > fontPx) {
+				return [...sourceFlowRegions(leftLines, fontPx), ...sourceFlowRegions(rightLines, fontPx)];
+			}
+		}
+		right = Math.max(right, line.left + line.width);
+	}
+	const groups: PixelBox[] = [];
+	for (const line of [...lines].sort((a, b) => a.top - b.top || a.left - b.left)) {
+		const previous = groups[groups.length - 1];
+		if (
+			!previous || previous.left - line.left > fontPx * 0.75 || Math.abs(line.left - previous.left) > fontPx * 2
+			|| line.left + line.width > previous.left + previous.width + fontPx * 2
+		) groups.push({ ...line });
+		else {
+			const right = Math.max(previous.left + previous.width, line.left + line.width);
+			const bottom = Math.max(previous.top + previous.height, line.top + line.height);
+			previous.left = Math.min(previous.left, line.left);
+			previous.width = right - previous.left;
+			previous.height = bottom - previous.top;
+		}
+	}
+	// A list marker can extend the previous band to a row whose text starts a
+	// new band. Give earlier bands ownership of shared space; never count or
+	// render the same area twice. Subtraction preserves the union and gutters.
+	const disjoint: PixelBox[] = [];
+	for (const group of groups) disjoint.push(...imageSafeRegions(group, disjoint));
+	return disjoint;
 }

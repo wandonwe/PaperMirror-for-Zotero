@@ -49,16 +49,14 @@ test('B: loadApiKey 有陈旧写入闸(代次 + 归属双判)', () => {
 	assert.ok(/token !== apiKeyLoadToken/.test(body), '写回前必须比对代次');
 	assert.ok(/provider !== currentProviderId\(\)/.test(body), '写回前必须比对服务商');
 	// 写回必须发生在闸之后
-	assert.ok(body.indexOf('token !== apiKeyLoadToken') < body.lastIndexOf('apiKeyInput.value = value'),
-		'陈旧闸必须在写回输入框之前');
+	assert.ok(body.indexOf('token !== apiKeyLoadToken') < body.lastIndexOf('apiKeyInput.value = value'), '陈旧闸必须在写回输入框之前');
 });
 
 test('C: commitApiKey 只在归属相符时保存(绝不把 A 的密钥存到 B 名下)', () => {
 	const start = prefsSrc.indexOf('const commitApiKey');
 	const body = prefsSrc.slice(start, start + 900);
 	assert.ok(/apiKeyOwner !== provider/.test(body), '保存前必须校验归属');
-	assert.ok(body.indexOf('apiKeyOwner !== provider') < body.indexOf('setApiKey'),
-		'归属校验必须早于 setApiKey');
+	assert.ok(body.indexOf('apiKeyOwner !== provider') < body.indexOf('setApiKey'), '归属校验必须早于 setApiKey');
 	assert.ok(/return;/.test(body.slice(0, body.indexOf('setApiKey'))), '归属不符必须直接返回');
 });
 

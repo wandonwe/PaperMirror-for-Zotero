@@ -22,7 +22,16 @@ test('5.0: sideways body text is counted as a rotated table; the margin watermar
 });
 
 test('5.0: the capsule says the rotated table stays in the source language', () => {
-	const done = capsuleStateFor({ phase: 'done', currentPage: 16, totalPages: 16, segTotal: 3, segTranslated: 3, segPlaced: 3, kept: 0, note: ROTATED_TABLE_NOTE });
+	const done = capsuleStateFor({
+		phase: 'done',
+		currentPage: 16,
+		totalPages: 16,
+		segTotal: 3,
+		segTranslated: 3,
+		segPlaced: 3,
+		kept: 0,
+		note: ROTATED_TABLE_NOTE
+	});
 	assert.equal(done.sub, ROTATED_TABLE_NOTE);
 	const idle = capsuleStateFor(idleProgressFor(16, 16, true, undefined, ROTATED_TABLE_NOTE));
 	assert.equal(idle.sub, ROTATED_TABLE_NOTE);
@@ -43,7 +52,10 @@ test('真机 4.99.16 3386 p10: short runs of a rotated table do not leak as frag
 	items.push({ text: '–', rect: [90, 300, 98, 304], fontSize: 7.5 });
 	items.push({ text: '99)', rect: [150, 410, 158, 421], fontSize: 7.5 });
 	// Upright body column on the right.
-	const body = ['revision rates between antioxidant stabilized and nonstabilized implants were compared', 'in this study, and a lower revision rate due to late wear related loosening was expected'];
+	const body = [
+		'revision rates between antioxidant stabilized and nonstabilized implants were compared',
+		'in this study, and a lower revision rate due to late wear related loosening was expected'
+	];
 	body.forEach((t, i) => items.push({ text: t, rect: [310, 700 - i * 12, 560, 709 - i * 12], fontSize: 9 }));
 	const { blocks } = buildBlocksFromSpans(items, { pageIndex: 9, pageWidth: 595, pageHeight: 842, includeReferences: true, imageRectsPdf: [] });
 	const texts = blocks.map(b => b.sourceText);

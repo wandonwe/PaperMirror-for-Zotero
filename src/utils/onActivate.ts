@@ -6,13 +6,17 @@
  * Both events of one press arrive in the same task, so the second is dropped
  * until the next task.
  */
-export function onActivate(el: Pick<EventTarget, 'addEventListener'> | null | undefined, handler: () => void, defer: (fn: () => void) => void = fn => { setTimeout(fn, 0); }): void {
+export function onActivate(el: Pick<EventTarget, 'addEventListener'> | null | undefined, handler: () => void, defer: (fn: () => void) => void = fn => {
+	setTimeout(fn, 0);
+}): void {
 	if (!el) return;
 	let armed = true;
 	const fire = (): void => {
 		if (!armed) return;
 		armed = false;
-		defer(() => { armed = true; });
+		defer(() => {
+			armed = true;
+		});
 		handler();
 	};
 	el.addEventListener('command', fire);

@@ -22,8 +22,7 @@ export function chunkBlocks(blocks: SourceBlock[], budget: number = DEFAULT_CHUN
 	let size = 0;
 	for (const block of blocks) {
 		const blockSize = block.sourceText.length;
-		const wouldOverflow = current.length > 0
-			&& (size + blockSize > budget || current.length >= MAX_BLOCKS_PER_REQUEST);
+		const wouldOverflow = current.length > 0 && (size + blockSize > budget || current.length >= MAX_BLOCKS_PER_REQUEST);
 		if (wouldOverflow) {
 			chunks.push(current);
 			current = [];
@@ -67,9 +66,7 @@ export function chunkByModules(blocks: SourceBlock[], modules: LayoutModule[], b
 		}
 	};
 	for (const mod of modules) {
-		const members = mod.memberIds
-			.map(id => byId.get(id))
-			.filter((b): b is SourceBlock => !!b);
+		const members = mod.memberIds.map(id => byId.get(id)).filter((b): b is SourceBlock => !!b);
 		if (!members.length) {
 			continue;
 		}
@@ -143,17 +140,13 @@ export interface PlannedChunk {
 	kind: 'prose' | 'cells';
 }
 
-export function planChunks(
-	blocks: SourceBlock[],
-	modules: LayoutModule[],
-	opts?: {
-		charBudget?: number;
-		maxBlocks?: number;
-		targetFill?: number;
-		/** Marks a block as high-risk → isolated into its own 'slow' chunk. */
-		riskOf?: (block: SourceBlock) => boolean;
-	}
-): PlannedChunk[] {
+export function planChunks(blocks: SourceBlock[], modules: LayoutModule[], opts?: {
+	charBudget?: number;
+	maxBlocks?: number;
+	targetFill?: number;
+	/** Marks a block as high-risk → isolated into its own 'slow' chunk. */
+	riskOf?: (block: SourceBlock) => boolean;
+}): PlannedChunk[] {
 	const charBudget = opts?.charBudget ?? DEFAULT_CHUNK_BUDGET;
 	const maxBlocks = opts?.maxBlocks ?? MAX_BLOCKS_PER_REQUEST;
 	const targetFill = opts?.targetFill ?? DEFAULT_TARGET_FILL;
@@ -166,8 +159,7 @@ export function planChunks(
 	const slowBlocks = riskOf ? blocks.filter(b => riskOf(b)) : [];
 	if (slowBlocks.length) {
 		const slowIds = new Set(slowBlocks.map(b => b.id));
-		const fast = planChunks(blocks.filter(b => !slowIds.has(b.id)), modules,
-			{ charBudget, maxBlocks, targetFill });
+		const fast = planChunks(blocks.filter(b => !slowIds.has(b.id)), modules, { charBudget, maxBlocks, targetFill });
 		const byId = new Map(blocks.map(b => [b.id, b]));
 		const headingOf = new Map<string, string>();
 		for (const mod of modules) {
@@ -210,18 +202,11 @@ export function planChunks(
 			}
 			const mid = c.blocks[0]?.moduleId;
 			const ctx = mid ? captionByModule.get(mid) : undefined;
-			return ctx && !c.blocks.some(b => b.type === 'table' || b.sourceText === ctx)
-				? { ...c, moduleContext: ctx }
-				: c;
+			return ctx && !c.blocks.some(b => b.type === 'table' || b.sourceText === ctx) ? { ...c, moduleContext: ctx } : c;
 		});
 		return [
 			...fastWithCaptions,
-			...slowBlocks.map(b => ({
-				blocks: [b],
-				moduleContext: headingOf.get(b.id) ?? '',
-				lane: 'slow' as const,
-				kind: 'prose' as const
-			}))
+			...slowBlocks.map(b => ({ blocks: [b], moduleContext: headingOf.get(b.id) ?? '', lane: 'slow' as const, kind: 'prose' as const }))
 		];
 	}
 

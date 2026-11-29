@@ -2,14 +2,7 @@
  * Provider adapter interface (spec 4.4).
  */
 
-import type {
-	RejectedParam,
-	ProviderSettings,
-	TranslationProgress,
-	TranslationRequest,
-	TranslationResponse,
-	ValidationResult
-} from '../../types/models';
+import type { RejectedParam, ProviderSettings, TranslationProgress, TranslationRequest, TranslationResponse, ValidationResult } from '../../types/models';
 
 import type { TokenUsage } from '../usageMeter';
 
@@ -67,22 +60,14 @@ export interface TranslationProvider {
 
 	validateConfiguration(settings: ProviderSettings): Promise<ValidationResult>;
 
-	translate(
-		request: TranslationRequest,
-		settings: ProviderSettings,
-		options: TranslateOptions
-	): Promise<TranslationResponse>;
+	translate(request: TranslationRequest, settings: ProviderSettings, options: TranslateOptions): Promise<TranslationResponse>;
 
 	/**
 	 * Free-form single-prompt completion (used by the sentence-explain
 	 * feature). Only LLM providers implement this; MT engines leave it
 	 * undefined.
 	 */
-	complete?(
-		prompt: string,
-		settings: ProviderSettings,
-		options: TranslateOptions
-	): Promise<string>;
+	complete?(prompt: string, settings: ProviderSettings, options: TranslateOptions): Promise<string>;
 }
 
 /** True if this provider will act on a per-block character budget. */

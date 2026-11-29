@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import {
-	borderGrid, borderGrids, segmentsFromOperatorList, DEFAULT_PATH_OPS, type Segment, type SegmentScanStats
-} from '../../src/reader/tableBorders';
+import { borderGrid, borderGrids, segmentsFromOperatorList, DEFAULT_PATH_OPS, type Segment, type SegmentScanStats } from '../../src/reader/tableBorders';
 
 /**
  * PDF.js 路径编码取证 (2.12.9)
@@ -111,8 +109,10 @@ test('同一页的新旧两种编码必须解出同一张网格 —— Gulati p2
 test('遥测要能区分“按码认出”“按新形状认出”“形状不认识” (2.12.9)', () => {
 	const oldR = rawops('powers2019-p4-old');
 	const newR = rawops('powers2019-p4-new');
-	const so = newStats(); scan(oldR, so);
-	const sn = newStats(); scan(newR, sn);
+	const so = newStats();
+	scan(oldR, so);
+	const sn = newStats();
+	scan(newR, sn);
 
 	assert.ok(so.byCode > 100, `旧编码应按码认出上百条,实得 ${so.byCode}`);
 	assert.ok(sn.byCode > 100, `新编码同样按码认得出(码没变,变的是参数),实得 ${sn.byCode}`);
@@ -133,11 +133,16 @@ test('反向锁:子操作码不认识时整条路径跳过,绝不按猜出来的
 	const mutated: RawOps = JSON.parse(JSON.stringify(r));
 	let touched = 0;
 	for (let i = 0; i < mutated.fnArray.length; i++) {
-		if (mutated.fnArray[i] !== mutated.ops.constructPath) { continue; }
+		if (mutated.fnArray[i] !== mutated.ops.constructPath) continue;
 		const a = mutated.argsArray[i] as [number, number[][], number[]];
-		if (!Array.isArray(a) || !Array.isArray(a[1])) { continue; }
-		for (const stream of a[1]) { if (stream.length > 0) { stream[0] = 7; touched++; } }
-		if (touched >= 5) { break; }
+		if (!Array.isArray(a) || !Array.isArray(a[1])) continue;
+		for (const stream of a[1]) {
+			if (stream.length > 0) {
+				stream[0] = 7;
+				touched++;
+			}
+		}
+		if (touched >= 5) break;
 	}
 	assert.ok(touched > 0, '夹具里得真的有路径可改');
 	const stats = newStats();
@@ -155,12 +160,12 @@ test('反向锁:解出来的包围盒必须与 pdf.js 自带的 minMax 对得上
 	const mutated: RawOps = JSON.parse(JSON.stringify(r));
 	let touched = 0;
 	for (let i = 0; i < mutated.fnArray.length; i++) {
-		if (mutated.fnArray[i] !== mutated.ops.constructPath) { continue; }
+		if (mutated.fnArray[i] !== mutated.ops.constructPath) continue;
 		const a = mutated.argsArray[i] as [number, number[][], number[]];
-		if (!Array.isArray(a) || !Array.isArray(a[2]) || a[2].length < 4) { continue; }
+		if (!Array.isArray(a) || !Array.isArray(a[2]) || a[2].length < 4) continue;
 		a[2] = [a[2][0]! + 137, a[2][1]! + 137, a[2][2]! + 137, a[2][3]! + 137];
 		touched++;
-		if (touched >= 8) { break; }
+		if (touched >= 8) break;
 	}
 	assert.ok(touched > 0, '夹具里得真的有 minMax 可改');
 	const stats = newStats();
@@ -178,9 +183,9 @@ test('反向锁:包围盒全部对不上时,产出必须是 0 条线段 —— �
 	const mutated: RawOps = JSON.parse(JSON.stringify(r));
 	let touched = 0;
 	for (let i = 0; i < mutated.fnArray.length; i++) {
-		if (mutated.fnArray[i] !== mutated.ops.constructPath) { continue; }
+		if (mutated.fnArray[i] !== mutated.ops.constructPath) continue;
 		const a = mutated.argsArray[i] as [number, number[][], number[]];
-		if (!Array.isArray(a) || !Array.isArray(a[2]) || a[2].length < 4) { continue; }
+		if (!Array.isArray(a) || !Array.isArray(a[2]) || a[2].length < 4) continue;
 		a[2] = [a[2][0]! + 137, a[2][1]! + 137, a[2][2]! + 137, a[2][3]! + 137];
 		touched++;
 	}
@@ -208,9 +213,9 @@ test('反向锁:空的/残缺的指令流不产出线段也不抛 (2.12.9)', () 
 	const r = rawops('powers2019-p4-new');
 	const mutated: RawOps = JSON.parse(JSON.stringify(r));
 	for (let i = 0; i < mutated.fnArray.length; i++) {
-		if (mutated.fnArray[i] !== mutated.ops.constructPath) { continue; }
+		if (mutated.fnArray[i] !== mutated.ops.constructPath) continue;
 		const a = mutated.argsArray[i] as [number, number[][], number[]];
-		if (!Array.isArray(a) || !Array.isArray(a[1])) { continue; }
+		if (!Array.isArray(a) || !Array.isArray(a[1])) continue;
 		// 指令流被截断:声明了 lineTo 却只剩一个坐标。
 		a[1] = [[0, 10, 10, 1, 20]];
 		a[2] = [10, 10, 20, 20];
@@ -227,7 +232,10 @@ test('二次贝塞尔 (子操作 3) 吃 4 个坐标而不是 6 (2.12.9)', () => 
 	// 把它锁住:moveTo(0,0) → 二次曲线(控制点 5,10;终点 10,0) → closePath。
 	// 若把开销写成 6,这条流就消耗不平,会被自证拦下 —— 断言里的 skipped=0 就会变红。
 	const r: RawOps = {
-		pdfjs: 'synthetic', page: 1, width: 100, height: 100,
+		pdfjs: 'synthetic',
+		page: 1,
+		width: 100,
+		height: 100,
 		ops: { ...DEFAULT_PATH_OPS },
 		fnArray: [DEFAULT_PATH_OPS.constructPath],
 		// minMax 是**紧**包围盒:二次曲线 (0,0)→控制 (5,10)→(10,0) 的最高点是 5,不是 10。
@@ -247,7 +255,10 @@ test('遥测:码对上、两种形状都不认识,必须计入 shapeUnknown 而�
 	// 读起来像"操作符码错了",于是我下一版去重做码识别,全白费。
 	// 真相是"参数形状换了"。这个计数器就是用来把这两件事分开的。
 	const r: RawOps = {
-		pdfjs: 'synthetic', page: 1, width: 100, height: 100,
+		pdfjs: 'synthetic',
+		page: 1,
+		width: 100,
+		height: 100,
 		ops: { ...DEFAULT_PATH_OPS },
 		fnArray: [DEFAULT_PATH_OPS.constructPath, DEFAULT_PATH_OPS.constructPath],
 		// 两种都不是:一个只有单个数字,一个是字符串对。
@@ -266,7 +277,10 @@ test('反向锁:指令流被截断时不许读出 NaN 坐标 (2.12.9)', () => {
 	// 于是 minMax 交叉验证这道闸拦不住它 —— 必须靠"流长度够不够"那道闸。
 	// 少了它就会 apply(ctm, 20, undefined),吐出一条含 NaN 的线段。
 	const r: RawOps = {
-		pdfjs: 'synthetic', page: 1, width: 100, height: 100,
+		pdfjs: 'synthetic',
+		page: 1,
+		width: 100,
+		height: 100,
 		ops: { ...DEFAULT_PATH_OPS },
 		fnArray: [DEFAULT_PATH_OPS.constructPath],
 		argsArray: [[20, [[0, 10, 10, 1, 20]], [10, 10, 20, 10]]]
@@ -274,7 +288,7 @@ test('反向锁:指令流被截断时不许读出 NaN 坐标 (2.12.9)', () => {
 	const stats = newStats();
 	const segs = segmentsFromOperatorList(r.fnArray, r.argsArray, r.ops, 20000, stats);
 	for (const s of segs) {
-		for (const v of s) { assert.ok(Number.isFinite(v), `线段坐标必须是有限数,实得 ${v}`); }
+		for (const v of s) assert.ok(Number.isFinite(v), `线段坐标必须是有限数,实得 ${v}`);
 	}
 	assert.equal(segs.length, 0, '残缺的流一条线段都不该产出');
 	assert.equal(stats.skipped, 1, `要计数,实得 ${stats.skipped}`);
@@ -291,18 +305,15 @@ test('同一页两种编码要解出**同一组线段**,不只是同一张网格
 	//     于是同一条边的两个端点可能反过来。方向对表格线没有意义。
 	const canon = (s: Segment): [number, number, number, number] =>
 		(s[0] < s[2] || (s[0] === s[2] && s[1] <= s[3])) ? [s[0], s[1], s[2], s[3]] : [s[2], s[3], s[0], s[1]];
-	for (const [oldName, newName] of [
-		['powers2019-p4-old', 'powers2019-p4-new'],
-		['gulati2021-p21-old', 'gulati2021-p21-new']
-	] as const) {
+	for (const [oldName, newName] of [['powers2019-p4-old', 'powers2019-p4-new'], ['gulati2021-p21-old', 'gulati2021-p21-new']] as const) {
 		const a = scan(rawops(oldName)).map(canon);
 		const b = scan(rawops(newName)).map(canon);
 		assert.equal(b.length, a.length, `${newName} 的线段条数应与 ${oldName} 一致:${a.length} vs ${b.length}`);
 		const taken = new Array<boolean>(b.length).fill(false);
 		for (const s of a) {
-			const j = b.findIndex((t, i) => !taken[i]
-				&& Math.abs(t[0] - s[0]) < 0.05 && Math.abs(t[1] - s[1]) < 0.05
-				&& Math.abs(t[2] - s[2]) < 0.05 && Math.abs(t[3] - s[3]) < 0.05);
+			const j = b.findIndex((t, i) =>
+				!taken[i] && Math.abs(t[0] - s[0]) < 0.05 && Math.abs(t[1] - s[1]) < 0.05 && Math.abs(t[2] - s[2]) < 0.05 && Math.abs(t[3] - s[3]) < 0.05
+			);
 			assert.ok(j >= 0, `${newName} 里找不到与 [${s.map((v) => v.toFixed(2)).join(',')}] 对应的线段`);
 			taken[j] = true;
 		}
@@ -313,7 +324,10 @@ test('闭合路径的那条边要出线段 —— 新编码的矩形就靠它 (2
 	// 新编码里没有独立的 rectangle 子操作,矩形被摊成 moveTo + 三条 lineTo + closePath。
 	// 不认 closePath,每个矩形就少一条边。
 	const r: RawOps = {
-		pdfjs: 'synthetic', page: 1, width: 100, height: 100,
+		pdfjs: 'synthetic',
+		page: 1,
+		width: 100,
+		height: 100,
 		ops: { ...DEFAULT_PATH_OPS },
 		fnArray: [DEFAULT_PATH_OPS.constructPath],
 		// (0,0) → (10,0) → (10,5) → (0,5) → 闭合回 (0,0)
@@ -331,7 +345,10 @@ test('曲线本身不出线段,但曲线之后的直线和闭合弦要出 ——
 	// 正确的边界是:曲线**本身**不产出线段(不许把弧的两端连成假直线),
 	// 但从弧的终点出发的 lineTo / closePath 画的是真直线。
 	const r: RawOps = {
-		pdfjs: 'synthetic', page: 1, width: 100, height: 100,
+		pdfjs: 'synthetic',
+		page: 1,
+		width: 100,
+		height: 100,
 		ops: { ...DEFAULT_PATH_OPS },
 		fnArray: [DEFAULT_PATH_OPS.constructPath],
 		// moveTo(0,0) → 三次曲线到 (10,0)(控制点 (3,6)/(7,6),紧包围盒最高 4.5) → closePath
@@ -371,16 +388,14 @@ test('裁剪路径 (endPath) 不产出线段 —— Powers p43 不许变成整�
 		// 行边分别 [66.2,81.6,136.9,221.8] / [265.1,280.4,354.9,409.5,466.4] /
 		// [478.7,494.0,570.9,605.5,660.1,704.7,749.4]。整页裁剪一旦混进来,左右边就成了 0/585。
 		assert.equal(gs.length, 3, `${n}: 应为 3 张表,实得 ${gs.length}`);
-		const truthRows = [
-			[66.2, 81.6, 136.9, 221.8],
-			[265.1, 280.4, 354.9, 409.5, 466.4],
-			[478.7, 494.0, 570.9, 605.5, 660.1, 704.7, 749.4]
-		];
+		const truthRows = [[66.2, 81.6, 136.9, 221.8], [265.1, 280.4, 354.9, 409.5, 466.4], [478.7, 494.0, 570.9, 605.5, 660.1, 704.7, 749.4]];
 		gs.forEach((g, ti) => {
 			assert.ok(Math.abs(g.region.left - 47.2) < 1.5, `${n} 表${ti + 1}: 左边界应≈47.2,实得 ${g.region.left.toFixed(1)}`);
 			assert.ok(Math.abs(g.region.left + g.region.width - 538.8) < 1.5, `${n} 表${ti + 1}: 右边界应≈538.8`);
 			assert.equal(g.rows.length, truthRows[ti]!.length, `${n} 表${ti + 1}: 行边数应为 ${truthRows[ti]!.length},实得 ${g.rows.length}`);
-			g.rows.forEach((y, i) => assert.ok(Math.abs(y - truthRows[ti]![i]!) < 1.5, `${n} 表${ti + 1} 行边 ${i}: 应≈${truthRows[ti]![i]},实得 ${y.toFixed(1)}`));
+			g.rows.forEach((y, i) =>
+				assert.ok(Math.abs(y - truthRows[ti]![i]!) < 1.5, `${n} 表${ti + 1} 行边 ${i}: 应≈${truthRows[ti]![i]},实得 ${y.toFixed(1)}`)
+			);
 		});
 		// 表 2、表 3 四列齐全。表 1 只有 2 列:313/359 两条列线在那张表里只盖住 46% 的高度
 		// (有一整行是合并单元格),按"不把短线延长成边界"的规矩不算列边 ——
@@ -408,7 +423,11 @@ test('图片裁剪框不是表格 —— Gulati p4 不该有网格 (2.12.10)', (
 
 function synth(paint: number, stream: number[], minMax: number[]): RawOps {
 	return {
-		pdfjs: 'synthetic', page: 1, width: 100, height: 100, ops: { ...DEFAULT_PATH_OPS },
+		pdfjs: 'synthetic',
+		page: 1,
+		width: 100,
+		height: 100,
+		ops: { ...DEFAULT_PATH_OPS },
 		fnArray: [DEFAULT_PATH_OPS.constructPath],
 		argsArray: [[paint, [stream], minMax]]
 	};
@@ -443,14 +462,18 @@ test('endPath (n) 一个像素都不画:路径整条跳过并计入 unpainted (2
 test('旧编码同样认收尾绘制码 —— 中间夹着 clip 也要看穿 (2.12.10)', () => {
 	const O = DEFAULT_PATH_OPS;
 	const r: RawOps = {
-		pdfjs: 'synthetic', page: 1, width: 100, height: 100, ops: { ...O },
+		pdfjs: 'synthetic',
+		page: 1,
+		width: 100,
+		height: 100,
+		ops: { ...O },
 		// constructPath, clip, endPath  → 裁剪,不画
 		// constructPath, fill           → 画,且隐式闭合
 		fnArray: [O.constructPath, 29, 28, O.constructPath, 22],
-		argsArray: [
-			[[O.moveTo, O.lineTo, O.lineTo, O.lineTo], [0, 0, 100, 0, 100, 100, 0, 100]], null, null,
-			[[O.moveTo, O.lineTo, O.lineTo, O.lineTo], [0, 0, 10, 0, 10, 5, 0, 5]], null
-		]
+		argsArray: [[[O.moveTo, O.lineTo, O.lineTo, O.lineTo], [0, 0, 100, 0, 100, 100, 0, 100]], null, null, [
+			[O.moveTo, O.lineTo, O.lineTo, O.lineTo],
+			[0, 0, 10, 0, 10, 5, 0, 5]
+		], null]
 	};
 	const stats = newStats();
 	const segs = segmentsFromOperatorList(r.fnArray, r.argsArray, r.ops, 20000, stats);
@@ -487,7 +510,7 @@ test('一列 N 行的框不是表格 —— 与文档注释"≥2 列且 ≥2 行
 	// 真机 p44 报了 1×6 的"网格"。模块注释一直写着"要求成网格:≥2 列且 ≥2 行",
 	// 代码却只要求 2 条线(= 1 列)。单列的框是一个盒子,不是需要分格归属的表。
 	const segs: Segment[] = [];
-	for (const y of [100, 120, 140, 160, 180, 200, 220]) { segs.push([50, y, 300, y]); }
+	for (const y of [100, 120, 140, 160, 180, 200, 220]) segs.push([50, y, 300, y]);
 	segs.push([50, 100, 50, 220], [300, 100, 300, 220]);
 	assert.equal(borderGrid(segs, { pageHeight: 800 }), null, '1 列不成表');
 	segs.push([175, 100, 175, 220]);
@@ -499,9 +522,15 @@ test('同一位置的几段覆盖长度相加,但绝不把没有线的那一段�
 	// 一条列线被合并单元格那一行截成两截:上 45、下 127(表高 270)。
 	// 单段都不到 60%,加起来 172 才够 —— 这条线该算列边。
 	const segs: Segment[] = [
-		[100, 100, 100, 370], [300, 100, 300, 370], [200, 100, 200, 370],
-		[100, 100, 300, 100], [100, 150, 300, 150], [100, 250, 300, 250], [100, 370, 300, 370],
-		[150, 100, 150, 145], [150, 243, 150, 370]
+		[100, 100, 100, 370],
+		[300, 100, 300, 370],
+		[200, 100, 200, 370],
+		[100, 100, 300, 100],
+		[100, 150, 300, 150],
+		[100, 250, 300, 250],
+		[100, 370, 300, 370],
+		[150, 100, 150, 145],
+		[150, 243, 150, 370]
 	];
 	const g = borderGrid(segs, { pageHeight: 500 })!;
 	assert.ok(g && g.columns.some((x) => Math.abs(x - 150) < 1), '两截相加够 60% 的列线要算');
@@ -516,11 +545,16 @@ test('多表页:同一 x 上几张表各自的竖线不许连成一根 (2.12.10)
 	// 位置有 0.5pt 漂移时会把两张表的竖线串成一根,再被"整页一张表"吞成一个网格。
 	const segs: Segment[] = [];
 	for (const [y0, y1] of [[100, 200], [240, 340]] as const) {
-		for (const x of [100, 200, 300]) { segs.push([x, y0, x, y1]); }
-		for (const y of [y0, (y0 + y1) / 2, y1]) { segs.push([100, y, 300, y]); }
+		for (const x of [100, 200, 300]) segs.push([x, y0, x, y1]);
+		for (const y of [y0, (y0 + y1) / 2, y1]) segs.push([100, y, 300, y]);
 	}
 	// 第二张表的竖线位置漂 0.5pt。
-	for (const s of segs) { if (s[1] >= 240 && s[0] === s[2]) { s[0] += 0.5; s[2] += 0.5; } }
+	for (const s of segs) {
+		if (s[1] >= 240 && s[0] === s[2]) {
+			s[0] += 0.5;
+			s[2] += 0.5;
+		}
+	}
 	const gs = borderGrids(segs, { pageHeight: 500 });
 	assert.equal(gs.length, 2, `应为两张表,实得 ${gs.length}`);
 	assert.ok(gs.every((g) => g.rows.length === 3 && g.columns.length === 3), '每张 2×2');
@@ -546,8 +580,36 @@ test('ESC p87 推荐表:3 列 27 行,与 pdfplumber 逐行一致 (2.12.11)', () 
 	assert.equal(g.columns.length, 4, `应为 3 列,实得 ${g.columns.length - 1}`);
 	g.columns.forEach((x, i) => assert.ok(Math.abs(x - truthCols[i]!) < 1.5, `列边 ${i}: 应≈${truthCols[i]},实得 ${x.toFixed(1)}`));
 	// 4 条小节标题带各带上下两条 3~4pt 的白缝;缝不是行。35 - 8 = 27。
-	const truthRows = [59.0, 83.8, 109.2, 123.9, 149.8, 294.7, 332.2, 358.9, 372.7, 397.7, 410.7, 436.2, 450.9, 476.7,
-		489.7, 502.7, 515.7, 528.7, 542.2, 556.9, 570.7, 595.7, 608.7, 633.7, 658.7, 683.7, 708.7, 733.6];
+	const truthRows = [
+		59.0,
+		83.8,
+		109.2,
+		123.9,
+		149.8,
+		294.7,
+		332.2,
+		358.9,
+		372.7,
+		397.7,
+		410.7,
+		436.2,
+		450.9,
+		476.7,
+		489.7,
+		502.7,
+		515.7,
+		528.7,
+		542.2,
+		556.9,
+		570.7,
+		595.7,
+		608.7,
+		633.7,
+		658.7,
+		683.7,
+		708.7,
+		733.6
+	];
 	assert.equal(g.rows.length, truthRows.length, `应为 27 行,实得 ${g.rows.length - 1}`);
 	// pdfplumber 把缝并到标题带的边上,我取缝的中点,标题带两侧差 ≤2pt;其余行 ≤1pt。
 	g.rows.forEach((y, i) => assert.ok(Math.abs(y - truthRows[i]!) < 2.5, `行边 ${i}: 应≈${truthRows[i]},实得 ${y.toFixed(1)}`));
@@ -590,8 +652,8 @@ test('窄于 5pt 的格是缝不是格;9pt 的标题带是格 (2.12.11)', () => 
 	// 上缝 3.3 + 灰带 9 + 下缝 3.7:两条缝各合成一条线,标题带保留。
 	const ys = [100, 120, 123.3, 132.3, 136, 156, 176];
 	const segs: Segment[] = [];
-	for (const y of ys) { segs.push([50, y, 350, y]); }
-	for (const x of [50, 200, 350]) { segs.push([x, 100, x, 176]); }
+	for (const y of ys) segs.push([50, y, 350, y]);
+	for (const x of [50, 200, 350]) segs.push([x, 100, x, 176]);
 	const g = borderGrid(segs, { pageHeight: 500 })!;
 	assert.equal(g.rows.length - 1, 4, `应为 4 行(缝合掉两条),实得 ${g.rows.length - 1}`);
 	const heights = g.rows.slice(1).map((y, i) => y - g.rows[i]!);
@@ -603,8 +665,8 @@ test('反向锁:9pt 的行紧挨着正常行时也必须保留 —— 阈值不�
 	// 上一条锁里标题带夹在两条缝之间,阈值放到 10 时行数碰巧不变(变异验证抓到)。
 	// 这里让 9pt 的行直接挨着一条 21pt 的行:阈值 ≥9 就会把它合掉。
 	const segs: Segment[] = [];
-	for (const y of [100, 109, 130, 151]) { segs.push([50, y, 350, y]); }
-	for (const x of [50, 200, 350]) { segs.push([x, 100, x, 151]); }
+	for (const y of [100, 109, 130, 151]) segs.push([50, y, 350, y]);
+	for (const x of [50, 200, 350]) segs.push([x, 100, x, 151]);
 	const g = borderGrid(segs, { pageHeight: 500 })!;
 	assert.equal(g.rows.length - 1, 3, `9pt 的行要保留,实得 ${g.rows.length - 1} 行`);
 });

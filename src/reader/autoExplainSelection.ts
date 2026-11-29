@@ -1,14 +1,9 @@
 export type AutoExplanationWatcher = (() => void) & { suppressCurrentSelection(): void };
 
 /** Wait for a completed, stable selection; never send intermediate drag text. */
-export function watchAutoExplainSelection(options: {
-	document: Document;
-	readText: () => string;
-	enabled: () => boolean;
-	onChange: () => void;
-	onSelection: (text: string) => void;
-	delayMs?: number;
-}): AutoExplanationWatcher {
+export function watchAutoExplainSelection(
+	options: { document: Document; readText: () => string; enabled: () => boolean; onChange: () => void; onSelection: (text: string) => void; delayMs?: number }
+): AutoExplanationWatcher {
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let dragging = false;
 	let observed = '';
@@ -35,8 +30,14 @@ export function watchAutoExplainSelection(options: {
 			options.onSelection(text);
 		}, options.delayMs ?? 350);
 	};
-	const down = () => { dragging = true; clear(); };
-	const up = () => { dragging = false; update(); };
+	const down = () => {
+		dragging = true;
+		clear();
+	};
+	const up = () => {
+		dragging = false;
+		update();
+	};
 	options.document.addEventListener('selectionchange', update);
 	options.document.addEventListener('pointerdown', down, true);
 	options.document.addEventListener('pointerup', up, true);
@@ -51,8 +52,10 @@ export function watchAutoExplainSelection(options: {
 		options.document.removeEventListener('pointercancel', up, true);
 		options.document.removeEventListener('keyup', update, true);
 	};
-	return Object.assign(stop, { suppressCurrentSelection() {
-		clear();
-		observed = submitted = options.readText().trim();
-	} });
+	return Object.assign(stop, {
+		suppressCurrentSelection() {
+			clear();
+			observed = submitted = options.readText().trim();
+		}
+	});
 }

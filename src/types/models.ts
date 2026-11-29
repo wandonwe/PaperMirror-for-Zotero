@@ -2,14 +2,7 @@
  * Shared data model types for PaperMirror.
  */
 
-export type BlockType
-	= 'title'
-	| 'heading'
-	| 'paragraph'
-	| 'list'
-	| 'caption'
-	| 'table'
-	| 'unknown';
+export type BlockType = 'title' | 'heading' | 'paragraph' | 'list' | 'caption' | 'table' | 'unknown';
 
 export interface BoundingBox {
 	x: number;
@@ -20,20 +13,20 @@ export interface BoundingBox {
 
 /** Explicit source ownership carried from extraction into layout. Coordinates are raw PDF points. */
 export interface SourceRegion {
- id: string;
- kind: 'caption' | 'body-column' | 'table-cell' | 'page-furniture' | 'legend-item' | 'list-entry';
- boundsPdf: [number,number,number,number];
- evidence: 'label-aligned-lines' | 'caption-continuation' | 'column-geometry' | 'table-model' | 'page-margin' | 'marker-aligned-lines' | 'document-repeat';
- /** Proven leading painted segment for a legend. A horizontal segment has
-  * equal y coordinates; no colour is inferred or repainted from this proof. */
- markerPdf?: [number,number,number,number];
+	id: string;
+	kind: 'caption' | 'body-column' | 'table-cell' | 'page-furniture' | 'legend-item' | 'list-entry';
+	boundsPdf: [number, number, number, number];
+	evidence: 'label-aligned-lines' | 'caption-continuation' | 'column-geometry' | 'table-model' | 'page-margin' | 'marker-aligned-lines' | 'document-repeat';
+	/** Proven leading painted segment for a legend. A horizontal segment has
+	 * equal y coordinates; no colour is inferred or repainted from this proof. */
+	markerPdf?: [number, number, number, number];
 }
 
 export interface SourceBlock {
- /** Source evidence for a sentence split across layout blocks. Never changes
-  * the block's text or geometry; included in its translation cache identity. */
- continuationContext?: { before: string; after: string; identity?: string };
- sourceRegion?: SourceRegion;
+	/** Source evidence for a sentence split across layout blocks. Never changes
+	 * the block's text or geometry; included in its translation cache identity. */
+	continuationContext?: { before: string; after: string; identity?: string };
+	sourceRegion?: SourceRegion;
 	/** Text-layer drawing rules, retained only as extraction/merge barriers. */
 	layoutBarriersPdf?: [number, number, number, number][];
 	id: string;
@@ -111,8 +104,8 @@ export interface SourceBlock {
 	/** Shared identity/provenance for every table detector, independent of cell IDs. */
 	tableId?: string;
 	tableSource?: 'border' | 'text-alignment' | 'abbreviation';
- /** Evidence strength, not a calibrated probability of correctness. */
- tableConfidence?: 'strong' | 'tentative';
+	/** Evidence strength, not a calibrated probability of correctness. */
+	tableConfidence?: 'strong' | 'tentative';
 	/** Structural conversion was rejected; original content was retained. */
 	tableStructureIssue?: string;
 	/** Extracted caption inside a composite image; renderer must verify a text-only background. */
@@ -176,16 +169,16 @@ export interface TranslationRequest {
 		id: string;
 		type: BlockType;
 		text: string;
-  /** Internal source/placeholder provenance for shared sentence translation.
-   * These fields are stripped before provider dispatch. */
-  sourceText?: string;
-  rawText?: string;
-  protectedLiterals?: PlaceholderEntry[];
-  /** Adjacent parts of this same source sentence, for understanding only. */
-  continuationContext?: { before: string; after: string; identity?: string };
-  /** Internal request parts of one complete source sentence. Display blocks
-   * retain their original identity and geometry after response assembly. */
-  continuationUnit?: { id: string; partIndex: number; parts: number; source: string };
+		/** Internal source/placeholder provenance for shared sentence translation.
+		 * These fields are stripped before provider dispatch. */
+		sourceText?: string;
+		rawText?: string;
+		protectedLiterals?: PlaceholderEntry[];
+		/** Adjacent parts of this same source sentence, for understanding only. */
+		continuationContext?: { before: string; after: string; identity?: string };
+		/** Internal request parts of one complete source sentence. Display blocks
+		 * retain their original identity and geometry after response assembly. */
+		continuationUnit?: { id: string; partIndex: number; parts: number; source: string };
 		/**
 		 * Layout budget: the translation must fit roughly this many
 		 * target-language characters (strict in-place replacement re-requests
@@ -206,8 +199,8 @@ export interface TranslationRequest {
 
 export interface TranslationResponse {
 	translations: TranslatedBlock[];
- /** Internal source-unit reuse; no provider HTTP call was made. */
- cacheOnly?: boolean;
+	/** Internal source-unit reuse; no provider HTTP call was made. */
+	cacheOnly?: boolean;
 	/**
 	 * 5.0: 跨页/跨栏整句未通过校验、改为各栏分开翻译的段落 id。译文可以显示,
 	 * 但不进缓存,下次打开重新尝试整句翻译。
@@ -255,8 +248,8 @@ export interface ProviderSettings {
 	temperature?: number;
 }
 
-export type PaperMirrorErrorCode
-	= 'NO_API_KEY'
+export type PaperMirrorErrorCode =
+	'NO_API_KEY'
 	| 'INVALID_API_KEY'
 	| 'INVALID_MODEL'
 	| 'NETWORK'
@@ -286,7 +279,11 @@ export class PaperMirrorError extends Error {
 	retryable: boolean;
 	rejectedParam?: RejectedParam;
 
-	constructor(code: PaperMirrorErrorCode, message: string, options?: { httpStatus?: number; retryable?: boolean; cause?: unknown; rejectedParam?: RejectedParam }) {
+	constructor(
+		code: PaperMirrorErrorCode,
+		message: string,
+		options?: { httpStatus?: number; retryable?: boolean; cause?: unknown; rejectedParam?: RejectedParam }
+	) {
 		super(message);
 		this.name = 'PaperMirrorError';
 		this.code = code;

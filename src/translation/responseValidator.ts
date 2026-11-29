@@ -91,8 +91,7 @@ export function parsePlainResponse(raw: string, id: string): ValidatedResponse {
 		}
 		throw new PaperMirrorError('BAD_RESPONSE', 'Plain-mode output was a JSON shell without a translation.');
 	}
-	if (text.length <= 48
-		&& /^(?:请\s*(?:提供|输入|给出|粘贴|发送)|(?:please\s+)?(?:provide|send|enter|paste)\s)/i.test(text)) {
+	if (text.length <= 48 && /^(?:请\s*(?:提供|输入|给出|粘贴|发送)|(?:please\s+)?(?:provide|send|enter|paste)\s)/i.test(text)) {
 		throw new PaperMirrorError('BAD_RESPONSE', 'Plain-mode output asked for the source instead of translating.');
 	}
 	return { translations: [{ id, translatedText: text }], missingIds: [], extraIds: [] };
@@ -132,8 +131,7 @@ export function validateResponse(raw: string | unknown, expectedIds: string[], o
 		if (!entry || typeof entry.id !== 'string' || typeof entry.translatedText !== 'string') {
 			continue;
 		}
-		if (options?.rejectDuplicateIds && expected.has(entry.id)
-			&& (counts.get(entry.id) !== 1 || !entry.translatedText.trim())) {
+		if (options?.rejectDuplicateIds && expected.has(entry.id) && (counts.get(entry.id) !== 1 || !entry.translatedText.trim())) {
 			continue;
 		}
 		if (seen.has(entry.id)) {

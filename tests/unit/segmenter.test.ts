@@ -43,31 +43,21 @@ test('trailingContext of empty list is empty', () => {
 // ---- module-aware chunking -------------------------------------------------
 
 test('chunkByModules keeps a heading and its paragraphs in one request', () => {
-	const blocks = [
-		typed('h', 'heading', 40),
-		typed('p1', 'paragraph', 1000),
-		typed('p2', 'paragraph', 1000)
-	];
+	const blocks = [typed('h', 'heading', 40), typed('p1', 'paragraph', 1000), typed('p2', 'paragraph', 1000)];
 	const chunks = chunkByModules(blocks, buildLayoutModules(blocks), 6000);
 	assert.equal(chunks.length, 1);
 	assert.deepEqual(chunks[0]!.map(b => b.id), ['h', 'p1', 'p2']);
 });
 
 test('chunkByModules lets several small modules share one request', () => {
-	const blocks = [
-		typed('h1', 'heading', 20), typed('a', 'paragraph', 500),
-		typed('h2', 'heading', 20), typed('b', 'paragraph', 500)
-	];
+	const blocks = [typed('h1', 'heading', 20), typed('a', 'paragraph', 500), typed('h2', 'heading', 20), typed('b', 'paragraph', 500)];
 	const chunks = chunkByModules(blocks, buildLayoutModules(blocks), 6000);
 	assert.equal(chunks.length, 1);
 	assert.equal(chunks[0]!.length, 4);
 });
 
 test('chunkByModules starts a fresh request when the next module would overflow', () => {
-	const blocks = [
-		typed('h1', 'heading', 20), typed('a', 'paragraph', 3500),
-		typed('h2', 'heading', 20), typed('b', 'paragraph', 3500)
-	];
+	const blocks = [typed('h1', 'heading', 20), typed('a', 'paragraph', 3500), typed('h2', 'heading', 20), typed('b', 'paragraph', 3500)];
 	const chunks = chunkByModules(blocks, buildLayoutModules(blocks), 6000);
 	assert.equal(chunks.length, 2);
 	assert.deepEqual(chunks[0]!.map(b => b.id), ['h1', 'a']);
@@ -75,11 +65,7 @@ test('chunkByModules starts a fresh request when the next module would overflow'
 });
 
 test('chunkByModules splits an oversized module but keeps block order', () => {
-	const blocks = [
-		typed('h', 'heading', 20),
-		typed('p1', 'paragraph', 5000),
-		typed('p2', 'paragraph', 5000)
-	];
+	const blocks = [typed('h', 'heading', 20), typed('p1', 'paragraph', 5000), typed('p2', 'paragraph', 5000)];
 	const chunks = chunkByModules(blocks, buildLayoutModules(blocks), 6000);
 	assert.ok(chunks.length >= 2);
 	assert.deepEqual(chunks.flat().map(b => b.id), ['h', 'p1', 'p2']);
@@ -91,10 +77,7 @@ test('chunkByModules falls back to chunkBlocks when there are no modules', () =>
 });
 
 test('chunkByModules covers every block exactly once', () => {
-	const blocks = [
-		typed('h', 'heading', 20, 0), typed('p1', 'paragraph', 100, 0),
-		typed('p2', 'paragraph', 100, 1), typed('cap', 'caption', 50, 1)
-	];
+	const blocks = [typed('h', 'heading', 20, 0), typed('p1', 'paragraph', 100, 0), typed('p2', 'paragraph', 100, 1), typed('cap', 'caption', 50, 1)];
 	const chunks = chunkByModules(blocks, buildLayoutModules(blocks), 6000);
 	const ids = chunks.flat().map(b => b.id).sort();
 	assert.deepEqual(ids, ['cap', 'h', 'p1', 'p2']);
@@ -187,16 +170,17 @@ test('planChunks never packs table cells into the same request as body prose', (
 	const blocks = [
 		typed('h', 'heading', 20),
 		para('p1', 'short body before the table'),
-		cell('c1', 30, 0, 0), cell('c2', 30, 0, 1),
-		cell('c3', 30, 1, 0), cell('c4', 30, 1, 1),
+		cell('c1', 30, 0, 0),
+		cell('c2', 30, 0, 1),
+		cell('c3', 30, 1, 0),
+		cell('c4', 30, 1, 1),
 		para('p2', 'short body after the table')
 	];
 	const chunks = planChunks(blocks, buildLayoutModules(blocks));
 	// No chunk mixes a cell (has tableRow/tableCol) with a non-cell block.
 	for (const c of chunks) {
 		const cells = c.blocks.filter(b => typeof b.tableRow === 'number').length;
-		assert.ok(cells === 0 || cells === c.blocks.length,
-			`chunk ${c.blocks.map(b => b.id)} mixes cells and body`);
+		assert.ok(cells === 0 || cells === c.blocks.length, `chunk ${c.blocks.map(b => b.id)} mixes cells and body`);
 	}
 	// The four cells share a single request (batched, not one-per-cell).
 	const cellChunk = chunks.find(c => c.blocks.some(b => b.id === 'c1'));
@@ -209,8 +193,14 @@ test('table cells get the table caption as moduleContext (2.5.13)', async () => 
 	const { planChunks } = await import('../../src/translation/segmenter');
 	const { buildLayoutModules } = await import('../../src/reader/layoutModules');
 	const mk = (id: string, type: string, text: string, extra: object = {}): SourceBlock => ({
-		id, pageIndex: 2, order: 0, type: type as SourceBlock['type'], sourceText: text,
-		boundingBox: { x: 0, y: 0, width: 100, height: 10 }, column: 0, ...extra
+		id,
+		pageIndex: 2,
+		order: 0,
+		type: type as SourceBlock['type'],
+		sourceText: text,
+		boundingBox: { x: 0, y: 0, width: 100, height: 10 },
+		column: 0,
+		...extra
 	});
 	const caption = mk('cap', 'table', 'Table 1 The CT image acquisition and reconstruction protocols');
 	const cells = [
@@ -224,8 +214,7 @@ test('table cells get the table caption as moduleContext (2.5.13)', async () => 
 	const chunks = planChunks(blocks, modules, { riskOf: b => b.type === 'table' });
 	const cellChunk = chunks.find(c => c.blocks.some(b => b.id === 'c2'));
 	assert.ok(cellChunk, 'cells are chunked');
-	assert.ok(cellChunk!.moduleContext.includes('CT image acquisition'),
-		`cells must carry the table caption as context, got: "${cellChunk!.moduleContext}"`);
+	assert.ok(cellChunk!.moduleContext.includes('CT image acquisition'), `cells must carry the table caption as context, got: "${cellChunk!.moduleContext}"`);
 	// caption 自己的 slow chunk 不用自己的文本当语境。
 	const capChunk = chunks.find(c => c.blocks.some(b => b.id === 'cap'));
 	assert.equal(capChunk!.moduleContext, '');
@@ -238,9 +227,11 @@ test('planChunks: 阅读序里格与正文交替,同类批次合并 —— 恰 2
 	// 现在正文流 1 批 + 单元格流 1 批。
 	const blocks = [
 		para('p1', 'body paragraph one before the first table'),
-		cell('c1', 20, 0, 0), cell('c2', 20, 0, 1),
+		cell('c1', 20, 0, 0),
+		cell('c2', 20, 0, 1),
 		para('p2', 'body paragraph two between the tables'),
-		cell('c3', 20, 1, 0), cell('c4', 20, 1, 1),
+		cell('c3', 20, 1, 0),
+		cell('c4', 20, 1, 1),
 		para('p3', 'body paragraph three after the tables')
 	];
 	const chunks = planChunks(blocks, buildLayoutModules(blocks));
@@ -270,10 +261,7 @@ test('planChunks: 单元格批块数上限放宽到 MAX_CELLS_PER_REQUEST,正文
 });
 
 test('planChunks: 风险分道后,fast 批同样先正文后单元格,slow 批仍在尾部 (2.7.1)', () => {
-	const blocks = [
-		para('p1', 'body one'), cell('c1', 20, 0, 0), para('big', 'y'.repeat(3000)), cell('c2', 20, 0, 1), para('p2', 'body two')
-	];
+	const blocks = [para('p1', 'body one'), cell('c1', 20, 0, 0), para('big', 'y'.repeat(3000)), cell('c2', 20, 0, 1), para('p2', 'body two')];
 	const chunks = planChunks(blocks, buildLayoutModules(blocks), { riskOf: b => b.id === 'big' });
-	assert.deepEqual(chunks.map(c => `${c.lane}:${c.kind}:${c.blocks.map(b => b.id).join('+')}`),
-		['fast:prose:p1+p2', 'fast:cells:c1+c2', 'slow:prose:big']);
+	assert.deepEqual(chunks.map(c => `${c.lane}:${c.kind}:${c.blocks.map(b => b.id).join('+')}`), ['fast:prose:p1+p2', 'fast:cells:c1+c2', 'slow:prose:big']);
 });

@@ -19,7 +19,8 @@ const timers = new Map<number, () => void>();
 function makeEl(doc: any, width: () => number): any {
 	const el: any = {
 		ownerDocument: doc,
-		className: '', id: '',
+		className: '',
+		id: '',
 		children: [] as any[],
 		_styles: new Map<string, string>(),
 		style: {} as any,
@@ -27,8 +28,13 @@ function makeEl(doc: any, width: () => number): any {
 		getAttribute: () => '',
 		setAttribute: () => {},
 		removeAttribute: () => {},
-		appendChild: (c: any) => { el.children.push(c); return c; },
-		after: (...nodes: any[]) => { el.children.push(...nodes); },
+		appendChild: (c: any) => {
+			el.children.push(c);
+			return c;
+		},
+		after: (...nodes: any[]) => {
+			el.children.push(...nodes);
+		},
 		remove: () => {},
 		addEventListener: () => {},
 		removeEventListener: () => {},
@@ -37,12 +43,20 @@ function makeEl(doc: any, width: () => number): any {
 	};
 	// style: 记录 setProperty 调用次数,用来验证 destroy 后不再改 DOM
 	el.style = new Proxy({
-		setProperty: (k: string, v: string) => { el._styles.set(k, v); el._setPropertyCalls = (el._setPropertyCalls ?? 0) + 1; },
+		setProperty: (k: string, v: string) => {
+			el._styles.set(k, v);
+			el._setPropertyCalls = (el._setPropertyCalls ?? 0) + 1;
+		},
 		getPropertyValue: (k: string) => el._styles.get(k) ?? '',
-		removeProperty: (k: string) => { el._styles.delete(k); }
+		removeProperty: (k: string) => {
+			el._styles.delete(k);
+		}
 	} as any, {
 		get: (t: any, p: string) => (p in t ? t[p] : (el._styles.get(p) ?? '')),
-		set: (_t: any, p: string, v: any) => { el._styles.set(p, String(v)); return true; }
+		set: (_t: any, p: string, v: any) => {
+			el._styles.set(p, String(v));
+			return true;
+		}
 	});
 	return el;
 }
@@ -50,15 +64,23 @@ function makeEl(doc: any, width: () => number): any {
 function setup(containerWidth: () => number) {
 	timers.clear();
 	const doc: any = {
-		getElementById: () => ({ remove: () => {} }),   // 样式已注入,跳过
+		getElementById: () => ({ remove: () => {} }), // 样式已注入,跳过
 		createElementNS: (_ns: string, _tag: string) => makeEl(doc, () => 0),
 		documentElement: { appendChild: () => {} },
 		defaultView: {
-			setTimeout: (fn: () => void) => { const id = timerSeq++; timers.set(id, fn); return id; },
-			clearTimeout: (id: number) => { timers.delete(id); }
+			setTimeout: (fn: () => void) => {
+				const id = timerSeq++;
+				timers.set(id, fn);
+				return id;
+			},
+			clearTimeout: (id: number) => {
+				timers.delete(id);
+			}
 		}
 	};
-	(globalThis as any).clearTimeout = (id: number) => { timers.delete(id); };
+	(globalThis as any).clearTimeout = (id: number) => {
+		timers.delete(id);
+	};
 	const container = makeEl(doc, containerWidth);
 	const browser = makeEl(doc, () => 0);
 	return { doc, container, browser };
@@ -67,7 +89,10 @@ function setup(containerWidth: () => number) {
 /** 跑完当前所有到期定时器一轮(模拟 50ms 过去)。 */
 function tick(): void {
 	const due = [...timers.entries()];
-    for (const [id, fn] of due) { timers.delete(id); fn(); }
+	for (const [id, fn] of due) {
+		timers.delete(id);
+		fn();
+	}
 }
 
 test('容器不可见(宽度 0)时: 重试链始终只有一条, 不随调用次数增殖', () => {
@@ -105,7 +130,7 @@ test('destroy() 之后残留重试不再改动 DOM', () => {
 	split.destroy();
 	const before = (browser as any)._setPropertyCalls ?? 0;
 	// 即使有残链被执行(或 destroy 未能清掉的),也不得再钉死宽度
-	for (const fn of pending) { fn(); }
+	for (const fn of pending) fn();
 	const after = (browser as any)._setPropertyCalls ?? 0;
 	assert.equal(after, before, 'destroy 后不得再对 browser 设置 !important 宽度');
 });

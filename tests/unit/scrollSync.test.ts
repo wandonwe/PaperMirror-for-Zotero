@@ -37,10 +37,7 @@ test('controller does not create an infinite loop', () => {
 
 test('disabled controller propagates nothing', () => {
 	const calls: string[] = [];
-	const controller = createSyncController({
-		scrollPaneToPage: () => calls.push('pane'),
-		navigatePdfToPage: () => calls.push('pdf')
-	});
+	const controller = createSyncController({ scrollPaneToPage: () => calls.push('pane'), navigatePdfToPage: () => calls.push('pdf') });
 	controller.enabled = false;
 	controller.onPdfPageChanged(2);
 	controller.onPaneNavigated(3);

@@ -35,11 +35,7 @@
 
 import type { SourceBlock } from '../types/models';
 import * as logger from '../utils/logger';
-import {
-	groupLineRects,
-	rectToCssBox,
-	type PdfRect
-} from './overlayLayout';
+import { groupLineRects, rectToCssBox, type PdfRect } from './overlayLayout';
 import * as adapter from './zoteroReaderAdapter';
 import type { ReaderLike } from './zoteroReaderAdapter';
 import { overlayGeometry, type OverlayGeometry } from './overlayGeometry';
@@ -121,7 +117,6 @@ export interface OverlayPageData {
 	translations: Map<string, string>;
 }
 
-
 export class PdfOverlay {
 	private reader: ReaderLike;
 	private enabled = false;
@@ -166,12 +161,21 @@ export class PdfOverlay {
 	/** The one consolidated status capsule (shared with the pane). */
 	private readonly statusCapsule: StatusCapsule;
 
-	constructor(reader: ReaderLike, options: { onCancel?: () => void; onRetry?: () => void; onViewPartial?: () => void; onDismiss?: () => void; onRefreshRing?: () => void; onCollapsedChange?: (collapsed: boolean) => void } = {}) {
+	constructor(
+		reader: ReaderLike,
+		options: {
+			onCancel?: () => void;
+			onRetry?: () => void;
+			onViewPartial?: () => void;
+			onDismiss?: () => void;
+			onRefreshRing?: () => void;
+			onCollapsedChange?: (collapsed: boolean) => void;
+		} = {}
+	) {
 		this.reader = reader;
 		this.statusCapsule = new StatusCapsule(
 			() => {
-				const doc = adapter.getPageView(this.reader, adapter.getCurrentPageIndex(this.reader))?.doc
-					?? adapter.getPageView(this.reader, 0)?.doc;
+				const doc = adapter.getPageView(this.reader, adapter.getCurrentPageIndex(this.reader))?.doc ?? adapter.getPageView(this.reader, 0)?.doc;
 				return doc?.body ? { doc, container: doc.body } : null;
 			},
 			options,
@@ -470,8 +474,12 @@ export class PdfOverlay {
 		// Fitting directly in a 90-degree viewport would make paragraph line
 		// boxes tall and narrow while the translated glyphs remained horizontal.
 		Object.assign(layer.style, {
-			width: `${width}px`, height: `${height}px`, right: 'auto', bottom: 'auto',
-			transformOrigin: '0 0', transform: geometry.transform
+			width: `${width}px`,
+			height: `${height}px`,
+			right: 'auto',
+			bottom: 'auto',
+			transformOrigin: '0 0',
+			transform: geometry.transform
 		});
 		this.applyPaperColour(layer, pageIndex);
 		if (!view.div.style.position) {
@@ -490,8 +498,7 @@ export class PdfOverlay {
 			// commit to a page div that is still live, else reschedule onto the
 			// fresh one instead of leaving a layer on a node about to be discarded.
 			const latest = adapter.getPageView(this.reader, pageIndex);
-			if (!latest || latest.div !== view.div || !view.div.isConnected
-				|| this.geometryOf(latest).signature !== signature) {
+			if (!latest || latest.div !== view.div || !view.div.isConnected || this.geometryOf(latest).signature !== signature) {
 				layer.remove();
 				this.drawnSignature.delete(pageIndex);
 				this.scheduleRedraw(pageIndex);

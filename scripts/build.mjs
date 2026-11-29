@@ -12,8 +12,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const addonDir = join(root, 'build', 'addon');
 
-const distributable = (source) => !source.split(/[\\/]/).some(part =>
-	part === '.DS_Store' || part.startsWith('._'));
+const distributable = (source) => !source.split(/[\\/]/).some(part => part === '.DS_Store' || part.startsWith('._'));
 
 export async function buildAddon() {
 	rmSync(join(root, 'build'), { recursive: true, force: true });
@@ -29,9 +28,7 @@ export async function buildAddon() {
 		platform: 'browser',
 		loader: { '.css': 'text', '.svg': 'text' },
 		logLevel: 'info',
-		banner: {
-			js: '/* PaperMirror for Zotero — generated bundle; sources in src/ (AGPL-3.0) */'
-		}
+		banner: { js: '/* PaperMirror for Zotero — generated bundle; sources in src/ (AGPL-3.0) */' }
 	});
 
 	// Preferences pane script (runs in the Zotero preferences window)

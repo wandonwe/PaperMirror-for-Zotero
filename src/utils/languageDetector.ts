@@ -80,9 +80,12 @@ export function defaultTargetFor(source: DetectedLanguage): 'en' | 'zh-CN' {
 
 export function sourceCodeFor(source: DetectedLanguage): string {
 	switch (source) {
-		case 'zh': return 'zh';
-		case 'en': return 'en';
-		default: return 'auto';
+		case 'zh':
+			return 'zh';
+		case 'en':
+			return 'en';
+		default:
+			return 'auto';
 	}
 }
 

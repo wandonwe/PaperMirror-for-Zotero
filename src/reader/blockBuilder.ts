@@ -35,8 +35,8 @@ import {
 } from './paragraphHeuristics';
 
 export interface BuildOptions {
- /** Reuses the page's existing painted-path scan; never guesses from prose gaps. */
- legendSegmentsPdf?: Rect[];
+	/** Reuses the page's existing painted-path scan; never guesses from prose gaps. */
+	legendSegmentsPdf?: Rect[];
 	pageIndex: number;
 	/** Page height in PDF units (used to normalize Y and find header/footer bands). */
 	pageHeight: number;
@@ -159,12 +159,8 @@ export function textForRange(chars: PdfChar[], start: number, end: number): stri
 			// when a Latin letter sits on BOTH sides (so "3-\n5" ranges survive).
 			const prev = parts[parts.length - 1];
 			const beforeHyphen = parts[parts.length - 2];
-			const next = chars
-				.slice(i + 1, Math.min(i + 3, end + 1))
-				.find(c => c && !c.ignorable);
-			if (prev && new RegExp(`^[${LINE_HYPHENS}]$`).test(prev)
-				&& beforeHyphen && /[A-Za-z]$/.test(beforeHyphen)
-				&& next && /[A-Za-z]/.test(next.c)) {
+			const next = chars.slice(i + 1, Math.min(i + 3, end + 1)).find(c => c && !c.ignorable);
+			if (prev && new RegExp(`^[${LINE_HYPHENS}]$`).test(prev) && beforeHyphen && /[A-Za-z]$/.test(beforeHyphen) && next && /[A-Za-z]/.test(next.c)) {
 				parts.pop();
 				continue;
 			}
@@ -190,7 +186,13 @@ export function textForRange(chars: PdfChar[], start: number, end: number): stri
  * column's right margin — such a line wrapped, so the sentence continues.
  * A final merge pass rejoins anything that still came out split mid-sentence.
  */
-export function buildParagraphs(chars: PdfChar[], lines: Line[], pageWidth = 612, pageHeight = 0, obstacles: [number, number, number, number][] = []): Paragraph[] {
+export function buildParagraphs(
+	chars: PdfChar[],
+	lines: Line[],
+	pageWidth = 612,
+	pageHeight = 0,
+	obstacles: [number, number, number, number][] = []
+): Paragraph[] {
 	if (!lines.length) {
 		return [];
 	}
@@ -240,13 +242,7 @@ export function buildParagraphs(chars: PdfChar[], lines: Line[], pageWidth = 612
 		}
 		const text = textForRange(chars, first.start, last.end);
 		if (text.length >= MIN_PARAGRAPH_CHARS) {
-			raw.push({
-				lines: group,
-				text,
-				rect,
-				fontSize: dominantFontSize(group.map(l => l.fontSize)) || first.fontSize,
-				fontName: first.fontName
-			});
+			raw.push({ lines: group, text, rect, fontSize: dominantFontSize(group.map(l => l.fontSize)) || first.fontSize, fontName: first.fontName });
 			rawColumns.push(columns[groupStart] ?? 0);
 		}
 		group = [];
@@ -278,13 +274,11 @@ export function buildParagraphs(chars: PdfChar[], lines: Line[], pageWidth = 612
 			// index: two stacked lines sharing an x-range are one column; lines
 			// in different columns never share an x-range. Trusting the index
 			// fragmented paragraphs into one-line blocks on narrow 2-column pages.
-			newColumn: (next.rect[1] > line.rect[3] + 5 && next.rect[0] > line.rect[0] + 50)
-				|| !linesShareColumn(line.rect as Rect, next.rect as Rect),
+			newColumn: (next.rect[1] > line.rect[3] + 5 && next.rect[0] > line.rect[0] + 50) || !linesShareColumn(line.rect as Rect, next.rect as Rect),
 			indented: next.rect[0] > margins.left + size * 0.8,
 			// 对称跳变 (2.5.13, 与 spanBlockBuilder 同修): 除数取两行字号的较小
 			// 者,否则 12pt 标题接 10pt 正文 = 2/12 = 0.167 永远断不了段。
-			fontJump: line.fontSize > 0 && next.fontSize > 0
-				&& Math.abs(next.fontSize - line.fontSize) / Math.min(line.fontSize, next.fontSize) > 0.2,
+			fontJump: line.fontSize > 0 && next.fontSize > 0 && Math.abs(next.fontSize - line.fontSize) / Math.min(line.fontSize, next.fontSize) > 0.2,
 			listStart: looksLikeListStart(textForRange(chars, next.start, next.end)),
 			// BabelDOC 短行/目录行信号 (来源见 paragraphHeuristics 注释)。
 			shortLine: medianLineWidth > 0
@@ -299,14 +293,16 @@ export function buildParagraphs(chars: PdfChar[], lines: Line[], pageWidth = 612
 	flush();
 
 	// Repair pass: rejoin fragments that ended mid-sentence on the next line.
-	const merged = planMerges(raw.map((p, i) => ({
-		text: p.text,
-		column: rawColumns[i],
-		type: 'paragraph',
-		fontSize: p.fontSize,
-		rect: p.rect as Rect,
-		gapAfter: raw[i + 1] ? p.rect[1] - raw[i + 1]!.rect[3] : undefined
-	})));
+	const merged = planMerges(
+		raw.map((p, i) => ({
+			text: p.text,
+			column: rawColumns[i],
+			type: 'paragraph',
+			fontSize: p.fontSize,
+			rect: p.rect as Rect,
+			gapAfter: raw[i + 1] ? p.rect[1] - raw[i + 1]!.rect[3] : undefined
+		}))
+	);
 	// 边框硬屏障 also vetoes the repair pass: never rejoin across a figure.
 	const groups: number[][] = [];
 	for (const g of merged) {
@@ -445,26 +441,22 @@ export function classifyBlock(p: Paragraph, bodyFontSize: number, pageWidth: num
 	// old size-only rule missed (spec §5). Guarded hard: ≤2 lines, under ~90
 	// chars, and NOT ending like a sentence, so a bold emphasis run inside a
 	// paragraph or a bold author line is not promoted to a heading.
-	const boldHeading = isBoldFontName(p.fontName)
-		&& p.lines.length <= 2
-		&& fontRatio >= 0.98
-		&& text.length < 90
-		&& !endsSentence(text);
-	if (p.lines.length <= 2 && text.length < 160
+	const boldHeading = isBoldFontName(p.fontName) && p.lines.length <= 2 && fontRatio >= 0.98 && text.length < 90 && !endsSentence(text);
+	if (
+		p.lines.length <= 2 && text.length < 160
 		&& (fontRatio >= 1.1
 			|| isSectionNumberHeading(text)
 			|| boldHeading
-			|| /^(abstract|introduction|methods?|materials and methods|results|discussion|conclusions?|acknowledg(e)?ments?|references|摘要|引言|前言|方法|结果|讨论|结论|致谢)\s*$/i.test(text))) {
+			|| /^(abstract|introduction|methods?|materials and methods|results|discussion|conclusions?|acknowledg(e)?ments?|references|摘要|引言|前言|方法|结果|讨论|结论|致谢)\s*$/i
+				.test(text))
+	) {
 		return 'heading';
 	}
 	return 'paragraph';
 }
 
 export function medianFontSize(paragraphs: Paragraph[]): number {
-	const sizes = paragraphs
-		.filter(p => p.text.length > 100 && p.fontSize > 0)
-		.map(p => p.fontSize)
-		.sort((a, b) => a - b);
+	const sizes = paragraphs.filter(p => p.text.length > 100 && p.fontSize > 0).map(p => p.fontSize).sort((a, b) => a - b);
 	if (!sizes.length) {
 		const all = paragraphs.map(p => p.fontSize).filter(s => s > 0).sort((a, b) => a - b);
 		return all.length ? all[Math.floor(all.length / 2)]! : 0;
@@ -485,33 +477,34 @@ export function buildBlocks(chars: PdfChar[], options: BuildOptions): BuildResul
 	const { pageIndex, pageHeight, pageWidth } = options;
 	if (options.legendSegmentsPdf?.length) {
 		const spans = chars.map(c => ({ text: c.c, rect: c.rect as Rect, fontSize: c.fontSize }));
-		const legends = extractLegendItems(spans, { pageIndex, pageWidth, pageHeight,
-			segments: options.legendSegmentsPdf, obstacles: options.imageRectsPdf });
+		const legends = extractLegendItems(spans, { pageIndex, pageWidth, pageHeight, segments: options.legendSegmentsPdf, obstacles: options.imageRectsPdf });
 		if (legends.blocks.length) {
 			const remaining = new Set(legends.rest);
 			const rest = buildBlocks(chars.filter((_, i) => remaining.has(spans[i]!)), { ...options, legendSegmentsPdf: undefined });
-			return { ...rest, blocks: [...rest.blocks, ...legends.blocks],
-				totalParagraphs: rest.totalParagraphs + legends.blocks.length };
+			return { ...rest, blocks: [...rest.blocks, ...legends.blocks], totalParagraphs: rest.totalParagraphs + legends.blocks.length };
 		}
 	}
 	const obstacles = options.imageRectsPdf ?? [];
 	let lines = buildLines(chars);
-	const ruleLines=lines.filter(l=>isDecorativeTextRule(textForRange(chars,l.start,l.end),l.rect,l.fontSize));
-	const ruleRects=ruleLines.map(l=>l.rect);
-	if (ruleLines.length) lines=lines.filter(l=>!ruleLines.includes(l));
-	const captionRegions=imageCaptionRegions(lines.map(l=>({text:textForRange(chars,l.start,l.end),rect:l.rect as Rect,fontSize:l.fontSize})),obstacles);
+	const ruleLines = lines.filter(l => isDecorativeTextRule(textForRange(chars, l.start, l.end), l.rect, l.fontSize));
+	const ruleRects = ruleLines.map(l => l.rect);
+	if (ruleLines.length) lines = lines.filter(l => !ruleLines.includes(l));
+	const captionRegions = imageCaptionRegions(
+		lines.map(l => ({ text: textForRange(chars, l.start, l.end), rect: l.rect as Rect, fontSize: l.fontSize })),
+		obstacles
+	);
 	// 边框硬屏障 rule 1: lines INSIDE a figure are diagram labels ("X-rays",
 	// "Low keV") — they stay on the original page and never enter the
 	// translation flow, where they used to fuse with captions and body text.
 	if (obstacles.length) {
-		lines = lines.filter(l => !insideObstacle(l.rect as Rect, obstacles) || withinCaption(l.rect as Rect,captionRegions));
+		lines = lines.filter(l => !insideObstacle(l.rect as Rect, obstacles) || withinCaption(l.rect as Rect, captionRegions));
 	}
 	// Publisher boilerplate lines ("This copy is for personal use only…",
 	// reprint/download notices) are dropped BY CONTENT before column detection:
 	// on page 1 they sit mid-page across the gutter, where the position-based
 	// furniture filter can't see them, and one such line bridges the columns.
 	lines = lines.filter(l => !isPublisherBoilerplateLine(textForRange(chars, l.start, l.end)));
-	let paragraphs = buildParagraphs(chars, lines, pageWidth, pageHeight, [...obstacles,...ruleRects]);
+	let paragraphs = buildParagraphs(chars, lines, pageWidth, pageHeight, [...obstacles, ...ruleRects]);
 	paragraphs = paragraphs.filter(p => !isHeaderOrFooter(p, pageHeight));
 	paragraphs = orderParagraphs(paragraphs, pageWidth);
 
@@ -527,7 +520,8 @@ export function buildBlocks(chars: PdfChar[], options: BuildOptions): BuildResul
 	// the page with the heading has not been extracted yet (see referenceDetect).
 	const paragraphTexts = paragraphs.flatMap(p => p.lines.map(l => textForRange(chars, l.start, l.end)));
 	let referencesStarted = !!options.referencesAlreadyStarted
-		|| (!paragraphs.some(p => REFERENCES_HEADINGS.test(p.text.trim())) && looksLikeReferenceText(paragraphTexts.join(' ')) && looksLikeReferencePage(paragraphTexts));
+		|| (!paragraphs.some(p => REFERENCES_HEADINGS.test(p.text.trim())) && looksLikeReferenceText(paragraphTexts.join(' ')) &&
+			looksLikeReferencePage(paragraphTexts));
 	const blocks: SourceBlock[] = [];
 	let order = 0;
 	for (const p of paragraphs) {
@@ -576,21 +570,21 @@ export function buildBlocks(chars: PdfChar[], options: BuildOptions): BuildResul
 			sourceText: text,
 			boundingBox: toBoundingBox(p.rect, pageHeight),
 			lineRectsPdf: p.lines.map(line => [...line.rect] as [number, number, number, number]),
-			...(ruleRects.length?{layoutBarriersPdf:ruleRects.map(r=>[...r] as Rect)}:{}),
+			...(ruleRects.length ? { layoutBarriersPdf: ruleRects.map(r => [...r] as Rect) } : {}),
 			fontSize: p.fontSize,
 			column: columnOf(p.rect as Rect, columnBands, pageWidth),
 			isReference,
 			...(preserveReference
 				? { translationMode: 'preserve' as const, preserveReason: 'reference' }
 				: content.decision === 'preserve'
-					? { translationMode: 'preserve' as const, preserveReason: content.reason }
-					: (isIdentifierLabel(text) ? { translationMode: 'translate' as const } : {})),
+				? { translationMode: 'preserve' as const, preserveReason: content.reason }
+				: (isIdentifierLabel(text) ? { translationMode: 'translate' as const } : {})),
 			...(formulaRuns.length ? { formulaRuns } : {}),
 			...(styleRuns.length ? { styleRuns } : {})
 		});
 		order++;
 	}
-	markImageCaptions(blocks,captionRegions);
+	markImageCaptions(blocks, captionRegions);
 	return { blocks, referencesStarted, totalParagraphs: paragraphs.length };
 }
 
@@ -598,11 +592,12 @@ export function buildBlocks(chars: PdfChar[], options: BuildOptions): BuildResul
  * Fallback path: build blocks from plain page text (PDFWorker.getFullText),
  * with no coordinates. Used when getPageData is unavailable.
  */
-export function buildBlocksFromPlainText(pageText: string, pageIndex: number, options?: { includeReferences?: boolean; referencesAlreadyStarted?: boolean }): BuildResult {
-	const rawParagraphs = pageText
-		.split(/\n{2,}|\r\n\r\n/)
-		.flatMap(part => part.split(/\n(?=[A-Z0-9•一-鿿].{0,2})/))
-		.map(s => s.replace(/\s+/g, ' ').trim())
+export function buildBlocksFromPlainText(
+	pageText: string,
+	pageIndex: number,
+	options?: { includeReferences?: boolean; referencesAlreadyStarted?: boolean }
+): BuildResult {
+	const rawParagraphs = pageText.split(/\n{2,}|\r\n\r\n/).flatMap(part => part.split(/\n(?=[A-Z0-9•一-鿿].{0,2})/)).map(s => s.replace(/\s+/g, ' ').trim())
 		.filter(s => s.length >= MIN_PARAGRAPH_CHARS);
 
 	let referencesStarted = !!options?.referencesAlreadyStarted;
@@ -615,14 +610,7 @@ export function buildBlocksFromPlainText(pageText: string, pageIndex: number, op
 		if (referencesStarted && !options?.includeReferences && !REFERENCES_HEADINGS.test(text)) {
 			continue;
 		}
-		blocks.push({
-			id: `page-${pageIndex}-block-${order}`,
-			pageIndex,
-			order,
-			type: 'unknown',
-			sourceText: text,
-			isReference: referencesStarted
-		});
+		blocks.push({ id: `page-${pageIndex}-block-${order}`, pageIndex, order, type: 'unknown', sourceText: text, isReference: referencesStarted });
 		order++;
 	}
 	return { blocks, referencesStarted, totalParagraphs: rawParagraphs.length };

@@ -60,8 +60,7 @@ export class FileJsonlSink implements JsonlSink {
 	 * 磁盘上一个文件都没有。
 	 */
 	async append(line: string): Promise<void> {
-		await IOUtils.write(this.path, this.encoder.encode(line),
-			{ mode: this.started ? 'append' : 'create' });
+		await IOUtils.write(this.path, this.encoder.encode(line), { mode: this.started ? 'append' : 'create' });
 		this.started = true;
 	}
 
@@ -147,10 +146,7 @@ export interface PickerHandle {
  */
 export async function pickSavePath(
 	fileName: string,
-	deps: {
-		createPicker(fileName: string): PickerHandle | null;
-		defaultDir?: string | null;
-	}
+	deps: { createPicker(fileName: string): PickerHandle | null; defaultDir?: string | null }
 ): Promise<SaveTarget> {
 	let picker: PickerHandle | null = null;
 	let reason = 'no picker implementation available';
@@ -171,11 +167,7 @@ export async function pickSavePath(
 	}
 	catch (e) {
 		logger.warn(MODULE, 'file picker failed to open', e);
-		return {
-			kind: 'no-picker',
-			suggestedDir: deps.defaultDir ?? null,
-			reason: e instanceof Error ? e.message : String(e)
-		};
+		return { kind: 'no-picker', suggestedDir: deps.defaultDir ?? null, reason: e instanceof Error ? e.message : String(e) };
 	}
 	// —— 到这里对话框**确实开出来过**。此后无论出什么岔子,都不能再回头问
 	// "无法打开保存对话框" —— 2.8.9 真机上正是这样: 取消之后读路径抛了异常,
@@ -192,9 +184,7 @@ export async function pickSavePath(
 		logger.warn(MODULE, 'file picker returned no usable path', e);
 		return { kind: 'no-path', reason: e instanceof Error ? e.message : String(e) };
 	}
-	return path
-		? { kind: 'picked', path }
-		: { kind: 'no-path', reason: 'the picker reported success but gave no path' };
+	return path ? { kind: 'picked', path } : { kind: 'no-path', reason: 'the picker reported success but gave no path' };
 }
 
 /**
@@ -259,10 +249,15 @@ export function revealFile(path: string, reveal?: (p: string) => void): boolean 
 /** 失败提示里给用户看的阶段名 —— 报错必须说得出卡在哪一步。 */
 export function stageLabel(stage: string): string {
 	switch (stage) {
-		case 'prepare': return '准备';
-		case 'summary': return '写入汇总';
-		case 'write-page': return '写入页面数据';
-		case 'finalize': return '收尾';
-		default: return stage;
+		case 'prepare':
+			return '准备';
+		case 'summary':
+			return '写入汇总';
+		case 'write-page':
+			return '写入页面数据';
+		case 'finalize':
+			return '收尾';
+		default:
+			return stage;
 	}
 }

@@ -114,14 +114,7 @@ export function wrapAt(text: string, size: number, maxWidth: number, measure: Me
  * the wrapped lines fit the height. 与原文字号一致 by construction — shrink
  * only happens when the translation is genuinely longer than the original.
  */
-export function layoutBlock(
-	text: string,
-	boxWidth: number,
-	boxHeight: number,
-	startSize: number,
-	measure: Measure,
-	options?: WrapOptions
-): WrapResult {
+export function layoutBlock(text: string, boxWidth: number, boxHeight: number, startSize: number, measure: Measure, options?: WrapOptions): WrapResult {
 	const minSize = options?.minSize ?? 5;
 	const leading = options?.leading ?? 1.32;
 	const trimmed = text.replace(/\s+/g, ' ').trim();
@@ -131,13 +124,13 @@ export function layoutBlock(
 	let size = Math.max(minSize, startSize);
 	for (;;) {
 		const lines = wrapAt(trimmed, size, boxWidth, measure) ?? [];
-		const ink = lines.map(line => options?.verticalMetrics?.(line, size)
-			?? { ascent: size * 0.86, descent: size * 0.25 });
+		const ink = lines.map(line => options?.verticalMetrics?.(line, size) ?? { ascent: size * 0.86, descent: size * 0.25 });
 		const padding = size * 0.02;
 		const baselineOffsets: number[] = [];
 		for (let i = 0; i < lines.length; i++) {
-			baselineOffsets.push(i === 0 ? ink[i]!.ascent + padding
-				: baselineOffsets[i - 1]! + Math.max(size * leading, ink[i - 1]!.descent + ink[i]!.ascent + padding * 2));
+			baselineOffsets.push(
+				i === 0 ? ink[i]!.ascent + padding : baselineOffsets[i - 1]! + Math.max(size * leading, ink[i - 1]!.descent + ink[i]!.ascent + padding * 2)
+			);
 		}
 		const needed = lines.length ? baselineOffsets.at(-1)! + ink.at(-1)!.descent + padding : 0;
 		if (needed <= boxHeight) {

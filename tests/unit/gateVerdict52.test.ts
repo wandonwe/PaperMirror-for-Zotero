@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { gateVerdict } from '../../scripts/lib/gateVerdict.mjs';
 
 const report = (over: Record<string, unknown> = {}) => ({
-	matrix: { committed: 421, rows: [
-		{ scene: 'f0:p35@1', minimum: 30, committed: 30, fail: false },
-		{ scene: 'f0:p35@0.75', minimum: 30, committed: 26, fail: true }
-	] },
+	matrix: {
+		committed: 421,
+		rows: [{ scene: 'f0:p35@1', minimum: 30, committed: 30, fail: false }, { scene: 'f0:p35@0.75', minimum: 30, committed: 26, fail: true }]
+	},
 	pixels: { clippedPixels: 0, phaseEffective: 21, pagesRendered: 21 },
 	suite: { checks: 22, failed: [{ name: 'checkRealTranslations', error: 'Error: regressed' }] },
 	...over
@@ -38,9 +38,14 @@ test('gate verdict: allowlist entries need the right scope and an unexpired date
 });
 
 test('gate verdict: duplicate scene names, missing pixels and phases fail', () => {
-	const dup = report({ matrix: { committed: 421, rows: [{ scene: 'p40@1', minimum: 1, committed: 1, fail: false }, { scene: 'p40@1', minimum: 1, committed: 1, fail: false }] } });
+	const dup = report({
+		matrix: { committed: 421, rows: [{ scene: 'p40@1', minimum: 1, committed: 1, fail: false }, { scene: 'p40@1', minimum: 1, committed: 1, fail: false }] }
+	});
 	assert.match(gateVerdict(dup, base).failures.join(), /duplicate scene names: p40@1/);
 	assert.match(gateVerdict(report({ pixels: { clippedPixels: 2, phaseEffective: 21, pagesRendered: 21 } }), base).failures.join(), /clipped pixels 2 > 0/);
-	assert.match(gateVerdict(report({ pixels: { clippedPixels: 0, phaseEffective: 3, pagesRendered: 21 } }), base).failures.join(), /phases moved the raster on 3 of 21/);
+	assert.match(
+		gateVerdict(report({ pixels: { clippedPixels: 0, phaseEffective: 3, pagesRendered: 21 } }), base).failures.join(),
+		/phases moved the raster on 3 of 21/
+	);
 	assert.match(gateVerdict(report({ matrix: { committed: 400, rows: [] } }), base).failures.join(), /committed 400 < 417/);
 });

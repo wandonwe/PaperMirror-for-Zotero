@@ -50,8 +50,7 @@ export interface CandidateInput extends RenderWindow {
  */
 export function orderRenderCandidates(input: CandidateInput): number[] {
 	const { current, first, last, buffer } = input;
-	const byDistance = (a: number, b: number): number =>
-		Math.abs(a - current) - Math.abs(b - current) || a - b;
+	const byDistance = (a: number, b: number): number => Math.abs(a - current) - Math.abs(b - current) || a - b;
 	const visible: number[] = [];
 	const prefetch: number[] = [];
 	for (let page = Math.max(0, first - buffer); page <= last + buffer; page++) {
@@ -66,12 +65,7 @@ export function orderRenderCandidates(input: CandidateInput): number[] {
 }
 
 /** 在飞的这一页是否已经远到该取消了 —— 纯函数。 */
-export function shouldAbortInFlight(input: {
-	page: number;
-	first: number;
-	last: number;
-	keep?: number;
-}): boolean {
+export function shouldAbortInFlight(input: { page: number; first: number; last: number; keep?: number }): boolean {
 	const keep = input.keep ?? KEEP_PAGES;
 	return input.page < input.first - keep || input.page > input.last + keep;
 }
@@ -155,10 +149,7 @@ export class RenderPump {
 				if (!win) {
 					break;
 				}
-				const target = orderRenderCandidates({
-					...win,
-					needs: page => this.deps.needsRender(page)
-				})[0];
+				const target = orderRenderCandidates({ ...win, needs: page => this.deps.needsRender(page) })[0];
 				if (target === undefined) {
 					// 剩下的只是在等退避 —— 过一会儿再来,不空转。
 					if (this.deps.anyWaiting()) {

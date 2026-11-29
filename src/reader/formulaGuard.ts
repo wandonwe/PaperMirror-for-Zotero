@@ -29,9 +29,33 @@ export function isFormulaRun(run: string): boolean {
 	// A comparison sign does not make the surrounding sentence a formula.
 	// Explicit LaTeX is handled separately; heuristic matches must contain
 	// variables, operators and units, not natural-language instructions.
-	const mathWords = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'exp', 'lim', 'max', 'min', 'det', 'mod', 'sqrt', 'mmHg', 'mol', 'mmol', 'cm', 'mm', 'mL', 'ml', 'kg', 'mg', 'ms']);
-	if (/[一-鿿]/.test(trimmed) || (trimmed.match(/[A-Za-z]+/g) ?? []).some(word =>
-		/[a-z]{3}/.test(word) && !mathWords.has(word))) {
+	const mathWords = new Set([
+		'sin',
+		'cos',
+		'tan',
+		'cot',
+		'sec',
+		'csc',
+		'log',
+		'exp',
+		'lim',
+		'max',
+		'min',
+		'det',
+		'mod',
+		'sqrt',
+		'mmHg',
+		'mol',
+		'mmol',
+		'cm',
+		'mm',
+		'mL',
+		'ml',
+		'kg',
+		'mg',
+		'ms'
+	]);
+	if (/[一-鿿]/.test(trimmed) || (trimmed.match(/[A-Za-z]+/g) ?? []).some(word => /[a-z]{3}/.test(word) && !mathWords.has(word))) {
 		return false;
 	}
 	if (MATH_SYMBOLS.test(trimmed)) {
@@ -47,11 +71,7 @@ export function isFormulaRun(run: string): boolean {
  * Explicitly delimited math (LaTeX $...$, \(...\), \[...\]) is ALWAYS
  * protected — the delimiters are an unambiguous author signal.
  */
-const DELIMITED_PATTERNS: RegExp[] = [
-	/\$[^$]{1,200}\$/g,
-	/\\\((?:[^\\]|\\[^)]){1,200}\\\)/g,
-	/\\\[(?:[^\\]|\\[^\]]){1,200}\\\]/g
-];
+const DELIMITED_PATTERNS: RegExp[] = [/\$[^$]{1,200}\$/g, /\\\((?:[^\\]|\\[^)]){1,200}\\\)/g, /\\\[(?:[^\\]|\\[^\]]){1,200}\\\]/g];
 
 /**
  * 引用标记与统计量保护 (参照 retain-pdf 的类型化占位符思路): these runs must
@@ -202,8 +222,7 @@ export function protectFormulas(text: string, extraLiterals: string[] = []): Pro
 			// inside a grouped/locale number, leave it inline rather than issue
 			// a token for only part of the value (e.g. x≈1,234.5).
 			const before = whole.slice(0, offset), after = whole.slice(offset + match.length);
-			const splitNumber = (/^\d/.test(match) && /\d[.,]?$/.test(before))
-				|| (/\d$/.test(match) && /^(?:[.,]\d|\d)/.test(after));
+			const splitNumber = (/^\d/.test(match) && /\d[.,]?$/.test(before)) || (/\d$/.test(match) && /^(?:[.,]\d|\d)/.test(after));
 			if (splitNumber || !isFormulaRun(match)) {
 				return match;
 			}
@@ -278,9 +297,19 @@ export function stripProtectable(text: string): string {
  * 依赖其内部分段计划的项目跳过。
  */
 const FORMULA_RISK_TRIGGER_PHRASES = [
-	'abbreviated as', 'defined as', 'denoted as', 'is defined as', 'can be defined as',
-	'where ', 'represented by', 'expressed as', 'written as', 'calculated as',
-	'corresponds to', 'refers to', 'stands for'
+	'abbreviated as',
+	'defined as',
+	'denoted as',
+	'is defined as',
+	'can be defined as',
+	'where ',
+	'represented by',
+	'expressed as',
+	'written as',
+	'calculated as',
+	'corresponds to',
+	'refers to',
+	'stands for'
 ];
 
 export function formulaRiskScore(maskedText: string, placeholderCount: number): number {
@@ -343,19 +372,17 @@ export interface PlaceholderReport {
  */
 export function verifyPlaceholders(text: string, placeholders: PlaceholderEntry[]): PlaceholderReport {
 	text = normalizePlaceholderVariants(text, placeholders);
-	const missing = placeholders
-		.filter((p) => {
-			if (text.includes(p.token)) {
-				return false;
-			}
-			// Same (?![\d.]) boundary as restore: "PM1" present must not be
-			// satisfied by "PM10" (审核 P1),也不得被正文里的真实文本 "PM2.5"
-			// 满足 (P3, 2.0.10 — 环境/医学论文常见字面量: 旧边界 (?!\d) 不挡
-			// 小数点,⟦PM2⟧ 真丢失时被 "PM2.5" 误判为在场,重试被抑制)。
-			const bare = p.token.replace(PLACEHOLDER_PREFIX, 'PM').replace(PLACEHOLDER_SUFFIX, '');
-			return !new RegExp(`${bare}(?![\\d.])`).test(text);
-		})
-		.map(p => p.token);
+	const missing = placeholders.filter((p) => {
+		if (text.includes(p.token)) {
+			return false;
+		}
+		// Same (?![\d.]) boundary as restore: "PM1" present must not be
+		// satisfied by "PM10" (审核 P1),也不得被正文里的真实文本 "PM2.5"
+		// 满足 (P3, 2.0.10 — 环境/医学论文常见字面量: 旧边界 (?!\d) 不挡
+		// 小数点,⟦PM2⟧ 真丢失时被 "PM2.5" 误判为在场,重试被抑制)。
+		const bare = p.token.replace(PLACEHOLDER_PREFIX, 'PM').replace(PLACEHOLDER_SUFFIX, '');
+		return !new RegExp(`${bare}(?![\\d.])`).test(text);
+	}).map(p => p.token);
 	const issued = new Set(placeholders.map(p => p.token));
 	const unexpected = [...new Set((text.match(TOKEN_RE) ?? []).filter(t => !issued.has(t)))];
 	return { ok: !missing.length && !unexpected.length, missing, unexpected };

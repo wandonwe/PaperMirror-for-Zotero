@@ -15,11 +15,7 @@ export class LruCache<V> {
 	/** 当前权重总量(不计权时等于条数)。 */
 	private total = 0;
 
-	constructor(
-		private readonly capacity: number,
-		private readonly onEvict?: (key: string, value: V) => void,
-		private readonly weigh?: (value: V) => number
-	) {}
+	constructor(private readonly capacity: number, private readonly onEvict?: (key: string, value: V) => void, private readonly weigh?: (value: V) => number) {}
 
 	private weightOf(value: V): number {
 		if (!this.weigh) {

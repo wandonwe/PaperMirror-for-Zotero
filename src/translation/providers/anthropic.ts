@@ -37,11 +37,7 @@ const BETWEEN_TOOLS_MODEL = /^claude-sonnet-5-(?:[5-9]|[1-9]\d)(?:$|-)/;
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 
 function headers(settings: ProviderSettings): Record<string, string> {
-	return {
-		'Content-Type': 'application/json',
-		'x-api-key': settings.apiKey,
-		'anthropic-version': API_VERSION
-	};
+	return { 'Content-Type': 'application/json', 'x-api-key': settings.apiKey, 'anthropic-version': API_VERSION };
 }
 
 function messagesURL(settings: ProviderSettings): string {
@@ -55,9 +51,7 @@ function messagesURL(settings: ProviderSettings): string {
 
 /** Model-specific thinking controls: adaptive for current Claude, budget for older models. */
 export function advancedBody(settings: ProviderSettings, defaultMax: number): Record<string, unknown> {
-	const maxTokens = settings.maxOutputTokens && settings.maxOutputTokens > 0
-		? Math.floor(settings.maxOutputTokens)
-		: defaultMax;
+	const maxTokens = settings.maxOutputTokens && settings.maxOutputTokens > 0 ? Math.floor(settings.maxOutputTokens) : defaultMax;
 	const out: Record<string, unknown> = { max_tokens: maxTokens };
 	const model = (settings.model || DEFAULT_MODEL).trim();
 	if (ADAPTIVE_MODEL.test(model)) {
@@ -99,9 +93,7 @@ export function advancedBody(settings: ProviderSettings, defaultMax: number): Re
 	else {
 		// 温度默认 0 — deterministic output suits translation (thinking mode
 		// forbids a custom temperature, hence the else branch).
-		out.temperature = typeof settings.temperature === 'number' && Number.isFinite(settings.temperature)
-			? settings.temperature
-			: 0;
+		out.temperature = typeof settings.temperature === 'number' && Number.isFinite(settings.temperature) ? settings.temperature : 0;
 	}
 	return out;
 }
@@ -135,7 +127,7 @@ export const anthropicProvider: TranslationProvider = {
 				headers: headers(settings),
 				body: {
 					model: settings.model || DEFAULT_MODEL,
-					...advancedBody({...settings,maxOutputTokens:256,reasoning:'disabled'},256),
+					...advancedBody({ ...settings, maxOutputTokens: 256, reasoning: 'disabled' }, 256),
 					messages: [{ role: 'user', content: 'Reply with the single word: ok' }]
 				},
 				timeoutMs: Math.min(settings.timeoutMs, 30000)
@@ -173,20 +165,14 @@ export const anthropicProvider: TranslationProvider = {
 		const text = extractText(json);
 		const { translations } = request.plain
 			? parsePlainResponse(text, request.blocks[0]!.id)
-			: validateResponse(text, request.blocks.map(b => b.id), {
-				rejectDuplicateIds: request.blocks.some(b => b.continuationUnit)
-			});
+			: validateResponse(text, request.blocks.map(b => b.id), { rejectDuplicateIds: request.blocks.some(b => b.continuationUnit) });
 		return usage ? { translations, usage } : { translations };
 	},
 
 	async complete(prompt: string, settings: ProviderSettings, options: TranslateOptions): Promise<string> {
 		const { json } = await requestJSON(messagesURL(settings), {
 			headers: headers(settings),
-			body: {
-				model: settings.model || DEFAULT_MODEL,
-				...advancedBody(settings, 4096),
-				messages: [{ role: 'user', content: prompt }]
-			},
+			body: { model: settings.model || DEFAULT_MODEL, ...advancedBody(settings, 4096), messages: [{ role: 'user', content: prompt }] },
 			timeoutMs: settings.timeoutMs,
 			signal: options.signal
 		});

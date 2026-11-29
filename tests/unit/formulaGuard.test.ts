@@ -74,9 +74,7 @@ test('verifyPlaceholders flags lost and invented tokens, accepts bare form', () 
 });
 
 test('user do-not-translate literals are masked via extraLiterals', () => {
-	const { text, placeholders } = protectFormulas(
-		'The RetainNet model outperforms baselines.', ['RetainNet']
-	);
+	const { text, placeholders } = protectFormulas('The RetainNet model outperforms baselines.', ['RetainNet']);
 	assert.ok(!text.includes('RetainNet'));
 	const restored = restoreFormulas(text.replace('The', '该').replace('model outperforms baselines.', '模型优于基线。'), placeholders);
 	assert.ok(restored.includes('RetainNet'));
@@ -92,10 +90,7 @@ test('bare-token fallback respects digit boundaries (PM1 vs PM10)', () => {
 	const { placeholders } = protectFormulas(source);
 	assert.equal(placeholders.length, 11);
 	// Translation kept every bracket token EXCEPT PM1, and PM10 came back BARE.
-	const translated = '结果 ' + placeholders
-		.filter((_, i) => i !== 1)
-		.map((p, idx) => (idx === placeholders.length - 2 ? 'PM10' : p.token))
-		.join(' 与 ');
+	const translated = '结果 ' + placeholders.filter((_, i) => i !== 1).map((p, idx) => (idx === placeholders.length - 2 ? 'PM10' : p.token)).join(' 与 ');
 	const report = verifyPlaceholders(translated, placeholders);
 	assert.ok(report.missing.includes('⟦PM1⟧'), 'PM1 truly missing — PM10 must not satisfy it');
 	assert.ok(!report.missing.includes('⟦PM10⟧'), 'bare PM10 counts as present');
@@ -145,7 +140,6 @@ test('variant normalization is conservative: unissued numbers and duplicates lef
 	assert.ok(dup.includes('[PM0]'), 'duplicate variant left as visible residue');
 });
 
-
 test('round-bracket numeric citations masked; overlapping neighbours block expansion (1.1.4)', async () => {
 	const src = 'Outcomes occur in cardiomyopathies (2–4) and heart failure (1,5–7). See Smith et al. here.';
 	const { text, placeholders } = protectFormulas(src);
@@ -154,10 +148,7 @@ test('round-bracket numeric citations masked; overlapping neighbours block expan
 	assert.equal(restoreFormulas(text, placeholders), src);
 	const { computeExpansionAllowance } = await import('../../src/ui/strictPageReplacement');
 	// 邻居与本块已有 4px 重叠(drop cap 常态)→ 向下扩张必须为 0,不得穿过。
-	const grow = computeExpansionAllowance(
-		{ left: 50, top: 100, width: 200, height: 20 },
-		[{ left: 50, top: 116, width: 200, height: 300 }],
-		600, 800, 40);
+	const grow = computeExpansionAllowance({ left: 50, top: 100, width: 200, height: 20 }, [{ left: 50, top: 116, width: 200, height: 300 }], 600, 800, 40);
 	assert.equal(grow.down, 0, JSON.stringify(grow));
 });
 
@@ -165,15 +156,11 @@ test('round-bracket numeric citations masked; overlapping neighbours block expan
 
 test('正文 "PM2.5" 不得满足 ⟦PM2⟧ 的裸形态: 丢失照实报告,restore 不撕正文', async () => {
 	const { verifyPlaceholders, restoreFormulas } = await import('../../src/reader/formulaGuard');
-	const placeholders = [
-		{ token: '⟦PM1⟧', original: '$x^2$' },
-		{ token: '⟦PM2⟧', original: '$\\beta_1$' }
-	];
+	const placeholders = [{ token: '⟦PM1⟧', original: '$x^2$' }, { token: '⟦PM2⟧', original: '$\\beta_1$' }];
 	// 模型把 ⟦PM2⟧ 弄丢了,但译文正文里有环境学常见字面量 "PM2.5"。
 	const text = '空气中 PM2.5 浓度与 ⟦PM1⟧ 相关。';
 	const verdict = verifyPlaceholders(text, placeholders as never);
-	assert.ok(verdict.missing.includes('⟦PM2⟧'),
-		'旧边界 (?!\\d) 不挡小数点 → "PM2.5" 误判 ⟦PM2⟧ 在场,重试被抑制');
+	assert.ok(verdict.missing.includes('⟦PM2⟧'), '旧边界 (?!\\d) 不挡小数点 → "PM2.5" 误判 ⟦PM2⟧ 在场,重试被抑制');
 	// restore 的裸回退不得把 "PM2.5" 的 "PM2" 前缀换成公式原文。
 	const restored = restoreFormulas(text, placeholders as never);
 	assert.ok(restored.includes('PM2.5'), `正文 PM2.5 必须原样存活,实际: ${restored}`);

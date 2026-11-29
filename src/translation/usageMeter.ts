@@ -39,11 +39,7 @@ export function parseUsage(json: unknown): TokenUsage | undefined {
 		const completion = num(usage.completion_tokens);
 		if (prompt !== undefined || completion !== undefined) {
 			const details = usage.prompt_tokens_details as Record<string, unknown> | undefined;
-			return {
-				inputTokens: prompt ?? 0,
-				outputTokens: completion ?? 0,
-				cachedInputTokens: num(details?.cached_tokens) ?? 0
-			};
+			return { inputTokens: prompt ?? 0, outputTokens: completion ?? 0, cachedInputTokens: num(details?.cached_tokens) ?? 0 };
 		}
 		// Anthropic
 		const input = num(usage.input_tokens);
@@ -51,11 +47,7 @@ export function parseUsage(json: unknown): TokenUsage | undefined {
 		if (input !== undefined || output !== undefined) {
 			const cacheRead = num(usage.cache_read_input_tokens) ?? 0;
 			const cacheCreate = num(usage.cache_creation_input_tokens) ?? 0;
-			return {
-				inputTokens: (input ?? 0) + cacheRead + cacheCreate,
-				outputTokens: output ?? 0,
-				cachedInputTokens: cacheRead
-			};
+			return { inputTokens: (input ?? 0) + cacheRead + cacheCreate, outputTokens: output ?? 0, cachedInputTokens: cacheRead };
 		}
 	}
 	// Gemini
@@ -64,11 +56,7 @@ export function parseUsage(json: unknown): TokenUsage | undefined {
 		const prompt = num(meta.promptTokenCount);
 		const candidates = num(meta.candidatesTokenCount);
 		if (prompt !== undefined || candidates !== undefined) {
-			return {
-				inputTokens: prompt ?? 0,
-				outputTokens: candidates ?? 0,
-				cachedInputTokens: num(meta.cachedContentTokenCount) ?? 0
-			};
+			return { inputTokens: prompt ?? 0, outputTokens: candidates ?? 0, cachedInputTokens: num(meta.cachedContentTokenCount) ?? 0 };
 		}
 	}
 	return undefined;

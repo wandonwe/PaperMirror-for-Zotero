@@ -47,10 +47,7 @@ test('二分定位与逐页扫描逐个位置一致 —— 混合纸张、横向
 	const total = MIXED.at(-1)!.top + MIXED.at(-1)!.height + 40;
 	for (const viewport of [200, 600, 900, 1600]) {
 		for (let top = -50; top <= total; top += 13) {
-			assert.deepEqual(
-				index.rangeFor(top, top + viewport),
-				scanRange(MIXED, top, top + viewport),
-				`viewport=${viewport} top=${top}`);
+			assert.deepEqual(index.rangeFor(top, top + viewport), scanRange(MIXED, top, top + viewport), `viewport=${viewport} top=${top}`);
 		}
 	}
 });
@@ -72,7 +69,7 @@ test('边界: 视口刚好贴着页缝、零高视口、整篇之外 (2.8.0 第�
 test('还没排版的槽报 0 时,顶边仍然非递减(二分不塌) (2.8.0 第二批)', () => {
 	const index = PageOffsetIndex.fromBoxes([
 		{ top: 12, height: 100 },
-		{ top: 0, height: 0 },     // 尚未排版
+		{ top: 0, height: 0 }, // 尚未排版
 		{ top: 0, height: 0 },
 		{ top: 400, height: 100 }
 	]);
@@ -103,8 +100,7 @@ test('500 页: 建索引读一次几何,之后滚动定位零读取 (2.8.0 第�
 			const range = index.rangeFor(top, top + 900);
 			assert.deepEqual(range, scanRange(boxes, top, top + 900), `${count} 页 top=${top}`);
 		}
-		assert.equal(reads, before,
-			`${count} 页: 滚动定位期间不得再读几何 —— 老实现在这里读了 ${count} 次/帧`);
+		assert.equal(reads, before, `${count} 页: 滚动定位期间不得再读几何 —— 老实现在这里读了 ${count} 次/帧`);
 	}
 });
 
@@ -141,30 +137,22 @@ test('索引缓存: 滚动只用不建,几何变了才重建 —— 500 页零�
 
 test('面板经索引定位,回收只看已挂载集合 (结构性回归闸, 2.8.0 第二批)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/ui/translationPane.ts'), 'utf8');
-	const visible = src.slice(src.indexOf('private visibleRange(buffer: number)'),
-		src.indexOf('private scheduleEnsure('));
-	assert.ok(/index\.rangeFor\(top, top \+ this\.scroll\.clientHeight\)/.test(visible),
-		'visibleRange 必须走二分索引');
-	assert.ok(/this\.pageIndex\.get\(this\.slots\.length,/.test(src),
-		'索引必须经 CachedPageIndex 拿 —— 缓存不在,滚动就退回每帧重建');
-	assert.ok(!/for \(let i = 0; i < this\.slots\.length; i\+\+\)/.test(visible),
-		'visibleRange 里不得再有逐页扫描');
+	const visible = src.slice(src.indexOf('private visibleRange(buffer: number)'), src.indexOf('private scheduleEnsure('));
+	assert.ok(/index\.rangeFor\(top, top \+ this\.scroll\.clientHeight\)/.test(visible), 'visibleRange 必须走二分索引');
+	assert.ok(/this\.pageIndex\.get\(this\.slots\.length,/.test(src), '索引必须经 CachedPageIndex 拿 —— 缓存不在,滚动就退回每帧重建');
+	assert.ok(!/for \(let i = 0; i < this\.slots\.length; i\+\+\)/.test(visible), 'visibleRange 里不得再有逐页扫描');
 	assert.ok(!/offsetTop/.test(visible), 'visibleRange 里不得再读 offsetTop');
 
 	const release = src.slice(src.indexOf('private releaseFarSlots('), src.indexOf('setCurrentPage(pageIndex: number)'));
-	assert.ok(/for \(const i of this\.mounted\)/.test(release),
-		'releaseFarSlots 只遍历已挂载页');
-	assert.ok(!/for \(let i = 0; i < this\.slots\.length; i\+\+\)/.test(release),
-		'releaseFarSlots 里不得再遍历全篇');
-	assert.ok(release.indexOf('const release: number[] = []') < release.indexOf('replaceChildren'),
-		'先集中收集,再集中改 DOM —— 读写不交错');
+	assert.ok(/for \(const i of this\.mounted\)/.test(release), 'releaseFarSlots 只遍历已挂载页');
+	assert.ok(!/for \(let i = 0; i < this\.slots\.length; i\+\+\)/.test(release), 'releaseFarSlots 里不得再遍历全篇');
+	assert.ok(release.indexOf('const release: number[] = []') < release.indexOf('replaceChildren'), '先集中收集,再集中改 DOM —— 读写不交错');
 	assert.ok(/this\.mounted\.delete\(i\);/.test(release), '回收后要从集合里去掉');
 	// 集合不被填充 = 什么都不会被回收 = 画布永不释放。回收既然只看这个集合,
 	// 填充点就必须钉住。
 	const commit = src.slice(src.indexOf('private commitRender('), src.indexOf('private releaseFarSlots('));
 	assert.ok(/this\.mounted\.add\(page\);/.test(commit), '渲染落地时必须登记进已挂载集合');
-	assert.ok(commit.indexOf('if (result !== false)') < commit.indexOf('this.mounted.add(page)'),
-		'只有真的画上了内容才登记');
+	assert.ok(commit.indexOf('if (result !== false)') < commit.indexOf('this.mounted.add(page)'), '只有真的画上了内容才登记');
 	for (const reset of ['private relayoutSlots(', 'private initPageList(']) {
 		const body = src.slice(src.indexOf(reset), src.indexOf(reset) + 2200);
 		assert.ok(/this\.mounted\.clear\(\);/.test(body), `${reset} 重排后必须清空已挂载集合`);
@@ -173,6 +161,5 @@ test('面板经索引定位,回收只看已挂载集合 (结构性回归闸, 2.8
 	// 几何变了必须作废索引;滚动不该作废。
 	const relayout = src.slice(src.indexOf('private relayoutSlots('), src.indexOf('setDocumentPages('));
 	assert.ok(/this\.invalidatePageIndex\(\);/.test(relayout), '重排后索引必须作废');
-	assert.ok(!/invalidatePageIndex/.test(src.slice(src.indexOf('private scheduleEnsure('),
-		src.indexOf('private renderSlot('))), '滚动路径不该作废索引');
+	assert.ok(!/invalidatePageIndex/.test(src.slice(src.indexOf('private scheduleEnsure('), src.indexOf('private renderSlot('))), '滚动路径不该作废索引');
 });

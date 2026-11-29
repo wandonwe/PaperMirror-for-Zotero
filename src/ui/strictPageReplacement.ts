@@ -35,16 +35,21 @@ import { type Rect } from '../reader/paragraphHeuristics';
 import * as logger from '../utils/logger';
 import { detectTableRegions } from '../reader/tableGuard';
 import { buildTableModel, buildTextTableModel, cellPreserveEvidence, type CellMember } from '../reader/tableStructure';
-import { auditPlacedBoxes, violationStillPresent, boxNewlyViolates, planOverlapClips, imageSafeBox, imageSafeRegions, sourceFlowRegions, sourcePlacementFlow, flowText, type AuditBox, type AuditObstacles } from './layoutSafety';
-import { parseStyledSegments } from '../reader/styleRuns';
 import {
-	inkFor,
-	localPaper,
-	pixelBox,
-	rectToPixels,
-	samplePaper,
-	type PixelBox
-} from './translatedPageView';
+	auditPlacedBoxes,
+	violationStillPresent,
+	boxNewlyViolates,
+	planOverlapClips,
+	imageSafeBox,
+	imageSafeRegions,
+	sourceFlowRegions,
+	sourcePlacementFlow,
+	flowText,
+	type AuditBox,
+	type AuditObstacles
+} from './layoutSafety';
+import { parseStyledSegments } from '../reader/styleRuns';
+import { inkFor, localPaper, pixelBox, rectToPixels, samplePaper, type PixelBox } from './translatedPageView';
 import { bodyAnchorPt, parseFactor } from './pageLayout';
 import { getPref } from '../utils/prefs';
 
@@ -62,62 +67,104 @@ function bitmapScaleFor(widthPx: number, heightPx: number): number {
 /** A bounded binary-ink guard seeded by a proven painted marker segment.
  * No colour meaning is inferred. Unknown/connected/edge-clipped evidence
  * remains original; the source bitmap is never edited or repainted. */
-export function legendMarkerInkBounds(data: ArrayLike<number>, width: number, height: number,
- segment: [number,number,number,number], paper: readonly [number,number,number]): PixelBox | null {
- if(!Number.isInteger(width)||!Number.isInteger(height)||width<3||height<3||width*height>16384
-  ||data.length<width*height*4||!segment.every(Number.isFinite)||!paper.every(Number.isFinite))return null;
- const [ax,ay,bx,by]=segment,dx=bx-ax,dy=by-ay,length=dx*dx+dy*dy;if(!(length>0))return null;
- const ink=(i:number):boolean=>Math.max(Math.abs((data[i*4]??255)-paper[0]),Math.abs((data[i*4+1]??255)-paper[1]),Math.abs((data[i*4+2]??255)-paper[2]))>8;
- const seen=new Uint8Array(width*height),queue:number[]=[];
- for(let y=0;y<height;y++)for(let x=0;x<width;x++) {
-  const t=Math.max(0,Math.min(1,((x+.5-ax)*dx+(y+.5-ay)*dy)/length));
-  if((x+.5-ax-t*dx)**2+(y+.5-ay-t*dy)**2<=1.25**2&&ink(y*width+x)){const i=y*width+x;seen[i]=1;queue.push(i);}
- }
- if(!queue.length)return null;
- let left=width,top=height,right=0,bottom=0;
- for(let at=0;at<queue.length;at++) {
-  const i=queue[at]!,x=i%width,y=Math.floor(i/width);
-  if(x===0||y===0||x===width-1||y===height-1)return null;
-  left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x+1);bottom=Math.max(bottom,y+1);
-  for(let yy=y-1;yy<=y+1;yy++)for(let xx=x-1;xx<=x+1;xx++){const next=yy*width+xx;if(!seen[next]&&ink(next)){seen[next]=1;queue.push(next);}}
- }
- return {left,top,width:right-left,height:bottom-top};
+export function legendMarkerInkBounds(
+	data: ArrayLike<number>,
+	width: number,
+	height: number,
+	segment: [number, number, number, number],
+	paper: readonly [number, number, number]
+): PixelBox | null {
+	if (
+		!Number.isInteger(width) || !Number.isInteger(height) || width < 3 || height < 3 || width * height > 16384
+		|| data.length < width * height * 4 || !segment.every(Number.isFinite) || !paper.every(Number.isFinite)
+	) return null;
+	const [ax, ay, bx, by] = segment, dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
+	if (!(length > 0)) return null;
+	const ink = (i: number): boolean =>
+		Math.max(Math.abs((data[i * 4] ?? 255) - paper[0]), Math.abs((data[i * 4 + 1] ?? 255) - paper[1]), Math.abs((data[i * 4 + 2] ?? 255) - paper[2])) > 8;
+	const seen = new Uint8Array(width * height), queue: number[] = [];
+	for (let y = 0; y < height; y++) {
+		for (let x = 0; x < width; x++) {
+			const t = Math.max(0, Math.min(1, ((x + .5 - ax) * dx + (y + .5 - ay) * dy) / length));
+			if ((x + .5 - ax - t * dx) ** 2 + (y + .5 - ay - t * dy) ** 2 <= 1.25 ** 2 && ink(y * width + x)) {
+				const i = y * width + x;
+				seen[i] = 1;
+				queue.push(i);
+			}
+		}
+	}
+	if (!queue.length) return null;
+	let left = width, top = height, right = 0, bottom = 0;
+	for (let at = 0; at < queue.length; at++) {
+		const i = queue[at]!, x = i % width, y = Math.floor(i / width);
+		if (x === 0 || y === 0 || x === width - 1 || y === height - 1) return null;
+		left = Math.min(left, x);
+		top = Math.min(top, y);
+		right = Math.max(right, x + 1);
+		bottom = Math.max(bottom, y + 1);
+		for (let yy = y - 1; yy <= y + 1; yy++) {
+			for (let xx = x - 1; xx <= x + 1; xx++) {
+				const next = yy * width + xx;
+				if (!seen[next] && ink(next)) {
+					seen[next] = 1;
+					queue.push(next);
+				}
+			}
+		}
+	}
+	return { left, top, width: right - left, height: bottom - top };
 }
 
 /** Complete glyph padding rounds OUTWARD on all four sides. Actual painted
  * marker pixels and other source lines bound the available whitespace. A
  * shortened band would leave original ink, so any conflict rejects the
  * complete entry instead of clipping one of its source glyph edges. */
-export function legendMaskLineBox(line: PixelBox, owner: PixelBox, otherLines: readonly PixelBox[],
- pad: number, bitmapScale: number, pageHeight: number, markers: readonly PixelBox[], pageWidth: number): PixelBox | null {
- const valid=(b:PixelBox):boolean=>[b.left,b.top,b.width,b.height].every(Number.isFinite)&&b.width>0&&b.height>0;
- if(!valid(line)||!valid(owner)||!Number.isFinite(pad)||pad<0||!Number.isFinite(bitmapScale)||bitmapScale<=0
-  ||!Number.isFinite(pageHeight)||pageHeight<=0||!Number.isFinite(pageWidth)||pageWidth<=0||!markers.length||markers.some(b=>!valid(b))
-  ||Math.floor((owner.left+owner.width)*bitmapScale)<=Math.ceil(owner.left*bitmapScale))return null;
- const left=Math.max(0,Math.floor((line.left-pad)*bitmapScale))/bitmapScale;
- const top=Math.max(0,Math.floor((line.top-pad)*bitmapScale))/bitmapScale;
- const right=Math.min(Math.ceil((line.left+line.width+pad)*bitmapScale),Math.floor(pageWidth*bitmapScale))/bitmapScale;
- const bottom=Math.min(Math.ceil((line.top+line.height+pad)*bitmapScale),Math.floor(pageHeight*bitmapScale))/bitmapScale;
- if(right<=left||bottom<=top)return null;
- const intersects=(b:PixelBox):boolean=>Math.min(right,b.left+b.width)>Math.max(left,b.left)&&Math.min(bottom,b.top+b.height)>Math.max(top,b.top);
- if(markers.some(intersects))return null;
- let minLeft=0,minTop=0,maxRight=pageWidth,maxBottom=pageHeight;
- for(const other of otherLines.filter(valid)) {
-  const otherRight=other.left+other.width,otherBottom=other.top+other.height,lineRight=line.left+line.width,lineBottom=line.top+line.height;
-  if(Math.min(right,otherRight)>Math.max(left,other.left)) {
-   if(otherBottom<=line.top)minTop=Math.max(minTop,(otherBottom+line.top)/2);
-   else if(other.top>=lineBottom)maxBottom=Math.min(maxBottom,(lineBottom+other.top)/2);
-   else if(intersects(other))return null;
-  }
-  if(Math.min(bottom,otherBottom)>Math.max(top,other.top)) {
-   if(otherRight<=line.left)minLeft=Math.max(minLeft,(otherRight+line.left)/2);
-   else if(other.left>=lineRight)maxRight=Math.min(maxRight,(lineRight+other.left)/2);
-   else if(intersects(other))return null;
-  }
- }
- if(left<Math.ceil(minLeft*bitmapScale)/bitmapScale||top<Math.ceil(minTop*bitmapScale)/bitmapScale
-  ||right>Math.floor(maxRight*bitmapScale)/bitmapScale||bottom>Math.floor(maxBottom*bitmapScale)/bitmapScale)return null;
- return {left,top,width:right-left,height:bottom-top};
+export function legendMaskLineBox(
+	line: PixelBox,
+	owner: PixelBox,
+	otherLines: readonly PixelBox[],
+	pad: number,
+	bitmapScale: number,
+	pageHeight: number,
+	markers: readonly PixelBox[],
+	pageWidth: number
+): PixelBox | null {
+	const valid = (b: PixelBox): boolean => [b.left, b.top, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0;
+	if (
+		!valid(line) || !valid(owner) || !Number.isFinite(pad) || pad < 0 || !Number.isFinite(bitmapScale) || bitmapScale <= 0
+		|| !Number.isFinite(pageHeight) || pageHeight <= 0 || !Number.isFinite(pageWidth) || pageWidth <= 0 || !markers.length || markers.some(b => !valid(b))
+		|| Math.floor((owner.left + owner.width) * bitmapScale) <= Math.ceil(owner.left * bitmapScale)
+	) return null;
+	const left = Math.max(0, Math.floor((line.left - pad) * bitmapScale)) / bitmapScale;
+	const top = Math.max(0, Math.floor((line.top - pad) * bitmapScale)) / bitmapScale;
+	const right = Math.min(Math.ceil((line.left + line.width + pad) * bitmapScale), Math.floor(pageWidth * bitmapScale)) / bitmapScale;
+	const bottom = Math.min(Math.ceil((line.top + line.height + pad) * bitmapScale), Math.floor(pageHeight * bitmapScale)) / bitmapScale;
+	if (right <= left || bottom <= top) return null;
+	const intersects = (b: PixelBox): boolean =>
+		Math.min(right, b.left + b.width) > Math.max(left, b.left) && Math.min(bottom, b.top + b.height) > Math.max(top, b.top);
+	if (markers.some(intersects)) return null;
+	let minLeft = 0, minTop = 0, maxRight = pageWidth, maxBottom = pageHeight;
+	for (const other of otherLines.filter(valid)) {
+		const otherRight = other.left + other.width,
+			otherBottom = other.top + other.height,
+			lineRight = line.left + line.width,
+			lineBottom = line.top + line.height;
+		if (Math.min(right, otherRight) > Math.max(left, other.left)) {
+			if (otherBottom <= line.top) minTop = Math.max(minTop, (otherBottom + line.top) / 2);
+			else if (other.top >= lineBottom) maxBottom = Math.min(maxBottom, (lineBottom + other.top) / 2);
+			else if (intersects(other)) return null;
+		}
+		if (Math.min(bottom, otherBottom) > Math.max(top, other.top)) {
+			if (otherRight <= line.left) minLeft = Math.max(minLeft, (otherRight + line.left) / 2);
+			else if (other.left >= lineRight) maxRight = Math.min(maxRight, (lineRight + other.left) / 2);
+			else if (intersects(other)) return null;
+		}
+	}
+	if (
+		left < Math.ceil(minLeft * bitmapScale) / bitmapScale || top < Math.ceil(minTop * bitmapScale) / bitmapScale
+		|| right > Math.floor(maxRight * bitmapScale) / bitmapScale || bottom > Math.floor(maxBottom * bitmapScale) / bitmapScale
+	) return null;
+	return { left, top, width: right - left, height: bottom - top };
 }
 
 /** The leading/tracking compress ladder. The FONT SIZE never changes here. */
@@ -149,9 +196,9 @@ export function isEcho(source: string, translated: string): boolean {
 
 export function ladderFor(minLineHeight: number): { lineHeight: number; letterSpacingEm: number }[] {
 	const floor = Math.max(LINE_HEIGHT_FLOOR, Math.min(1.42, minLineHeight));
-	const steps = STRICT_LADDER
-		.map(s => ({ lineHeight: Math.max(floor, s.lineHeight), letterSpacingEm: s.letterSpacingEm }))
-		.filter((s, i, a) => i === 0 || s.lineHeight !== a[i - 1]!.lineHeight);
+	const steps = STRICT_LADDER.map(s => ({ lineHeight: Math.max(floor, s.lineHeight), letterSpacingEm: s.letterSpacingEm })).filter((s, i, a) =>
+		i === 0 || s.lineHeight !== a[i - 1]!.lineHeight
+	);
 	if (steps[steps.length - 1]!.lineHeight > floor) {
 		steps.push({ lineHeight: floor, letterSpacingEm: -0.02 });
 	}
@@ -175,8 +222,7 @@ const SHRINK_STEPS_ISOLATED = [0.94, 0.88, 0.82];
 export const GENTLE_SHRINK_STEPS = [0.96, 0.92];
 const GENTLE_SHRINK_TYPES = new Set(['paragraph', 'list']);
 /** 墙钟 (2.7.0): 浏览器窗口有 performance,单测环境退回 Date.now。 */
-const now = (): number =>
-	(typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+const now = (): number => (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
 // PDF-point floor: screen pixels must shrink together with the page.
 const SHRINK_FLOOR_PT = 8.5;
 
@@ -225,8 +271,7 @@ export function fitOverflow(scrollW: number, scrollH: number, boxW: number, boxH
  * narrow box (Bae p21: 5.633px box/clientWidth 6, scrollWidth 7, clipped 于).
  * This is a conservative fit check; it never enlarges the source rectangle. */
 export function layoutWidthFits(scrollWidth: number, clientWidth: number): boolean {
- return Number.isInteger(scrollWidth) && Number.isInteger(clientWidth)
-  && scrollWidth >= 0 && clientWidth >= 0 && scrollWidth <= clientWidth;
+	return Number.isInteger(scrollWidth) && Number.isInteger(clientWidth) && scrollWidth >= 0 && clientWidth >= 0 && scrollWidth <= clientWidth;
 }
 
 /** 探针/诊断用的紧凑串: "expand-ink/width"。 */
@@ -288,8 +333,7 @@ export function bitmapHasInk(
 		for (let xx = 0; xx < width; xx += stride) {
 			const o = (yy * width + xx) * 4;
 			total++;
-			if (Math.abs((data[o] ?? 0) - pr) + Math.abs((data[o + 1] ?? 0) - pg)
-				+ Math.abs((data[o + 2] ?? 0) - pb) > distance) {
+			if (Math.abs((data[o] ?? 0) - pr) + Math.abs((data[o + 1] ?? 0) - pg) + Math.abs((data[o + 2] ?? 0) - pb) > distance) {
 				inked++;
 			}
 		}
@@ -317,20 +361,10 @@ export function expansionStrips(
 	const grewRight = expanded.width - original.width;
 	const grewDown = expanded.height - original.height;
 	if (grewRight >= minSize) {
-		strips.push({
-			left: original.left + original.width,
-			top: original.top,
-			width: grewRight,
-			height: original.height
-		});
+		strips.push({ left: original.left + original.width, top: original.top, width: grewRight, height: original.height });
 	}
 	if (grewDown >= minSize) {
-		strips.push({
-			left: original.left,
-			top: original.top + original.height,
-			width: Math.max(original.width, expanded.width),
-			height: grewDown
-		});
+		strips.push({ left: original.left, top: original.top + original.height, width: Math.max(original.width, expanded.width), height: grewDown });
 	}
 	return strips;
 }
@@ -499,10 +533,7 @@ export interface RegionParagraphPlacement {
 	text: string;
 }
 
-export function splitRegionForPlacement(
-	block: SourceBlock,
-	translation: string | undefined
-): RegionParagraphPlacement[] | null {
+export function splitRegionForPlacement(block: SourceBlock, translation: string | undefined): RegionParagraphPlacement[] | null {
 	const groups = block.regionParagraphs;
 	if (!groups || groups.length < 2 || !translation) {
 		return null;
@@ -526,12 +557,7 @@ export function splitRegionForPlacement(
 	const P = paras.length;
 	if (P === G) {
 		// 段数相等: 一一对应,每段落进自己的组盒(最忠实)。
-		return groups.map((g, i) => ({
-			id: `${block.id}::p${i}`,
-			lineRectsPdf: g.lineRectsPdf!,
-			fontSize: g.fontSize,
-			text: paras[i]!
-		}));
+		return groups.map((g, i) => ({ id: `${block.id}::p${i}`, lineRectsPdf: g.lineRectsPdf!, fontSize: g.fontSize, text: paras[i]! }));
 	}
 	// 尽力对齐 (2.2.6, 计划 第三批 item7 · LO-2): 段数不等不再整块塌顶,而是把**多
 	// 的一侧**按顺序均匀并入**少的一侧**,得到 K=min(P,G) 个盒子 —— 每盒都有文本、
@@ -565,12 +591,7 @@ export function splitRegionForPlacement(
 	return paras.map((text, i) => {
 		const [s, e] = gb[i]!;
 		const merged = groups.slice(s, e);
-		return {
-			id: `${block.id}::p${i}`,
-			lineRectsPdf: merged.flatMap(g => g.lineRectsPdf!),
-			fontSize: merged[0]!.fontSize,
-			text
-		};
+		return { id: `${block.id}::p${i}`, lineRectsPdf: merged.flatMap(g => g.lineRectsPdf!), fontSize: merged[0]!.fontSize, text };
 	});
 }
 
@@ -592,7 +613,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	const BITMAP_SCALE = bitmapScaleFor(pageWidthPx, pageHeightPx);
 
 	const page = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
- page.setAttribute('data-pm-content-key', input.contentKey ?? pageContentKey(input.blocks, input.translations));
+	page.setAttribute('data-pm-content-key', input.contentKey ?? pageContentKey(input.blocks, input.translations));
 	page.className = 'pm-repage';
 	page.setAttribute('data-pm-strict', 'true');
 	page.setAttribute('data-pm-page', String(input.pageIndex));
@@ -613,8 +634,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		ctx.fillStyle = paper;
 		ctx.fillRect(0, 0, canvas.width, canvas.height);
 		try {
-			ctx.drawImage(render.canvas, 0, 0, render.canvas.width, render.canvas.height,
-				0, 0, canvas.width, canvas.height);
+			ctx.drawImage(render.canvas, 0, 0, render.canvas.width, render.canvas.height, 0, 0, canvas.width, canvas.height);
 			paper = samplePaper(ctx, canvas.width, canvas.height);
 		}
 		catch (e) {
@@ -644,8 +664,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	const tabular = geometric.filter(b => b.type !== 'table' && b.type !== 'caption' && b.sourceRegion?.kind !== 'legend-item' && !isTableCellBlock(b));
 	const translatable = geometric.filter(b => b.translationMode !== 'preserve');
 	// Estimate the table detector's em from body/cell candidates, not captions.
-	const bodySizes = tabular.filter(b => b.translationMode !== 'preserve')
-		.map(b => b.fontSize ?? 0).filter(s => s > 0).sort((a, b) => a - b);
+	const bodySizes = tabular.filter(b => b.translationMode !== 'preserve').map(b => b.fontSize ?? 0).filter(s => s > 0).sort((a, b) => a - b);
 	const bodyPt = bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)]! : 10;
 	// 页面基准字号 (role_min, 0.9.28 — 审核修正: the feature had landed on the
 	// unused renderTranslatedPage path; THIS builder is what the split view
@@ -663,17 +682,15 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	const fontFactor = parseFactor(getPref('fontSizeFactor', '1'));
 	const lineFactor = parseFactor(getPref('lineHeightFactor', '1'), 0.9, 1.4);
 
-	let imageBoxes: PixelBox[] = (input.imageRectsPdf ?? [])
-		.map(r => rectToPixels(r, render, 1))
-		.filter(b => b.width > 8 && b.height > 8);
+	let imageBoxes: PixelBox[] = (input.imageRectsPdf ?? []).map(r => rectToPixels(r, render, 1)).filter(b => b.width > 8 && b.height > 8);
 	const imageTextBoxes = new Map<string, PixelBox>();
 	for (const block of geometric) {
 		if (!block.imageTextRegionPdf || block.type !== 'caption' || !ctx) continue;
-		const box=pixelBox(block,render,1);
-		const lines=((block.lineRectsPdf ?? []) as Rect[]).map(r=>rectToPixels(r,render,1));
+		const box = pixelBox(block, render, 1);
+		const lines = ((block.lineRectsPdf ?? []) as Rect[]).map(r => rectToPixels(r, render, 1));
 		if (!captionBackgroundIsClear(ctx, box, lines, BITMAP_SCALE)) continue;
-		imageTextBoxes.set(block.id,box);
-		imageBoxes=imageBoxes.flatMap(image=>imageSafeRegions(image,[box]));
+		imageTextBoxes.set(block.id, box);
+		imageBoxes = imageBoxes.flatMap(image => imageSafeRegions(image, [box]));
 	}
 
 	const pxOf = new Map<string, PixelBox>();
@@ -696,14 +713,10 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// 表格的原文里叠印,审计也看不见。它们以纯几何成员身份进入两处遮挡物列表
 	// (expansionAllowance 的 blockers 与 pmGeometryAudit 的 preserved),
 	// 绝不进入可替换集合。
-	const inkObstacles: { id: string; box: PixelBox }[] =
-		selectInkObstacleBlocks(input.blocks).map(b => ({ id: b.id, box: pixelBox(b, render, 1) }));
+	const inkObstacles: { id: string; box: PixelBox }[] = selectInkObstacleBlocks(input.blocks).map(b => ({ id: b.id, box: pixelBox(b, render, 1) }));
 
 	const guard = detectTableRegions(
-		tabular.map(b => ({
-			id: b.id, text: b.sourceText, type: b.type,
-			box: pxOf.get(b.id)!, fontSize: b.fontSize, column: b.column
-		})),
+		tabular.map(b => ({ id: b.id, text: b.sourceText, type: b.type, box: pxOf.get(b.id)!, fontSize: b.fontSize, column: b.column })),
 		Math.max(6, bodyPt * pxPerPoint)
 	);
 
@@ -720,17 +733,17 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	let tableFailed = 0;
 	// 文本表区域接在种子区域之后编号 (2.6.0) —— 与 structureTableCells 的
 	// 编号顺序一致,两端格 id 必须相同。
-	const allGuardRegions = [
-		...guard.regions.map(region => ({ region, text: false })),
-		...guard.textRegions.map(region => ({ region, text: true }))
-	];
+	const allGuardRegions = [...guard.regions.map(region => ({ region, text: false })), ...guard.textRegions.map(region => ({ region, text: true }))];
 	// 2.7.8: 与 structureTableCells 同一份证据 (整页文本 + 用户词表),两端格
 	// kind 必须一致,否则抽取期 preserve 的格在排版期会被当作缺译文的失败。
 	const cellEvidence = cellPreserveEvidence(input.blocks.map(b => b.sourceText), input.noTranslate ?? []);
 	allGuardRegions.forEach(({ region, text: isTextTable }, tableIndex) => {
-		const members: CellMember[] = tabular
-			.filter(b => containedFraction(pxOf.get(b.id)!, region) >= 0.5 && b.lineRectsPdf?.length)
-			.map(b => ({ id: b.id, box: pxOf.get(b.id)!, text: b.sourceText, fontSize: b.fontSize }));
+		const members: CellMember[] = tabular.filter(b => containedFraction(pxOf.get(b.id)!, region) >= 0.5 && b.lineRectsPdf?.length).map(b => ({
+			id: b.id,
+			box: pxOf.get(b.id)!,
+			text: b.sourceText,
+			fontSize: b.fontSize
+		}));
 		if (!members.length) {
 			return;
 		}
@@ -805,8 +818,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 
 	// 段落拆分译文 (regionParagraphs): 每个合成段落块 id → 该段译文。
 	const paraTranslations = new Map<string, string>();
-	const translationOf = (id: string): string | undefined =>
-		paraTranslations.get(id) ?? cellTranslations.get(id) ?? input.translations.get(id);
+	const translationOf = (id: string): string | undefined => paraTranslations.get(id) ?? cellTranslations.get(id) ?? input.translations.get(id);
 
 	const replaceable: SourceBlock[] = [];
 	// Placement accounting (#6): every translatable block is classified so the
@@ -888,7 +900,10 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// A block overlapping a detected table REGION that the cell model did
 		// NOT turn into a cell (e.g. a paragraph the extractor stitched across
 		// cells) stays original — never stamped in Chinese across the table.
-		if (block.sourceRegion?.kind !== 'legend-item' && area > 0 && [...guard.regions, ...guard.textRegions].some(r => intersectArea(box, r as unknown as PixelBox) > area * 0.15)) {
+		if (
+			block.sourceRegion?.kind !== 'legend-item' && area > 0 &&
+			[...guard.regions, ...guard.textRegions].some(r => intersectArea(box, r as unknown as PixelBox) > area * 0.15)
+		) {
 			tableIntentional++;
 			skipped.push({ id: block.id, reason: 'table-structure' });
 			continue;
@@ -946,10 +961,11 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	const maskCtx = mask.getContext('2d', { willReadFrequently: true }); // 2.1.7 PF-1: pmProbe 采样
 	const blockPaper = new Map<string, string>();
 	const lineBoxesFor = new Map<string, PixelBox[]>();
- const lineColours = new WeakMap<PixelBox,string>();
+	const lineColours = new WeakMap<PixelBox, string>();
 	const unsafeLegendMasks = new Set<string>();
-	const sourceMaskLines = geometric.flatMap(block => ((block.lineRectsPdf ?? []) as Rect[])
-		.map(rect => ({ id: block.id, box: rectToPixels(rect, render, 1) })));
+	const sourceMaskLines = geometric.flatMap(block =>
+		((block.lineRectsPdf ?? []) as Rect[]).map(rect => ({ id: block.id, box: rectToPixels(rect, render, 1) }))
+	);
 	if (ctx) {
 		const markerGuards = new Map<string, PixelBox | null>();
 		for (const block of geometric.filter(b => b.sourceRegion?.kind === 'legend-item')) {
@@ -957,10 +973,13 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			const marker = block.sourceRegion?.markerPdf, first = block.lineRectsPdf?.[0], font = block.fontSize ?? 0;
 			// Proof is checked in original PDF coordinates; the viewport segment
 			// may become vertical or reverse direction after page rotation.
-			if (Array.isArray(marker) && marker.length === 4 && Array.isArray(first) && first.length === 4 && first.every(Number.isFinite) && marker.every(Number.isFinite) && marker[2] > marker[0] && marker[1] === marker[3]
+			if (
+				Array.isArray(marker) && marker.length === 4 && Array.isArray(first) && first.length === 4 && first.every(Number.isFinite) &&
+				marker.every(Number.isFinite) && marker[2] > marker[0] && marker[1] === marker[3]
 				&& marker[2] - marker[0] >= font * .5 && marker[2] - marker[0] <= font * 2.75
 				&& first[0] - marker[2] > 0 && first[0] - marker[2] <= font * .9
-				&& marker[1] >= first[1] + font * .2 && marker[1] <= first[3] - font * .1) {
+				&& marker[1] >= first[1] + font * .2 && marker[1] <= first[3] - font * .1
+			) {
 				try {
 					const a = render.toViewport(marker[0], marker[1]), b = render.toViewport(marker[2], marker[3]);
 					const margin = Math.max(2 / BITMAP_SCALE, font * pxPerPoint * .6);
@@ -971,11 +990,19 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 					const width = x1 - x0, height = y1 - y0;
 					if (width > 0 && height > 0 && width * height <= 16384) {
 						const colour = localPaper(ctx, pixelBox(block, render, 1), BITMAP_SCALE, paper);
-						const found = legendMarkerInkBounds(ctx.getImageData(x0, y0, width, height).data, width, height,
-							[a[0] * BITMAP_SCALE - x0, a[1] * BITMAP_SCALE - y0, b[0] * BITMAP_SCALE - x0, b[1] * BITMAP_SCALE - y0], parseRgb(colour));
+						const found = legendMarkerInkBounds(ctx.getImageData(x0, y0, width, height).data, width, height, [
+							a[0] * BITMAP_SCALE - x0,
+							a[1] * BITMAP_SCALE - y0,
+							b[0] * BITMAP_SCALE - x0,
+							b[1] * BITMAP_SCALE - y0
+						], parseRgb(colour));
 						if (found) {
-							const box = { left: (x0 + found.left) / BITMAP_SCALE, top: (y0 + found.top) / BITMAP_SCALE,
-								width: found.width / BITMAP_SCALE, height: found.height / BITMAP_SCALE };
+							const box = {
+								left: (x0 + found.left) / BITMAP_SCALE,
+								top: (y0 + found.top) / BITMAP_SCALE,
+								width: found.width / BITMAP_SCALE,
+								height: found.height / BITMAP_SCALE
+							};
 							if (intersectArea(box, rectToPixels(first, render, 1)) === 0) guard = box;
 						}
 					}
@@ -987,8 +1014,8 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		for (const block of replaceable) {
 			const whole = pixelBox(block, render, 1);
 			// Caption badges may be narrower than the outside sampling margin.
-            // Sample their own region so a neighbouring pale title cannot win.
-            const colour = localPaper(ctx, whole, BITMAP_SCALE, paper, block.sourceRegion?.kind === 'caption');
+			// Sample their own region so a neighbouring pale title cannot win.
+			const colour = localPaper(ctx, whole, BITMAP_SCALE, paper, block.sourceRegion?.kind === 'caption');
 			blockPaper.set(block.id, colour);
 			// Font-relative padding, not a fixed 2px: masks hug the strokes.
 			const fontPx = Math.max(6, (block.fontSize ?? bodyPt) * pxPerPoint);
@@ -997,11 +1024,25 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			for (const rect of block.lineRectsPdf as Rect[]) {
 				const box = rectToPixels(rect, render, 1);
 				if (block.sourceRegion?.kind === 'legend-item') {
-					const line = markerGuards.get(block.id) ? legendMaskLineBox(box, whole,
-						sourceMaskLines.filter(other => other.id !== block.id).map(other => other.box),
-						pad, BITMAP_SCALE, pageHeightPx, paintedMarkers, pageWidthPx) : null;
-					if (!line) { unsafeLegendMasks.add(block.id); lines.length = 0; break; }
-					lines.push(line); lineColours.set(line, colour);
+					const line = markerGuards.get(block.id) ?
+						legendMaskLineBox(
+							box,
+							whole,
+							sourceMaskLines.filter(other => other.id !== block.id).map(other => other.box),
+							pad,
+							BITMAP_SCALE,
+							pageHeightPx,
+							paintedMarkers,
+							pageWidthPx
+						) :
+						null;
+					if (!line) {
+						unsafeLegendMasks.add(block.id);
+						lines.length = 0;
+						break;
+					}
+					lines.push(line);
+					lineColours.set(line, colour);
 					continue;
 				}
 				// Table cells and labels embedded in an image retain their existing
@@ -1013,9 +1054,10 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				let right = bounded ? Math.min(box.left + box.width + pad, whole.left + whole.width - inset) : box.left + box.width + pad;
 				let bottom = bounded ? Math.min(box.top + box.height + pad, whole.top + whole.height - inset) : box.top + box.height + pad;
 				if (right > left && bottom > top) {
-                 const line={left,top,width:right-left,height:bottom-top};lines.push(line);
-                 lineColours.set(line,block.tableId ? localPaper(ctx,line,BITMAP_SCALE,colour,true) : colour);
-                }
+					const line = { left, top, width: right - left, height: bottom - top };
+					lines.push(line);
+					lineColours.set(line, block.tableId ? localPaper(ctx, line, BITMAP_SCALE, colour, true) : colour);
+				}
 			}
 			lineBoxesFor.set(block.id, lines);
 		}
@@ -1034,25 +1076,16 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		const colour = blockPaper.get(id) ?? paper;
 		maskCtx.fillStyle = colour;
 		for (const line of lineBoxesFor.get(id) ?? []) {
-            maskCtx.fillStyle=lineColours.get(line) ?? colour;
-			maskCtx.fillRect(
-				line.left * BITMAP_SCALE, line.top * BITMAP_SCALE,
-				line.width * BITMAP_SCALE, line.height * BITMAP_SCALE
-			);
+			maskCtx.fillStyle = lineColours.get(line) ?? colour;
+			maskCtx.fillRect(line.left * BITMAP_SCALE, line.top * BITMAP_SCALE, line.width * BITMAP_SCALE, line.height * BITMAP_SCALE);
 		}
 		for (const img of imageBoxes) {
-			maskCtx.clearRect(
-				img.left * BITMAP_SCALE, img.top * BITMAP_SCALE,
-				img.width * BITMAP_SCALE, img.height * BITMAP_SCALE
-			);
+			maskCtx.clearRect(img.left * BITMAP_SCALE, img.top * BITMAP_SCALE, img.width * BITMAP_SCALE, img.height * BITMAP_SCALE);
 		}
 	};
 	const clearMask = (id: string): void => {
 		for (const line of lineBoxesFor.get(id) ?? []) {
-			maskCtx?.clearRect(
-				line.left * BITMAP_SCALE, line.top * BITMAP_SCALE,
-				line.width * BITMAP_SCALE, line.height * BITMAP_SCALE
-			);
+			maskCtx?.clearRect(line.left * BITMAP_SCALE, line.top * BITMAP_SCALE, line.width * BITMAP_SCALE, line.height * BITMAP_SCALE);
 		}
 	};
 
@@ -1094,7 +1127,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	};
 
 	interface StrictItem {
-        bodyRegion?: PixelBox;
+		bodyRegion?: PixelBox;
 		id: string;
 		node: HTMLElement;
 		box: PixelBox;
@@ -1110,7 +1143,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		abandoned: boolean;
 		/** 最近一次量测的溢出方向 (2.7.0)。 */
 		lastOverflow?: NonNullable<FitFailure['overflow']>;
-		inkFailure?: InkFailure & {flowIndex?:number};
+		inkFailure?: InkFailure & { flowIndex?: number };
 		/** 最近一次末位适配失败的阶段 (2.7.0),pmRevert 据此定放弃原因。 */
 		fitFailure?: FitFailure;
 		/** 放弃原因 (2.7.0),仅放弃后有值。 */
@@ -1123,19 +1156,18 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// 重叠天生失明。处置: 行级几乎无重叠而盒级重叠显著的可替换块对,把
 	// 【自家行矩形基本不进重叠区】的一方沿损失最小的边裁掉重叠区 —— 遮罩
 	// 按行矩形绘制不受影响,译文只是排进更诚实的盒子。
-	const clippedBox = planOverlapClips(replaceable.map(b => ({
-		id: b.id,
-		box: pixelBox(b, render, 1),
-		lineBoxes: ((b.lineRectsPdf ?? []) as Rect[]).map(r => rectToPixels(r, render, 1))
-	})));
+	const clippedBox = planOverlapClips(
+		replaceable.map(b => ({ id: b.id, box: pixelBox(b, render, 1), lineBoxes: ((b.lineRectsPdf ?? []) as Rect[]).map(r => rectToPixels(r, render, 1)) }))
+	);
 	if (clippedBox.size) {
 		logger.debug(MODULE, `page ${input.pageIndex + 1}: clipped ${clippedBox.size} extraction-born box overlap(s)`);
 	}
 	// Compute source occupancy once per page, not once per neighbour per block.
 	const sourceOccupancy = new Map(geometric.map(b => {
 		const bands = !isTableCellBlock(b)
-			? (b.regionParagraphs?.length ? b.regionParagraphs : [{lineRectsPdf:b.lineRectsPdf ?? [],fontSize:b.fontSize}])
-				.flatMap(group => sourceFlowRegions(group.lineRectsPdf.map(r => rectToPixels(r, render, 1)), (group.fontSize ?? b.fontSize ?? bodyPt) * pxPerPoint))
+			? (b.regionParagraphs?.length ? b.regionParagraphs : [{ lineRectsPdf: b.lineRectsPdf ?? [], fontSize: b.fontSize }]).flatMap(group =>
+				sourceFlowRegions(group.lineRectsPdf.map(r => rectToPixels(r, render, 1)), (group.fontSize ?? b.fontSize ?? bodyPt) * pxPerPoint)
+			)
 			: [];
 		return [b.id, bands.length > 1 ? bands : [clippedBox.get(b.id) ?? pxOf.get(b.id)!].filter(Boolean)] as const;
 	}));
@@ -1146,12 +1178,13 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			skipped.push({ id: block.id, reason: 'legend-mask-boundary' });
 			continue;
 		}
-		const candidate = isTableCellBlock(block) ? pixelBox(block, render, 1)
-			: clippedBox.get(block.id) ?? pixelBox(block, render, 1);
+		const candidate = isTableCellBlock(block) ? pixelBox(block, render, 1) : clippedBox.get(block.id) ?? pixelBox(block, render, 1);
 		const inset = block.tableRectPdf ? Math.min(pxPerPoint, candidate.width / 4, candidate.height / 4) : 0;
-		const region = { left: candidate.left + inset, top: candidate.top + inset,
-			width: candidate.width - inset * 2, height: candidate.height - inset * 2 };
-		const sourceBands = sourceFlowRegions(((block.lineRectsPdf ?? []) as Rect[]).map(r => rectToPixels(r, render, 1)), (block.fontSize ?? bodyPt) * pxPerPoint);
+		const region = { left: candidate.left + inset, top: candidate.top + inset, width: candidate.width - inset * 2, height: candidate.height - inset * 2 };
+		const sourceBands = sourceFlowRegions(
+			((block.lineRectsPdf ?? []) as Rect[]).map(r => rectToPixels(r, render, 1)),
+			(block.fontSize ?? bodyPt) * pxPerPoint
+		);
 		const ownerId = block.id.split('::p')[0];
 		// Reserve actual source bands instead of empty corners of a wrapped block.
 		// Final placed-box auditing still checks every rendered translation.
@@ -1159,7 +1192,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// Unequal line lengths alone do not require narrow strips. A left-aligned,
 		// unobstructed block can use its complete rectangle without shrinking.
 		// A clipped bounding rectangle may retain only the wide foot of an
-        // L-shaped paragraph. It cannot replace bands outside that rectangle.
+		// L-shaped paragraph. It cannot replace bands outside that rectangle.
 		const fullSourceBox = pixelBox(block, render, 1);
 		const flowBoxes = !isTableCellBlock(block)
 			? sourcePlacementFlow(region, sourceBands, obstacles, (block.fontSize ?? bodyPt) * pxPerPoint, 4 * pxPerPoint)
@@ -1172,9 +1205,12 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		}
 		const node = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 		node.className = 'pm-repage-block';
-		if (flowBoxes) { node.setAttribute('data-pm-flow', 'true'); node.style.pointerEvents = 'none'; }
+		if (flowBoxes) {
+			node.setAttribute('data-pm-flow', 'true');
+			node.style.pointerEvents = 'none';
+		}
 		node.setAttribute('data-pm-block', block.id);
-		if(block.sourceRegion) node.setAttribute('data-pm-source-region',block.sourceRegion.id);
+		if (block.sourceRegion) node.setAttribute('data-pm-source-region', block.sourceRegion.id);
 		node.setAttribute('data-pm-type', block.type);
 		// 表格单元格标记 (2.3.7): 整格块与逐 member 兜底块的 id 都是
 		// `…-table-T-rR-cC` 形;单元格可末位缩字(allowsFontShrink 豁免)。
@@ -1223,8 +1259,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// source line tops, relative to the font. One-line blocks (headings)
 		// fall back to how tall their rectangle is — so a tight heading gets a
 		// tight, achievable line-height instead of the body default.
-		const tops = ((block.lineRectsPdf ?? []) as Rect[])
-			.map(r => rectToPixels(r, render, 1).top).sort((a, b) => a - b);
+		const tops = ((block.lineRectsPdf ?? []) as Rect[]).map(r => rectToPixels(r, render, 1).top).sort((a, b) => a - b);
 		let naturalRatio = box.height / fontPx;
 		if (tops.length >= 2) {
 			const gaps: number[] = [];
@@ -1236,7 +1271,17 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		}
 		const minLineHeight = Math.max(LINE_HEIGHT_FLOOR, Math.min(1.42, naturalRatio || 1.2));
 		const item: StrictItem = {
-            bodyRegion: block.sourceRegion?.kind === 'body-column' ? rectToPixels(block.sourceRegion.boundsPdf, render, 1) : undefined, id: block.id, node, flowBoxes, box, originalBox: { ...box }, fontPx, minLineHeight, committed: false, abandoned: false };
+			bodyRegion: block.sourceRegion?.kind === 'body-column' ? rectToPixels(block.sourceRegion.boundsPdf, render, 1) : undefined,
+			id: block.id,
+			node,
+			flowBoxes,
+			box,
+			originalBox: { ...box },
+			fontPx,
+			minLineHeight,
+			committed: false,
+			abandoned: false
+		};
 		items.push(item);
 		byId.set(block.id, item);
 	}
@@ -1257,7 +1302,8 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	 */
 	const bleedStripFree = (item: StrictItem, piece: PixelBox, px: number): boolean => {
 		const strip = { left: piece.left, top: piece.top + piece.height, width: piece.width, height: px };
-		const hits = (b: PixelBox): boolean => Math.min(strip.left + strip.width, b.left + b.width) - Math.max(strip.left, b.left) > 0.5
+		const hits = (b: PixelBox): boolean =>
+			Math.min(strip.left + strip.width, b.left + b.width) - Math.max(strip.left, b.left) > 0.5
 			&& Math.min(strip.top + strip.height, b.top + b.height) - Math.max(strip.top, b.top) > 0.01;
 		if (imageBoxes.some(hits) || inkObstacles.some(o => hits(o.box))) return false;
 		const room = (other: StrictItem, b: PixelBox): number =>
@@ -1303,7 +1349,11 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 					if (b > a) {
 						const part = seg.text.slice(a - cursor, b - cursor);
 						if (!seg.style) node.appendChild(doc.createTextNode(part));
-						else { const el = doc.createElementNS(HTML_NS, seg.style); el.textContent = part; node.appendChild(el); }
+						else {
+							const el = doc.createElementNS(HTML_NS, seg.style);
+							el.textContent = part;
+							node.appendChild(el);
+						}
 					}
 					cursor += seg.text.length;
 				}
@@ -1312,7 +1362,11 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				item.node.style.lineHeight = String(step.lineHeight);
 				item.node.style.letterSpacing = step.letterSpacingEm ? `${step.letterSpacingEm}em` : '';
 				// A side inset belongs to one tested layout; never carry it to the next.
-				if (sideInset.has(item.node)) { item.node.style.paddingLeft = ''; item.node.style.paddingRight = ''; sideInset.delete(item.node); }
+				if (sideInset.has(item.node)) {
+					item.node.style.paddingLeft = '';
+					item.node.style.paddingRight = '';
+					sideInset.delete(item.node);
+				}
 				setInkBleed(item.node, 0);
 				if (item.flowBoxes) {
 					item.node.replaceChildren();
@@ -1320,69 +1374,111 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 						const child = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 						child.className = 'pm-flow-piece';
 						child.style.pointerEvents = 'auto';
-						Object.assign(child.style, { position: 'absolute', left: `${b.left-item.box.left}px`, top: `${b.top-item.box.top}px`, width: `${b.width}px`, height: `${b.height}px`, overflow: 'hidden' });
-						item.node.appendChild(child); return child;
+						Object.assign(child.style, {
+							position: 'absolute',
+							left: `${b.left - item.box.left}px`,
+							top: `${b.top - item.box.top}px`,
+							width: `${b.width}px`,
+							height: `${b.height}px`,
+							overflow: 'hidden'
+						});
+						item.node.appendChild(child);
+						return child;
 					});
 					let glyphRejected = false;
 					const fitPiece = (text: string, b: PixelBox, index: number, offset: number): boolean => {
-						const child = nodes[index]!; fillSlice(child, offset, text.length);
-						child.style.paddingTop = ''; child.style.paddingLeft = ''; child.style.paddingRight = ''; child.style.boxSizing = 'border-box';
-                        const sizeFitsNow = () => child.scrollHeight <= Math.round(b.height + heightSlack(item)) && layoutWidthFits(child.scrollWidth, child.clientWidth);
-                        const sizeFits = sizeFitsNow();
-                        let inkFits = sizeFits && textInkFits(child);
-                        if (sizeFits && !inkFits) {
-                         const failure = textInkFits.failure(child);
-                         if (failure) item.inkFailure = {...failure,flowIndex:index};
-                         inkFits = insetTextInk(child,textInkFits,item.fontPx * 0.5,sizeFitsNow) || insetSideInk(child,textInkFits,item.fontPx * 0.25,sizeFitsNow);
-                         // 5.0: a g/p/comma 1-3px below the piece — bleed into blank space below.
-                         // The last piece's bleed leaves the block, so the block's own clip opens too.
-                         const last = index === item.flowBoxes!.length - 1;
-                         // Between two of this block's own lines the bleed may use the
-                         // whole line gap (a one-line piece is exactly 1em tall: a g/p
-                         // reaches ~0.22em below it — 联网校验 2757 "94. Casanova F").
-                         const next = item.flowBoxes![index + 1];
-                         const lineGapMax = next && next.top > b.top + b.height
-                          ? next.top - (b.top + b.height) + Math.min(2, item.fontPx * (Math.max(0, (item.minLineHeight || 1) - 1) / 2 + 0.06))
-                          : 0;
-                         if (!inkFits) inkFits = tryInkBleed(child,textInkFits,item.fontPx,px => bleedStripFree(item,b,px),last ? [item.node] : [],Math.max(maxInkBleed(item.fontPx),lineGapMax) || undefined);
-                        }
+						const child = nodes[index]!;
+						fillSlice(child, offset, text.length);
+						child.style.paddingTop = '';
+						child.style.paddingLeft = '';
+						child.style.paddingRight = '';
+						child.style.boxSizing = 'border-box';
+						const sizeFitsNow = () =>
+							child.scrollHeight <= Math.round(b.height + heightSlack(item)) && layoutWidthFits(child.scrollWidth, child.clientWidth);
+						const sizeFits = sizeFitsNow();
+						let inkFits = sizeFits && textInkFits(child);
+						if (sizeFits && !inkFits) {
+							const failure = textInkFits.failure(child);
+							if (failure) item.inkFailure = { ...failure, flowIndex: index };
+							inkFits = insetTextInk(child, textInkFits, item.fontPx * 0.5, sizeFitsNow) ||
+								insetSideInk(child, textInkFits, item.fontPx * 0.25, sizeFitsNow);
+							// 5.0: a g/p/comma 1-3px below the piece — bleed into blank space below.
+							// The last piece's bleed leaves the block, so the block's own clip opens too.
+							const last = index === item.flowBoxes!.length - 1;
+							// Between two of this block's own lines the bleed may use the
+							// whole line gap (a one-line piece is exactly 1em tall: a g/p
+							// reaches ~0.22em below it — 联网校验 2757 "94. Casanova F").
+							const next = item.flowBoxes![index + 1];
+							const lineGapMax = next && next.top > b.top + b.height
+								? next.top - (b.top + b.height) + Math.min(2, item.fontPx * (Math.max(0, (item.minLineHeight || 1) - 1) / 2 + 0.06))
+								: 0;
+							if (!inkFits) {
+								inkFits = tryInkBleed(
+									child,
+									textInkFits,
+									item.fontPx,
+									px => bleedStripFree(item, b, px),
+									last ? [item.node] : [],
+									Math.max(maxInkBleed(item.fontPx), lineGapMax) || undefined
+								);
+							}
+						}
 						if (sizeFits && !inkFits) glyphRejected = true;
 						return inkFits;
-                    };
-                    const parts = flowText(fullText,item.flowBoxes,fitPiece);
-                    // Binary search can finish on a rejected candidate. Re-measure
-                    // the exact final slices and retain only their tested inset.
-                    if (parts) {
-                     let offset = 0;
-                     const valid = parts.every((text,i) => {const ok=fitPiece(text,item.flowBoxes![i]!,i,offset);offset+=text.length;return ok;});
-                     if (valid) {item.lastOverflow='none';return true;}
-                    }
+					};
+					const parts = flowText(fullText, item.flowBoxes, fitPiece);
+					// Binary search can finish on a rejected candidate. Re-measure
+					// the exact final slices and retain only their tested inset.
+					if (parts) {
+						let offset = 0;
+						const valid = parts.every((text, i) => {
+							const ok = fitPiece(text, item.flowBoxes![i]!, i, offset);
+							offset += text.length;
+							return ok;
+						});
+						if (valid) {
+							item.lastOverflow = 'none';
+							return true;
+						}
+					}
 					fillStyled(item.node, markup);
 					item.lastOverflow = glyphRejected ? 'glyph-bounds' : 'height';
 					continue;
 				}
-    // CSSOM scroll sizes are integers; compare in the same rounded units.
-    const measured = measurementCache.measure(item.node, markup, () => ({height:item.node.scrollHeight,width:item.node.scrollWidth}));
-				if (measured.height <= Math.round(item.box.height + heightSlack(item))
-					&& layoutWidthFits(measured.width, item.node.clientWidth) && textInkFits(item.node)) {
+				// CSSOM scroll sizes are integers; compare in the same rounded units.
+				const measured = measurementCache.measure(item.node, markup, () => ({ height: item.node.scrollHeight, width: item.node.scrollWidth }));
+				if (
+					measured.height <= Math.round(item.box.height + heightSlack(item))
+					&& layoutWidthFits(measured.width, item.node.clientWidth) && textInkFits(item.node)
+				) {
 					item.lastOverflow = 'none';
 					return true;
 				}
 				const inkFailure = textInkFits.failure(item.node);
 				if (inkFailure) item.inkFailure = inkFailure;
 				// 5.0: only descenders reach below the box — bleed into blank space below it.
-				if (inkFailure && inkFailure.bottomOverflow > 0 && !inkFailure.topOverflow && !inkFailure.leftOverflow && !inkFailure.rightOverflow
+				if (
+					inkFailure && inkFailure.bottomOverflow > 0 && !inkFailure.topOverflow && !inkFailure.leftOverflow && !inkFailure.rightOverflow
 					&& measured.height <= Math.round(item.box.height + heightSlack(item)) && layoutWidthFits(measured.width, item.node.clientWidth)
-					&& tryInkBleed(item.node, textInkFits, item.fontPx, px => bleedStripFree(item, item.box, px))) {
+					&& tryInkBleed(item.node, textInkFits, item.fontPx, px => bleedStripFree(item, item.box, px))
+				) {
 					item.lastOverflow = 'none';
 					return true;
 				}
 				// A glyph hanging over a side edge (a "j" starting a line): inset
 				// that side inside the same rectangle and re-test everything.
-				if (inkFailure && (inkFailure.leftOverflow || inkFailure.rightOverflow)
+				if (
+					inkFailure && (inkFailure.leftOverflow || inkFailure.rightOverflow)
 					&& measured.height <= Math.round(item.box.height + heightSlack(item)) && layoutWidthFits(measured.width, item.node.clientWidth)
-					&& insetSideInk(item.node, textInkFits, item.fontPx * 0.25,
-						() => item.node.scrollHeight <= Math.round(item.box.height + heightSlack(item)) && layoutWidthFits(item.node.scrollWidth, item.node.clientWidth))) {
+					&& insetSideInk(
+						item.node,
+						textInkFits,
+						item.fontPx * 0.25,
+						() =>
+							item.node.scrollHeight <= Math.round(item.box.height + heightSlack(item)) &&
+							layoutWidthFits(item.node.scrollWidth, item.node.clientWidth)
+					)
+				) {
 					sideInset.add(item.node);
 					item.lastOverflow = 'none';
 					return true;
@@ -1391,7 +1487,9 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			// 记下最后一档的溢出方向 (2.7.0): 放弃原因需要它。
 			if (!item.flowBoxes) {
 				item.lastOverflow = fitOverflow(item.node.scrollWidth, item.node.scrollHeight, item.box.width, item.box.height);
-				if (!layoutWidthFits(item.node.scrollWidth,item.node.clientWidth)) item.lastOverflow = item.lastOverflow === 'height' || item.lastOverflow === 'both' ? 'both' : 'width';
+				if (!layoutWidthFits(item.node.scrollWidth, item.node.clientWidth)) {
+					item.lastOverflow = item.lastOverflow === 'height' || item.lastOverflow === 'both' ? 'both' : 'width';
+				}
 				else if (item.lastOverflow === 'none' && !textInkFits(item.node)) item.lastOverflow = 'glyph-bounds';
 			}
 			return false;
@@ -1421,14 +1519,14 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		const grow = expansionAllowance(item);
 		const capW = item.box.width + grow.right;
 		const capH = item.box.height + grow.down;
-		const estimate = item.flowBoxes ? item.flowBoxes.reduce((sum,b) => sum + estimateCjkCapacity(b.width,b.height,item.fontPx),0) : estimateCjkCapacity(capW, capH, item.fontPx);
+		const estimate = item.flowBoxes
+			? item.flowBoxes.reduce((sum, b) => sum + estimateCjkCapacity(b.width, b.height, item.fontPx), 0)
+			: estimateCjkCapacity(capW, capH, item.fontPx);
 		const textLen = (item.node.textContent ?? '').length;
 		const sh = item.node.scrollHeight;
 		// sh 在当前(较窄)盒宽下测得,对 capH 是保守高估 → 预算偏宽不偏窄,与
 		// 「别过度缩写」同向;Math.min(estimate,…) 仍封顶。
-		const measured = sh > capH && textLen > 0
-			? Math.floor(textLen * (capH / sh) * 0.92)
-			: estimate;
+		const measured = sh > capH && textLen > 0 ? Math.floor(textLen * (capH / sh) * 0.92) : estimate;
 		return Math.max(8, Math.min(estimate, measured));
 	};
 
@@ -1459,7 +1557,9 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// The compressed translations replace the block text WITHOUT rebuilding the
 	// page, so already-committed blocks never flicker. Blocks that now fit are
 	// revealed; the rest come back as still-unfit.
-	(page as HTMLElement & { pmApplyCompressed?: (m: Map<string, string>) => UnfitBlock[] }).pmApplyCompressed = (updates: Map<string, string>): UnfitBlock[] => {
+	(page as HTMLElement & { pmApplyCompressed?: (m: Map<string, string>) => UnfitBlock[] }).pmApplyCompressed = (
+		updates: Map<string, string>
+	): UnfitBlock[] => {
 		const still: UnfitBlock[] = [];
 		for (const [id, text] of updates) {
 			const item = byId.get(id);
@@ -1485,23 +1585,34 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// 或水平向(下扩)重叠者的最近边,留 3px 边距;右扩以版心 90% 为界
 	// (BabelDOC 同),下扩以页高 95% 为界;各设温和上限防贪婪。
 	const expansionAllowance = (item: StrictItem): { right: number; down: number } => {
-        if (item.flowBoxes || imageTextBoxes.has(item.id)
-            || (item.node.hasAttribute('data-pm-source-region') && !item.bodyRegion)) return {right:0,down:0};
-        // Split paragraphs must not collide with their own enclosing source box.
-        // Reserve every sibling's current box instead, including pending text.
-        const ownerId=item.id.split('::p')[0];
-        const allowance=item.node.hasAttribute('data-pm-cell') ? { right: 0, down: 0 } : computeExpansionAllowance(item.box, [
-            ...imageBoxes,
-            ...inkObstacles.map(o => o.box),
-            ...geometric.filter(b => b.id !== ownerId).map(b => pxOf.get(b.id)!).filter(Boolean),
-            ...items.filter(i => i.id !== item.id).flatMap(i => i.flowBoxes ?? [i.box])
-        ], canvas.width / BITMAP_SCALE, canvas.height / BITMAP_SCALE, item.fontPx, true);
-        // Body paragraphs may use available space below, but never leave their
-        // source column band. Captions and cells retain their stricter fixed box.
-        if(item.bodyRegion) allowance.down=Math.min(allowance.down,Math.max(0,
-            item.bodyRegion.top+item.bodyRegion.height-item.box.top-item.box.height));
-        return allowance;
-    };
+		if (item.flowBoxes || imageTextBoxes.has(item.id) || (item.node.hasAttribute('data-pm-source-region') && !item.bodyRegion)) {
+			return { right: 0, down: 0 };
+		}
+		// Split paragraphs must not collide with their own enclosing source box.
+		// Reserve every sibling's current box instead, including pending text.
+		const ownerId = item.id.split('::p')[0];
+		const allowance = item.node.hasAttribute('data-pm-cell') ?
+			{ right: 0, down: 0 } :
+			computeExpansionAllowance(
+				item.box,
+				[
+					...imageBoxes,
+					...inkObstacles.map(o => o.box),
+					...geometric.filter(b => b.id !== ownerId).map(b => pxOf.get(b.id)!).filter(Boolean),
+					...items.filter(i => i.id !== item.id).flatMap(i => i.flowBoxes ?? [i.box])
+				],
+				canvas.width / BITMAP_SCALE,
+				canvas.height / BITMAP_SCALE,
+				item.fontPx,
+				true
+			);
+		// Body paragraphs may use available space below, but never leave their
+		// source column band. Captions and cells retain their stricter fixed box.
+		if (item.bodyRegion) {
+			allowance.down = Math.min(allowance.down, Math.max(0, item.bodyRegion.top + item.bodyRegion.height - item.box.top - item.box.height));
+		}
+		return allowance;
+	};
 	const applyBox = (item: StrictItem, width: number, height: number): void => {
 		// Original horizontal extent is a hard layout constraint. Empty space
 		// next to a paragraph may be a column gutter, not expansion capacity.
@@ -1545,9 +1656,13 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				const x1 = Math.min(w, Math.floor((r.left + r.width) * BITMAP_SCALE) - x);
 				const y0 = Math.max(0, Math.ceil(r.top * BITMAP_SCALE) - y);
 				const y1 = Math.min(h, Math.floor((r.top + r.height) * BITMAP_SCALE) - y);
-				for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) {
-					const i = (yy * w + xx) * 4;
-					data[i] = pr; data[i + 1] = pg; data[i + 2] = pb;
+				for (let yy = y0; yy < y1; yy++) {
+					for (let xx = x0; xx < x1; xx++) {
+						const i = (yy * w + xx) * 4;
+						data[i] = pr;
+						data[i + 1] = pg;
+						data[i + 2] = pb;
+					}
 				}
 			}
 			return bitmapHasInk(data, w, h, [pr, pg, pb], { minShare, minPoints, distance: INK_COLOUR_DISTANCE });
@@ -1563,8 +1678,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	 * 任一条带命中即拒。
 	 */
 	const expansionHitsInk = (item: StrictItem): boolean =>
-		expansionStrips(item.originalBox, item.box).some(strip =>
-			regionHasInk(strip, 0.005, 3, lineBoxesFor.get(item.id) ?? []));
+		expansionStrips(item.originalBox, item.box).some(strip => regionHasInk(strip, 0.005, 3, lineBoxesFor.get(item.id) ?? []));
 
 	// ---- 提交前几何预校验 (2.2.3, 计划 第三批 item4 · 页面级原子提交) ----------
 	// 与末端 pmGeometryAudit 同一套「新增侵入>容差」判据(boxNewlyViolates),但在
@@ -1573,25 +1687,30 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// 通过,首屏原字号揭示不受影响。preserve/图形遮挡物与审计、扩展避让共用一份。
 	const geometryObstacles = (): AuditObstacles => ({
 		images: imageBoxes,
-		preserved: geometric
-			.filter(b => !byId.has(b.id))
-			.filter(b => !items.some(i => i.id.startsWith(`${b.id}::p`)))
-			.map(b => ({ id: b.id, box: pxOf.get(b.id)! }))
-			.filter(p => !!p.box)
-			.concat(inkObstacles, items.filter(i => i.abandoned).map(i => ({ id: i.id, box: i.box })))
+		preserved: geometric.filter(b => !byId.has(b.id)).filter(b => !items.some(i => i.id.startsWith(`${b.id}::p`))).map(b => ({
+			id: b.id,
+			box: pxOf.get(b.id)!
+		})).filter(p => !!p.box).concat(inkObstacles, items.filter(i => i.abandoned).map(i => ({ id: i.id, box: i.box })))
 	});
-	const violatesGeometry = (item: StrictItem): boolean => (item.flowBoxes !== undefined
-		&& auditPlacedBoxes(item.flowBoxes.map(box => ({ id: item.id, box, originalBox: { ...box, width: 0, height: 0 } })),
-			{ images: [], preserved: [] }, canvas.width / BITMAP_SCALE, canvas.height / BITMAP_SCALE).length > 0)
-		|| (item.flowBoxes ?? [item.box]).some(box => boxNewlyViolates(
-		{ id: item.id, box, originalBox: item.flowBoxes ? { ...box, width: 0, height: 0 } : item.originalBox },
-		items
-			.filter(i => i.committed && !i.abandoned && i.id !== item.id)
-			.flatMap(i => (i.flowBoxes ?? [i.box]).map(box => ({ id: i.id, box, originalBox: i.flowBoxes ? { ...box, width: 0, height: 0 } : i.originalBox }))),
-		geometryObstacles(),
-		canvas.width / BITMAP_SCALE,
-		canvas.height / BITMAP_SCALE
-	));
+	const violatesGeometry = (item: StrictItem): boolean =>
+		(item.flowBoxes !== undefined
+			&& auditPlacedBoxes(
+				item.flowBoxes.map(box => ({ id: item.id, box, originalBox: { ...box, width: 0, height: 0 } })),
+				{ images: [], preserved: [] },
+				canvas.width / BITMAP_SCALE,
+				canvas.height / BITMAP_SCALE
+			).length > 0)
+		|| (item.flowBoxes ?? [item.box]).some(box =>
+			boxNewlyViolates(
+				{ id: item.id, box, originalBox: item.flowBoxes ? { ...box, width: 0, height: 0 } : item.originalBox },
+				items.filter(i => i.committed && !i.abandoned && i.id !== item.id).flatMap(i =>
+					(i.flowBoxes ?? [i.box]).map(box => ({ id: i.id, box, originalBox: i.flowBoxes ? { ...box, width: 0, height: 0 } : i.originalBox }))
+				),
+				geometryObstacles(),
+				canvas.width / BITMAP_SCALE,
+				canvas.height / BITMAP_SCALE
+			)
+		);
 
 	// ---- 无损扩边优先 (2.2.2, 计划 第三批 item3): 在**压缩/缩字之前**,只靠邻近
 	// 安全空白(算法3,原字号、原文一字不动)把能救回的块救回 —— "图1→Figure 1"
@@ -1671,21 +1790,14 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			// 正文不单独缩字 (2.2.7, item7(b)): 多行 paragraph/list 只靠扩边放置,
 			// 放不下保留原文。2.3.7 豁免(基线 doc3 实证): 表格单元格与微小单行块
 			// 是孤立小盒,缩字不发花,禁缩只会让它们整行放弃 —— 放行。
-			const tinyLine = item.originalBox.height <= item.fontPx * 1.7
-				&& (item.node.textContent ?? '').length <= 120;
-			const canShrink = allowsFontShrink(item.node.getAttribute('data-pm-type') ?? '', {
-				isTableCell: item.node.hasAttribute('data-pm-cell'),
-				tinyLine
-			});
+			const tinyLine = item.originalBox.height <= item.fontPx * 1.7 && (item.node.textContent ?? '').length <= 120;
+			const canShrink = allowsFontShrink(item.node.getAttribute('data-pm-type') ?? '', { isTableCell: item.node.hasAttribute('data-pm-cell'), tinyLine });
 			if (!fits && canShrink) {
 				applyBox(item, original.width, original.height);
 				// 2. 缩字梯子(原盒)。孤立块 (标题/图题/单元格/微小单行) 多一档
 				// 0.82 (2.7.3, D-1);正文类型本就不进这条路。
-				const steps = shrinkStepsFor(item.node.getAttribute('data-pm-type') ?? '', {
-					isTableCell: item.node.hasAttribute('data-pm-cell'),
-					tinyLine
-				});
-    const floor = Math.min(SHRINK_FLOOR_PT * pxPerPoint, item.fontPx * 0.82);
+				const steps = shrinkStepsFor(item.node.getAttribute('data-pm-type') ?? '', { isTableCell: item.node.hasAttribute('data-pm-cell'), tinyLine });
+				const floor = Math.min(SHRINK_FLOOR_PT * pxPerPoint, item.fontPx * 0.82);
 				for (const factor of steps) {
 					const px = Math.max(floor, item.fontPx * factor);
 					item.node.style.fontSize = `${px.toFixed(2)}px`;
@@ -1746,14 +1858,9 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				item.node.style.fontSize = `${item.fontPx.toFixed(2)}px`; // restore
 				applyBox(item, original.width, original.height);
 				item.fitFailure = {
-					stage: canShrink ? 'shrink-floor'
-						: inkVetoed ? 'expand-ink'
-							: geometryVetoed ? 'expand-geometry'
-								: 'no-room',
+					stage: canShrink ? 'shrink-floor' : inkVetoed ? 'expand-ink' : geometryVetoed ? 'expand-geometry' : 'no-room',
 					overflow: item.lastOverflow,
-					...(canShrink && (inkVetoed || geometryVetoed)
-						? { veto: inkVetoed ? 'ink' as const : 'geometry' as const }
-						: {})
+					...(canShrink && (inkVetoed || geometryVetoed) ? { veto: inkVetoed ? 'ink' as const : 'geometry' as const } : {})
 				};
 				still.push(id);
 			}
@@ -1801,9 +1908,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				item.box = candidate;
 				item.node.style.left = `${candidate.left}px`;
 				item.node.style.top = `${candidate.top}px`;
-				if (item.node.scrollHeight <= natural + 1.5
-					&& layoutWidthFits(item.node.scrollWidth, item.node.clientWidth)
-					&& !violatesGeometry(item)) {
+				if (item.node.scrollHeight <= natural + 1.5 && layoutWidthFits(item.node.scrollWidth, item.node.clientWidth) && !violatesGeometry(item)) {
 					// 另置提交: 不画遮罩 —— 原文标题保持可见,译文是附加而非替换。
 					item.node.setAttribute('data-pm-annex', 'true');
 					item.node.style.visibility = '';
@@ -1826,9 +1931,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				continue;
 			}
 			// LO-7: 大标题在放弃前最后尝试整体另置(成功即显示,计 committed)。
-			if (!item.committed && !item.abandoned
-				&& item.node.getAttribute('data-pm-type') === 'title'
-				&& tryAnnexTitle(item)) {
+			if (!item.committed && !item.abandoned && item.node.getAttribute('data-pm-type') === 'title' && tryAnnexTitle(item)) {
 				continue;
 			}
 			item.abandoned = true;
@@ -1875,15 +1978,18 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	//  - 只在 FINAL 状态由 reportPlacement 调用,provisional pass 永不触发。
 	// 处置顺序与 pmShrinkFit 相反:回退扩展(违例几乎都来自扩展)→ 原盒缩字梯
 	// → 仍不适配才放弃(保留原文,诚实计数)。
-	(page as HTMLElement & { pmGeometryAudit?: () => { violations: number; adjusted: number; reverted: number; detail?: string[] } }).pmGeometryAudit = (): { violations: number; adjusted: number; reverted: number; detail?: string[] } => {
+	(page as HTMLElement & { pmGeometryAudit?: () => { violations: number; adjusted: number; reverted: number; detail?: string[] } }).pmGeometryAudit = (): {
+		violations: number;
+		adjusted: number;
+		reverted: number;
+		detail?: string[];
+	} => {
 		const pageW = canvas.width / BITMAP_SCALE;
 		const pageH = canvas.height / BITMAP_SCALE;
-		const preserved = geometric
-			.filter(b => !byId.has(b.id))
-			.filter(b => !items.some(i => i.id.startsWith(`${b.id}::p`)))
-			.map(b => ({ id: b.id, box: pxOf.get(b.id)! }))
-			.filter(p => !!p.box)
-			// P2-14: 审计与扩展共用同一份墨迹遮挡物 —— 压住参考文献/表格原文的
+		const preserved = geometric.filter(b => !byId.has(b.id)).filter(b => !items.some(i => i.id.startsWith(`${b.id}::p`))).map(b => ({
+			id: b.id,
+			box: pxOf.get(b.id)!
+		})).filter(p => !!p.box) // P2-14: 审计与扩展共用同一份墨迹遮挡物 —— 压住参考文献/表格原文的
 			// 已提交块现在会被看见并回退。
 			.concat(inkObstacles, items.filter(i => i.abandoned).map(i => ({ id: i.id, box: i.box })));
 		let firstCount = 0;
@@ -1896,9 +2002,9 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// 再复审仍然单调收敛;4 轮上限保留为病态防线(同轮内每个 offender
 		// 只处置一次)。
 		for (let round = 0; round < 4; round++) {
-			const placed: AuditBox[] = items
-				.filter(i => i.committed && !i.abandoned)
-				.flatMap(i => (i.flowBoxes ?? [i.box]).map(box => ({ id: i.id, box, originalBox: i.flowBoxes ? { ...box, width: 0, height: 0 } : i.originalBox })));
+			const placed: AuditBox[] = items.filter(i => i.committed && !i.abandoned).flatMap(i =>
+				(i.flowBoxes ?? [i.box]).map(box => ({ id: i.id, box, originalBox: i.flowBoxes ? { ...box, width: 0, height: 0 } : i.originalBox }))
+			);
 			const violations = auditPlacedBoxes(placed, { images: imageBoxes, preserved }, pageW, pageH);
 			if (!violations.length) {
 				break;
@@ -1915,9 +2021,9 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				// 同轮内先处置的 offender 收缩后,归责给后处置者的重叠可能已经
 				// 消失;不重验就会把只有靠扩展才放得下的块无谓地**永久**回退成
 				// 英文。用当前盒重算该条违例,已低于容差则跳过。
-				const currentPlaced: AuditBox[] = items
-					.filter(i => i.committed && !i.abandoned)
-					.flatMap(i => (i.flowBoxes ?? [i.box]).map(box => ({ id: i.id, box, originalBox: i.flowBoxes ? { ...box, width: 0, height: 0 } : i.originalBox })));
+				const currentPlaced: AuditBox[] = items.filter(i => i.committed && !i.abandoned).flatMap(i =>
+					(i.flowBoxes ?? [i.box]).map(box => ({ id: i.id, box, originalBox: i.flowBoxes ? { ...box, width: 0, height: 0 } : i.originalBox }))
+				);
 				if (!violationStillPresent(v, currentPlaced, { images: imageBoxes, preserved }, pageW, pageH)) {
 					continue;
 				}
@@ -1930,7 +2036,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				applyBox(item, item.originalBox.width, item.originalBox.height);
 				let fits = ladderFits(item);
 				if (!fits) {
-     const floor = Math.min(SHRINK_FLOOR_PT * pxPerPoint, item.fontPx * 0.82);
+					const floor = Math.min(SHRINK_FLOOR_PT * pxPerPoint, item.fontPx * 0.82);
 					for (const factor of SHRINK_STEPS) {
 						const px = Math.max(floor, item.fontPx * factor);
 						item.node.style.fontSize = `${px.toFixed(2)}px`;
@@ -1997,11 +2103,21 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				id: item.id,
 				type: item.node.getAttribute('data-pm-type') ?? '',
 				state,
-				left: Math.round(item.box.left), top: Math.round(item.box.top),
-				width: Math.round(item.box.width), height: Math.round(item.box.height),
-				baseInk, maskOpaque, bitmapSampled: samplePixels,
-				measurement: {fontPx: item.fontPx, lineHeight: item.node.style.lineHeight, scrollWidth:item.node.scrollWidth, scrollHeight:item.node.scrollHeight, overflow:item.lastOverflow},
-				...(item.inkFailure ? {inkFailure:item.inkFailure} : {}),
+				left: Math.round(item.box.left),
+				top: Math.round(item.box.top),
+				width: Math.round(item.box.width),
+				height: Math.round(item.box.height),
+				baseInk,
+				maskOpaque,
+				bitmapSampled: samplePixels,
+				measurement: {
+					fontPx: item.fontPx,
+					lineHeight: item.node.style.lineHeight,
+					scrollWidth: item.node.scrollWidth,
+					scrollHeight: item.node.scrollHeight,
+					overflow: item.lastOverflow
+				},
+				...(item.inkFailure ? { inkFailure: item.inkFailure } : {}),
 				...(item.flowBoxes ? { flowRegions: item.flowBoxes.map(b => ({ ...b })) } : {}),
 				...(item.node.hasAttribute('data-pm-annex') ? { annex: true } : {}),
 				...(item.abandoned ? { abandonReason: fitFailureLabel(item.abandonReason) } : {})
@@ -2028,18 +2144,25 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		}
 		return {
 			replaceable: items.length + unsafeLegendMasks.size,
-			committed, abandoned, pending,
-			tableIntentional, tableFailed, imageExcluded, untranslated, tooSmall, annexed, inkBlocked, gentleShrinks,
+			committed,
+			abandoned,
+			pending,
+			tableIntentional,
+			tableFailed,
+			imageExcluded,
+			untranslated,
+			tooSmall,
+			annexed,
+			inkBlocked,
+			gentleShrinks,
 			layoutMs: Math.round(layoutMs)
 		};
 	};
 
 	// ---- 放弃清单 (2.7.0, 审核 B-1): 不采样像素,随时可读,供诊断把块级 state
 	// 与排版结果联表 —— "翻译成功但从未显示"不再报成 translated。
-	(page as HTMLElement & { pmAbandoned?: () => AbandonedBlock[] }).pmAbandoned = (): AbandonedBlock[] => [
-		...items.filter(i => i.abandoned).map(i => ({ id: i.id, reason: fitFailureLabel(i.abandonReason) })),
-		...skipped
-	];
+	(page as HTMLElement & { pmAbandoned?: () => AbandonedBlock[] }).pmAbandoned =
+		(): AbandonedBlock[] => [...items.filter(i => i.abandoned).map(i => ({ id: i.id, reason: fitFailureLabel(i.abandonReason) })), ...skipped];
 
 	logger.debug(MODULE, `page ${input.pageIndex + 1}: ${items.length} strict block(s), ${guard.regions.length} protected table(s)`);
 	return {
@@ -2047,8 +2170,16 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		blocksPlaced: items.length,
 		stats: {
 			replaceable: items.length + unsafeLegendMasks.size,
-			committed: 0, abandoned: unsafeLegendMasks.size, pending: items.length,
-			tableIntentional, tableFailed, imageExcluded, untranslated, tooSmall, annexed: 0, inkBlocked: 0,
+			committed: 0,
+			abandoned: unsafeLegendMasks.size,
+			pending: items.length,
+			tableIntentional,
+			tableFailed,
+			imageExcluded,
+			untranslated,
+			tooSmall,
+			annexed: 0,
+			inkBlocked: 0,
 			layoutMs: Math.round(layoutMs)
 		}
 	};
@@ -2093,8 +2224,8 @@ export function strictPageStats(element: HTMLElement): StrictPageStats | null {
  * Geometry + booleans only, never text. Returns null on a non-strict element.
  */
 export interface StrictProbeRow {
- bitmapSampled?: boolean;
- measurement?: {fontPx:number;lineHeight:string;scrollWidth:number;scrollHeight:number;overflow?:FitFailure['overflow']};
+	bitmapSampled?: boolean;
+	measurement?: { fontPx: number; lineHeight: string; scrollWidth: number; scrollHeight: number; overflow?: FitFailure['overflow'] };
 	id: string;
 	type: string;
 	state: 'committed' | 'abandoned' | 'pending';
@@ -2106,7 +2237,7 @@ export interface StrictProbeRow {
 	baseInk: boolean;
 	/** Actual occupied regions; the outer box can include image holes. */
 	flowRegions?: PixelBox[];
- inkFailure?: InkFailure & {flowIndex?:number};
+	inkFailure?: InkFailure & { flowIndex?: number };
 	/** The mask is opaque over the block (original covered). */
 	maskOpaque: boolean;
 	/** LO-7 (2.4.0): 该块是「整体另置」的大标题译文(原文未遮,box 是另置位置)。 */
@@ -2140,11 +2271,7 @@ export function probeStrictPlacement(element: HTMLElement, samplePixels = true):
  * acting on their fallback-font metrics is what made long-text translations
  * flash in and then vanish.
  */
-export function settleStrictPage(
-	element: HTMLElement,
-	onMeasured: (unfit: UnfitBlock[], final: boolean) => void,
-	fontTimeoutMs = 5000
-): void {
+export function settleStrictPage(element: HTMLElement, onMeasured: (unfit: UnfitBlock[], final: boolean) => void, fontTimeoutMs = 5000): void {
 	const settle = (element as HTMLElement & { pmSettleStrict?: (commitFitting: boolean) => UnfitBlock[] }).pmSettleStrict;
 	if (!settle) {
 		return;
@@ -2321,7 +2448,9 @@ export function flashKeptIndicator(node: HTMLElement, durationMs = 2000): HTMLEl
  * 排版失败的表题由 `preserved`(进了 geometric 却没成为 item 的块)接住,
  * 遮挡不丢。
  */
-export function selectInkObstacleBlocks<T extends { isReference?: boolean; translationMode?: string; type?: string; lineRectsPdf?: unknown[] }>(blocks: T[]): T[] {
+export function selectInkObstacleBlocks<T extends { isReference?: boolean; translationMode?: string; type?: string; lineRectsPdf?: unknown[] }>(
+	blocks: T[]
+): T[] {
 	return blocks.filter(b => isKeptReference(b) && !!b.lineRectsPdf?.length);
 }
 
@@ -2338,7 +2467,9 @@ function isKeptReference(b: { isReference?: boolean; translationMode?: string })
 }
 
 /** 进入替换流水线的块 —— 与 selectInkObstacleBlocks 严格互补。 */
-export function selectGeometricBlocks<T extends { isReference?: boolean; translationMode?: string; type?: string; lineRectsPdf?: unknown[] }>(blocks: T[]): T[] {
+export function selectGeometricBlocks<T extends { isReference?: boolean; translationMode?: string; type?: string; lineRectsPdf?: unknown[] }>(
+	blocks: T[]
+): T[] {
 	return blocks.filter(b => !isKeptReference(b) && !!b.lineRectsPdf?.length);
 }
 
@@ -2386,10 +2517,12 @@ export function isTableCellBlock(block: { id: string; tableRow?: number }): bool
 }
 
 /** 页面基准字号的样本 (2.7.3) — pure: 只有正文流块,表格单元格不算。 */
-export function bodyAnchorSizes(blocks: { id: string; type: string; fontSize?: number; tableRow?: number; sourceRegion?: SourceBlock['sourceRegion'] }[]): number[] {
-	return blocks
-		.filter(b => (b.type === 'paragraph' || b.type === 'list') && !isTableCellBlock(b) && b.sourceRegion?.kind !== 'legend-item')
-		.map(b => b.fontSize ?? 0);
+export function bodyAnchorSizes(
+	blocks: { id: string; type: string; fontSize?: number; tableRow?: number; sourceRegion?: SourceBlock['sourceRegion'] }[]
+): number[] {
+	return blocks.filter(b => (b.type === 'paragraph' || b.type === 'list') && !isTableCellBlock(b) && b.sourceRegion?.kind !== 'legend-item').map(b =>
+		b.fontSize ?? 0
+	);
 }
 
 /** 末位缩字梯 (2.7.3) — pure: 孤立块三档 (…0.82),其余两档。 */
@@ -2491,20 +2624,26 @@ export function expandStrictBlocks(element: HTMLElement, ids: string[]): string[
 
 /** Certify a caption's paper area; extraction metadata alone cannot authorize painting over a figure. */
 export function captionBackgroundIsClear(ctx: CanvasRenderingContext2D, box: PixelBox, lines: PixelBox[], scale: number): boolean {
- if (lines.length<2 || box.width<20 || box.height<10) return false;
- const left=Math.floor(box.left*scale),top=Math.floor(box.top*scale);
- const width=Math.ceil(box.width*scale),height=Math.ceil(box.height*scale);
- if(left<0 || top<0 || left+width>ctx.canvas.width || top+height>ctx.canvas.height) return false;
- try {
-  const data=ctx.getImageData(left,top,width,height).data;
-  const step=Math.max(1,Math.floor(Math.sqrt(width*height/5000)));
-  let clean=0,total=0;
-  for(let y=0;y<height;y+=step) for(let x=0;x<width;x+=step) {
-   const px=(left+x)/scale,py=(top+y)/scale;
-   if(lines.some(l=>px>=l.left-0.5 && px<=l.left+l.width+0.5 && py>=l.top-0.5 && py<=l.top+l.height+0.5)) continue;
-   const offset=(y*width+x)*4;const r=data[offset]!,g=data[offset+1]!,b=data[offset+2]!;
-   total++;if(data[offset+3]!>250 && Math.min(r,g,b)>=235 && Math.max(r,g,b)-Math.min(r,g,b)<15) clean++;
-  }
-  return total>=20 && clean/total>=0.98;
- } catch { return false; }
+	if (lines.length < 2 || box.width < 20 || box.height < 10) return false;
+	const left = Math.floor(box.left * scale), top = Math.floor(box.top * scale);
+	const width = Math.ceil(box.width * scale), height = Math.ceil(box.height * scale);
+	if (left < 0 || top < 0 || left + width > ctx.canvas.width || top + height > ctx.canvas.height) return false;
+	try {
+		const data = ctx.getImageData(left, top, width, height).data;
+		const step = Math.max(1, Math.floor(Math.sqrt(width * height / 5000)));
+		let clean = 0, total = 0;
+		for (let y = 0; y < height; y += step) {
+			for (let x = 0; x < width; x += step) {
+				const px = (left + x) / scale, py = (top + y) / scale;
+				if (lines.some(l => px >= l.left - 0.5 && px <= l.left + l.width + 0.5 && py >= l.top - 0.5 && py <= l.top + l.height + 0.5)) continue;
+				const offset = (y * width + x) * 4;
+				const r = data[offset]!, g = data[offset + 1]!, b = data[offset + 2]!;
+				total++;
+				if (data[offset + 3]! > 250 && Math.min(r, g, b) >= 235 && Math.max(r, g, b) - Math.min(r, g, b) < 15) clean++;
+			}
+		}
+		return total >= 20 && clean / total >= 0.98;
+	} catch {
+		return false;
+	}
 }

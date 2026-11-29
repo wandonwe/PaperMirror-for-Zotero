@@ -268,15 +268,11 @@ export class ReaderToolbarController {
 		defs.appendChild(grad);
 		svg.appendChild(defs);
 		// Left sheet: the original
-		svg.appendChild(el('path', {
-			d: 'M8 2.4H3.9A1.9 1.9 0 0 0 2 4.3v7.4a1.9 1.9 0 0 0 1.9 1.9H8Z',
-			fill: '#f7f8fa', stroke: 'rgba(0,0,0,.26)', 'stroke-width': '.6'
-		}));
+		svg.appendChild(
+			el('path', { d: 'M8 2.4H3.9A1.9 1.9 0 0 0 2 4.3v7.4a1.9 1.9 0 0 0 1.9 1.9H8Z', fill: '#f7f8fa', stroke: 'rgba(0,0,0,.26)', 'stroke-width': '.6' })
+		);
 		// Right sheet: the translation
-		svg.appendChild(el('path', {
-			d: 'M8 1.9h4.1A1.9 1.9 0 0 1 14 3.8v7.9a1.9 1.9 0 0 1-1.9 1.9H8Z',
-			fill: 'url(#pm-cmp-grad)'
-		}));
+		svg.appendChild(el('path', { d: 'M8 1.9h4.1A1.9 1.9 0 0 1 14 3.8v7.9a1.9 1.9 0 0 1-1.9 1.9H8Z', fill: 'url(#pm-cmp-grad)' }));
 		// Original: heading + two lines
 		svg.appendChild(el('rect', { x: '3.4', y: '4.25', width: '3', height: '1.13', rx: '.56', fill: '#1c1e24' }));
 		svg.appendChild(el('rect', { x: '3.4', y: '6.6', width: '3.4', height: '.88', rx: '.44', fill: '#9096a0' }));
@@ -443,8 +439,7 @@ export class ReaderToolbarController {
 	/** The translated mode this reader returns to when switched back on. */
 	private preferredMode(reader: ReaderLike): ViewMode {
 		const stored = getPref<ViewMode>('viewMode', 'split');
-		return this.lastTranslatedMode.get(this.sessionKey(reader))
-			?? (stored === 'overlay' ? 'overlay' : 'split');
+		return this.lastTranslatedMode.get(this.sessionKey(reader)) ?? (stored === 'overlay' ? 'overlay' : 'split');
 	}
 
 	/**
@@ -698,9 +693,11 @@ export class ReaderToolbarController {
 		for (const r of reports) {
 			lines.push(`  ${r.ok ? 'OK  ' : 'FAIL'} ${r.path}: ${r.detail}`);
 		}
-		lines.push(reports.some(r => r.ok)
-			? 'This PDF HAS a text layer — translation should work.'
-			: 'No path found text on this page. If other pages work, this page is image-only.');
+		lines.push(
+			reports.some(r => r.ok)
+				? 'This PDF HAS a text layer — translation should work.'
+				: 'No path found text on this page. If other pages work, this page is image-only.'
+		);
 		return lines.join('\n');
 	}
 

@@ -6,7 +6,14 @@ import { sentenceEnds, splitLongText } from '../../src/translation/providers/fre
 const filler = (n: number): string => 'word '.repeat(n);
 
 test('splitLongText never cuts inside a decimal or after an abbreviation (5.2, 审核 C-P1-3)', () => {
-	for (const tail of ['(0.5%) of patients.', 'was 12.75 mm in the cohort.', 'by Smith et al. in the cohort.', 'see Fig. 2 for details.', 'reported by J. Smith later.', 'i.e. the same group.']) {
+	for (const tail of [
+		'(0.5%) of patients.',
+		'was 12.75 mm in the cohort.',
+		'by Smith et al. in the cohort.',
+		'see Fig. 2 for details.',
+		'reported by J. Smith later.',
+		'i.e. the same group.'
+	]) {
 		// Put the dangerous "." right where a 60-character cut would otherwise fall.
 		const text = `${filler(10).slice(0, 52)}${tail} Next sentence here. ${filler(10)}`;
 		const parts = splitLongText(text, 60);

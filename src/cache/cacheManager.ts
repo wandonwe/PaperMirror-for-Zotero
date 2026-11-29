@@ -64,8 +64,7 @@ function enqueueWrite(path: string, job: () => Promise<void>): Promise<void> {
  */
 async function chmodBestEffort(path: string, mode: number): Promise<void> {
 	try {
-		await (IOUtils as unknown as { setPermissions?(p: string, permissions: number): Promise<void> })
-			.setPermissions?.(path, mode);
+		await (IOUtils as unknown as { setPermissions?(p: string, permissions: number): Promise<void> }).setPermissions?.(path, mode);
 	}
 	catch {
 		// 权限收紧尽力而为
@@ -130,8 +129,13 @@ export interface CacheWriteStats {
 }
 
 const writeStats: CacheWriteStats = {
-	pageWrites: 0, pageBytes: 0, pageMs: 0,
-	segmentFlushes: 0, segmentEntriesWritten: 0, segmentBytes: 0, segmentMs: 0,
+	pageWrites: 0,
+	pageBytes: 0,
+	pageMs: 0,
+	segmentFlushes: 0,
+	segmentEntriesWritten: 0,
+	segmentBytes: 0,
+	segmentMs: 0,
 	failures: 0
 };
 
@@ -254,7 +258,9 @@ function dropPendingSegments(pathPrefix?: string): void {
 			continue;
 		}
 		if (p.timer) {
-			try { clearTimeout(p.timer); }
+			try {
+				clearTimeout(p.timer);
+			}
 			catch { /* timers may be gone */ }
 		}
 		pendingSegments.delete(path);
@@ -327,7 +333,10 @@ async function statStamp(path: string): Promise<string | null> {
 		}
 		if (!statStampWarned) {
 			statStampWarned = true;
-			logger.warn(MODULE, 'IOUtils.stat gave no size/lastModified — the parsed segment-store cache is disabled, every page will re-parse the whole store');
+			logger.warn(
+				MODULE,
+				'IOUtils.stat gave no size/lastModified — the parsed segment-store cache is disabled, every page will re-parse the whole store'
+			);
 		}
 	}
 	catch {
@@ -403,7 +412,9 @@ async function flushSegments(path: string): Promise<void> {
 	}
 	// 抽干并从表中摘除: flush 期间到达的新写入另起一个 pending + 新窗口,绝不丢。
 	if (p.timer) {
-		try { clearTimeout(p.timer); }
+		try {
+			clearTimeout(p.timer);
+		}
 		catch { /* ignore */ }
 		p.timer = null;
 	}
@@ -561,7 +572,9 @@ export async function writeSegments(parts: SegmentContextParts, entries: { hash:
 	let p = pendingSegments.get(path);
 	if (!p) {
 		let resolve!: () => void;
-		const promise = new Promise<void>((r) => { resolve = r; });
+		const promise = new Promise<void>((r) => {
+			resolve = r;
+		});
 		p = { context, entries: new Map(), timer: null, promise, resolve };
 		pendingSegments.set(path, p);
 	}
@@ -576,7 +589,9 @@ export async function writeSegments(parts: SegmentContextParts, entries: { hash:
 	else if (!p.timer) {
 		// 收集窗口从**本批首条**起 500ms —— 期间的写并入同一 pending、不重置窗口,
 		// 落盘延迟因此有上界,不会被持续写入饿死。
-		p.timer = setTimeout(() => { void flushSegments(path); }, segmentFlushDelayMs);
+		p.timer = setTimeout(() => {
+			void flushSegments(path);
+		}, segmentFlushDelayMs);
 	}
 	return p.promise;
 }
@@ -674,7 +689,7 @@ export async function sweepStaleCacheFiles(): Promise<number> {
 					// 当前版本缓存 —— 旧逻辑一律删除,启动时一次磁盘抖动就能把
 					// 整个缓存清空,代价是所有文档全量重译。
 					if ((e as Error)?.name === 'SyntaxError') {
-						await IOUtils.remove(file, { ignoreAbsent: true }).catch(() => { /* ignore */ });
+						await IOUtils.remove(file, { ignoreAbsent: true }).catch(() => {/* ignore */});
 						removed++;
 					}
 					else {

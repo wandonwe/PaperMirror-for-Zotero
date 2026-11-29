@@ -32,11 +32,7 @@ export interface ProviderAvailabilityInput {
 	current: string;
 }
 
-export function isProviderConfigured(
-	provider: { id: string; requiresApiKey: boolean },
-	withKey: ReadonlySet<string>,
-	profiles: ProviderProfiles
-): boolean {
+export function isProviderConfigured(provider: { id: string; requiresApiKey: boolean }, withKey: ReadonlySet<string>, profiles: ProviderProfiles): boolean {
 	const { id } = provider;
 	if (ZERO_SETUP_PROVIDERS.has(id)) {
 		return true;
@@ -53,7 +49,5 @@ export function isProviderConfigured(
 
 /** 菜单里应列出的服务商 id,保持注册表顺序。 */
 export function configuredProviderIds(input: ProviderAvailabilityInput): string[] {
-	return input.providers
-		.filter(p => p.id === input.current || isProviderConfigured(p, input.withKey, input.profiles))
-		.map(p => p.id);
+	return input.providers.filter(p => p.id === input.current || isProviderConfigured(p, input.withKey, input.profiles)).map(p => p.id);
 }

@@ -59,7 +59,8 @@ export function isVerticalSliver(rect: Rect): boolean {
 }
 
 const RE_RECEIVED = /\b(received|revised|accepted|published online|available online|publish-ahead-of-print)\b.{0,60}\b(20\d\d|19\d\d)\b/i;
-const RE_EXPLANATORY_LABEL = /^(funding|competing interests?|conflicts? of interest|data availability(?: statement)?|abbreviations|author contributions?|ethics(?: statement)?|patient consent|trial registration)\s*[::]\s*(.*)$/is;
+const RE_EXPLANATORY_LABEL =
+	/^(funding|competing interests?|conflicts? of interest|data availability(?: statement)?|abbreviations|author contributions?|ethics(?: statement)?|patient consent|trial registration)\s*[::]\s*(.*)$/is;
 /** 标签后面有没有自然语言:至少 3 个普通词(≥3 字母、含小写)。 */
 function hasNaturalLanguage(body: string, min = 3): boolean {
 	const words = (body.match(/[A-Za-z][A-Za-z'’-]*/g) ?? []).filter(w => w.length >= 3 && /[a-z]{2}/.test(w));
@@ -82,8 +83,9 @@ const RE_DOI_URL = /\b(doi|https?):|doi\.org|academic\.oup\.com|downloaded from/
  */
 /** Standalone publication dates in the footer must not join a body continuation. */
 export function isFooterDate(text: string, rect: Rect, pageHeight: number): boolean {
- if (pageHeight <= 0 || rect[3] >= pageHeight * 0.06) return false;
- return /^(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|x{2,4})\.?\s+(?:\d{1,2}|x{2,4}),?\s+(?:19|20)\d{2}|\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(?:19|20)\d{2})$/i.test(text.trim());
+	if (pageHeight <= 0 || rect[3] >= pageHeight * 0.06) return false;
+	return /^(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|x{2,4})\.?\s+(?:\d{1,2}|x{2,4}),?\s+(?:19|20)\d{2}|\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(?:19|20)\d{2})$/i
+		.test(text.trim());
 }
 
 /** A complete publication locator in a page margin is journal furniture, even
@@ -91,10 +93,12 @@ export function isFooterDate(text: string, rect: Rect, pageHeight: number): bool
  * explicit volume/issue/date grammar: the word "volume", a domain, or a short
  * title in the margin alone must never suppress article text. */
 export function isJournalFurniture(text: string, rect: Rect, pageHeight: number): boolean {
-	if (!Number.isFinite(pageHeight) || pageHeight <= 0 || !rect.every(Number.isFinite)
+	if (
+		!Number.isFinite(pageHeight) || pageHeight <= 0 || !rect.every(Number.isFinite)
 		|| rect[3] <= rect[1] || rect[2] <= rect[0]
 		|| rect[3] - rect[1] > pageHeight * 0.04
-		|| !(rect[3] < pageHeight * 0.1 || rect[1] > pageHeight * 0.9)) return false;
+		|| !(rect[3] < pageHeight * 0.1 || rect[1] > pageHeight * 0.9)
+	) return false;
 	let t = text.trim().replace(/\s+/g, ' ');
 	if (t.length > 220) return false;
 	// A domain and a page number may flank the complete locator. The square
@@ -102,19 +106,17 @@ export function isJournalFurniture(text: string, rect: Rect, pageHeight: number)
 	// handling and is not evidence for replacing an ordinary letter in prose.
 	const edge = /^[\s|•▪■◼·]+|[\s|•▪■◼·]+$/g;
 	t = t.replace(/^\d{1,4}\s+/, '');
-	t = t.replace(/^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+\s*(?:[|•▪■◼·]|n\b)?\s*/i, '')
-		.replace(/\s*(?:[|•▪■◼·]|\bn)?\s*(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:\s+\d{1,4})?$/i, '').replace(edge, '');
+	t = t.replace(/^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+\s*(?:[|•▪■◼·]|n\b)?\s*/i, '').replace(
+		/\s*(?:[|•▪■◼·]|\bn)?\s*(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:\s+\d{1,4})?$/i,
+		''
+	).replace(edge, '');
 	// Recognize the record, not a particular publisher or article. Replacement
 	// and legacy dash characters are accepted only between issue and date.
-	return /^[\p{L}][\p{L}\p{M}\d &'’().,-]{1,100}:\s*Vol(?:ume|\.)?\s*\d{1,4}\s*[:;,]\s*(?:Number|No\.?|Issue)\s*\d{1,4}\s*[-–—\u0097\ufffd]\s*(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)(?:19|20)\d{2}$/iu.test(t);
+	return /^[\p{L}][\p{L}\p{M}\d &'’().,-]{1,100}:\s*Vol(?:ume|\.)?\s*\d{1,4}\s*[:;,]\s*(?:Number|No\.?|Issue)\s*\d{1,4}\s*[-–—\u0097\ufffd]\s*(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+)(?:19|20)\d{2}$/iu
+		.test(t);
 }
 
-export function isRunningHeadOrFoot(
-	rect: Rect,
-	pageHeight: number,
-	lineCount: number,
-	text: string
-): boolean {
+export function isRunningHeadOrFoot(rect: Rect, pageHeight: number, lineCount: number, text: string): boolean {
 	if (pageHeight <= 0) {
 		return false;
 	}
@@ -140,9 +142,7 @@ export function isRunningHeadOrFoot(
 	// 2018") — those carry a bare domain and/or a volume;issue token that prose
 	// continuations never do, so only spare a lowercase run that reads as plain
 	// prose (no domain, no "N;M" citation number).
-	const looksLikeJournalFoot =
-		/\b[\w-]+\.(org|com|net|edu|gov|io|co|uk|de|fr)\b/i.test(t)
-		|| /\d+\s*;\s*\d+/.test(t);
+	const looksLikeJournalFoot = /\b[\w-]+\.(org|com|net|edu|gov|io|co|uk|de|fr)\b/i.test(t) || /\d+\s*;\s*\d+/.test(t);
 	if (/^[a-z]/.test(t) && !looksLikeJournalFoot) {
 		return false;
 	}
@@ -178,20 +178,119 @@ export function isRunningHeadOrFoot(
 export function isSectionHeadingName(text: string): boolean {
 	return SECTION_NAME.test(text.trim());
 }
-const SECTION_NAME = /^(?:\d{1,2}\.?\s+)?(?:introduction|background|methods?|materials\s+and\s+methods|patients\s+and\s+methods|results|discussion|conclusions?|abstract|summary|acknowledg(?:e)?ments?|limitations)$/i;
+const SECTION_NAME =
+	/^(?:\d{1,2}\.?\s+)?(?:introduction|background|methods?|materials\s+and\s+methods|patients\s+and\s+methods|results|discussion|conclusions?|abstract|summary|acknowledg(?:e)?ments?|limitations)$/i;
 
 /** 虚词表:标题不会以此收尾,折行的正文行经常如此。 */
 const TRAILING_FUNCTION_WORDS = new Set([
-	'a', 'an', 'the', 'and', 'or', 'nor', 'but', 'if', 'as', 'that', 'which', 'who', 'whom', 'whose',
-	'of', 'to', 'in', 'on', 'at', 'by', 'for', 'from', 'with', 'without', 'within', 'into', 'onto',
-	'upon', 'over', 'under', 'above', 'below', 'between', 'among', 'through', 'during', 'before',
-	'after', 'since', 'until', 'while', 'when', 'where', 'than', 'then', 'because', 'although',
-	'though', 'whether', 'via', 'per', 'about', 'against', 'toward', 'towards', 'across', 'along',
-	'is', 'are', 'was', 'were', 'be', 'been', 'being', 'am', 'has', 'have', 'had', 'having',
-	'do', 'does', 'did', 'can', 'could', 'may', 'might', 'must', 'shall', 'should', 'will', 'would',
-	'not', 'no', 'both', 'each', 'either', 'neither', 'all', 'any', 'some', 'such', 'more', 'most',
-	'less', 'least', 'we', 'they', 'it', 'its', 'their', 'our', 'these', 'those', 'this', 'there',
-	'using', 'used', 'based'
+	'a',
+	'an',
+	'the',
+	'and',
+	'or',
+	'nor',
+	'but',
+	'if',
+	'as',
+	'that',
+	'which',
+	'who',
+	'whom',
+	'whose',
+	'of',
+	'to',
+	'in',
+	'on',
+	'at',
+	'by',
+	'for',
+	'from',
+	'with',
+	'without',
+	'within',
+	'into',
+	'onto',
+	'upon',
+	'over',
+	'under',
+	'above',
+	'below',
+	'between',
+	'among',
+	'through',
+	'during',
+	'before',
+	'after',
+	'since',
+	'until',
+	'while',
+	'when',
+	'where',
+	'than',
+	'then',
+	'because',
+	'although',
+	'though',
+	'whether',
+	'via',
+	'per',
+	'about',
+	'against',
+	'toward',
+	'towards',
+	'across',
+	'along',
+	'is',
+	'are',
+	'was',
+	'were',
+	'be',
+	'been',
+	'being',
+	'am',
+	'has',
+	'have',
+	'had',
+	'having',
+	'do',
+	'does',
+	'did',
+	'can',
+	'could',
+	'may',
+	'might',
+	'must',
+	'shall',
+	'should',
+	'will',
+	'would',
+	'not',
+	'no',
+	'both',
+	'each',
+	'either',
+	'neither',
+	'all',
+	'any',
+	'some',
+	'such',
+	'more',
+	'most',
+	'less',
+	'least',
+	'we',
+	'they',
+	'it',
+	'its',
+	'their',
+	'our',
+	'these',
+	'those',
+	'this',
+	'there',
+	'using',
+	'used',
+	'based'
 ]);
 
 /** 行尾停在连字符或虚词上 —— 句子还没说完,下一行才是续文。 */
@@ -255,7 +354,10 @@ export type ContentDecision = 'translate' | 'preserve' | 'skip';
  * 省一次回声请求。两类错的代价不对称,所以"拿不准就翻译"。人名由提示词原样保留。
  */
 export type PreserveReason = 'dates' | 'identifier' | 'marks' | 'watermark' | 'sliver' | 'running-head';
-export interface ContentClassification { decision: ContentDecision; reason?: PreserveReason }
+export interface ContentClassification {
+	decision: ContentDecision;
+	reason?: PreserveReason;
+}
 
 const RE_WATERMARK = /^downloaded from\b/i;
 
@@ -267,7 +369,8 @@ const RE_WATERMARK = /^downloaded from\b/i;
  * 所以只有能用**精确规则**认定的标识和页面附属物才保留,其余一律翻译,几何位置不参与判定。
  */
 export function classifyContent(text: string, rect?: Rect, pageWidth?: number, type?: { fontSize?: number; bodySize?: number }): ContentClassification {
-	void pageWidth; void type;
+	void pageWidth;
+	void type;
 	const t = text.trim();
 	if (!t) {
 		return { decision: 'skip' };
@@ -292,8 +395,10 @@ export function classifyContent(text: string, rect?: Rect, pageWidth?: number, t
 		return { decision: 'preserve', reason: 'marks' };
 	}
 	// A journal/year/volume/page locator has no title or explanatory prose.
-	if ((RE_DOI_URL.test(t) || RE_CORRESPONDENCE.test(t))
-		&& /^[A-Z][A-Za-z .&-]{1,80}\s+\(?(?:19|20)\d{2}\)?[\s;,]+\d[\d\s():,e–—.-]*[•|.\s]*$/.test(stripIdentifiers(t).trim())) {
+	if (
+		(RE_DOI_URL.test(t) || RE_CORRESPONDENCE.test(t))
+		&& /^[A-Z][A-Za-z .&-]{1,80}\s+\(?(?:19|20)\d{2}\)?[\s;,]+\d[\d\s():,e–—.-]*[•|.\s]*$/.test(stripIdentifiers(t).trim())
+	) {
 		return { decision: 'preserve', reason: 'identifier' };
 	}
 	// Only bare identifiers stay unchanged; even short surrounding labels translate.
@@ -311,19 +416,18 @@ function hasSentenceWords(body: string): boolean {
 	return (body.match(/\b[a-z][a-z'’-]{2,}/g) ?? []).length >= 3;
 }
 
-const RE_DATE_VOCAB = /\b(received|revised|revision|requested|accepted|published|posted|online|available|final|publish-ahead-of-print|ahead|print|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b/gi;
+const RE_DATE_VOCAB =
+	/\b(received|revised|revision|requested|accepted|published|posted|online|available|final|publish-ahead-of-print|ahead|print|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b/gi;
 function stripDateVocabulary(t: string): string {
 	return t.replace(RE_DATE_VOCAB, ' ');
 }
 
 /** 把邮箱/网址/DOI 从文本里抠掉,剩下的才拿去数自然语言词。 */
 function stripIdentifiers(t: string): string {
-	return t
-		.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}/g, ' ')
-		.replace(/https?:\/\/\S+/gi, ' ')
-		.replace(/\b(?:doi|DOI)\s*[::]?\s*10\.\d{4,9}\/\S+/g, ' ')
-		.replace(/\b10\.\d{4,9}\/\S+/g, ' ')
-		.replace(/\b(?:doi|https?|www|academic|oup|com|org|downloaded|from|by|guest|on)\b/gi, ' ');
+	return t.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}/g, ' ').replace(/https?:\/\/\S+/gi, ' ').replace(
+		/\b(?:doi|DOI)\s*[::]?\s*10\.\d{4,9}\/\S+/g,
+		' '
+	).replace(/\b10\.\d{4,9}\/\S+/g, ' ').replace(/\b(?:doi|https?|www|academic|oup|com|org|downloaded|from|by|guest|on)\b/gi, ' ');
 }
 
 /**
@@ -341,5 +445,5 @@ export function isMetadataBlock(text: string, rect?: Rect, pageWidth?: number, t
  * This is a grouping hint only, never a reason to skip translation.
  */
 export function isIdentifierLabel(text: string): boolean {
- return (RE_DOI_URL.test(text) || RE_CORRESPONDENCE.test(text)) && !hasSentenceWords(stripIdentifiers(text));
+	return (RE_DOI_URL.test(text) || RE_CORRESPONDENCE.test(text)) && !hasSentenceWords(stripIdentifiers(text));
 }

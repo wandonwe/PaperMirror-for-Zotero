@@ -25,16 +25,12 @@ function span(text: string, x: number, top: number, right: number, size = SIZE):
 
 /** A justified column line: starts at the margin, ends at the right margin. */
 function full(text: string, column: 'L' | 'R', top: number): SpanItem {
-	return column === 'L'
-		? span(text, LEFT_X, top, LEFT_RIGHT)
-		: span(text, RIGHT_X, top, RIGHT_RIGHT);
+	return column === 'L' ? span(text, LEFT_X, top, LEFT_RIGHT) : span(text, RIGHT_X, top, RIGHT_RIGHT);
 }
 
 /** A paragraph-final (short) line. */
 function short(text: string, column: 'L' | 'R', top: number, width = 90): SpanItem {
-	return column === 'L'
-		? span(text, LEFT_X, top, LEFT_X + width)
-		: span(text, RIGHT_X, top, RIGHT_X + width);
+	return column === 'L' ? span(text, LEFT_X, top, LEFT_X + width) : span(text, RIGHT_X, top, RIGHT_X + width);
 }
 
 function bodyPage(): SpanItem[] {
@@ -65,13 +61,9 @@ test('left and right columns are never merged into one line', () => {
 	const lines = groupIntoLines(bodyPage(), PAGE_W);
 	for (const line of lines) {
 		const text = lineText(line);
-		assert.ok(
-			!(text.includes('transformer architecture') && text.includes('machine translation')),
-			`a line spans the gutter: "${text}"`
-		);
+		assert.ok(!(text.includes('transformer architecture') && text.includes('machine translation')), `a line spans the gutter: "${text}"`);
 		// Every line stays inside one column.
-		assert.ok(line.rect[2] <= LEFT_RIGHT + 1 || line.rect[0] >= RIGHT_X - 1,
-			`line crosses the gutter: ${JSON.stringify(line.rect)}`);
+		assert.ok(line.rect[2] <= LEFT_RIGHT + 1 || line.rect[0] >= RIGHT_X - 1, `line crosses the gutter: ${JSON.stringify(line.rect)}`);
 	}
 });
 
@@ -83,30 +75,22 @@ test('reading order is left column top-to-bottom, then right column', () => {
 });
 
 test('a wrapped sentence is not cut into pieces', () => {
-	const { blocks } = buildBlocksFromSpans(bodyPage(), {
-		pageIndex: 0, pageHeight: PAGE_H, pageWidth: PAGE_W
-	});
+	const { blocks } = buildBlocksFromSpans(bodyPage(), { pageIndex: 0, pageHeight: PAGE_H, pageWidth: PAGE_W });
 	const opening = blocks.find(b => b.sourceText.startsWith('the transformer'));
 	assert.ok(opening, 'the opening paragraph exists');
 	// All five of its lines belong to ONE block, ending at the short line.
-	assert.ok(opening!.sourceText.includes('dispensing with recurrence'),
-		'the sentence survived the line wrap');
+	assert.ok(opening!.sourceText.includes('dispensing with recurrence'), 'the sentence survived the line wrap');
 	assert.ok(opening!.sourceText.endsWith('achieving better results.'));
 	assert.equal(opening!.lineRectsPdf?.length, 5);
 });
 
 test('an indented line still starts a new paragraph', () => {
-	const { blocks } = buildBlocksFromSpans(bodyPage(), {
-		pageIndex: 0, pageHeight: PAGE_H, pageWidth: PAGE_W
-	});
-	assert.ok(blocks.some(b => b.sourceText.startsWith('We propose a new simple')),
-		'the indented paragraph is its own block');
+	const { blocks } = buildBlocksFromSpans(bodyPage(), { pageIndex: 0, pageHeight: PAGE_H, pageWidth: PAGE_W });
+	assert.ok(blocks.some(b => b.sourceText.startsWith('We propose a new simple')), 'the indented paragraph is its own block');
 });
 
 test('the page yields three body paragraphs, not a dozen fragments', () => {
-	const { blocks } = buildBlocksFromSpans(bodyPage(), {
-		pageIndex: 0, pageHeight: PAGE_H, pageWidth: PAGE_W
-	});
+	const { blocks } = buildBlocksFromSpans(bodyPage(), { pageIndex: 0, pageHeight: PAGE_H, pageWidth: PAGE_W });
 	assert.equal(blocks.length, 3);
 	for (const block of blocks) {
 		assert.ok(block.sourceText.length > 40, `fragment too short: "${block.sourceText}"`);
@@ -117,26 +101,26 @@ test('a superscript citation does not split the line it sits on', () => {
 	const items = bodyPage();
 	// A 5.5pt superscript in the middle of the first line.
 	items.push(span('12', LEFT_X + 150, 700 + 3, LEFT_X + 158, 5.5));
-	const { blocks } = buildBlocksFromSpans(items, {
-		pageIndex: 0, pageHeight: PAGE_H, pageWidth: PAGE_W
-	});
+	const { blocks } = buildBlocksFromSpans(items, { pageIndex: 0, pageHeight: PAGE_H, pageWidth: PAGE_W });
 	assert.equal(blocks.length, 3, 'the superscript did not create extra blocks');
 });
 
 // ---- overlay text distribution ---------------------------------------------
 
 test('splitSentences keeps abbreviations and decimals intact', () => {
-	assert.deepEqual(splitSentences('Reported by Smith et al. in 2020. Then it stopped.'),
-		['Reported by Smith et al. in 2020.', 'Then it stopped.']);
+	assert.deepEqual(splitSentences('Reported by Smith et al. in 2020. Then it stopped.'), ['Reported by Smith et al. in 2020.', 'Then it stopped.']);
 	assert.deepEqual(splitSentences('准确率为 0.75。随后下降。'), ['准确率为 0.75。', '随后下降。']);
 });
 
 test('a paragraph spanning two columns splits at a sentence, not mid-clause', () => {
 	// Bottom of the left column (2 lines) continuing at the top of the right (4).
 	const rects = [
-		[LEFT_X, 120, LEFT_RIGHT, 131], [LEFT_X, 108, LEFT_RIGHT, 119],
-		[RIGHT_X, 700, RIGHT_RIGHT, 711], [RIGHT_X, 688, RIGHT_RIGHT, 699],
-		[RIGHT_X, 676, RIGHT_RIGHT, 687], [RIGHT_X, 664, RIGHT_RIGHT, 675]
+		[LEFT_X, 120, LEFT_RIGHT, 131],
+		[LEFT_X, 108, LEFT_RIGHT, 119],
+		[RIGHT_X, 700, RIGHT_RIGHT, 711],
+		[RIGHT_X, 688, RIGHT_RIGHT, 699],
+		[RIGHT_X, 676, RIGHT_RIGHT, 687],
+		[RIGHT_X, 664, RIGHT_RIGHT, 675]
 	] as [number, number, number, number][];
 	const runs = groupLineRects(rects);
 	assert.equal(runs.length, 2);
@@ -151,10 +135,7 @@ test('a paragraph spanning two columns splits at a sentence, not mid-clause', ()
 });
 
 test('a single unbroken sentence still falls back to a safe character split', () => {
-	const rects = [
-		[LEFT_X, 120, LEFT_RIGHT, 131],
-		[RIGHT_X, 700, RIGHT_RIGHT, 711]
-	] as [number, number, number, number][];
+	const rects = [[LEFT_X, 120, LEFT_RIGHT, 131], [RIGHT_X, 700, RIGHT_RIGHT, 711]] as [number, number, number, number][];
 	const runs = groupLineRects(rects);
 	const text = 'a single very long clause with no terminal punctuation anywhere inside of it at all';
 	const parts = distributeText(text, runs);
@@ -176,8 +157,8 @@ test('a centered page-bottom footer does not bridge the two columns', () => {
 	// chained left+footer+right into ONE band and the page read single-column.
 	const rects: [number, number, number, number][] = [];
 	for (let i = 0; i < 20; i++) {
-		rects.push([54, 700 - i * 12, 292, 710 - i * 12]);   // left column
-		rects.push([320, 700 - i * 12, 558, 710 - i * 12]);  // right column
+		rects.push([54, 700 - i * 12, 292, 710 - i * 12]); // left column
+		rects.push([320, 700 - i * 12, 558, 710 - i * 12]); // right column
 	}
 	rects.push([160, 20, 470, 30]); // centered footer inside the bottom 6% band
 	const bands = detectColumns(rects, 612, 792);
@@ -213,9 +194,7 @@ test('sliver-only pages report NO columns instead of promoting the slivers', () 
 
 test('text-layer path stamps column on emitted blocks', () => {
 	const items: SpanItem[] = [];
-	const mk = (x1: number, x2: number, top: number, text: string): SpanItem => ({
-		text, rect: [x1, top - SIZE, x2, top], fontSize: SIZE
-	});
+	const mk = (x1: number, x2: number, top: number, text: string): SpanItem => ({ text, rect: [x1, top - SIZE, x2, top], fontSize: SIZE });
 	for (let i = 0; i < 6; i++) {
 		items.push(mk(LEFT_X, LEFT_RIGHT, 700 - i * LEADING, `left line ${i} runs to the margin of col.`));
 		items.push(mk(RIGHT_X, RIGHT_RIGHT, 700 - i * LEADING, `right line ${i} runs to the margin too.`));
@@ -243,9 +222,7 @@ test('a MID-PAGE centered reprint notice does not bridge the columns (page-1 cas
 	// Page 1: the notice sits near the abstract, far from the bottom furniture
 	// band — position filters miss it; content filter must remove it.
 	const items: SpanItem[] = [];
-	const mk = (x1: number, x2: number, top: number, text: string): SpanItem => ({
-		text, rect: [x1, top - SIZE, x2, top], fontSize: SIZE
-	});
+	const mk = (x1: number, x2: number, top: number, text: string): SpanItem => ({ text, rect: [x1, top - SIZE, x2, top], fontSize: SIZE });
 	for (let i = 0; i < 8; i++) {
 		items.push(mk(LEFT_X, LEFT_RIGHT, 600 - i * LEADING, `left body line ${i} continues to the margin.`));
 		items.push(mk(RIGHT_X, RIGHT_RIGHT, 600 - i * LEADING, `right body line ${i} continues to the margin.`));
@@ -253,10 +230,7 @@ test('a MID-PAGE centered reprint notice does not bridge the columns (page-1 cas
 	// centered notice at mid page height (y≈640), spanning the gutter
 	items.push(mk(150, 470, 640, 'This copy is for personal use only. To order copies, contact reprints@rsna.org'));
 	const result = buildBlocksFromSpans(items, { pageIndex: 0, pageWidth: PAGE_W, pageHeight: PAGE_H, includeReferences: false });
-	assert.ok(
-		result.blocks.every(b => !/personal use only/i.test(b.sourceText)),
-		'the notice never becomes a block'
-	);
+	assert.ok(result.blocks.every(b => !/personal use only/i.test(b.sourceText)), 'the notice never becomes a block');
 	const cols = new Set(result.blocks.map(b => b.column));
 	assert.ok(cols.has(0) && cols.has(1), 'two columns survive the mid-page notice');
 });
@@ -273,10 +247,15 @@ function colBlock(id: string, column: number, top: number, text: string): Source
 	const x1 = column === 0 ? LEFT_X : RIGHT_X;
 	const x2 = column === 0 ? LEFT_RIGHT : RIGHT_RIGHT;
 	return {
-		id, pageIndex: 0, order: 0, type: 'paragraph', sourceText: text,
+		id,
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
+		sourceText: text,
 		boundingBox: { x: x1, y: top, width: x2 - x1, height: 11 },
 		lineRectsPdf: [[x1, PAGE_H - top - 11, x2, PAGE_H - top]],
-		fontSize: 10, column
+		fontSize: 10,
+		column
 	};
 }
 
@@ -311,14 +290,21 @@ test('after re-ordering, the coalescer rejoins the one-line shreds per column', 
 
 test('a mid-page full-width block separates bands and keeps its position', () => {
 	const wide: SourceBlock = {
-		id: 'W', pageIndex: 0, order: 0, type: 'caption', sourceText: 'Table 1: spanning caption',
+		id: 'W',
+		pageIndex: 0,
+		order: 0,
+		type: 'caption',
+		sourceText: 'Table 1: spanning caption',
 		boundingBox: { x: LEFT_X, y: 120, width: RIGHT_RIGHT - LEFT_X, height: 12 },
-		fontSize: 10, column: -1
+		fontSize: 10,
+		column: -1
 	};
 	const blocks = [
-		colBlock('L1', 0, 100, 'above left'), colBlock('R1', 1, 100, 'above right'),
+		colBlock('L1', 0, 100, 'above left'),
+		colBlock('R1', 1, 100, 'above right'),
 		wide,
-		colBlock('L2', 0, 140, 'below left'), colBlock('R2', 1, 140, 'below right')
+		colBlock('L2', 0, 140, 'below left'),
+		colBlock('R2', 1, 140, 'below right')
 	];
 	const ordered = orderBlocksForReading(blocks);
 	assert.deepEqual(ordered.map(b => b.id), ['L1', 'R1', 'W', 'L2', 'R2']);
@@ -329,8 +315,10 @@ test('bogus per-line paragraphBreakAfter flags are ignored (geometry wins)', () 
 	// geometry must override it so the paragraph survives as ONE block.
 	const mkChar = (text: string, y: number, last: boolean): PdfChar[] =>
 		[...text].map((c, i) => ({
-			c, rect: [54 + i * 5.5, y, 54 + i * 5.5 + 5.5, y + 10] as [number, number, number, number],
-			fontSize: 10, fontName: 'Body',
+			c,
+			rect: [54 + i * 5.5, y, 54 + i * 5.5 + 5.5, y + 10] as [number, number, number, number],
+			fontSize: 10,
+			fontName: 'Body',
 			lineBreakAfter: false,
 			paragraphBreakAfter: i === text.length - 1 // EVERY line flagged
 		} as PdfChar));
@@ -413,11 +401,7 @@ test('one hyphen-overhang rect cannot weld two columns into one band (三栏反�
 });
 
 test('three-column page with a welding rect still yields one paragraph per column', () => {
-	const { blocks } = buildBlocksFromSpans(threeColumnPage(), {
-		pageIndex: 0,
-		pageHeight: PAGE_H,
-		pageWidth: PAGE_W
-	});
+	const { blocks } = buildBlocksFromSpans(threeColumnPage(), { pageIndex: 0, pageHeight: PAGE_H, pageWidth: PAGE_W });
 	const paragraphs = blocks.filter(b => b.type === 'paragraph');
 	assert.equal(paragraphs.length, 3, paragraphs.map(p => p.sourceText).join(' || '));
 	assert.ok(paragraphs[0]!.sourceText.startsWith('Since its advent'));

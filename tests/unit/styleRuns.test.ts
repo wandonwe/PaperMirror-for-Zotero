@@ -24,10 +24,7 @@ test('detectStyleRuns: bold/italic spans vs a regular dominant style', () => {
 		{ text: ' effect in all trials of the study.' }
 	]);
 	const runs = detectStyleRuns(chars);
-	assert.deepEqual(runs, [
-		{ text: 'E. coli', style: 'i' },
-		{ text: 'significant', style: 'b' }
-	]);
+	assert.deepEqual(runs, [{ text: 'E. coli', style: 'i' }, { text: 'significant', style: 'b' }]);
 	// 整段同样式 → 不算段内跨度(块级样式另有通道)。
 	assert.deepEqual(detectStyleRuns(charsOf([{ text: 'All bold heading', font: 'X+Arial-Bold' }])), []);
 });
@@ -37,11 +34,7 @@ test('insert + finalize + parse: intact pairs become styled segments', () => {
 	assert.equal(marked, 'The species ⟦i⟧E. coli⟦/i⟧ shows X.');
 	const finalized = finalizeStyleMarkers('该物种 ⟦i⟧大肠杆菌⟦/i⟧ 显示 X。');
 	const segments = parseStyledSegments(finalized);
-	assert.deepEqual(segments, [
-		{ text: '该物种 ', style: null },
-		{ text: '大肠杆菌', style: 'i' },
-		{ text: ' 显示 X。', style: null }
-	]);
+	assert.deepEqual(segments, [{ text: '该物种 ', style: null }, { text: '大肠杆菌', style: 'i' }, { text: ' 显示 X。', style: null }]);
 });
 
 test('degrade-safe: broken/interleaved/unclosed pairs strip to plain text, never reject', () => {
@@ -54,11 +47,7 @@ test('degrade-safe: broken/interleaved/unclosed pairs strip to plain text, never
 });
 
 test('registry end-to-end: style pair survives protect → translate → restore; formula masking cannot break it', () => {
-	const reg = PlaceholderRegistry.protect(
-		'The significant term with $E=mc^2$ holds.',
-		[],
-		[{ text: 'significant', style: 'b' }]
-	);
+	const reg = PlaceholderRegistry.protect('The significant term with $E=mc^2$ holds.', [], [{ text: 'significant', style: 'b' }]);
 	assert.ok(reg.text.includes('⟦b⟧significant⟦/b⟧'), reg.text);
 	// 模型把对儿保留在译文对应词上:
 	const translated = reg.text.replace('The ', '该 ').replace('significant', '显著').replace(' holds.', ' 成立。');

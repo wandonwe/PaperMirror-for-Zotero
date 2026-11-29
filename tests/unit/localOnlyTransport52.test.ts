@@ -31,7 +31,9 @@ test('local-only mode is enforced on the URL actually requested (5.2, 审核 F-1
 		assert.deepEqual((await requestJSON('http://localhost:11434/v1/chat', { headers: {}, body: {}, timeoutMs: 1000 })).json, { ok: true });
 		assert.deepEqual((await requestJSON('http://127.0.0.1:8080/x', { headers: {}, body: {}, timeoutMs: 1000 })).json, { ok: true });
 	}
-	finally { delete (globalThis as Record<string, any>).Zotero; }
+	finally {
+		delete (globalThis as Record<string, any>).Zotero;
+	}
 });
 
 test('local-only mode refuses a redirect off this computer', async () => {
@@ -39,21 +41,34 @@ test('local-only mode refuses a redirect off this computer', async () => {
 	try {
 		await assert.rejects(requestJSON('http://localhost:1234/v1', { headers: {}, body: {}, timeoutMs: 1000 }), refused);
 	}
-	finally { delete (globalThis as Record<string, any>).Zotero; }
+	finally {
+		delete (globalThis as Record<string, any>).Zotero;
+	}
 });
 
 test('bing-free with a localhost Base URL no longer fetches the public session page in local-only mode', async () => {
 	const calls = mockZotero(true);
 	try {
 		const provider = getProvider('bing-free');
-		await provider.translate({
-			pageIndex: 0, sourceLanguage: 'en', targetLanguage: 'zh-CN', documentTitle: '', previousContext: '',
-			blocks: [{ id: 'b', type: 'paragraph', text: 'Hello world.' }], glossary: []
-		}, { providerId: 'bing-free', apiBaseURL: 'http://localhost:9999', apiKey: '', model: '', timeoutMs: 1000 } as never, { signal: new AbortController().signal }).catch(() => undefined);
+		await provider.translate(
+			{
+				pageIndex: 0,
+				sourceLanguage: 'en',
+				targetLanguage: 'zh-CN',
+				documentTitle: '',
+				previousContext: '',
+				blocks: [{ id: 'b', type: 'paragraph', text: 'Hello world.' }],
+				glossary: []
+			},
+			{ providerId: 'bing-free', apiBaseURL: 'http://localhost:9999', apiKey: '', model: '', timeoutMs: 1000 } as never,
+			{ signal: new AbortController().signal }
+		).catch(() => undefined);
 		const off = calls.filter(c => !isLoopbackHost(new URL(c.url).hostname));
 		assert.deepEqual(off, [], `requests left the computer: ${off.map(c => c.url).join(', ')}`);
 	}
-	finally { delete (globalThis as Record<string, any>).Zotero; }
+	finally {
+		delete (globalThis as Record<string, any>).Zotero;
+	}
 });
 
 test('without local-only mode the transport is unchanged', async () => {
@@ -62,7 +77,9 @@ test('without local-only mode the transport is unchanged', async () => {
 		await requestText('https://www.bing.com/translator', { timeoutMs: 1000 });
 		assert.equal(calls.length, 1);
 	}
-	finally { delete (globalThis as Record<string, any>).Zotero; }
+	finally {
+		delete (globalThis as Record<string, any>).Zotero;
+	}
 });
 
 test('isLoopbackHost', () => {

@@ -43,12 +43,7 @@ test('a block never floats above its source position', () => {
 });
 
 test('columns flow independently', () => {
-	const items = [
-		item('l1', 100, 300, 0),
-		item('l2', 200, 40, 0),
-		item('r1', 100, 40, 1),
-		item('r2', 200, 40, 1)
-	];
+	const items = [item('l1', 100, 300, 0), item('l2', 200, 40, 0), item('r1', 100, 40, 1), item('r2', 200, 40, 1)];
 	const placed = planFlow(items, [], OPTIONS);
 	const byId = new Map(placed.map(p => [p.id, p]));
 	// The left column's overflow must not disturb the right column.
@@ -74,10 +69,7 @@ test('running past the page bottom is reported, not silently clipped', () => {
 });
 
 test('clearObstacles settles below every overlapping span', () => {
-	const obstacles: FlowObstacle[] = [
-		{ column: 0, top: 100, bottom: 200 },
-		{ column: 0, top: 210, bottom: 300 }
-	];
+	const obstacles: FlowObstacle[] = [{ column: 0, top: 100, bottom: 200 }, { column: 0, top: 210, bottom: 300 }];
 	// Starting at 150 the box hits both spans in turn.
 	assert.equal(clearObstacles(150, 40, obstacles), 300);
 	// Starting below both, nothing moves.
@@ -89,12 +81,7 @@ test('clearObstacles settles below every overlapping span', () => {
 // ---- column assignment ------------------------------------------------------
 
 test('a two-column page yields exactly two columns', () => {
-	const rects = [
-		{ left: 40, width: 250 },
-		{ left: 42, width: 248 },
-		{ left: 320, width: 250 },
-		{ left: 322, width: 246 }
-	];
+	const rects = [{ left: 40, width: 250 }, { left: 42, width: 248 }, { left: 320, width: 250 }, { left: 322, width: 246 }];
 	assert.deepEqual(assignColumns(rects), [0, 0, 1, 1]);
 });
 
@@ -149,10 +136,7 @@ import { resolveOverlaps } from '../../src/ui/pageFlow';
 test('blocks in different columns that share x are separated', () => {
 	// The abbreviation-list case: a heading and a definition entry that the
 	// column analysis put in different columns but which overlap on screen.
-	const movable = [
-		{ id: 'heading', left: 100, top: 200, width: 120, height: 30 },
-		{ id: 'entry', left: 110, top: 210, width: 200, height: 40 }
-	];
+	const movable = [{ id: 'heading', left: 100, top: 200, width: 120, height: 30 }, { id: 'entry', left: 110, top: 210, width: 200, height: 40 }];
 	const tops = resolveOverlaps(movable, [], 6, 1000);
 	assert.equal(tops.get('heading'), 200);
 	assert.equal(tops.get('entry'), 236, 'pushed below the heading it collided with');
@@ -167,10 +151,7 @@ test('a fixed block of untranslated original is never printed over', () => {
 });
 
 test('columns that merely abut are left alone', () => {
-	const movable = [
-		{ id: 'l', left: 40, top: 200, width: 250, height: 100 },
-		{ id: 'r', left: 300, top: 200, width: 250, height: 100 }
-	];
+	const movable = [{ id: 'l', left: 40, top: 200, width: 250, height: 100 }, { id: 'r', left: 300, top: 200, width: 250, height: 100 }];
 	const tops = resolveOverlaps(movable, [], 6, 1000);
 	assert.equal(tops.get('l'), 200);
 	assert.equal(tops.get('r'), 200, 'a side-by-side column is not a collision');
@@ -201,19 +182,13 @@ test('a block pushed past the bottom keeps going — the page grows instead of c
 
 test('obstaclesToBoxes: an obstacle becomes an immovable box spanning its column band', () => {
 	const bands = new Map([[0, { left: 40, right: 300 }], [1, { left: 320, right: 580 }]]);
-	const boxes = obstaclesToBoxes(
-		[
-			{ column: 0, top: 200, bottom: 380 },
-			{ column: 1, top: 500, bottom: 620 },
-			{ column: 2, top: 10, bottom: 20 },   // no band → dropped
-			{ column: 0, top: 400, bottom: 400 }  // empty span → dropped
-		],
-		bands
-	);
-	assert.deepEqual(boxes, [
-		{ left: 40, top: 200, width: 260, height: 180 },
-		{ left: 320, top: 500, width: 260, height: 120 }
-	]);
+	const boxes = obstaclesToBoxes([
+		{ column: 0, top: 200, bottom: 380 },
+		{ column: 1, top: 500, bottom: 620 },
+		{ column: 2, top: 10, bottom: 20 }, // no band → dropped
+		{ column: 0, top: 400, bottom: 400 } // empty span → dropped
+	], bands);
+	assert.deepEqual(boxes, [{ left: 40, top: 200, width: 260, height: 180 }, { left: 320, top: 500, width: 260, height: 120 }]);
 });
 
 test('the final sweep refuses to park a block on a figure (the push-onto-figure gap)', () => {
@@ -221,10 +196,7 @@ test('the final sweep refuses to park a block on a figure (the push-onto-figure 
 	// FINAL sweep. Without the obstacle box it would land at y=205 — squarely
 	// on the figure (200..380). With it, b clears the figure entirely.
 	const figure = obstaclesToBoxes([{ column: 0, top: 200, bottom: 380 }], new Map([[0, { left: 40, right: 300 }]]));
-	const movable = [
-		{ id: 'a', left: 40, top: 100, width: 200, height: 100 },
-		{ id: 'b', left: 45, top: 110, width: 200, height: 50 }
-	];
+	const movable = [{ id: 'a', left: 40, top: 100, width: 200, height: 100 }, { id: 'b', left: 45, top: 110, width: 200, height: 50 }];
 	const tops = resolveOverlaps(movable, figure, 5, 1000);
 	assert.equal(tops.get('a'), 100);
 	assert.equal(tops.get('b'), 385, 'pushed below the figure, not onto it');
@@ -253,33 +225,22 @@ test('a small local obstacle does not wall off its whole column in the sweep', (
 	// at x 300..500 is pushed down by a neighbour into the figure's ROW — but
 	// it does not overlap the figure's actual extent, so it must NOT be
 	// bounced below it.
-	const figure = obstaclesToBoxes(
-		[{ column: 0, top: 200, bottom: 380, leftPx: 40, rightPx: 120 }],
-		new Map([[0, { left: 40, right: 640 }]])
-	);
+	const figure = obstaclesToBoxes([{ column: 0, top: 200, bottom: 380, leftPx: 40, rightPx: 120 }], new Map([[0, { left: 40, right: 640 }]]));
 	assert.deepEqual(figure, [{ left: 40, top: 200, width: 80, height: 180 }]);
-	const movable = [
-		{ id: 'a', left: 300, top: 100, width: 200, height: 100 },
-		{ id: 'b', left: 310, top: 110, width: 200, height: 50 }
-	];
+	const movable = [{ id: 'a', left: 300, top: 100, width: 200, height: 100 }, { id: 'b', left: 310, top: 110, width: 200, height: 50 }];
 	const tops = resolveOverlaps(movable, figure, 5, 1000);
 	assert.equal(tops.get('b'), 205, 'lands beside the small figure, not below it');
 });
 
 test('obstaclesToBoxes falls back to the column band when no extent is known', () => {
-	const boxes = obstaclesToBoxes(
-		[{ column: 0, top: 200, bottom: 380 }],
-		new Map([[0, { left: 40, right: 300 }]])
-	);
+	const boxes = obstaclesToBoxes([{ column: 0, top: 200, bottom: 380 }], new Map([[0, { left: 40, right: 300 }]]));
 	assert.deepEqual(boxes, [{ left: 40, top: 200, width: 260, height: 180 }]);
 });
 
 test('planFlow skips obstacles the block does not horizontally intersect', () => {
 	// Obstacle with a tight extent on the LEFT half of the column; the block
 	// flows down the RIGHT half and must not be stalled by it.
-	const items: FlowItem[] = [
-		{ id: 'a', column: 0, left: 300, width: 200, sourceTop: 150, naturalHeight: 100 }
-	];
+	const items: FlowItem[] = [{ id: 'a', column: 0, left: 300, width: 200, sourceTop: 150, naturalHeight: 100 }];
 	const obstacles = [{ column: 0, top: 100, bottom: 400, leftPx: 40, rightPx: 120 }];
 	const plan = planFlow(items, obstacles, { pageHeight: 1000, gap: 5 });
 	assert.equal(plan[0]!.top, 150, 'unaffected by a non-intersecting obstacle');
@@ -299,10 +260,7 @@ test('findLayoutProblems reports overlaps and fixed-box violations, forgives sla
 	assert.ok(problems.some(p => p.id === 'a' && p.kind === 'block-overlap' && p.otherId === 'b'));
 	assert.ok(problems.some(p => p.id === 'c' && p.kind === 'fixed-overlap'));
 	// 3px penetration is inside the slack → clean page.
-	const grazing = [
-		{ id: 'x', left: 40, top: 100, width: 200, height: 100 },
-		{ id: 'y', left: 40, top: 197, width: 200, height: 100 }
-	];
+	const grazing = [{ id: 'x', left: 40, top: 100, width: 200, height: 100 }, { id: 'y', left: 40, top: 197, width: 200, height: 100 }];
 	assert.equal(findLayoutProblems(grazing, [], 4).length, 0);
 });
 

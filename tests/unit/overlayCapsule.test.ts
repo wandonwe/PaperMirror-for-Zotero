@@ -3,15 +3,7 @@ import assert from 'node:assert/strict';
 import { capsuleStateFor, type OverlayProgress } from '../../src/reader/pdfOverlay';
 import { taskPriority } from '../../src/ui/statusCapsule';
 
-const base: OverlayProgress = {
-	phase: 'translating',
-	currentPage: 3,
-	totalPages: 12,
-	segTotal: 20,
-	segTranslated: 18,
-	segPlaced: 0,
-	kept: 0
-};
+const base: OverlayProgress = { phase: 'translating', currentPage: 3, totalPages: 12, segTotal: 20, segTranslated: 18, segPlaced: 0, kept: 0 };
 
 test('translating: COMBINED ring fraction (translate is the first half), cancel action', () => {
 	const s = capsuleStateFor({ ...base, phase: 'translating', segTranslated: 18, segPlaced: 0 });
@@ -151,12 +143,12 @@ test('task priority: an active translation outranks a finished (done) task', () 
 	assert.ok(taskPriority(activeTranslate) > taskPriority(done));
 });
 
- test('resting capsule retains unplaced status and view action after task expiry',async()=>{
- const {idleProgressFor}=await import('../../src/ui/statusCapsule');
- const partial=idleProgressFor(3,9,true,{placed:5,kept:2,segTotal:7});
- assert.equal(partial.phase,'partial');
- assert.equal(capsuleStateFor(partial).action?.kind,'view');
- assert.notEqual(capsuleStateFor(partial).main,'本页翻译已完成');
- assert.equal(idleProgressFor(4,9,false).phase,'idle');
- assert.equal(capsuleStateFor(idleProgressFor(3,9,true,{placed:7,kept:0,segTotal:7})).main,'本页翻译已完成');
- });
+test('resting capsule retains unplaced status and view action after task expiry', async () => {
+	const { idleProgressFor } = await import('../../src/ui/statusCapsule');
+	const partial = idleProgressFor(3, 9, true, { placed: 5, kept: 2, segTotal: 7 });
+	assert.equal(partial.phase, 'partial');
+	assert.equal(capsuleStateFor(partial).action?.kind, 'view');
+	assert.notEqual(capsuleStateFor(partial).main, '本页翻译已完成');
+	assert.equal(idleProgressFor(4, 9, false).phase, 'idle');
+	assert.equal(capsuleStateFor(idleProgressFor(3, 9, true, { placed: 7, kept: 0, segTotal: 7 })).main, '本页翻译已完成');
+});

@@ -8,9 +8,15 @@
  */
 import type { SourceBlock } from '../types/models';
 
-export interface TableHeaders { row?: string; column?: string; productName?: true }
+export interface TableHeaders {
+	row?: string;
+	column?: string;
+	productName?: true;
+}
 
-type Cell = Pick<SourceBlock, 'id' | 'sourceText'> & Partial<Pick<SourceBlock, 'tableId' | 'tableRow' | 'tableCol' | 'tableRowSpan' | 'tableColSpan' | 'translationMode'>>;
+type Cell =
+	& Pick<SourceBlock, 'id' | 'sourceText'>
+	& Partial<Pick<SourceBlock, 'tableId' | 'tableRow' | 'tableCol' | 'tableRowSpan' | 'tableColSpan' | 'translationMode'>>;
 
 const MAX_HEADER_CHARS = 120;
 
@@ -39,12 +45,11 @@ export function tableHeadersByBlock(blocks: Cell[]): Map<string, TableHeaders> {
 		if (cells.length < 4) continue;
 		for (const cell of cells) {
 			const column = cell.tableRow > 0 ? clean(cells.find(c => c.tableRow === 0 && coversCol(c, cell.tableCol))?.sourceText) : undefined;
-			const row = cell.tableCol > 0 && cell.tableRow > 0 ? clean(cells.find(c => c.tableCol === 0 && coversRow(c, cell.tableRow))?.sourceText) : undefined;
+			const row = cell.tableCol > 0 && cell.tableRow > 0
+				? clean(cells.find(c => c.tableCol === 0 && coversRow(c, cell.tableRow))?.sourceText)
+				: undefined;
 			const own = clean(cell.sourceText);
-			const headers: TableHeaders = {
-				...(column && column !== own ? { column } : {}),
-				...(row && row !== own ? { row } : {})
-			};
+			const headers: TableHeaders = { ...(column && column !== own ? { column } : {}), ...(row && row !== own ? { row } : {}) };
 			if (headers.column || headers.row) out.set(cell.id, headers);
 		}
 	}
@@ -52,7 +57,8 @@ export function tableHeadersByBlock(blocks: Cell[]): Map<string, TableHeaders> {
 }
 
 /** Header words that say the column / row lists products: scanners, systems, software. */
-const PRODUCT_HEADER = /\b(?:scanners?|systems?|models?|devices?|vendors?|manufacturers?|software|platforms?|products?|machines?|equipment|kernels?|algorithms?)\b/i;
+const PRODUCT_HEADER =
+	/\b(?:scanners?|systems?|models?|devices?|vendors?|manufacturers?|software|platforms?|products?|machines?|equipment|kernels?|algorithms?)\b/i;
 /** One to three capitalised or alphanumeric words: "Alpha", "Naeotom Alpha", "SOMATOM Force", "Revolution CT". */
 const NAME_LIKE = /^(?=.*\p{L})[A-Z0-9][\p{L}\d+./\-]*(?:\s+[A-Z0-9][\p{L}\d+./\-]*){0,2}$/u;
 

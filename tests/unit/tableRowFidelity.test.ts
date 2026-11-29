@@ -28,7 +28,12 @@ import type { SourceBlock } from '../../src/types/models';
 
 const FONT = 9;
 const line = (id: string, left: number, top: number, width: number, text: string): SourceBlock => ({
-	id, pageIndex: 0, order: 0, type: 'paragraph', sourceText: text, fontSize: FONT,
+	id,
+	pageIndex: 0,
+	order: 0,
+	type: 'paragraph',
+	sourceText: text,
+	fontSize: FONT,
 	boundingBox: { x: left, y: top, width, height: FONT }
 });
 
@@ -60,19 +65,24 @@ function guidelineTable(recordGap: number): { blocks: SourceBlock[]; records: [s
 		blocks.push(line(`a${r}`, 430, startY, 30, abbr));
 		y += recordGap;
 	});
-	blocks.forEach((b, i) => { b.order = i; });
+	blocks.forEach((b, i) => {
+		b.order = i;
+	});
 	return { blocks, records };
 }
 
-interface Cell { id: string; row: number; col: number; text: string }
+interface Cell {
+	id: string;
+	row: number;
+	col: number;
+	text: string;
+}
 
 function cellsOf(blocks: SourceBlock[]): Cell[] {
-	return structureTableCells(blocks, 0, FONT)
-		.filter(b => /-table-\d+-r\d+-c\d+/.test(b.id))
-		.map(b => {
-			const m = /-r(\d+)-c(\d+)/.exec(b.id)!;
-			return { id: b.id, row: Number(m[1]), col: Number(m[2]), text: b.sourceText };
-		});
+	return structureTableCells(blocks, 0, FONT).filter(b => /-table-\d+-r\d+-c\d+/.test(b.id)).map(b => {
+		const m = /-r(\d+)-c(\d+)/.exec(b.id)!;
+		return { id: b.id, row: Number(m[1]), col: Number(m[2]), text: b.sourceText };
+	});
 }
 
 test('夹具B 紧排三列记录表:每条标题与它的年份、缩写同属一行 (2.12.3)', () => {
@@ -89,8 +99,7 @@ test('夹具B 紧排三列记录表:每条标题与它的年份、缩写同属�
 		const titleCell = sameRow.find(c => c.col === 0);
 		assert.ok(titleCell, `年份 ${year} 所在行必须有第一列标题格(实际该行只有 ${sameRow.map(c => 'c' + c.col).join(',')})`);
 		for (const part of titleLines) {
-			assert.ok(titleCell!.text.includes(part),
-				`标题的每一行都要留在同一格里;缺 "${part.slice(0, 28)}…"(该格实为 "${titleCell!.text.slice(0, 50)}…")`);
+			assert.ok(titleCell!.text.includes(part), `标题的每一行都要留在同一格里;缺 "${part.slice(0, 28)}…"(该格实为 "${titleCell!.text.slice(0, 50)}…")`);
 		}
 	}
 });
@@ -100,8 +109,11 @@ test('夹具B 行数等于记录数:折行不得各自成行 (2.12.3)', () => {
 	const cells = cellsOf(blocks);
 	const rowCount = new Set(cells.map(c => c.row)).size;
 	// 表头 1 行 + 记录数。多出来的行只可能来自折行被当成新记录。
-	assert.equal(rowCount, records.length + 1,
-		`应为 ${records.length + 1} 行(表头+${records.length} 条记录),实得 ${rowCount} 行 —— 多出的行是折行被误判成新记录`);
+	assert.equal(
+		rowCount,
+		records.length + 1,
+		`应为 ${records.length + 1} 行(表头+${records.length} 条记录),实得 ${rowCount} 行 —— 多出的行是折行被误判成新记录`
+	);
 });
 
 test('夹具B 松排时同样正确(松紧两种行距结论必须一致, 2.12.3)', () => {
@@ -129,7 +141,9 @@ test('真正缺列的新记录不会被当成折行并回上一行 (2.12.3 反�
 		line('t2', 60, 148, 255, 'Third Guideline on Yet Another Topic'),
 		line('y2', 330, 148, 24, '2021')
 	];
-	blocks.forEach((b, i) => { b.order = i; });
+	blocks.forEach((b, i) => {
+		b.order = i;
+	});
 	const cells = cellsOf(blocks);
 	const years = ['2019', '2020', '2021'];
 	const rowsUsed = new Set<number>();
@@ -149,7 +163,8 @@ test('表内小节子标题不得被并进上一行 (2.12.3 行距尺)', () => {
 	// 所以续行必须贴着**表格自己最紧的那种间隙**,不是贴着一个绝对常数。
 	const cap = line('cap', 60, 60, 400, 'Table 2. Clinical and Imaging Outcomes.');
 	cap.type = 'table';
-	const blocks: SourceBlock[] = [cap,
+	const blocks: SourceBlock[] = [
+		cap,
 		line('h1', 300, 80, 90, 'Endovascular Therapy'),
 		line('h2', 420, 80, 80, 'Medical Therapy'),
 		// 一条带折行的长标签:折行间隙 1(紧贴)
@@ -168,17 +183,17 @@ test('表内小节子标题不得被并进上一行 (2.12.3 行距尺)', () => {
 		line('v3a', 300, 155, 50, '35 (18-82)'),
 		line('v3b', 420, 155, 50, '41 (25-106)')
 	];
-	blocks.forEach((b, i) => { b.order = i; });
+	blocks.forEach((b, i) => {
+		b.order = i;
+	});
 	const cells = cellsOf(blocks);
 	const sub = cells.find(c => c.text.includes('Imaging outcomes'));
 	assert.ok(sub, '子标题必须还在');
-	assert.equal(sub!.text.replace(/\s+/g, ' ').trim(), 'Imaging outcomes',
-		`子标题必须独占一格,不能被并进上一行(实为 "${sub!.text.slice(0, 60)}")`);
+	assert.equal(sub!.text.replace(/\s+/g, ' ').trim(), 'Imaging outcomes', `子标题必须独占一格,不能被并进上一行(实为 "${sub!.text.slice(0, 60)}")`);
 	// 而同一张表里的折行必须并回去 —— 同一把尺,两个方向都要对。
 	const wrapped = cells.find(c => c.text.includes('Primary efficacy outcome'));
 	assert.ok(wrapped, '长标签必须还在');
-	assert.ok(wrapped!.text.includes('Rankin scale at 90 days'),
-		`折行必须并回同一格(实为 "${wrapped!.text.slice(0, 70)}")`);
+	assert.ok(wrapped!.text.includes('Rankin scale at 90 days'), `折行必须并回同一格(实为 "${wrapped!.text.slice(0, 70)}")`);
 	assert.ok(!wrapped!.text.includes('Death at 90 days'), '并回去的只能是折行,不能把下一条真行也吞掉');
 });
 
@@ -188,18 +203,23 @@ test('行首必须跨 ≥2 列:同一列里的并排碎片不算一行 (2.12.3)'
 	// 的三个碎片就能伪造出一个行首,把上面那一格拦腰切开。
 	const cap = line('cap', 60, 60, 400, 'Table 4. Fragmented Cell Case');
 	cap.type = 'table';
-	const blocks: SourceBlock[] = [cap,
+	const blocks: SourceBlock[] = [
+		cap,
 		line('h0', 60, 80, 120, 'Characteristic'),
 		line('h1', 300, 80, 60, 'Value'),
 		line('r1L', 60, 100, 120, 'Body mass index'),
 		line('r1V', 300, 100, 60, '24.1'),
 		// 第二行的第一列被切成三个同基线碎片,全在同一列带内
-		line('r2a', 60, 120, 38, 'Age'), line('r2b', 100, 120, 18, '(y)'), line('r2c', 120, 120, 10, '*'),
+		line('r2a', 60, 120, 38, 'Age'),
+		line('r2b', 100, 120, 18, '(y)'),
+		line('r2c', 120, 120, 10, '*'),
 		line('r2V', 300, 120, 60, '58.3'),
 		line('r3L', 60, 140, 120, 'Female sex'),
 		line('r3V', 300, 140, 60, '41 (45)')
 	];
-	blocks.forEach((b, i) => { b.order = i; });
+	blocks.forEach((b, i) => {
+		b.order = i;
+	});
 	const cells = cellsOf(blocks);
 	const rows = new Set(cells.map(c => c.row)).size;
 	assert.equal(rows, 4, `表头 + 3 条记录 = 4 行,实得 ${rows} 行`);
@@ -241,10 +261,11 @@ function modalityTable(): { blocks: SourceBlock[]; columns: string[][] } {
 			y += 22 + c * 3; // 各列节奏刻意不同
 		});
 	});
-	blocks.forEach((b, i) => { b.order = i; });
+	blocks.forEach((b, i) => {
+		b.order = i;
+	});
 	return { blocks, columns };
 }
-
 
 test('夹具A 五列独立清单:条目不丢、不跨列串格 (2.12.3)', () => {
 	// 走**完整**路径(表格识别 + 散文合并),因为这张表今天走的正是散文那条。
@@ -263,9 +284,10 @@ test('夹具A 五列独立清单:条目不丢、不跨列串格 (2.12.3)', () =>
 	// 五列清单里不同列的条目之间没有任何逻辑关系,凑到一起就是凭空捏造记录。
 	for (const t of texts) {
 		const owners = new Set<number>();
-		columns.forEach((items, c) => { if (items.some(x => t.includes(x))) { owners.add(c); } });
-		assert.ok(owners.size <= 1,
-			`一个块里混进了第 ${[...owners].map(n => n + 1).join('、')} 列的条目: "${t.slice(0, 70)}"`);
+		columns.forEach((items, c) => {
+			if (items.some(x => t.includes(x))) owners.add(c);
+		});
+		assert.ok(owners.size <= 1, `一个块里混进了第 ${[...owners].map(n => n + 1).join('、')} 列的条目: "${t.slice(0, 70)}"`);
 	}
 	// 表头同样不得与正文条目并块。
 	for (const t of texts) {
@@ -288,8 +310,7 @@ test('夹具A 已知缺口:无横线、无数值的五列清单目前不被识�
 	// 清单"的新识别路径。两者都不在本次范围内。
 	const { blocks } = modalityTable();
 	const cells = structureTableCells(blocks, 0, FONT).filter(b => b.translationMode !== undefined && /-c\d+$/.test(b.id));
-	assert.equal(cells.length, 0,
-		'若这条开始失败,说明已经能识别这类表了 —— 那是好事,请连同夹具A的断言一起更新');
+	assert.equal(cells.length, 0, '若这条开始失败,说明已经能识别这类表了 —— 那是好事,请连同夹具A的断言一起更新');
 });
 
 // ---- 真机边框路径 ---------------------------------------------------------
@@ -306,7 +327,9 @@ test('Powers 2019 p4 真机页:按边框建格,标题/年份/缩写各归其行 
 	const r = buildBlocksFromSpans(d.items, { pageIndex: 0, pageHeight: d.pageHeight, pageWidth: d.pageWidth });
 	const blocks = orderBlocksForReading(r.blocks).filter(b => b.boundingBox);
 	const members = blocks.map(b => ({
-		id: b.id, text: b.sourceText, fontSize: b.fontSize,
+		id: b.id,
+		text: b.sourceText,
+		fontSize: b.fontSize,
 		box: { left: b.boundingBox!.x, top: b.boundingBox!.y, width: b.boundingBox!.width, height: b.boundingBox!.height }
 	}));
 	const model = buildGridTableModel(0, 0, grid, members, cellPreserveEvidence(blocks.map(b => b.sourceText), []))!;
@@ -316,14 +339,23 @@ test('Powers 2019 p4 真机页:按边框建格,标题/年份/缩写各归其行 
 
 	// 逐条核对(真值由 pdfplumber 按边框独立切表得到,抄进来作常量)。
 	const expect: [number, string, string][] = [
-		[1, '2009', 'N/A'], [2, '2011', 'N/A'], [3, '2013', '2013 AIS Guidelines'],
-		[4, '2013', '2013 Stroke Systems of Care'], [5, '2014', 'N/A'], [6, '2014', '2014 Brain Swelling'],
-		[7, '2014', '2014 Palliative Care'], [8, '2014', '2014 Secondary Prevention'], [9, '2014', 'N/A'],
-		[10, '2015', '2015 CPR/ECC'], [11, '2015', '2015 Endovascular'], [12, '2015', '2015 IV Alteplase'],
-		[13, '2016', '2016 Rehab Guidelines'], [14, '2017', 'N/A'], [15, '2017', 'N/A']
+		[1, '2009', 'N/A'],
+		[2, '2011', 'N/A'],
+		[3, '2013', '2013 AIS Guidelines'],
+		[4, '2013', '2013 Stroke Systems of Care'],
+		[5, '2014', 'N/A'],
+		[6, '2014', '2014 Brain Swelling'],
+		[7, '2014', '2014 Palliative Care'],
+		[8, '2014', '2014 Secondary Prevention'],
+		[9, '2014', 'N/A'],
+		[10, '2015', '2015 CPR/ECC'],
+		[11, '2015', '2015 Endovascular'],
+		[12, '2015', '2015 IV Alteplase'],
+		[13, '2016', '2016 Rehab Guidelines'],
+		[14, '2017', 'N/A'],
+		[15, '2017', 'N/A']
 	];
-	const at = (row: number, col: number): string =>
-		(model.cells.find(c => c.row === row && c.col === col)?.text ?? '').replace(/\s+/g, ' ').trim();
+	const at = (row: number, col: number): string => (model.cells.find(c => c.row === row && c.col === col)?.text ?? '').replace(/\s+/g, ' ').trim();
 	for (const [row, year, abbr] of expect) {
 		assert.equal(at(row, 1), year, `第 ${row} 行的年份`);
 		assert.equal(at(row, 2), abbr, `第 ${row} 行的缩写`);
@@ -331,8 +363,10 @@ test('Powers 2019 p4 真机页:按边框建格,标题/年份/缩写各归其行 
 	}
 	// 每个格的盒子由**格线**围出,不是文字外接框 —— 译文排在格子里。
 	const c = model.cells.find(x => x.row === 1 && x.col === 0)!;
-	assert.ok(Math.abs(c.box.left - grid.columns[0]!) < 0.01 && Math.abs(c.box.width - (grid.columns[1]! - grid.columns[0]!)) < 0.01,
-		'格盒必须等于格线围出的那一格');
+	assert.ok(
+		Math.abs(c.box.left - grid.columns[0]!) < 0.01 && Math.abs(c.box.width - (grid.columns[1]! - grid.columns[0]!)) < 0.01,
+		'格盒必须等于格线围出的那一格'
+	);
 });
 
 test('已知缺口:最后两行的年份在建块阶段就丢了,网格救不回来 (2.12.4 记录在案)', async () => {
@@ -409,11 +443,21 @@ test('接线后的真机页:边框网格接管,Document Title 列回到表里 (2
 	// 逐条核对(真值由 pdfplumber 按边框独立切表得到)。最后两行的年份在建块
 	// 阶段就丢了(见下一条用例),所以这里核对前 15 条。
 	const expect: [number, string, string][] = [
-		[1, '2009', 'N/A'], [2, '2011', 'N/A'], [3, '2013', '2013 AIS Guidelines'],
-		[4, '2013', '2013 Stroke Systems of Care'], [5, '2014', 'N/A'], [6, '2014', '2014 Brain Swelling'],
-		[7, '2014', '2014 Palliative Care'], [8, '2014', '2014 Secondary Prevention'], [9, '2014', 'N/A'],
-		[10, '2015', '2015 CPR/ECC'], [11, '2015', '2015 Endovascular'], [12, '2015', '2015 IV Alteplase'],
-		[13, '2016', '2016 Rehab Guidelines'], [14, '2017', 'N/A'], [15, '2017', 'N/A']
+		[1, '2009', 'N/A'],
+		[2, '2011', 'N/A'],
+		[3, '2013', '2013 AIS Guidelines'],
+		[4, '2013', '2013 Stroke Systems of Care'],
+		[5, '2014', 'N/A'],
+		[6, '2014', '2014 Brain Swelling'],
+		[7, '2014', '2014 Palliative Care'],
+		[8, '2014', '2014 Secondary Prevention'],
+		[9, '2014', 'N/A'],
+		[10, '2015', '2015 CPR/ECC'],
+		[11, '2015', '2015 Endovascular'],
+		[12, '2015', '2015 IV Alteplase'],
+		[13, '2016', '2016 Rehab Guidelines'],
+		[14, '2017', 'N/A'],
+		[15, '2017', 'N/A']
 	];
 	for (const [row, year, abbr] of expect) {
 		const r2 = rows.get(row);
@@ -459,8 +503,7 @@ test('接线的四条约束:阈值、剩余块、格盒来源、data 保留原�
 	// (a) 格盒必须来自**格线**,不是文字外接框 —— 译文排在格子里。
 	const c = cells.find(b => /-r1-c0$/.test(b.id))!;
 	assert.ok(c, 'r1c0 必须存在');
-	assert.ok(Math.abs(c.boundingBox!.x - grid.columns[0]!) < 0.01,
-		`格盒左沿应等于列线 ${grid.columns[0]!.toFixed(1)},实得 ${c.boundingBox!.x.toFixed(1)}`);
+	assert.ok(Math.abs(c.boundingBox!.x - grid.columns[0]!) < 0.01, `格盒左沿应等于列线 ${grid.columns[0]!.toFixed(1)},实得 ${c.boundingBox!.x.toFixed(1)}`);
 	assert.ok(Math.abs(c.boundingBox!.width - (grid.columns[1]! - grid.columns[0]!)) < 0.01, '格宽应等于列宽');
 
 	// (b) 年份与 N/A 这类短格必须 preserve —— 不能拿去翻译。
@@ -477,8 +520,7 @@ test('接线的四条约束:阈值、剩余块、格盒来源、data 保留原�
 	// (d) 网格里块太少就不算表 —— 一条装饰线框住半句话不能变成表格。
 	const sparse = blocks.filter(b => (b.boundingBox?.y ?? 0) < 100).slice(0, 3);
 	const sparseOut = structureTableCells(sparse, 0, 9, [], grid, true);
-	assert.ok(!sparseOut.some(b => /-r\d+-c\d+/.test(b.id)),
-		'网格内只有寥寥几个块时不得建表');
+	assert.ok(!sparseOut.some(b => /-r\d+-c\d+/.test(b.id)), '网格内只有寥寥几个块时不得建表');
 });
 
 test('接线不丢内容,且网格之外的表仍由文字几何接手 (2.12.5)', async () => {
@@ -501,21 +543,22 @@ test('接线不丢内容,且网格之外的表仍由文字几何接手 (2.12.5)'
 		extra.push(line(`x-b${row}`, 320, 620 + row * 18, 60, `${41 + row} ± 7`));
 	}
 	const all = [...blocks, ...extra];
-	all.forEach((b, i) => { b.order = i; });
+	all.forEach((b, i) => {
+		b.order = i;
+	});
 	const out = structureTableCells(all, 0, 9, [], grid, true);
 
 	// (a) 内容守恒:每一个输入块的文字都必须仍能在输出里找到。
 	const joined = out.map(b => b.sourceText.replace(/\s+/g, ' ')).join(' ⟂ ');
 	for (const b of all) {
 		const t = b.sourceText.replace(/\s+/g, ' ').trim();
-		if (t.length < 4) { continue; }
+		if (t.length < 4) continue;
 		assert.ok(joined.includes(t.slice(0, 40)), `输入块的文字不能丢: "${t.slice(0, 40)}"`);
 	}
 
 	// (b) 网格之外的那张表必须仍被文字几何结构化成格。
 	const outsideCells = out.filter(b => b.translationMode !== undefined && (b.boundingBox?.y ?? 0) > 600);
-	assert.ok(outsideCells.length >= 4,
-		`网格外的表也要成格,实得 ${outsideCells.length} 个 —— 剩余块没有走文字几何那条路`);
+	assert.ok(outsideCells.length >= 4, `网格外的表也要成格,实得 ${outsideCells.length} 个 —— 剩余块没有走文字几何那条路`);
 	assert.ok(outsideCells.some(b => b.sourceText.includes('Mortality')), '网格外表的行标签必须在格里');
 });
 
@@ -554,7 +597,10 @@ test('ESC p16 Table 4:文字几何认不出表,网格给 6×12;跨列的标题�
 	const d = JSON.parse(readFileSync('tests/fixtures/layout/esc2024-p16.spans.json', 'utf8'));
 	const raw = JSON.parse(readFileSync('tests/fixtures/layout/esc2024-p16-new.rawops.json', 'utf8'));
 	const grid = borderGrid(segmentsFromOperatorList(raw.fnArray, raw.argsArray, raw.ops, 20000), { pageHeight: raw.height });
-	assert.ok(grid && grid.columns.length - 1 === 6 && grid.rows.length - 1 === 12, `网格应为 6×12,实得 ${grid ? `${grid.columns.length - 1}×${grid.rows.length - 1}` : 'null'}`);
+	assert.ok(
+		grid && grid.columns.length - 1 === 6 && grid.rows.length - 1 === 12,
+		`网格应为 6×12,实得 ${grid ? `${grid.columns.length - 1}×${grid.rows.length - 1}` : 'null'}`
+	);
 	const blocks = orderBlocksForReading(buildBlocksFromSpans(d.items, { pageIndex: 0, pageHeight: d.pageHeight, pageWidth: d.pageWidth }).blocks);
 	const textOnly = structureTableCells(blocks, 0, 9, [], null, false).filter(b => /-table-/.test(b.id));
 	assert.equal(textOnly.length, 0, '文字几何路径在这一页认不出任何格 —— 这条锁住"问题确实存在"');
@@ -563,7 +609,7 @@ test('ESC p16 Table 4:文字几何认不出表,网格给 6×12;跨列的标题�
 	// 推荐文字(≥80 字符)只许落在两个文字列 c0 / c3。
 	for (const c of cells) {
 		const col = Number(/-c(\d+)$/.exec(c.id)?.[1]);
-		if (c.sourceText.length >= 80) { assert.ok(col === 0 || col === 3, `${c.sourceText.length} 字符的块不该落在 c${col}`); }
+		if (c.sourceText.length >= 80) assert.ok(col === 0 || col === 3, `${c.sourceText.length} 字符的块不该落在 c${col}`);
 	}
 	// Class / Level 格保留为 symbol,不送翻译。
 	const classLevel = cells.filter(c => /^(?:I|IIa|IIb|III|[A-C])$/.test(c.sourceText.trim()));
@@ -573,7 +619,6 @@ test('ESC p16 Table 4:文字几何认不出表,网格给 6×12;跨列的标题�
 	const rest = structureTableCells(blocks, 0, 9, [], grid).filter(b => !/-table-/.test(b.id));
 	assert.ok(rest.some(b => /Section 4/.test(b.sourceText)), '小节标题带退回段落路径');
 });
-
 
 test('建块阶段认网格:标题带不再吞掉下一格的第一行 —— ESC p16 (2.12.15)', async () => {
 	// 真机 2.12.14 的 dual PDF:表格本体各归其位,但第一条灰色标题带的译文后面接着
@@ -602,7 +647,9 @@ test('建块阶段认网格:标题带不再吞掉下一格的第一行 —— ES
 	const first = cells.find(b => /-r2-c0$/.test(b.id));
 	assert.ok(first && /^Nicorandil/.test(first.sourceText.trim()), `r2c0 应从 Nicorandil 开始,实得 "${first?.sourceText.slice(0, 40)}"`);
 	// 网格外的段落合并行为不变:网格区域之外的块与不传网格时逐字节相同。
-	const outside = (xs: typeof without) => xs.filter(b => b.boundingBox && (b.boundingBox.y + b.boundingBox.height < grid.region.top || b.boundingBox.y > grid.region.top + grid.region.height)).map(b => b.sourceText);
+	const outside = (xs: typeof without) =>
+		xs.filter(b => b.boundingBox && (b.boundingBox.y + b.boundingBox.height < grid.region.top || b.boundingBox.y > grid.region.top + grid.region.height))
+			.map(b => b.sourceText);
 	assert.deepEqual(outside(withGrid), outside(without), '网格外的块不受影响');
 });
 
@@ -626,9 +673,12 @@ test('同一格里折行的标题带合成一块 —— ESC p16 第三条标题�
 
 test('反向锁:同一格里隔得远的两段不合并;隔着行线的不合并 (2.12.15)', async () => {
 	const { mergeGridCellStacks } = await import('../../src/reader/spanBlockBuilder');
-	const rows = { ys: [700, 600, 500], left: 40, right: 560 };   // PDF y-up 行线
-	const line = (y0: number, y1: number, x1 = 300): { items: never[]; rect: [number, number, number, number]; fontSize: number } =>
-		({ items: [], rect: [50, y0, x1, y1], fontSize: 8 });
+	const rows = { ys: [700, 600, 500], left: 40, right: 560 }; // PDF y-up 行线
+	const line = (y0: number, y1: number, x1 = 300): { items: never[]; rect: [number, number, number, number]; fontSize: number } => ({
+		items: [],
+		rect: [50, y0, x1, y1],
+		fontSize: 8
+	});
 	// 同一格(600..700)里,两段间距 4pt:合并。
 	assert.equal(mergeGridCellStacks([[line(660, 668)], [line(648, 656)]], rows).length, 1, '紧邻的合并');
 	// 同一格里,间距 30pt(> 一个字号):不合并 —— 不是同一段。

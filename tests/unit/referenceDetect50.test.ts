@@ -50,7 +50,11 @@ function justified(words: string[], left: number, right: number, top: number): S
 	const widths = words.map(w => w.length * SIZE * 0.5);
 	const gap = (right - left - widths.reduce((a, b) => a + b, 0)) / (words.length - 1);
 	let x = left;
-	return words.map((w, i) => { const it = word(w, x, top); x += widths[i]! + gap; return it; });
+	return words.map((w, i) => {
+		const it = word(w, x, top);
+		x += widths[i]! + gap;
+		return it;
+	});
 }
 
 test('a reference continuation page (heading on an earlier, unextracted page) keeps entries apart and whole', () => {
@@ -64,10 +68,20 @@ test('a reference continuation page (heading on an earlier, unextracted page) ke
 		items.push(...justified(words.slice(0, third), 45, 290, top));
 		items.push(...justified(words.slice(third, third * 2).length > 1 ? words.slice(third, third * 2) : ['x', 'y'], 59, 290, top - 9.5));
 		let x = 59;
-		for (const w of words.slice(third * 2)) { items.push(word(w, x, top - 19)); x += w.length * SIZE * 0.5 + 2; }
+		for (const w of words.slice(third * 2)) {
+			items.push(word(w, x, top - 19));
+			x += w.length * SIZE * 0.5 + 2;
+		}
 		top -= 30;
 	}
-	const { blocks } = buildBlocksFromSpans(items, { pageIndex: 9, pageWidth: 595, pageHeight: 842, includeReferences: true, referencesAlreadyStarted: false, imageRectsPdf: [] });
+	const { blocks } = buildBlocksFromSpans(items, {
+		pageIndex: 9,
+		pageWidth: 595,
+		pageHeight: 842,
+		includeReferences: true,
+		referencesAlreadyStarted: false,
+		imageRectsPdf: []
+	});
 	const text = blocks.filter(b => b.translationMode !== 'preserve');
 	assert.ok(text.every(b => b.isReference), 'content marks the page as references');
 	for (const n of ['25.', '26.', '27.', '28.', '29.', '30.']) {
@@ -82,16 +96,24 @@ import { referenceAuthorsChanged, referenceLeadSurnames, looksTranslated } from 
 import { buildSystemPrompt } from '../../src/translation/promptBuilder';
 
 test('reference authors keep their source spelling; a transliterated byline is rejected', () => {
-	const src = '36. Simsek ME, Akkaya M, Gursoy S, Isik C, Zahar A, Tarabichi S, et al. Posterolateral overhang affects patient quality of life after total knee arthroplasty. Arch Orthop Trauma Surg. (2018) 138:409–18. doi: 10.1007/s00402-017-2850-4';
+	const src =
+		'36. Simsek ME, Akkaya M, Gursoy S, Isik C, Zahar A, Tarabichi S, et al. Posterolateral overhang affects patient quality of life after total knee arthroplasty. Arch Orthop Trauma Surg. (2018) 138:409–18. doi: 10.1007/s00402-017-2850-4';
 	assert.deepEqual(referenceLeadSurnames(src), ['Simsek', 'Akkaya']);
-	const transliterated = '36. 西姆谢克 ME，阿卡亚 M，古尔索伊 S，伊西克 C，扎哈尔 A，Tarabichi S 等。后外侧外悬影响全膝关节置换术后患者生活质量。《骨科档案》(2018) 138:409–18. doi: 10.1007/s00402-017-2850-4';
-	const good = '36. Simsek ME, Akkaya M, Gursoy S, Isik C, Zahar A, Tarabichi S, et al. 后外侧悬出影响全膝关节置换术后患者的生活质量。Arch Orthop Trauma Surg. (2018) 138:409–18. doi: 10.1007/s00402-017-2850-4';
+	const transliterated =
+		'36. 西姆谢克 ME，阿卡亚 M，古尔索伊 S，伊西克 C，扎哈尔 A，Tarabichi S 等。后外侧外悬影响全膝关节置换术后患者生活质量。《骨科档案》(2018) 138:409–18. doi: 10.1007/s00402-017-2850-4';
+	const good =
+		'36. Simsek ME, Akkaya M, Gursoy S, Isik C, Zahar A, Tarabichi S, et al. 后外侧悬出影响全膝关节置换术后患者的生活质量。Arch Orthop Trauma Surg. (2018) 138:409–18. doi: 10.1007/s00402-017-2850-4';
 	assert.equal(referenceAuthorsChanged(src, transliterated), true);
 	assert.equal(referenceAuthorsChanged(src, good), false);
 	assert.equal(looksTranslated(src, transliterated, 'zh-CN', { isReference: true }), false);
 	assert.equal(looksTranslated(src, good, 'zh-CN', { isReference: true }), true);
 	// Initials-first style.
-	assert.deepEqual(referenceLeadSurnames('[3] J.F. Geschwind, R. Salem, B.I. Carr, Yttrium-90 microspheres for the treatment of hepatocellular carcinoma, Gastroenterology 127 (2004) S194–S205.'), ['Geschwind', 'Salem']);
+	assert.deepEqual(
+		referenceLeadSurnames(
+			'[3] J.F. Geschwind, R. Salem, B.I. Carr, Yttrium-90 microspheres for the treatment of hepatocellular carcinoma, Gastroenterology 127 (2004) S194–S205.'
+		),
+		['Geschwind', 'Salem']
+	);
 	// Not a reference entry: nothing to check.
 	assert.deepEqual(referenceLeadSurnames('Smith and colleagues showed a benefit.'), []);
 });
@@ -104,7 +126,10 @@ test('the reference prompt keeps authors and journals verbatim and overrides the
 
 test('table cells holding a domain or a bare journal locator may come back unchanged', () => {
 	assert.equal(looksTranslated('uclouvain.be', 'uclouvain.be', 'zh-CN'), true);
-	assert.equal(looksTranslated('Curr Opin Nephrol Hypertens. 2019;28:316-320. doi:10.', 'Curr Opin Nephrol Hypertens. 2019;28:316-320. doi:10.', 'zh-CN'), true);
+	assert.equal(
+		looksTranslated('Curr Opin Nephrol Hypertens. 2019;28:316-320. doi:10.', 'Curr Opin Nephrol Hypertens. 2019;28:316-320. doi:10.', 'zh-CN'),
+		true
+	);
 	// Natural language still has to be translated.
 	assert.equal(looksTranslated('No evidence of benefit', 'No evidence of benefit', 'zh-CN'), false);
 	assert.equal(looksTranslated('Document Title', 'Document Title', 'zh-CN'), false);
@@ -147,13 +172,21 @@ test('5.0: a reference tail torn from its start is still bibliographic; prose is
 	const { looksLikeBibliographicFragment } = await import('../../src/reader/referenceDetect');
 	assert.equal(looksLikeBibliographicFragment('CT head scanner,” Med. Phys. 4(2), 163–167 (1977).'), true);
 	assert.equal(looksLikeBibliographicFragment('Scand 1952;26(4):312–327.'), true);
-	assert.equal(looksLikeBibliographicFragment('In summary, the method described in this work provides a methodology for evaluating task-based resolution across various reconstruction algorithms, as reported in 2012.'), false);
+	assert.equal(
+		looksLikeBibliographicFragment(
+			'In summary, the method described in this work provides a methodology for evaluating task-based resolution across various reconstruction algorithms, as reported in 2012.'
+		),
+		false
+	);
 });
 
 test('5.0 校验 2897/2638: long reference blocks may still come back verbatim; long prose may not', async () => {
 	const { looksLikeReferenceBlock } = await import('../../src/translation/translationValidation');
 	// One entry made long by its author list (~40 initials-first names).
-	const names = Array.from({ length: 40 }, (_, i) => `${String.fromCharCode(65 + (i % 26))}.K. Norberg${i}`.replace(/\d+/, m => 'abcdefghij'[Number(m) % 10]!.repeat(1 + (Number(m) >> 3))));
+	const names = Array.from(
+		{ length: 40 },
+		(_, i) => `${String.fromCharCode(65 + (i % 26))}.K. Norberg${i}`.replace(/\d+/, m => 'abcdefghij'[Number(m) % 10]!.repeat(1 + (Number(m) >> 3)))
+	);
 	const longEntry = `[17] ${names.join(', ')}, Coronary CT angiography in patients with acute chest pain, J. Am. Coll. Cardiol. 75 (5) (2020) 453–463.`;
 	assert.ok(longEntry.length > 600);
 	assert.equal(looksLikeReferenceBlock(longEntry), true);
@@ -171,7 +204,9 @@ test('5.0 校验 2897/2638: long reference blocks may still come back verbatim; 
 	assert.equal(looksLikeReferenceBlock(merged), true);
 	assert.equal(looksTranslated(merged, merged, 'zh-CN', { isReference: true }), true);
 	// Long prose that cites a few works is not a reference block.
-	const prose = 'In this study we compared photon-counting and energy-integrating detectors in a lung phantom (Tamura et al., 2013; Tellez et al., 2010). The noise was measured at three dose levels and the results were analysed with mixed models. '.repeat(4);
+	const prose =
+		'In this study we compared photon-counting and energy-integrating detectors in a lung phantom (Tamura et al., 2013; Tellez et al., 2010). The noise was measured at three dose levels and the results were analysed with mixed models. '
+			.repeat(4);
 	assert.ok(prose.length > 600);
 	assert.equal(looksLikeReferenceBlock(prose), false);
 	assert.equal(looksTranslated(prose, prose, 'zh-CN', { isReference: true }), false);
@@ -183,7 +218,13 @@ test('5.0 校验 2877: a contact record keeps the person name; old transliterate
 	assert.equal(contactNamesChanged(src, '何娜英，hny12267@example.org'), true);
 	assert.equal(looksTranslated(src, '何娜英，hny12267@example.org', 'zh-CN'), false);
 	assert.equal(looksTranslated(src, src, 'zh-CN'), true, 'kept verbatim is fine');
-	assert.equal(contactNamesChanged('Correspondence: Ewart Mark Haacke, mark@example.com, Department of Radiology', '通讯作者：Ewart Mark Haacke，mark@example.com，放射科'), false);
+	assert.equal(
+		contactNamesChanged(
+			'Correspondence: Ewart Mark Haacke, mark@example.com, Department of Radiology',
+			'通讯作者：Ewart Mark Haacke，mark@example.com，放射科'
+		),
+		false
+	);
 	// No contact record: nothing to check.
 	assert.equal(contactNamesChanged('The scanner was provided by Siemens Healthineers.', '扫描仪由西门子医疗提供。'), false);
 });

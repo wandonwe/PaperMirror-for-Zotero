@@ -13,17 +13,34 @@ import { ROTATED_TABLE_NOTE } from '../../src/ui/statusCapsule';
  * The session is built with Object.create and minimal stubs; the strict page is
  * a fake element exposing the hooks the real one installs.
  */
-const deferred = <T>() => { let resolve!: (v: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; };
+const deferred = <T>() => {
+	let resolve!: (v: T) => void;
+	const promise = new Promise<T>(r => {
+		resolve = r;
+	});
+	return { promise, resolve };
+};
 const budgetProvider = listProviders().find(p => (p as { supportsCharBudget?: boolean }).supportsCharBudget)!.id;
 
 function fakePage(o: { expand?: (ids: string[]) => string[]; shrink?: (ids: string[]) => string[]; apply?: () => { id: string; maxChars: number }[] } = {}) {
 	const log: string[] = [];
 	const el = {
 		isConnected: true,
-		pmExpandFit: (ids: string[]) => { log.push('expand:' + ids); return o.expand ? o.expand(ids) : ids; },
-		pmShrinkFit: (ids: string[]) => { log.push('shrink:' + ids); return o.shrink ? o.shrink(ids) : ids; },
-		pmRevert: (ids: string[]) => { log.push('revert:' + ids); },
-		pmApplyCompressed: (m: Map<string, string>) => { log.push('apply:' + [...m.keys()]); return o.apply ? o.apply() : []; }
+		pmExpandFit: (ids: string[]) => {
+			log.push('expand:' + ids);
+			return o.expand ? o.expand(ids) : ids;
+		},
+		pmShrinkFit: (ids: string[]) => {
+			log.push('shrink:' + ids);
+			return o.shrink ? o.shrink(ids) : ids;
+		},
+		pmRevert: (ids: string[]) => {
+			log.push('revert:' + ids);
+		},
+		pmApplyCompressed: (m: Map<string, string>) => {
+			log.push('apply:' + [...m.keys()]);
+			return o.apply ? o.apply() : [];
+		}
 	};
 	return { el: el as unknown as HTMLElement, log };
 }
@@ -33,10 +50,20 @@ function session(compress: (entries: { id: string }[]) => Promise<Map<string, st
 	const reports: unknown[] = [];
 	const requests: string[][] = [];
 	Object.assign(s, {
-		destroyed: false, ledger: new PageLedger(), renderToken: new Map<number, number>(), compressRounds: new Map<string, number>(),
+		destroyed: false,
+		ledger: new PageLedger(),
+		renderToken: new Map<number, number>(),
+		compressRounds: new Map<string, number>(),
 		providerForPage: () => budgetProvider,
-		manager: { compressBlocks: (_p: number, entries: { id: string }[]) => { requests.push(entries.map(e => e.id)); return compress(entries); } },
-		reportPlacement: (_p: number, el: unknown) => { reports.push(el); }
+		manager: {
+			compressBlocks: (_p: number, entries: { id: string }[]) => {
+				requests.push(entries.map(e => e.id));
+				return compress(entries);
+			}
+		},
+		reportPlacement: (_p: number, el: unknown) => {
+			reports.push(el);
+		}
 	});
 	return { s, reports, requests };
 }
@@ -54,7 +81,7 @@ test('a shrink-only render blocked by an in-flight compress still gets its final
 	assert.deepEqual(reports, [], 'nothing to report while the older compress is in flight');
 	pending.resolve(new Map());
 	await new Promise(r => setTimeout(r, 0));
-	assert.deepEqual(reports, [newer.el], 'the compress\'s finally reports placement for the blocked render');
+	assert.deepEqual(reports, [newer.el], "the compress's finally reports placement for the blocked render");
 	assert.equal(requests.length, 1, 'no second compress');
 });
 
@@ -101,15 +128,36 @@ function placementSession(o: { current: number; rotated: boolean }) {
 		destroyed: false,
 		reader: { _internalReader: { _state: { primaryViewState: { pageIndex: o.current } } } },
 		manager: { getPageState: () => state, exportPageDiagnostics: () => ({}) },
-		placementKeys: new Map(), placementProbe: new Map(), placementStats: new Map(), geometryAudits: new Map(),
-		abandonedBlocks: new Map(), translatedPages: new Set<number>(), lastPartial: null,
+		placementKeys: new Map(),
+		placementProbe: new Map(),
+		placementStats: new Map(),
+		geometryAudits: new Map(),
+		abandonedBlocks: new Map(),
+		translatedPages: new Set<number>(),
+		lastPartial: null,
 		extractor: { hasRotatedTable: () => o.rotated },
-		pageArchive: { put: (...args: unknown[]) => { archived.push(args); } },
-		pushOverlayProgress: (p: Record<string, unknown>) => { pushed.push(p); }
+		pageArchive: {
+			put: (...args: unknown[]) => {
+				archived.push(args);
+			}
+		},
+		pushOverlayProgress: (p: Record<string, unknown>) => {
+			pushed.push(p);
+		}
 	});
 	const el = {
 		getAttribute: (k: string) => k === 'data-pm-content-key' ? pageContentKey(state.blocks as never, state.translations) : null,
-		pmStats: () => ({ replaceable: 3, committed: 2, abandoned: 1, pending: 0, tableIntentional: 0, tableFailed: 0, imageExcluded: 0, untranslated: 0, tooSmall: 0 }),
+		pmStats: () => ({
+			replaceable: 3,
+			committed: 2,
+			abandoned: 1,
+			pending: 0,
+			tableIntentional: 0,
+			tableFailed: 0,
+			imageExcluded: 0,
+			untranslated: 0,
+			tooSmall: 0
+		}),
 		pmGeometryAudit: () => ({ violations: 0 }),
 		pmAbandoned: () => [{ id: 'b', reason: 'no-room' }]
 	} as unknown as HTMLElement;

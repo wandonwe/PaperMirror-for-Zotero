@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fnv1a64, hashSourceTexts, attachmentDirName, pageFileName, isValidCachedPage, CACHE_SCHEMA_VERSION, type CacheKeyParts } from '../../src/cache/cacheSchema';
+import {
+	fnv1a64,
+	hashSourceTexts,
+	attachmentDirName,
+	pageFileName,
+	isValidCachedPage,
+	CACHE_SCHEMA_VERSION,
+	type CacheKeyParts
+} from '../../src/cache/cacheSchema';
 
 const baseKey: CacheKeyParts = {
 	attachmentKey: 'ABCD1234',
@@ -63,23 +71,13 @@ test('cache key/file names never contain unsafe path characters', () => {
 test('customPromptHash 改变 → 页面文件名与校验双双失效', () => {
 	const withPrompt: CacheKeyParts = { ...baseKey, customPromptHash: hashSourceTexts(['请使用医学术语直译']) };
 	assert.notEqual(pageFileName(baseKey), pageFileName(withPrompt), '不同提示词是不同文件');
-	const entry = {
-		schemaVersion: CACHE_SCHEMA_VERSION,
-		key: baseKey,
-		createdAt: 'now',
-		translations: [{ id: 'b0', translatedText: '你好' }]
-	};
+	const entry = { schemaVersion: CACHE_SCHEMA_VERSION, key: baseKey, createdAt: 'now', translations: [{ id: 'b0', translatedText: '你好' }] };
 	assert.equal(isValidCachedPage(entry, baseKey), true);
 	assert.equal(isValidCachedPage(entry, withPrompt), false, '提示词变了旧条目不再命中');
 });
 
 test('schema v1 旧条目一律不再有效 (强制失效)', () => {
-	const v1entry = {
-		schemaVersion: 1,
-		key: baseKey,
-		createdAt: 'now',
-		translations: [{ id: 'b0', translatedText: '你好' }]
-	};
+	const v1entry = { schemaVersion: 1, key: baseKey, createdAt: 'now', translations: [{ id: 'b0', translatedText: '你好' }] };
 	assert.equal(isValidCachedPage(v1entry, baseKey), false);
 });
 
@@ -88,10 +86,7 @@ test('schema v1 旧条目一律不再有效 (强制失效)', () => {
 test('改术语表 → 页面缓存失效(此前被先命中的页面缓存整层短路)', () => {
 	const withGlossary: CacheKeyParts = { ...baseKey, glossaryHash: hashSourceTexts(['[{"from":"transformer","to":"变换器"}]']) };
 	assert.notEqual(pageFileName(baseKey), pageFileName(withGlossary), '不同术语表必须是不同文件');
-	const entry = {
-		schemaVersion: CACHE_SCHEMA_VERSION, key: baseKey, createdAt: 'now',
-		translations: [{ id: 'b0', translatedText: '你好' }]
-	};
+	const entry = { schemaVersion: CACHE_SCHEMA_VERSION, key: baseKey, createdAt: 'now', translations: [{ id: 'b0', translatedText: '你好' }] };
 	assert.equal(isValidCachedPage(entry, baseKey), true);
 	assert.equal(isValidCachedPage(entry, withGlossary), false, '术语表变了旧条目不得再命中');
 });
@@ -99,18 +94,12 @@ test('改术语表 → 页面缓存失效(此前被先命中的页面缓存整�
 test('改不译词列表 → 页面缓存失效(它改变占位符掩蔽从而改变译文)', () => {
 	const withNoTranslate: CacheKeyParts = { ...baseKey, noTranslateHash: hashSourceTexts(['Transformer\nBERT']) };
 	assert.notEqual(pageFileName(baseKey), pageFileName(withNoTranslate));
-	const entry = {
-		schemaVersion: CACHE_SCHEMA_VERSION, key: baseKey, createdAt: 'now',
-		translations: [{ id: 'b0', translatedText: '你好' }]
-	};
+	const entry = { schemaVersion: CACHE_SCHEMA_VERSION, key: baseKey, createdAt: 'now', translations: [{ id: 'b0', translatedText: '你好' }] };
 	assert.equal(isValidCachedPage(entry, withNoTranslate), false);
 });
 
 test('schema v2 旧条目一律失效(强制迁移)', () => {
-	const v2 = {
-		schemaVersion: 2, key: baseKey, createdAt: 'now',
-		translations: [{ id: 'b0', translatedText: '你好' }]
-	};
+	const v2 = { schemaVersion: 2, key: baseKey, createdAt: 'now', translations: [{ id: 'b0', translatedText: '你好' }] };
 	assert.equal(isValidCachedPage(v2, baseKey), false);
 });
 
@@ -150,10 +139,7 @@ test('fnv1a64 输出稳定(哈希算法一旦改变必须提升 schemaVersion)',
 });
 
 test('schema v3 旧条目一律失效(哈希布局已变,强制迁移)', () => {
-	const v3 = {
-		schemaVersion: 3, key: baseKey, createdAt: 'now',
-		translations: [{ id: 'b0', translatedText: '你好' }]
-	};
+	const v3 = { schemaVersion: 3, key: baseKey, createdAt: 'now', translations: [{ id: 'b0', translatedText: '你好' }] };
 	assert.equal(isValidCachedPage(v3, baseKey), false);
 });
 
@@ -162,10 +148,7 @@ test('schema v3 旧条目一律失效(哈希布局已变,强制迁移)', () => {
 test('settingsHash 改变 → 页面文件名与校验双双失效(改端点/温度不再命中旧译文)', () => {
 	const withSettings: CacheKeyParts = { ...baseKey, settingsHash: hashSourceTexts(['https://proxy.example', '', 'high', '4096', '0.3', 'true']) };
 	assert.notEqual(pageFileName(baseKey), pageFileName(withSettings), '不同端点/参数必须是不同文件');
-	const entry = {
-		schemaVersion: CACHE_SCHEMA_VERSION, key: baseKey, createdAt: 'now',
-		translations: [{ id: 'b0', translatedText: '你好' }]
-	};
+	const entry = { schemaVersion: CACHE_SCHEMA_VERSION, key: baseKey, createdAt: 'now', translations: [{ id: 'b0', translatedText: '你好' }] };
 	assert.equal(isValidCachedPage(entry, baseKey), true);
 	assert.equal(isValidCachedPage(entry, withSettings), false, '配置变了旧条目不得再命中');
 });
@@ -173,25 +156,36 @@ test('settingsHash 改变 → 页面文件名与校验双双失效(改端点/温
 test('段落 context 也随 settingsHash 变化', async () => {
 	const { segmentContextHash } = await import('../../src/cache/cacheSchema');
 	const base = {
-		attachmentKey: 'K', fileHash: 'H', provider: 'openai', model: 'm',
-		promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's1'
+		attachmentKey: 'K',
+		fileHash: 'H',
+		provider: 'openai',
+		model: 'm',
+		promptVersion: 2,
+		customPromptHash: 'cp',
+		glossaryHash: 'g',
+		noTranslateHash: 'n',
+		settingsHash: 's1'
 	};
 	assert.notEqual(segmentContextHash(base), segmentContextHash({ ...base, settingsHash: 's2' }));
 });
 
 test('schema v4 旧条目一律失效(键布局已变,强制迁移)', () => {
-	const v4 = {
-		schemaVersion: 4, key: baseKey, createdAt: 'now',
-		translations: [{ id: 'b0', translatedText: '你好' }]
-	};
+	const v4 = { schemaVersion: 4, key: baseKey, createdAt: 'now', translations: [{ id: 'b0', translatedText: '你好' }] };
 	assert.equal(isValidCachedPage(v4, baseKey), false);
 });
 
 test('段落 context 也随不译词变化', async () => {
 	const { segmentContextHash } = await import('../../src/cache/cacheSchema');
 	const base = {
-		attachmentKey: 'K', fileHash: 'H', provider: 'openai', model: 'm',
-		promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n1', settingsHash: 's1'
+		attachmentKey: 'K',
+		fileHash: 'H',
+		provider: 'openai',
+		model: 'm',
+		promptVersion: 2,
+		customPromptHash: 'cp',
+		glossaryHash: 'g',
+		noTranslateHash: 'n1',
+		settingsHash: 's1'
 	};
 	assert.notEqual(segmentContextHash(base), segmentContextHash({ ...base, noTranslateHash: 'n2' }));
 	assert.notEqual(segmentContextHash(base), segmentContextHash({ ...base, glossaryHash: 'g2' }));
@@ -207,10 +201,7 @@ test('content integrity policy separates both page and segment caches without de
 	assert.notEqual(pageFileName(legacy), pageFileName(current));
 	assert.notEqual(segmentContextHash(legacy), segmentContextHash(current));
 	assert.notEqual(segmentsFileName(legacy), segmentsFileName(current));
-	const oldEntry = {
-		schemaVersion: CACHE_SCHEMA_VERSION, key: legacy, createdAt: 'now',
-		translations: [{ id: 'b0', translatedText: '低 kVp 能谱重建' }]
-	};
+	const oldEntry = { schemaVersion: CACHE_SCHEMA_VERSION, key: legacy, createdAt: 'now', translations: [{ id: 'b0', translatedText: '低 kVp 能谱重建' }] };
 	assert.equal(isValidCachedPage(oldEntry, current), false);
 	assert.equal(isValidCachedPage(oldEntry, legacy), true, 'old entries remain intact for their original identity');
 });

@@ -6,48 +6,50 @@ import { isMarginSidebar, isMetadataBlock, isRunningHeadOrFoot, isVerticalSliver
 
 // 3.0.0:拿不准就翻译。作者名单不再按形状保留 —— 人名由提示词原样保留,猜错形状的代价是丢一段正文。
 test('the author list that garbled the abstract is filtered', () => {
-	assert.equal(isMetadataBlock(
-		'Alexios S. Antonopoulos 1,2*, Andreas Angelopoulos1, Konstantinos Tsioufis1, Charalambos Antoniades 2, and Dimitris Tousoulis 1'
-	), false);
+	assert.equal(
+		isMetadataBlock('Alexios S. Antonopoulos 1,2*, Andreas Angelopoulos1, Konstantinos Tsioufis1, Charalambos Antoniades 2, and Dimitris Tousoulis 1'),
+		false
+	);
 });
 
 // 2.12.13 原则:译文侧默认全文翻译,元素类别只决定排版,不决定是否翻译。作者单位翻译机构名称。
 test('affiliation lines are filtered', () => {
-	assert.equal(isMetadataBlock(
-		'1st Department of Cardiology, Hippokration Hospital, National and Kapodistrian University of Athens, 114 Vas. Sofias Avenue, 11527, Athens, Greece'
-	), false);
-	assert.equal(isMetadataBlock(
-		'2RDM Division of Cardiovascular Medicine, Oxford Academic CT Programme, University of Oxford, John Radcliffe Hospital, Headley Way, OX3 9DU Oxford, UK'
-	), false);
+	assert.equal(
+		isMetadataBlock(
+			'1st Department of Cardiology, Hippokration Hospital, National and Kapodistrian University of Athens, 114 Vas. Sofias Avenue, 11527, Athens, Greece'
+		),
+		false
+	);
+	assert.equal(
+		isMetadataBlock(
+			'2RDM Division of Cardiovascular Medicine, Oxford Academic CT Programme, University of Oxford, John Radcliffe Hospital, Headley Way, OX3 9DU Oxford, UK'
+		),
+		false
+	);
 });
 
 test('received/accepted dates are filtered', () => {
-	assert.equal(isMetadataBlock(
-		'Received 19 January 2021; revised 25 March 2021; accepted 7 April 2021; online publish-ahead-of-print 30 April 2021'
-	), true);
+	assert.equal(isMetadataBlock('Received 19 January 2021; revised 25 March 2021; accepted 7 April 2021; online publish-ahead-of-print 30 April 2021'), true);
 });
 
 // 2.12.13 原则:译文侧默认全文翻译,元素类别只决定排版,不决定是否翻译。
 test('correspondence and email lines are filtered', () => {
-	assert.equal(isMetadataBlock(
-		'* Corresponding author. Tel: +30 6947607442, Email: alexios.antonopoulos@cardiov.ox.ac.uk; antonopoulosal@yahoo.gr'
-	), false);
+	assert.equal(isMetadataBlock('* Corresponding author. Tel: +30 6947607442, Email: alexios.antonopoulos@cardiov.ox.ac.uk; antonopoulosal@yahoo.gr'), false);
 });
 
 // 2.12.13 原则:译文侧默认全文翻译,元素类别只决定排版,不决定是否翻译。整句版权/许可声明是自然语言,翻译;短版权行仍保留(见 contentRetention.test)。
 test('copyright and licence boilerplate is filtered', () => {
-	assert.equal(isMetadataBlock(
-		'© The Author(s) 2021. Published by Oxford University Press on behalf of the European Society of Cardiology.'
-	), false);
-	assert.equal(isMetadataBlock(
-		'This is an Open Access article distributed under the terms of the Creative Commons Attribution License (https://creativecommons.org/licenses/by/4.0/), which permits unrestricted reuse, distribution, and reproduction in any medium, provided the original work is properly cited.'
-	), false);
+	assert.equal(isMetadataBlock('© The Author(s) 2021. Published by Oxford University Press on behalf of the European Society of Cardiology.'), false);
+	assert.equal(
+		isMetadataBlock(
+			'This is an Open Access article distributed under the terms of the Creative Commons Attribution License (https://creativecommons.org/licenses/by/4.0/), which permits unrestricted reuse, distribution, and reproduction in any medium, provided the original work is properly cited.'
+		),
+		false
+	);
 });
 
 test('the download watermark is filtered by text and by shape', () => {
-	assert.equal(isMetadataBlock(
-		'Downloaded from https://academic.oup.com/eurjpc/article/29/4/608/6261148 by guest on 26 March 2026'
-	), true);
+	assert.equal(isMetadataBlock('Downloaded from https://academic.oup.com/eurjpc/article/29/4/608/6261148 by guest on 26 March 2026'), true);
 	// Rotated 90° along the page edge: tall, extremely narrow.
 	const sliver: Rect = [598, 300, 610, 640];
 	assert.equal(isVerticalSliver(sliver), true);
@@ -64,15 +66,21 @@ test('a DOI line is filtered, a paragraph citing a URL is not', () => {
 // ---- content that must NEVER be filtered ------------------------------------
 
 test('body prose survives, even with names, commas and digits', () => {
-	assert.equal(isMetadataBlock(
-		'In recent large randomized clinical trials, such as the PROMISE (Prospective Multicenter Imaging Study for Evaluation of Chest Pain) and SCOT-HEART (Scottish Computed Tomography of the Heart), the use of CCTA was associated with smaller risks for myocardial infarction compared to conventional management.'
-	), false);
+	assert.equal(
+		isMetadataBlock(
+			'In recent large randomized clinical trials, such as the PROMISE (Prospective Multicenter Imaging Study for Evaluation of Chest Pain) and SCOT-HEART (Scottish Computed Tomography of the Heart), the use of CCTA was associated with smaller risks for myocardial infarction compared to conventional management.'
+		),
+		false
+	);
 });
 
 test('the abstract survives', () => {
-	assert.equal(isMetadataBlock(
-		'Current cardiovascular risk stratification by use of clinical risk score systems or plasma biomarkers is good but less than satisfactory in identifying patients at residual risk for coronary events.'
-	), false);
+	assert.equal(
+		isMetadataBlock(
+			'Current cardiovascular risk stratification by use of clinical risk score systems or plasma biomarkers is good but less than satisfactory in identifying patients at residual risk for coronary events.'
+		),
+		false
+	);
 });
 
 test('headings, keywords and short body fragments survive', () => {
@@ -87,9 +95,12 @@ test('a normal paragraph rect is not a vertical sliver', () => {
 
 // 3.0.0:拿不准就翻译。
 test('semicolon-style rosters with inline superscripts and degrees are filtered', () => {
-	assert.equal(isMetadataBlock(
-		'Patrick W. Serruys1*, MD, PhD; Nozomi Kotoku1, MD; Bjarne L. Nørgaard2, MD, PhD; Scot Garg3, MD, PhD; Koen Nieman4, MD, PhD; Marc R. Dweck5, MD, PhD'
-	), false);
+	assert.equal(
+		isMetadataBlock(
+			'Patrick W. Serruys1*, MD, PhD; Nozomi Kotoku1, MD; Bjarne L. Nørgaard2, MD, PhD; Scot Garg3, MD, PhD; Koen Nieman4, MD, PhD; Marc R. Dweck5, MD, PhD'
+		),
+		false
+	);
 });
 
 test('orphan affiliation numbers and author notes are filtered', () => {
@@ -101,30 +112,35 @@ test('orphan affiliation numbers and author notes are filtered', () => {
 });
 
 test('a year inside body prose does not make it metadata', () => {
-	assert.equal(isMetadataBlock(
-		'In 2015 the CONFIRM registry reported that the five-year prognostic value of the score was significant in patients without obstructive stenosis, which changed clinical practice.'
-	), false);
+	assert.equal(
+		isMetadataBlock(
+			'In 2015 the CONFIRM registry reported that the five-year prognostic value of the score was significant in patients without obstructive stenosis, which changed clinical practice.'
+		),
+		false
+	);
 });
 
 // ---- the PLOS ONE front-matter sidebar that leaked into the translation -----
 
 // 3.0.0:拿不准就翻译。Citation/Editor/Published 标签行翻译(只有日期行、DOI 行按精确规则保留)。
 test('journal sidebar labels are filtered (Citation/Editor/Published/Data/Funding)', () => {
-	assert.equal(isMetadataBlock(
-		'Citation: Lu N, Di Y, Feng X-Y, Qiang J-W, Zhang J-w, Wang Y-g, et al. (2015) CT Perfusion with Acetazolamide Challenge in C6 Gliomas and Angiogenesis. PLoS ONE 10(3): e0121631. doi:10.1371/journal.pone.0121631'
-	), false); // DOI 保留,文献标题进入翻译
-	assert.equal(isMetadataBlock(
-		'Academic Editor: Jonathan A Coles, Glasgow University, UNITED KINGDOM'
-	), false);
+	assert.equal(
+		isMetadataBlock(
+			'Citation: Lu N, Di Y, Feng X-Y, Qiang J-W, Zhang J-w, Wang Y-g, et al. (2015) CT Perfusion with Acetazolamide Challenge in C6 Gliomas and Angiogenesis. PLoS ONE 10(3): e0121631. doi:10.1371/journal.pone.0121631'
+		),
+		false
+	); // DOI 保留,文献标题进入翻译
+	assert.equal(isMetadataBlock('Academic Editor: Jonathan A Coles, Glasgow University, UNITED KINGDOM'), false);
 	assert.equal(isMetadataBlock('Published: March 17, 2015'), false);
 	// 2.12.12 (内容保留规则审核第 2 条): Data Availability / Funding 后面跟的是自然语言,
 	// 不再按文本规则整段丢弃 —— 真页边栏里的仍由 isMarginSidebar(带 rect)接住。
-	assert.equal(isMetadataBlock(
-		'Data Availability Statement: All relevant data are made available in supporting information files S1, S2, S3.'
-	), false);
-	assert.equal(isMetadataBlock(
-		'Funding: This work was supported by National Natural Science Foundations of China (Grant No. 30970805, 81400428), a grant from Science and Technology Commission of Shanghai Municipality (Grant No. 09JC1403100).'
-	), false);
+	assert.equal(isMetadataBlock('Data Availability Statement: All relevant data are made available in supporting information files S1, S2, S3.'), false);
+	assert.equal(
+		isMetadataBlock(
+			'Funding: This work was supported by National Natural Science Foundations of China (Grant No. 30970805, 81400428), a grant from Science and Technology Commission of Shanghai Municipality (Grant No. 09JC1403100).'
+		),
+		false
+	);
 });
 
 // 3.0.0:拿不准就翻译。栏目条翻译。
@@ -136,15 +152,18 @@ test('article-type banners are filtered', () => {
 
 // 2.12.13 原则:译文侧默认全文翻译,元素类别只决定排版,不决定是否翻译。
 test('licence and funding tails split off the © head block are filtered', () => {
-	assert.equal(isMetadataBlock(
-		'unrestricted use, distribution, and reproduction in any medium, provided the original author and source are credited.'
-	), false);
-	assert.equal(isMetadataBlock(
-		'The funders had no role in study design, data collection and analysis, decision to publish, or preparation of the manuscript.'
-	), false);
-	assert.equal(isMetadataBlock(
-		'a grant from Shanghai Jinshan Municipality Health Bureau Youth Foundation (Grant No. JWKJ-KTYQ-201202, JWKJ-RCYQ-201202).'
-	), false);
+	assert.equal(
+		isMetadataBlock('unrestricted use, distribution, and reproduction in any medium, provided the original author and source are credited.'),
+		false
+	);
+	assert.equal(
+		isMetadataBlock('The funders had no role in study design, data collection and analysis, decision to publish, or preparation of the manuscript.'),
+		false
+	);
+	assert.equal(
+		isMetadataBlock('a grant from Shanghai Jinshan Municipality Health Bureau Youth Foundation (Grant No. JWKJ-KTYQ-201202, JWKJ-RCYQ-201202).'),
+		false
+	);
 });
 
 test('narrow outer-margin sidebar blocks are filtered by geometry', () => {
@@ -161,12 +180,16 @@ test('narrow outer-margin sidebar blocks are filtered by geometry', () => {
 });
 
 test('body prose starting with a label word but no colon survives', () => {
-	assert.equal(isMetadataBlock(
-		'Published research on perfusion imaging has shown that the technique is reliable across vendors and centres in most clinical settings.'
-	), false);
-	assert.equal(isMetadataBlock(
-		'Funding models for translational research differ between countries, and this shapes what gets studied over the long run.'
-	), false);
+	assert.equal(
+		isMetadataBlock(
+			'Published research on perfusion imaging has shown that the technique is reliable across vendors and centres in most clinical settings.'
+		),
+		false
+	);
+	assert.equal(
+		isMetadataBlock('Funding models for translational research differ between countries, and this shapes what gets studied over the long run.'),
+		false
+	);
 });
 
 // ---- 1.1.9: 正文尺寸的窄栏不再被当页边栏丢弃 (Horst 2024 第 5/11 页) ----------
@@ -178,17 +201,21 @@ const bodyPara = 'It is acknowledged that the literature on adult patients has s
 
 test('正文尺寸的窄栏 (10pt vs 正文 10pt) 不再被误判为页边栏', () => {
 	assert.equal(isMarginSidebar(narrowBodyRect, 594, { fontSize: 10, bodySize: 10 }), false);
-	assert.equal(isMetadataBlock(bodyPara, narrowBodyRect, 594, { fontSize: 10, bodySize: 10 }), false,
-		'整列正文不该再被当页边引用/编辑栏静默丢弃');
+	assert.equal(isMetadataBlock(bodyPara, narrowBodyRect, 594, { fontSize: 10, bodySize: 10 }), false, '整列正文不该再被当页边引用/编辑栏静默丢弃');
 });
 
 test('真页边栏 (7pt vs 正文 10pt) 仍被识别并过滤', () => {
 	// 同样的窄+高+外侧几何, 但字号是真页边栏的 7pt —— 规则本意必须保住。
 	assert.equal(isMarginSidebar(narrowBodyRect, 594, { fontSize: 7, bodySize: 10 }), true);
 	assert.equal(
-		isMetadataBlock('Received July 6, 2023; revision requested August 30; final revision received December 7; accepted January 3, 2024.',
-			narrowBodyRect, 594, { fontSize: 7, bodySize: 10 }),
-		true);
+		isMetadataBlock(
+			'Received July 6, 2023; revision requested August 30; final revision received December 7; accepted January 3, 2024.',
+			narrowBodyRect,
+			594,
+			{ fontSize: 7, bodySize: 10 }
+		),
+		true
+	);
 });
 
 test('没有字号信息时页边栏判定保持原状 (向后兼容)', () => {
@@ -208,14 +235,8 @@ test('a mid-sentence body line in the bottom band is NOT a running foot', () => 
 	// band). As one-line blocks they slipped the lineCount<=2 shape test and
 	// were dropped, so the translated page showed raw English at the foot.
 	const H = 783;
-	assert.equal(isRunningHeadOrFoot(
-		[66, 23, 285, 33], H, 1,
-		'of lumbar disk herniation. More recently, Notohamiprodjo'
-	), false);
-	assert.equal(isRunningHeadOrFoot(
-		[303, 23, 522, 33], H, 1,
-		'and confidence for the detection of lumbar disk herniation'
-	), false);
+	assert.equal(isRunningHeadOrFoot([66, 23, 285, 33], H, 1, 'of lumbar disk herniation. More recently, Notohamiprodjo'), false);
+	assert.equal(isRunningHeadOrFoot([303, 23, 522, 33], H, 1, 'and confidence for the detection of lumbar disk herniation'), false);
 	// a hyphenation fragment continuing the previous line
 	assert.equal(isRunningHeadOrFoot([66, 35, 285, 45], H, 1, 'agnostic accuracy of single-energy CT compared with MRI'), false);
 });
@@ -239,10 +260,7 @@ test('a capitalised body line that trails off mid-sentence is NOT a running foot
 	// y=[25.85, 35.85] 落在 783pt 页的底部 8% 带内,首字母大写 —— 「以小写开头」
 	// 那条规则看不见它,2.4.8 的诊断里这句正文就是这样整句消失的。
 	const H = 783;
-	assert.equal(isRunningHeadOrFoot(
-		[71.96, 25.85, 290.12, 35.85], H, 1,
-		'These features have been reported to be associated with'
-	), false);
+	assert.equal(isRunningHeadOrFoot([71.96, 25.85, 290.12, 35.85], H, 1, 'These features have been reported to be associated with'), false);
 	// 连字符断词同理
 	assert.equal(isRunningHeadOrFoot([66, 23, 400, 33], H, 1, 'Radiomic features extracted from peri-'), false);
 	// 其它常见虚词收尾
@@ -254,16 +272,9 @@ test('虚词收尾规则不放过真正的页眉页脚', () => {
 	const H = 783;
 	// 自足的标题短语,以实词收尾
 	assert.equal(isRunningHeadOrFoot([66, 23, 400, 33], H, 1, 'Coronary CT Angiography Radiomics'), true);
-	assert.equal(
-		isRunningHeadOrFoot([66, 23, 400, 33], H, 1, 'Radiomics Model to Identify Vulnerable Plaque'),
-		true,
-		'中间有虚词但收尾是实词'
-	);
+	assert.equal(isRunningHeadOrFoot([66, 23, 400, 33], H, 1, 'Radiomics Model to Identify Vulnerable Plaque'), true, '中间有虚词但收尾是实词');
 	// 期刊脚注带域名/卷期,即使收尾像虚词也照旧丢弃
-	assert.equal(
-		isRunningHeadOrFoot([66, 23, 400, 33], H, 1, 'radiology.rsna.org ■ Radiology: Volume 307: Number 2—April'),
-		true
-	);
+	assert.equal(isRunningHeadOrFoot([66, 23, 400, 33], H, 1, 'radiology.rsna.org ■ Radiology: Volume 307: Number 2—April'), true);
 	// 纯页码不受影响
 	assert.equal(isRunningHeadOrFoot([290, 23, 312, 33], H, 1, '451'), true);
 });

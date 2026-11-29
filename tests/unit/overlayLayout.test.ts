@@ -1,14 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-	distributeText,
-	findCutPoint,
-	groupLineRects,
-	initialFontSize,
-	isOverlayableType,
-	rectToCssBox,
-	type PdfRect
-} from '../../src/reader/overlayLayout';
+import { distributeText, findCutPoint, groupLineRects, initialFontSize, isOverlayableType, rectToCssBox, type PdfRect } from '../../src/reader/overlayLayout';
 
 /** Lines flowing down one column: same x, decreasing y. */
 function column(x: number, topY: number, lines: number, lineHeight = 12, width = 200): PdfRect[] {

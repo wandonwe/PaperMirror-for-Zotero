@@ -13,11 +13,7 @@ export function parseGlossaryJSON(json: string): GlossaryRule[] {
 		const rules: GlossaryRule[] = [];
 		for (const entry of data) {
 			if (entry && typeof entry.source === 'string' && typeof entry.target === 'string' && entry.source.trim()) {
-				rules.push({
-					source: entry.source.trim(),
-					target: entry.target.trim(),
-					mode: entry.mode === 'suggested' ? 'suggested' : 'required'
-				});
+				rules.push({ source: entry.source.trim(), target: entry.target.trim(), mode: entry.mode === 'suggested' ? 'suggested' : 'required' });
 			}
 		}
 		return rules;
@@ -47,19 +43,13 @@ export function parseGlossaryLines(text: string): GlossaryRule[] {
 		if (!match) {
 			continue;
 		}
-		rules.push({
-			source: match[1]!.trim(),
-			target: match[2]!.trim(),
-			mode: match[3] ? 'suggested' : 'required'
-		});
+		rules.push({ source: match[1]!.trim(), target: match[2]!.trim(), mode: match[3] ? 'suggested' : 'required' });
 	}
 	return rules;
 }
 
 export function serializeGlossaryLines(rules: GlossaryRule[]): string {
-	return rules
-		.map(r => `${r.source} → ${r.target}${r.mode === 'suggested' ? ' ?' : ''}`)
-		.join('\n');
+	return rules.map(r => `${r.source} → ${r.target}${r.mode === 'suggested' ? ' ?' : ''}`).join('\n');
 }
 
 /**
@@ -89,10 +79,7 @@ export function matchRules(rules: GlossaryRule[], texts: string[]): GlossaryRule
  * 返回**尚不在**词汇表里的学得术语(source 大小写不敏感比较);对学得列表自身
  * 也去重(同 source 学得多次取首个)。空 target/source 的脏条目被丢弃。
  */
-export function dedupeLearnedTerms(
-	existing: GlossaryRule[],
-	learned: { source: string; target: string }[]
-): { source: string; target: string }[] {
+export function dedupeLearnedTerms(existing: GlossaryRule[], learned: { source: string; target: string }[]): { source: string; target: string }[] {
 	const known = new Set(existing.map(r => r.source.toLowerCase()));
 	const fresh: { source: string; target: string }[] = [];
 	for (const t of learned) {
@@ -143,12 +130,7 @@ export const MAX_LEARNED_RULES_PER_REQUEST = 40;
  * 保留谁按「本页出现次数」排:出现得多的术语,前后一致的收益也大。次数相同时
  * 先留更长的 source(更具体,更不容易误替换),再按字典序,保证结果稳定可测。
  */
-export function capLearnedRules(
-	matched: GlossaryRule[],
-	userSources: Set<string>,
-	texts: string[],
-	cap = MAX_LEARNED_RULES_PER_REQUEST
-): GlossaryRule[] {
+export function capLearnedRules(matched: GlossaryRule[], userSources: Set<string>, texts: string[], cap = MAX_LEARNED_RULES_PER_REQUEST): GlossaryRule[] {
 	const learned = matched.filter(r => !userSources.has(r.source.toLowerCase()));
 	if (learned.length <= cap) {
 		return matched;
@@ -160,11 +142,7 @@ export function capLearnedRules(
 		hits.set(rule, needle ? hay.split(needle).length - 1 : 0);
 	}
 	const kept = new Set(
-		[...learned].sort((a, b) =>
-			(hits.get(b)! - hits.get(a)!)
-			|| (b.source.length - a.source.length)
-			|| a.source.localeCompare(b.source)
-		).slice(0, cap)
+		[...learned].sort((a, b) => (hits.get(b)! - hits.get(a)!) || (b.source.length - a.source.length) || a.source.localeCompare(b.source)).slice(0, cap)
 	);
 	return matched.filter(r => userSources.has(r.source.toLowerCase()) || kept.has(r));
 }

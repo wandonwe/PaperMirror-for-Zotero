@@ -1,10 +1,19 @@
 import { isFurnitureLine, type FurnitureLine } from './documentStyle';
-import { isReferenceTailLine, looksLikeBibliographicFragment, isIndexLocatorLine, looksLikeIndexPage, looksLikeReferencePage, looksLikeReferenceText, startsReferenceEntry, startsUnnumberedEntry } from './referenceDetect';
-import {extractPanelTitles} from './panelTitles';
-import {removeCollapsedTextCopies} from './collapsedTextCopies';
-import {extractTwoColumnTables} from './twoColumnTable';
-import {joinSemanticSpans} from './semanticSpans';
-import {extractDescriptiveTables} from './descriptiveTable';
+import {
+	isReferenceTailLine,
+	looksLikeBibliographicFragment,
+	isIndexLocatorLine,
+	looksLikeIndexPage,
+	looksLikeReferencePage,
+	looksLikeReferenceText,
+	startsReferenceEntry,
+	startsUnnumberedEntry
+} from './referenceDetect';
+import { extractPanelTitles } from './panelTitles';
+import { removeCollapsedTextCopies } from './collapsedTextCopies';
+import { extractTwoColumnTables } from './twoColumnTable';
+import { joinSemanticSpans } from './semanticSpans';
+import { extractDescriptiveTables } from './descriptiveTable';
 import { separateDisplayFormulas } from './displayFormula';
 import { captionOwnership } from './captionOwnership';
 import { semanticBoundary } from './semanticBoundary';
@@ -41,7 +50,17 @@ import type { BlockType, SourceBlock } from '../types/models';
 import { detectTableRegions } from './tableGuard';
 import type { BorderGrid } from './tableBorders';
 import { insideObstacle, obstacleBetween } from './figureBarriers';
-import { isFooterDate, isJournalFurniture, isIdentifierLabel, classifyContent, endsMidSentence, isPublisherBoilerplateLine, isRunningHeadOrFoot, isSectionHeadingName, type PreserveReason } from './metaFilter';
+import {
+	isFooterDate,
+	isJournalFurniture,
+	isIdentifierLabel,
+	classifyContent,
+	endsMidSentence,
+	isPublisherBoilerplateLine,
+	isRunningHeadOrFoot,
+	isSectionHeadingName,
+	type PreserveReason
+} from './metaFilter';
 import {
 	columnOf,
 	detectColumns,
@@ -85,7 +104,8 @@ export interface SpanLine {
 // 字间空格标题 (2.7.2, 审核 C-2): jacc2020-p15 "R E F E R E N C E S" 排成字距体,
 // 原正则不认,整段三栏参考文献被当正文切碎翻译。
 /** A References heading anywhere in the raw page text, letter-spaced or not (5.0). */
-const REFERENCES_HEADING_HINT = /(?:^|\s)(?:R\s?E\s?F\s?E\s?R\s?E\s?N\s?C\s?E\s?S|References|Bibliography|Literature\s+Cited|参考文献|參考文獻|引用文献)(?=\s|$)/;
+const REFERENCES_HEADING_HINT =
+	/(?:^|\s)(?:R\s?E\s?F\s?E\s?R\s?E\s?N\s?C\s?E\s?S|References|Bibliography|Literature\s+Cited|参考文献|參考文獻|引用文献)(?=\s|$)/;
 const HAS_EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}/;
 const REFERENCES_HEADINGS = /^(r\s*e\s*f\s*e\s*r\s*e\s*n\s*c\s*e\s*s|bibliography|literature\s+cited|参考文献|參考文獻|引用文献)\s*$/i;
 
@@ -111,8 +131,7 @@ function columnGapThreshold(fontSize: number): number {
 
 /** A page-wide gutter without a matching vertical channel is weak evidence.
  * Slack admits real line overhangs, not ordinary word gaps inside the same line. */
-export function crossesLineGutter(previousRight: number, nextLeft: number,
-	gutter: Pick<BandedGutter, 'x' | 'top'>, slack: number, fontSize: number): boolean {
+export function crossesLineGutter(previousRight: number, nextLeft: number, gutter: Pick<BandedGutter, 'x' | 'top'>, slack: number, fontSize: number): boolean {
 	const gap = nextLeft - previousRight;
 	// The voted x is rounded to whole points: a column whose left edge sits at
 	// 216.8 under a gutter voted at 217 is still right of it (校验 r23, 2845 p9:
@@ -199,10 +218,7 @@ function decorativeTextRows(items: SpanItem[]): SpanItem[][] {
  * 该行是否由一个「下沉首字」领起 —— 行内最高的 item 只有 1–2 个字符,
  * 绝对高度 ≥ 18pt,且比来客高出 1.8 倍以上。
  */
-function hasDropCapLead(
-	row: { items: SpanItem[]; top: number; bottom: number },
-	incomingHeight: number
-): boolean {
+function hasDropCapLead(row: { items: SpanItem[]; top: number; bottom: number }, incomingHeight: number): boolean {
 	let lead: SpanItem | undefined;
 	let leadHeight = 0;
 	for (const it of row.items) {
@@ -215,9 +231,7 @@ function hasDropCapLead(
 	if (!lead) {
 		return false;
 	}
-	return lead.text.trim().length <= 2
-		&& leadHeight >= 18
-		&& leadHeight >= incomingHeight * 1.8;
+	return lead.text.trim().length <= 2 && leadHeight >= 18 && leadHeight >= incomingHeight * 1.8;
 }
 
 /** 一个 run 的字号 —— 缺字号时退回盒高。 */
@@ -320,11 +334,13 @@ function scriptRowAnchors(items: SpanItem[]): Map<SpanItem, SpanItem> {
 			const rise = script.rect[1] - base.rect[1];
 			const lowered = base.rect[3] - script.rect[3];
 			const raised = rise >= font * 0.2 && rise <= font * 0.85 && script.rect[3] <= base.rect[3] + font * 0.4;
-			const subscript = lowered >= font * 0.2 && lowered <= font * 0.85
-				&& script.rect[1] <= base.rect[1] - font * 0.1;
+			const subscript = lowered >= font * 0.2 && lowered <= font * 0.85 && script.rect[1] <= base.rect[1] - font * 0.1;
 			if (!raised && !subscript) continue;
 			const score = Math.abs(gap) / font + Math.abs((script.rect[1] + script.rect[3]) - (base.rect[1] + base.rect[3])) / font * 0.05;
-			if (score < best) { best = score; nearest = base; }
+			if (score < best) {
+				best = score;
+				nearest = base;
+			}
 		}
 		if (nearest) anchors.set(script, nearest);
 	}
@@ -380,8 +396,12 @@ function dropRotatedTableRemnants(items: SpanItem[], pageWidth: number): SpanIte
 		return isSidewaysRun(i) && cx >= edge && cx <= pageWidth - edge;
 	});
 	const pad = Math.max(...runs.map(i => i.rect[2] - i.rect[0]), 6);
-	const box: Rect = [Math.min(...runs.map(i => i.rect[0])) - pad, Math.min(...runs.map(i => i.rect[1])) - pad,
-		Math.max(...runs.map(i => i.rect[2])) + pad, Math.max(...runs.map(i => i.rect[3])) + pad];
+	const box: Rect = [
+		Math.min(...runs.map(i => i.rect[0])) - pad,
+		Math.min(...runs.map(i => i.rect[1])) - pad,
+		Math.max(...runs.map(i => i.rect[2])) + pad,
+		Math.max(...runs.map(i => i.rect[3])) + pad
+	];
 	return items.filter(i => {
 		const cx = (i.rect[0] + i.rect[2]) / 2, cy = (i.rect[1] + i.rect[3]) / 2;
 		if (cx < box[0] || cx > box[2] || cy < box[1] || cy > box[3]) return true;
@@ -447,11 +467,11 @@ export function groupIntoRows(items: SpanItem[]): SpanItem[][] {
 					const size = fontSizeOf(peer);
 					return size > 0 && Math.abs(size - itemFont) <= Math.min(size, itemFont) * 0.15;
 				});
-				const peers = sameSize.filter(peer =>
-					Math.min(peer.rect[2], item.rect[2]) > Math.max(peer.rect[0], item.rect[0]));
+				const peers = sameSize.filter(peer => Math.min(peer.rect[2], item.rect[2]) > Math.max(peer.rect[0], item.rect[0]));
 				const larger = r.items.filter(peer => itemFont < fontSizeOf(peer) * 0.75);
-				const separateColumn = larger.every(big => sameSize.every(peer =>
-					Math.max(big.rect[0] - peer.rect[2], peer.rect[0] - big.rect[2]) >= itemFont * 0.8));
+				const separateColumn = larger.every(big =>
+					sameSize.every(peer => Math.max(big.rect[0] - peer.rect[2], peer.rect[0] - big.rect[2]) >= itemFont * 0.8)
+				);
 				if (peers.length && separateColumn) {
 					const band = rectOf(peers);
 					return Math.abs((band[1] + band[3]) / 2 - centre) <= height * 0.6;
@@ -518,14 +538,12 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 	// 一 x 被打断成多段时逐段生效),分带没看见的沟保持不限 (老行为兜底)。
 	const bandedAll = detectGuttersBanded(rowRects, pageWidth);
 	const bandedActive = !!bandedColumnStamp(rowRects, pageWidth, pageHeight, rawBands.length);
-	const gutters: BandedGutter[] = bandedActive
-		? bandedAll
-		: detectGutters(rowRects, pageWidth).flatMap((x): BandedGutter[] => {
-			const matches = bandedAll.filter(g => Math.abs(g.x - x) <= 20);
-			return matches.length
-				? matches.map(g => ({ x, top: g.top, bottom: g.bottom, coreTop: g.coreTop, coreBottom: g.coreBottom }))
-				: [{ x, top: Infinity, bottom: -Infinity }];
-		});
+	const gutters: BandedGutter[] = bandedActive ? bandedAll : detectGutters(rowRects, pageWidth).flatMap((x): BandedGutter[] => {
+		const matches = bandedAll.filter(g => Math.abs(g.x - x) <= 20);
+		return matches.length
+			? matches.map(g => ({ x, top: g.top, bottom: g.bottom, coreTop: g.coreTop, coreBottom: g.coreBottom }))
+			: [{ x, top: Infinity, bottom: -Infinity }];
+	});
 	// 弱沟 (审核 2.6.3): 分带通道之外的行不是"这条沟不存在",而是"分带没
 	// 凑够 5 行连续证据"—— 一块不足 5 行的短双栏区 (图下两栏说明、双栏作者
 	// 单位) 若栏沟又窄于 columnGapThreshold (1.6em),限定作用域后就会左右焊成
@@ -551,28 +569,34 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 		const gaps = row.slice(1).map((item, i) => item.rect[0] - row[i]!.rect[2]).filter(g => g > 0).sort((a, b) => a - b);
 		const wordGap = referenceList && gaps.length >= 4 ? gaps[Math.floor(gaps.length / 2)]! : 0;
 		return row.slice(1).flatMap((item, i) => {
-		const prev = row[i]!;
-		const size = fontSizeOf(prev) || 10;
-		return Math.abs(fontSizeOf(item) - size) <= size * 0.15
-			&& prev.rect[2] - row[0]!.rect[0] >= size * 8
-			&& row[row.length - 1]!.rect[2] - item.rect[0] >= size * 8
-			&& item.rect[0] - prev.rect[2] >= size * 1.05
-			&& item.rect[0] - prev.rect[2] >= wordGap * 1.8
-			? [{ left: prev.rect[2], right: item.rect[0], y: (item.rect[1] + item.rect[3]) / 2 }] : [];
+			const prev = row[i]!;
+			const size = fontSizeOf(prev) || 10;
+			return Math.abs(fontSizeOf(item) - size) <= size * 0.15
+					&& prev.rect[2] - row[0]!.rect[0] >= size * 8
+					&& row[row.length - 1]!.rect[2] - item.rect[0] >= size * 8
+					&& item.rect[0] - prev.rect[2] >= size * 1.05
+					&& item.rect[0] - prev.rect[2] >= wordGap * 1.8
+				? [{ left: prev.rect[2], right: item.rect[0], y: (item.rect[1] + item.rect[3]) / 2 }] :
+				[];
 		});
 	});
 	// Track a genuinely wide caption band, without imposing its geometry on
 	// body rows or a caption printed beside another column.
-	const captionRows=new Set<SpanItem[]>();
-	let tail: {left:number;bottom:number;size:number}|undefined;
-	for(const row of [...rows].sort((a,b)=>rectOf(b)[3]-rectOf(a)[3])) {
-		const rect=rectOf(row),size=sizeOf(row),text=row.map(i=>i.text).join(' ');
-		const starts=rect[2]-rect[0]>pageWidth*0.7 && /^(?:Figure|Fig\.?|Table)\s*\d+[.:]/i.test(text.trim());
-		const continues=tail && Math.abs(rect[0]-tail.left)<size
-			&& tail.bottom-rect[3]>=-1 && tail.bottom-rect[3]<size*0.8 && Math.abs(size-tail.size)<size*0.1;
-		const separated=row.some((item,i)=>i>0 && !(i===1 && /^(?:Figure|Fig\.?|Table)\s*\d+[.:]$/i.test(row[0]!.text.trim())) && item.rect[0]-row[i-1]!.rect[2]>=size*0.8);
-		if((starts || continues) && !separated) {captionRows.add(row);tail={left:rect[0],bottom:rect[1],size};}
-		else tail=undefined;
+	const captionRows = new Set<SpanItem[]>();
+	let tail: { left: number; bottom: number; size: number } | undefined;
+	for (const row of [...rows].sort((a, b) => rectOf(b)[3] - rectOf(a)[3])) {
+		const rect = rectOf(row), size = sizeOf(row), text = row.map(i => i.text).join(' ');
+		const starts = rect[2] - rect[0] > pageWidth * 0.7 && /^(?:Figure|Fig\.?|Table)\s*\d+[.:]/i.test(text.trim());
+		const continues = tail && Math.abs(rect[0] - tail.left) < size
+			&& tail.bottom - rect[3] >= -1 && tail.bottom - rect[3] < size * 0.8 && Math.abs(size - tail.size) < size * 0.1;
+		const separated = row.some((item, i) =>
+			i > 0 && !(i === 1 && /^(?:Figure|Fig\.?|Table)\s*\d+[.:]$/i.test(row[0]!.text.trim())) && item.rect[0] - row[i - 1]!.rect[2] >= size * 0.8
+		);
+		if ((starts || continues) && !separated) {
+			captionRows.add(row);
+			tail = { left: rect[0], bottom: rect[1], size };
+		}
+		else tail = undefined;
 	}
 	const lines: SpanLine[] = [];
 	for (const row of rows) {
@@ -592,7 +616,8 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 		// spacing clearly.
 		const rowGaps = row.slice(1).map((it, i) => it.rect[0] - row[i]!.rect[2]).filter(g => g > 0).sort((a, b) => a - b);
 		const rowWordGap = referenceList && rowGaps.length >= 4 ? rowGaps[Math.floor(rowGaps.length / 2)]! : 0;
-		const beatsWordGap = (g: BandedGutter, gap: number): boolean => rowWordGap === 0 || pageGutterXs.some(x => Math.abs(x - g.x) <= 20) || gap >= rowWordGap * 1.8;
+		const beatsWordGap = (g: BandedGutter, gap: number): boolean =>
+			rowWordGap === 0 || pageGutterXs.some(x => Math.abs(x - g.x) <= 20) || gap >= rowWordGap * 1.8;
 		let current: SpanItem[] = [];
 		const flush = (): void => {
 			if (current.length) {
@@ -611,23 +636,24 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 				// two columns into one scrambled line (三栏页连字符悬垂焊行).
 				const slack = Math.min(6, size * 0.6);
 				const crossesGutter = (gap >= size * 0.8 && confirmedGutters.some(k => previous.rect[2] <= k + slack && item.rect[0] >= k - 1))
-					|| ((!captionRows.has(row) || gap >= size * 0.8) && rowGutters.some(g => crossesLineGutter(previous.rect[2], item.rect[0], g, slack, size) && beatsWordGap(g, gap)
-						&& (inChannelCore(g, rowMid) || gap >= size * 0.8)
-						// 校验 r24 (2795 p2): a channel only the banded vote sees, far from
-						// every page-wide gutter, splits at a column-sized gap, not a word gap
-						// (five sparse wide rows — a heading beside the other column — made a
-						// "gutter" inside the left column of a justified page).
-						&& (gap >= size * 0.8 || pageGutterXs.length === 0 || pageGutterXs.some(x => Math.abs(x - g.x) <= 20))))
-					|| (gap >= size * 1.05
-						&& weakGutterXs.some(x => previous.rect[2] <= x + slack && item.rect[0] >= x));
+					|| ((!captionRows.has(row) || gap >= size * 0.8) &&
+						rowGutters.some(g =>
+							crossesLineGutter(previous.rect[2], item.rect[0], g, slack, size) && beatsWordGap(g, gap)
+							&& (inChannelCore(g, rowMid) || gap >= size * 0.8)
+							// 校验 r24 (2795 p2): a channel only the banded vote sees, far from
+							// every page-wide gutter, splits at a column-sized gap, not a word gap
+							// (five sparse wide rows — a heading beside the other column — made a
+							// "gutter" inside the left column of a justified page).
+							&& (gap >= size * 0.8 || pageGutterXs.length === 0 || pageGutterXs.some(x => Math.abs(x - g.x) <= 20))
+						))
+					|| (gap >= size * 1.05 && weakGutterXs.some(x => previous.rect[2] <= x + slack && item.rect[0] >= x));
 				const repeatedLocalGap = gap >= size * 1.05
 					&& Math.abs(fontSizeOf(item) - size) <= size * 0.15
 					&& previous.rect[2] - row[0]!.rect[0] >= size * 8
 					&& row[row.length - 1]!.rect[2] - item.rect[0] >= size * 8
 					&& localGaps.filter(g =>
-					Math.abs(g.y - rowMid) <= size * 4
-					&& Math.abs(g.left - previous.rect[2]) <= 2
-					&& Math.abs(g.right - item.rect[0]) <= 2).length >= 3;
+						Math.abs(g.y - rowMid) <= size * 4 && Math.abs(g.left - previous.rect[2]) <= 2 && Math.abs(g.right - item.rect[0]) <= 2
+					).length >= 3;
 				// A wide gap in a heavily justified row is word spacing, unless it
 				// spans a page-wide gutter or clearly beats the row's spacing (5.0).
 				const spansPageGutter = pageGutterXs.some(x => previous.rect[2] <= x + slack && item.rect[0] >= x - slack);
@@ -648,15 +674,16 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 	// on page 1 the notice sits mid-page across the gutter where the
 	// position-based furniture filter can't see it.
 	const kept = lines.flatMap(l => {
-  if(!isPublisherBoilerplateLine(lineText(l)))return [l];
-  // A conclusion may finish with one word on the copyright baseline. Keep
-  // that independently positioned word instead of dropping it with the imprint.
-  const at=l.items.findIndex(i=>isPublisherBoilerplateLine(i.text));
-  const prefix=at>0?l.items.slice(0,at):[];
-  if(keepsProsePrefix(prefix))
-   return [{items:prefix,rect:rectOf(prefix),fontSize:sizeOf(prefix)}];
-  return [];
- });
+		if (!isPublisherBoilerplateLine(lineText(l))) return [l];
+		// A conclusion may finish with one word on the copyright baseline. Keep
+		// that independently positioned word instead of dropping it with the imprint.
+		const at = l.items.findIndex(i => isPublisherBoilerplateLine(i.text));
+		const prefix = at > 0 ? l.items.slice(0, at) : [];
+		if (keepsProsePrefix(prefix)) {
+			return [{ items: prefix, rect: rectOf(prefix), fontSize: sizeOf(prefix) }];
+		}
+		return [];
+	});
 
 	// Reading order: full-width lines first (title/abstract), then column by
 	// column, each top to bottom.
@@ -689,12 +716,15 @@ function rejoinTabbedLabels(lines: SpanLine[], referenceList = false): void {
 		const size = label.fontSize || 10;
 		if (label.rect[2] - label.rect[0] > size * 2.5) continue;
 		const sameRow = (l: SpanLine): boolean => Math.abs(l.rect[3] - label.rect[3]) <= size * 0.3 && Math.abs(l.rect[1] - label.rect[1]) <= size * 0.3;
-		const textIndex = lines.findIndex((l, j) => j !== i && sameRow(l) && l.rect[0] > label.rect[2]
+		const textIndex = lines.findIndex((l, j) =>
+			j !== i && sameRow(l) && l.rect[0] > label.rect[2]
 			&& l.rect[0] - label.rect[2] <= size * 4 && Math.abs(l.fontSize - size) <= size * 0.15
-			&& !lines.some(m => m !== l && m !== label && sameRow(m) && m.rect[0] > label.rect[2] && m.rect[0] < l.rect[0]));
+			&& !lines.some(m => m !== l && m !== label && sameRow(m) && m.rect[0] > label.rect[2] && m.rect[0] < l.rect[0])
+		);
 		if (textIndex < 0) continue;
 		const text = lines[textIndex]!;
-		const below = (l: SpanLine): boolean => l.rect[3] < label.rect[1] && label.rect[1] - l.rect[3] <= size * 2.6 && Math.abs(l.fontSize - size) <= size * 0.15;
+		const below = (l: SpanLine): boolean =>
+			l.rect[3] < label.rect[1] && label.rect[1] - l.rect[3] <= size * 2.6 && Math.abs(l.fontSize - size) <= size * 0.15;
 		const underLabel = lines.some(l => below(l) && Math.abs(l.rect[0] - label.rect[0]) <= 1.5 && l.rect[2] > text.rect[0] + size * 4);
 		const underText = lines.some(l => below(l) && Math.abs(l.rect[0] - text.rect[0]) <= 1.5);
 		// 5.0 (校验 r22, 3036 p5 / 3322 p11): on a reference list a label column
@@ -731,14 +761,17 @@ function rejoinGlossaryRows(lines: SpanLine[]): void {
 		// (Lines left of the term are another column.)
 		const row = lines.filter(l => l !== term && sameRow(l, term) && l.rect[0] > term.rect[2] - 1).sort((a, b) => a.rect[0] - b.rect[0]);
 		const right = row[0] && !(row[1] && row[1].rect[0] - row[0].rect[2] <= size(term) * 6) ? row[0] : undefined;
-		if (right && right.rect[0] > term.rect[2] && right.rect[0] - term.rect[2] <= size(term) * 6
+		if (
+			right && right.rect[0] > term.rect[2] && right.rect[0] - term.rect[2] <= size(term) * 6
 			&& Math.abs(right.fontSize - term.fontSize) <= size(term) * 0.15
-			&& /^\p{L}[\p{L}'’\-]*(?:\s+\p{L}[\p{L}'’\-]*)*$/u.test(lineText(right).trim()) && /\p{Ll}{3}/u.test(lineText(right))) pairs.push([term, right]);
+			&& /^\p{L}[\p{L}'’\-]*(?:\s+\p{L}[\p{L}'’\-]*)*$/u.test(lineText(right).trim()) && /\p{Ll}{3}/u.test(lineText(right))
+		) pairs.push([term, right]);
 	}
 	const joined = new Set<SpanLine>();
 	for (const [term, right] of pairs) {
-		const aligned = pairs.filter(([t, r]) => Math.abs(t.rect[0] - term.rect[0]) <= 1.5 && Math.abs(r.rect[0] - right.rect[0]) <= 1.5
-			&& Math.abs(t.rect[1] - term.rect[1]) <= size(term) * 8);
+		const aligned = pairs.filter(([t, r]) =>
+			Math.abs(t.rect[0] - term.rect[0]) <= 1.5 && Math.abs(r.rect[0] - right.rect[0]) <= 1.5 && Math.abs(t.rect[1] - term.rect[1]) <= size(term) * 8
+		);
 		if (aligned.length < 3) continue;
 		const i = lines.indexOf(term);
 		const j = lines.indexOf(right);
@@ -783,7 +816,7 @@ export function lineIsBold(line: SpanLine): boolean {
 }
 
 export function lineText(line: SpanLine): string {
-	return joinSemanticSpans(line.items, {fontSize: line.fontSize, spaceThreshold: .18});
+	return joinSemanticSpans(line.items, { fontSize: line.fontSize, spaceThreshold: .18 });
 }
 
 /**
@@ -872,7 +905,14 @@ export function medianLineWidthOf(lines: SpanLine[]): number {
 	return widths.length ? widths[Math.floor(widths.length / 2)]! : 0;
 }
 
-export function groupIntoParagraphs(lines: SpanLine[], pageWidth = 612, pageHeight = 0, obstacles: Rect[] = [], gridRows: GridRowBarriers | GridRowBarriers[] | null = null, context: ParagraphContext = {}): SpanLine[][] {
+export function groupIntoParagraphs(
+	lines: SpanLine[],
+	pageWidth = 612,
+	pageHeight = 0,
+	obstacles: Rect[] = [],
+	gridRows: GridRowBarriers | GridRowBarriers[] | null = null,
+	context: ParagraphContext = {}
+): SpanLine[][] {
 	if (!lines.length) {
 		return [];
 	}
@@ -887,10 +927,7 @@ export function groupIntoParagraphs(lines: SpanLine[], pageWidth = 612, pageHeig
 	const marginOf = (index: number): ColumnBand => {
 		const column = columns[index]!;
 		const band = column >= 0 ? bands[column] : undefined;
-		return band ?? {
-			left: Number.isFinite(textLeft) ? textLeft : 0,
-			right: Number.isFinite(textRight) ? textRight : pageWidth
-		};
+		return band ?? { left: Number.isFinite(textLeft) ? textLeft : 0, right: Number.isFinite(textRight) ? textRight : pageWidth };
 	};
 
 	const medianLineWidth = context.medianLineWidth ?? medianLineWidthOf(lines);
@@ -917,15 +954,29 @@ export function groupIntoParagraphs(lines: SpanLine[], pageWidth = 612, pageHeig
 		if (!next) {
 			break;
 		}
-		if (semanticBoundary(lineText(line), lineText(next))) { flush(); continue; }
+		if (semanticBoundary(lineText(line), lineText(next))) {
+			flush();
+			continue;
+		}
 		// 校验 r23 (3200): on an index page every line is an entry; only a line of
 		// bare locators wraps the entry above.
-		if (context.indexPage) { if (!isIndexLocatorLine(lineText(next)) || !linesShareColumn(line.rect, next.rect)) flush(); continue; }
-		if (ENTRY_LINES.has(line) || ENTRY_LINES.has(next)) { flush(); continue; }
+		if (context.indexPage) {
+			if (!isIndexLocatorLine(lineText(next)) || !linesShareColumn(line.rect, next.rect)) flush();
+			continue;
+		}
+		if (ENTRY_LINES.has(line) || ENTRY_LINES.has(next)) {
+			flush();
+			continue;
+		}
 		// Isolate page furniture before a full-width body line can absorb it.
-		const footer = (l: SpanLine): boolean => isFooterDate(lineText(l), l.rect, pageHeight) || isJournalFurniture(lineText(l), l.rect, pageHeight) || pageHeight > 0 && l.rect[3] < pageHeight * 0.1
-			&& (/^\d{1,4}$/.test(lineText(l).trim()) || /^(?:[\w.-]+\.(?:org|com|edu)\b|Radiology:\s*Volume\b)/i.test(lineText(l).trim()));
-		if (footer(line) !== footer(next)) { flush(); continue; }
+		const footer = (l: SpanLine): boolean =>
+			isFooterDate(lineText(l), l.rect, pageHeight) || isJournalFurniture(lineText(l), l.rect, pageHeight) ||
+			pageHeight > 0 && l.rect[3] < pageHeight * 0.1
+				&& (/^\d{1,4}$/.test(lineText(l).trim()) || /^(?:[\w.-]+\.(?:org|com|edu)\b|Radiology:\s*Volume\b)/i.test(lineText(l).trim()));
+		if (footer(line) !== footer(next)) {
+			flush();
+			continue;
+		}
 		// 边框硬屏障: a figure between two lines separates layout regions.
 		if (obstacleBetween(line.rect, next.rect, obstacles)) {
 			flush();
@@ -942,7 +993,8 @@ export function groupIntoParagraphs(lines: SpanLine[], pageWidth = 612, pageHeig
 		const heading = context.referenceHeadingRect;
 		// Below the heading in the heading's own column only: what sits in another
 		// column on that page may be body or declarations (3285 p8, 2721 p8).
-		const inList = (l: SpanLine): boolean => !!heading && l.rect[3] <= heading[1] + 1
+		const inList = (l: SpanLine): boolean =>
+			!!heading && l.rect[3] <= heading[1] + 1
 			&& Math.min(l.rect[2], margins.right) - Math.max(l.rect[0], margins.left) > 0
 			// the heading overlaps this column or hangs in the margin just left of it
 			// (PMC manuscripts set "References" at x 90 beside a column starting at 150)
@@ -959,8 +1011,7 @@ export function groupIntoParagraphs(lines: SpanLine[], pageWidth = 612, pageHeig
 		const indentThreshold = (l: SpanLine): number => {
 			const measured = context.paragraphIndent ?? 0;
 			const lineSize = l.fontSize > 0 ? l.fontSize : size;
-			return measured > 0 && context.bodyFontSize && Math.abs(lineSize - context.bodyFontSize) < 0.6
-				? measured * 0.6 : lineSize * 0.8;
+			return measured > 0 && context.bodyFontSize && Math.abs(lineSize - context.bodyFontSize) < 0.6 ? measured * 0.6 : lineSize * 0.8;
 		};
 		const brk = shouldBreak({
 			fontSize: size,
@@ -973,8 +1024,7 @@ export function groupIntoParagraphs(lines: SpanLine[], pageWidth = 612, pageHeig
 			// in English). Two stacked lines that share an x-range are the same
 			// column whatever the index said; lines in different columns never
 			// share an x-range, so this can't interleave the two columns either.
-			newColumn: next.rect[3] > line.rect[3] + size
-				|| !linesShareColumn(line.rect, next.rect),
+			newColumn: next.rect[3] > line.rect[3] + size || !linesShareColumn(line.rect, next.rect),
 			// 真机 4.99.16 (3084 p8): a line starting where the line above starts
 			// continues it — hanging-label reference lists sit 0.8em right of the
 			// band edge on EVERY continuation line, not just the first.
@@ -989,15 +1039,15 @@ export function groupIntoParagraphs(lines: SpanLine[], pageWidth = 612, pageHeig
 			// 的小节标题都向下焊死(标题恰好接近满栏宽时,wrapped 守卫又拦掉
 			// 兜底的间距断段)。"Polyp detection rate and reader confidence"
 			// 就这样连标题带首段焊成一块,标题结构在译文页消失。
-			fontJump: size > 0 && next.fontSize > 0
-				&& Math.abs(next.fontSize - size) / Math.min(size, next.fontSize) >= FONT_JUMP_RATIO,
+			fontJump: size > 0 && next.fontSize > 0 && Math.abs(next.fontSize - size) / Math.min(size, next.fontSize) >= FONT_JUMP_RATIO,
 			// 5.0 (校验 2877): one contact record per line — two consecutive
 			// lines that each carry an e-mail address are separate items.
 			listStart: looksLikeListStart(lineText(next)) || (HAS_EMAIL.test(lineText(line)) && HAS_EMAIL.test(lineText(next)))
 				|| /^\s*[■□●○•▪▫◆◇▶►‣⁃]\s/.test(lineText(next))
 				// "…(jh11200@rjh.com.cn)." then "Published Online: …" / "doi:10…": a new field.
 				// Not inside a reference list, where "doi:10…" continues the entry above.
-				|| (!referenceContext && /[.)]\s*$/.test(lineText(line)) && /^\s*(?:\p{Lu}[\p{Ll}]+(?:\s\p{Lu}?[\p{Ll}]+){0,3}:\s|doi:\s?10\.)/u.test(lineText(next))),
+				|| (!referenceContext && /[.)]\s*$/.test(lineText(line)) &&
+					/^\s*(?:\p{Lu}[\p{Ll}]+(?:\s\p{Lu}?[\p{Ll}]+){0,3}:\s|doi:\s?10\.)/u.test(lineText(next))),
 			// In a reference list, line length says nothing (an author line ends
 			// early, 3064 entry 16); only the start of the next entry does.
 			shortLine: medianLineWidth > 0
@@ -1016,8 +1066,8 @@ export function groupIntoParagraphs(lines: SpanLine[], pageWidth = 612, pageHeig
 			// 5.0 (2877 p18): unnumbered entries ("…In, 2011" / "Benomar A, Zarour E, …")
 			// were welded in pairs — the first line filled its column. On a known
 			// reference page an entry end followed by an entry start is a boundary.
-			entryBoundary: nextInSequence || (referenceContext && ENTRY_END.test(lineText(line))
-				&& (startsReferenceEntry(lineText(next)) || startsUnnumberedEntry(lineText(next))))
+			entryBoundary: nextInSequence ||
+				(referenceContext && ENTRY_END.test(lineText(line)) && (startsReferenceEntry(lineText(next)) || startsUnnumberedEntry(lineText(next))))
 		});
 		if (brk) {
 			flush();
@@ -1068,8 +1118,10 @@ function classify(text: string, fontSize: number, bodySize: number, lineCount: n
 	// heading — the length cap keeps those out.
 	// Larger bold type is left to the title arm below (a wrapped title arrives line
 	// by line and is rejoined only as 'title').
-	if (allBold && !isTableLine && lineCount <= 2 && text.length < 90 && ratio >= 0.9 && ratio < 1.35
-		&& !/^[a-z]/.test(text.trim()) && !/[,;]$/.test(text.trim())) {
+	if (
+		allBold && !isTableLine && lineCount <= 2 && text.length < 90 && ratio >= 0.9 && ratio < 1.35
+		&& !/^[a-z]/.test(text.trim()) && !/[,;]$/.test(text.trim())
+	) {
 		return 'heading';
 	}
 	// Bullet lists are always lists; a single-level numbered item ("1." "2)"
@@ -1077,8 +1129,7 @@ function classify(text: string, fontSize: number, bodySize: number, lineCount: n
 	// is a section heading, so it falls through to the heading test below. This is
 	// what keeps a page-foot numbered list from being read as a big heading while
 	// still recognising numbered section headings.
-	if ((looksLikeListStart(text) && /^[•▪◦‣·*–—-]\s/.test(text.trim()))
-		|| (isOrderedListStart(text) && ratio < 1.1)) {
+	if ((looksLikeListStart(text) && /^[•▪◦‣·*–—-]\s/.test(text.trim())) || (isOrderedListStart(text) && ratio < 1.1)) {
 		return 'list';
 	}
 	// 块级列表/目录判定 (2.4.4, 移植自 MinerU `__is_list_or_index_block`): 上面
@@ -1117,10 +1168,12 @@ function classify(text: string, fontSize: number, bodySize: number, lineCount: n
 	// 是一条干净的空隙,70 落在正中,两侧余量都充足。收紧后该页摘要合并回一整块,
 	// 其余 12 页语料快照零改动。
 	const proseContinuation = /^[a-z]/.test(text.trim()) || /[-,]$/.test(text.trim());
-	if (lineCount <= 2 && text.length < 70
+	if (
+		lineCount <= 2 && text.length < 70
 		&& ((ratio >= 1.1 && !proseContinuation)
 			|| isSectionNumberHeading(text)
-			|| /^(abstract|introduction|methods?|results|discussion|conclusions?|references|摘要|引言|方法|结果|讨论|结论)\s*$/i.test(text))) {
+			|| /^(abstract|introduction|methods?|results|discussion|conclusions?|references|摘要|引言|方法|结果|讨论|结论)\s*$/i.test(text))
+	) {
 		return 'heading';
 	}
 	// 与正文同号的加粗小节标题 (2.5.5, chen2023-p3/p6 实证)。文本层只给
@@ -1129,8 +1182,7 @@ function classify(text: string, fontSize: number, bodySize: number, lineCount: n
 	// paragraph,随后被 coalesceRegions 并进邻段,整节结构在译文页上消失
 	// (第 6 页最终只剩 3 块)。字号帮不上忙,只能靠排印形态:自成一行、短、
 	// 不以句读收尾、每个实词都大写。
-	if (!isTableLine && lineCount === 1 && ratio >= 0.95 && ratio <= 1.25
-		&& looksLikeTitleCaseHeading(text)) {
+	if (!isTableLine && lineCount === 1 && ratio >= 0.95 && ratio <= 1.25 && looksLikeTitleCaseHeading(text)) {
 		return 'heading';
 	}
 	return 'paragraph';
@@ -1178,14 +1230,14 @@ function looksLikeTitleCaseHeading(text: string): boolean {
 }
 
 /** 网格行线(PDF y-up)与它们的横向范围。 */
-export interface GridRowBarriers { ys: number[]; left: number; right: number }
+export interface GridRowBarriers {
+	ys: number[];
+	left: number;
+	right: number;
+}
 
 export function gridRowBarriers(grid: BorderGrid, pageHeight: number): GridRowBarriers {
-	return {
-		ys: grid.rows.map(y => pageHeight - y),
-		left: grid.region.left,
-		right: grid.region.left + grid.region.width
-	};
+	return { ys: grid.rows.map(y => pageHeight - y), left: grid.region.left, right: grid.region.left + grid.region.width };
 }
 
 /** 两行(PDF y-up 矩形 [x1, 底, x2, 顶])之间是否隔着一条网格行线,且两行都在网格横向范围内。 */
@@ -1194,9 +1246,9 @@ function gridRowBetween(a: Rect, b: Rect, rows: GridRowBarriers | GridRowBarrier
 	// 竖向间隙 = [下面那行的顶边, 上面那行的底边]。
 	const lo = Math.min(a[3], b[3]);
 	const hi = Math.max(a[1], b[1]);
-	if (hi <= lo) { return false; }
+	if (hi <= lo) return false;
 	const inGrid = (r: Rect): boolean => r[2] > rows.left && r[0] < rows.right;
-	if (!inGrid(a) || !inGrid(b)) { return false; }
+	if (!inGrid(a) || !inGrid(b)) return false;
 	return rows.ys.some(y => y >= lo - 0.5 && y <= hi + 0.5);
 }
 
@@ -1209,7 +1261,7 @@ function gridRowBetween(a: Rect, b: Rect, rows: GridRowBarriers | GridRowBarrier
  * (行序是老问题),行层的相邻判断根本碰不到它。
  */
 export function mergeGridCellStacks(paragraphs: SpanLine[][], rows: GridRowBarriers | null, allRows: GridRowBarriers[] = []): SpanLine[][] {
-	if (!rows || paragraphs.length < 2) { return paragraphs; }
+	if (!rows || paragraphs.length < 2) return paragraphs;
 	const out = paragraphs.map(p => [...p]);
 	const bottomLine = (p: SpanLine[]): SpanLine => p.reduce((m, l) => (l.rect[1] < m.rect[1] ? l : m), p[0]!);
 	const topLine = (p: SpanLine[]): SpanLine => p.reduce((m, l) => (l.rect[3] > m.rect[3] ? l : m), p[0]!);
@@ -1219,7 +1271,7 @@ export function mergeGridCellStacks(paragraphs: SpanLine[][], rows: GridRowBarri
 		for (let i = 0; i < out.length && !merged; i++) {
 			const b = bottomLine(out[i]!);
 			for (let j = 0; j < out.length; j++) {
-				if (i === j) { continue; }
+				if (i === j) continue;
 				if (sameGridCellStack(b, topLine(out[j]!), rows, allRows)) {
 					out[i] = [...out[i]!, ...out[j]!];
 					out.splice(j, 1);
@@ -1234,28 +1286,28 @@ export function mergeGridCellStacks(paragraphs: SpanLine[][], rows: GridRowBarri
 
 function sameGridCellStack(a: SpanLine, b: SpanLine, rows: GridRowBarriers, allRows: GridRowBarriers[]): boolean {
 	const inGrid = (r: Rect): boolean => r[0] >= rows.left - 1 && r[2] <= rows.right + 1;
-	if (!inGrid(a.rect) || !inGrid(b.rect)) { return false; }
+	if (!inGrid(a.rect) || !inGrid(b.rect)) return false;
 	// 5.0 第 5 步 (校验 r22, 2852 p50): a rule of ANY table on the page stops it.
 	// Two recommendation tables share one x range down the page; the lower
 	// table's pass merged the upper table's section heading into its first
 	// recommendation, because none of the LOWER table's rules lies between them.
-	if (gridRowBetween(a.rect, b.rect, allRows.length ? allRows : rows)) { return false; }
+	if (gridRowBetween(a.rect, b.rect, allRows.length ? allRows : rows)) return false;
 	const overlapX = Math.min(a.rect[2], b.rect[2]) - Math.max(a.rect[0], b.rect[0]);
-	if (overlapX <= 0) { return false; }
+	if (overlapX <= 0) return false;
 	const size = a.fontSize > 0 ? a.fontSize : 10;
-	if (b.fontSize > 0 && Math.abs(b.fontSize - size) > 0.5) { return false; }
+	if (b.fontSize > 0 && Math.abs(b.fontSize - size) > 0.5) return false;
 	const gap = a.rect[1] - b.rect[3];
 	return gap >= -0.5 && gap < size;
 }
 
 export interface SpanBuildOptions {
- /** Painted path evidence already collected for border detection. */
- legendSegmentsPdf?: Rect[];
- /** Internal drawing-rule barriers retained across recursive extraction. */
- textRuleRectsPdf?: Rect[];
- /** Internal recursion guard after source-region assignment. */
- regionsAssigned?: boolean;
- panelAnchors?: SourceBlock[];
+	/** Painted path evidence already collected for border detection. */
+	legendSegmentsPdf?: Rect[];
+	/** Internal drawing-rule barriers retained across recursive extraction. */
+	textRuleRectsPdf?: Rect[];
+	/** Internal recursion guard after source-region assignment. */
+	regionsAssigned?: boolean;
+	panelAnchors?: SourceBlock[];
 	pageIndex: number;
 	pageHeight: number;
 	/** 边框硬屏障: figure rects — in-figure labels dropped, no merges across. */
@@ -1294,7 +1346,7 @@ export interface SpanBuildResult {
  * numeric-dense cells (or a Table caption), so a prose page yields an empty set
  * and the whole reorder is inert.
  */
-export function detectTableLineIndices(lines: SpanLine[], pageHeight: number, em: number, obstaclesPdf: Rect[] = [], anchors:SourceBlock[]=[]): Set<number> {
+export function detectTableLineIndices(lines: SpanLine[], pageHeight: number, em: number, obstaclesPdf: Rect[] = [], anchors: SourceBlock[] = []): Set<number> {
 	const out = new Set<number>();
 	if (lines.length < 6) {
 		return out;
@@ -1308,10 +1360,26 @@ export function detectTableLineIndices(lines: SpanLine[], pageHeight: number, em
 	}));
 	// 图片矩形转 top-down 后作为列合并的硬屏障 (1.2.2): 两个数值簇之间隔着一张
 	// 图,就绝不是同一张表的相邻列。
-	const obstacleBoxes = obstaclesPdf.map(r => ({
-		left: r[0], top: pageHeight - r[3], width: r[2] - r[0], height: r[3] - r[1]
-	}));
-	const guard = detectTableRegions([...items,...anchors.filter(b=>b.type==='table').map(b=>({id:b.id,text:b.sourceText,type:'table',box:{left:b.sourceRegion!.boundsPdf[0],top:pageHeight-b.sourceRegion!.boundsPdf[3],width:b.sourceRegion!.boundsPdf[2]-b.sourceRegion!.boundsPdf[0],height:b.sourceRegion!.boundsPdf[3]-b.sourceRegion!.boundsPdf[1]},fontSize:b.fontSize}))], em, obstacleBoxes);
+	const obstacleBoxes = obstaclesPdf.map(r => ({ left: r[0], top: pageHeight - r[3], width: r[2] - r[0], height: r[3] - r[1] }));
+	const guard = detectTableRegions(
+		[
+			...items,
+			...anchors.filter(b => b.type === 'table').map(b => ({
+				id: b.id,
+				text: b.sourceText,
+				type: 'table',
+				box: {
+					left: b.sourceRegion!.boundsPdf[0],
+					top: pageHeight - b.sourceRegion!.boundsPdf[3],
+					width: b.sourceRegion!.boundsPdf[2] - b.sourceRegion!.boundsPdf[0],
+					height: b.sourceRegion!.boundsPdf[3] - b.sourceRegion!.boundsPdf[1]
+				},
+				fontSize: b.fontSize
+			}))
+		],
+		em,
+		obstacleBoxes
+	);
 	if (!guard.regions.length && !guard.textRegions.length) {
 		return out;
 	}
@@ -1335,7 +1403,10 @@ function dropWatermarkWords(items: SpanItem[]): SpanItem[] {
 	if (items.length < 8) return items;
 	// Body size = the size that carries most characters.
 	const weight = new Map<number, number>();
-	for (const i of items) { const f = Math.round((fontSizeOf(i) || 0) * 2) / 2; if (f > 0) weight.set(f, (weight.get(f) ?? 0) + i.text.length); }
+	for (const i of items) {
+		const f = Math.round((fontSizeOf(i) || 0) * 2) / 2;
+		if (f > 0) weight.set(f, (weight.get(f) ?? 0) + i.text.length);
+	}
 	const body = [...weight].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
 	if (!(body > 0)) return items;
 	const keep = items.filter(i => !((fontSizeOf(i) || 0) >= body * 4 && /^[A-Z][A-Z\- ]{3,24}$/.test(i.text.trim()) && !/\s{2,}/.test(i.text)));
@@ -1343,54 +1414,69 @@ function dropWatermarkWords(items: SpanItem[]): SpanItem[] {
 }
 
 export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOptions): SpanBuildResult {
-	items=removeCollapsedTextCopies(items);
-	items=dropWatermarkWords(items);
-	items=dropRotatedTableRemnants(items, options.pageWidth || 612);
+	items = removeCollapsedTextCopies(items);
+	items = dropWatermarkWords(items);
+	items = dropRotatedTableRemnants(items, options.pageWidth || 612);
 	if (options.legendSegmentsPdf?.length) {
-		const legends = extractLegendItems(items, { pageIndex: options.pageIndex,
-			pageWidth: options.pageWidth || 612, pageHeight: options.pageHeight,
-			segments: options.legendSegmentsPdf, obstacles: options.imageRectsPdf });
+		const legends = extractLegendItems(items, {
+			pageIndex: options.pageIndex,
+			pageWidth: options.pageWidth || 612,
+			pageHeight: options.pageHeight,
+			segments: options.legendSegmentsPdf,
+			obstacles: options.imageRectsPdf
+		});
 		if (legends.blocks.length) {
 			const rest = buildBlocksFromSpans(legends.rest, { ...options, legendSegmentsPdf: undefined });
 			return { ...rest, blocks: [...rest.blocks, ...legends.blocks] };
 		}
 	}
-	const ruleRows=decorativeTextRows(items);
-	const rules=new Set(ruleRows.flat());
+	const ruleRows = decorativeTextRows(items);
+	const rules = new Set(ruleRows.flat());
 	if (rules.size) {
-		items=items.filter(i=>!rules.has(i));
-		options={...options,textRuleRectsPdf:[...(options.textRuleRectsPdf??[]),...ruleRows.map(rectOf)]};
+		items = items.filter(i => !rules.has(i));
+		options = { ...options, textRuleRectsPdf: [...(options.textRuleRectsPdf ?? []), ...ruleRows.map(rectOf)] };
 	}
- // A structured full-width abstract can outvote the two small columns below
- // it. Extract an isolated lower two-column band independently, including its
- // local font size, instead of interleaving affiliation and body lines.
- if(options.pageIndex===0) {
-  const width=options.pageWidth||612;
-  const wide=groupIntoLines(items,width,options.pageHeight).filter(i=>i.rect[2]-i.rect[0]>width*.62);
-  let cut=wide.length?Math.min(...wide.map(i=>i.rect[1])):0;
-  let previous=cut;
-  for(const line of items.filter(l=>l.rect[3]<cut).sort((a,b)=>b.rect[3]-a.rect[3])) {
-   if(previous-line.rect[3]>15){cut=previous;break;}
-   previous=Math.min(previous,line.rect[1]);
-  }
-  const lower=items.filter(i=>i.rect[3]<cut);
-  if(lower.length>=15 && cut>0 && cut<options.pageHeight*.45) {
-   const rows=groupIntoLines(lower,width,options.pageHeight);
-   const bands=detectColumns(rows.map(l=>l.rect),width,options.pageHeight);
-   const top=Math.max(...lower.map(i=>i.rect[3]));
-   const sizes=bands.map((_,col)=>dominantFontSize(lower.filter(i=>columnOf(i.rect,bands,width)===col).map(i=>i.fontSize||8)));
-   if(bands.length===2 && Math.max(...sizes)/Math.min(...sizes)>=1.3 && cut-top>15 && bands.every(b=>rows.filter(l=>l.rect[0]>=b.left-2 && l.rect[2]<=b.right+2).length>=5)
-    && lower.every(i=>columnOf(i.rect,bands,width)>=0)) {
-    const rest=buildBlocksFromSpans(items.filter(i=>!lower.includes(i)),options);
-    const blocks=bands.flatMap((_,col)=>buildBlocksFromSpans(lower.filter(i=>columnOf(i.rect,bands,width)===col),options).blocks.map(b=>({...b,column:col})));
-    const all=[...rest.blocks,...blocks];
-    return {...rest,blocks:all.map((b,i)=>({...b,id:`page-${options.pageIndex}-local-${i}`,order:i}))};
-   }
-  }
- }
+	// A structured full-width abstract can outvote the two small columns below
+	// it. Extract an isolated lower two-column band independently, including its
+	// local font size, instead of interleaving affiliation and body lines.
+	if (options.pageIndex === 0) {
+		const width = options.pageWidth || 612;
+		const wide = groupIntoLines(items, width, options.pageHeight).filter(i => i.rect[2] - i.rect[0] > width * .62);
+		let cut = wide.length ? Math.min(...wide.map(i => i.rect[1])) : 0;
+		let previous = cut;
+		for (const line of items.filter(l => l.rect[3] < cut).sort((a, b) => b.rect[3] - a.rect[3])) {
+			if (previous - line.rect[3] > 15) {
+				cut = previous;
+				break;
+			}
+			previous = Math.min(previous, line.rect[1]);
+		}
+		const lower = items.filter(i => i.rect[3] < cut);
+		if (lower.length >= 15 && cut > 0 && cut < options.pageHeight * .45) {
+			const rows = groupIntoLines(lower, width, options.pageHeight);
+			const bands = detectColumns(rows.map(l => l.rect), width, options.pageHeight);
+			const top = Math.max(...lower.map(i => i.rect[3]));
+			const sizes = bands.map((_, col) => dominantFontSize(lower.filter(i => columnOf(i.rect, bands, width) === col).map(i => i.fontSize || 8)));
+			if (
+				bands.length === 2 && Math.max(...sizes) / Math.min(...sizes) >= 1.3 && cut - top > 15 &&
+				bands.every(b => rows.filter(l => l.rect[0] >= b.left - 2 && l.rect[2] <= b.right + 2).length >= 5)
+				&& lower.every(i => columnOf(i.rect, bands, width) >= 0)
+			) {
+				const rest = buildBlocksFromSpans(items.filter(i => !lower.includes(i)), options);
+				const blocks = bands.flatMap((_, col) =>
+					buildBlocksFromSpans(lower.filter(i => columnOf(i.rect, bands, width) === col), options).blocks.map(b => ({ ...b, column: col }))
+				);
+				const all = [...rest.blocks, ...blocks];
+				return { ...rest, blocks: all.map((b, i) => ({ ...b, id: `page-${options.pageIndex}-local-${i}`, order: i })) };
+			}
+		}
+	}
 
- const panels=extractPanelTitles(items,options.pageIndex,options.pageHeight);
- if(panels.blocks.length){const rest=buildBlocksFromSpans(panels.rest,{...options,panelAnchors:[...(options.panelAnchors??[]),...panels.blocks]});return {...rest,blocks:[...rest.blocks,...panels.blocks]};}
+	const panels = extractPanelTitles(items, options.pageIndex, options.pageHeight);
+	if (panels.blocks.length) {
+		const rest = buildBlocksFromSpans(panels.rest, { ...options, panelAnchors: [...(options.panelAnchors ?? []), ...panels.blocks] });
+		return { ...rest, blocks: [...rest.blocks, ...panels.blocks] };
+	}
 	const formulas = separateDisplayFormulas(items, options.pageIndex, options.pageHeight);
 	if (formulas.blocks.length) {
 		const rest = buildBlocksFromSpans(formulas.rest, options);
@@ -1409,53 +1495,69 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		const rest = buildBlocksFromSpans(items.filter(i => !twoColumn.used.has(i)), options);
 		return { ...rest, blocks: [...rest.blocks, ...twoColumn.blocks] };
 	}
-	const descriptive=extractDescriptiveTables(groupIntoLines(items,pageWidth,options.pageHeight),options.pageIndex,options.pageHeight);
- if(descriptive.blocks.length) {
-  const rest=buildBlocksFromSpans(items.filter(i=>!descriptive.used.has(i)),options);
-  return {...rest,blocks:[...rest.blocks,...descriptive.blocks]};
- }
+	const descriptive = extractDescriptiveTables(groupIntoLines(items, pageWidth, options.pageHeight), options.pageIndex, options.pageHeight);
+	if (descriptive.blocks.length) {
+		const rest = buildBlocksFromSpans(items.filter(i => !descriptive.used.has(i)), options);
+		return { ...rest, blocks: [...rest.blocks, ...descriptive.blocks] };
+	}
 	const obstacles = options.imageRectsPdf ?? [];
-	const captionRegions = obstacles.length ? imageCaptionRegions(groupIntoLines(items,pageWidth,options.pageHeight).map(l=>({text:lineText(l),rect:l.rect,fontSize:l.fontSize})),obstacles) : [];
-	const filteredItems = obstacles.length
-		? items.filter(i => !insideObstacle(i.rect, obstacles) || withinCaption(i.rect,captionRegions))
-		: items;
+	const captionRegions = obstacles.length
+		? imageCaptionRegions(
+			groupIntoLines(items, pageWidth, options.pageHeight).map(l => ({ text: lineText(l), rect: l.rect, fontSize: l.fontSize })),
+			obstacles
+		)
+		: [];
+	const filteredItems = obstacles.length ? items.filter(i => !insideObstacle(i.rect, obstacles) || withinCaption(i.rect, captionRegions)) : items;
 	if (!options.regionsAssigned) {
-		const owned=captionOwnership(groupIntoRows(filteredItems),options.pageIndex,pageWidth);
-		if(owned.length) {
-			const claimed=new Set(owned.flatMap(c=>c.rows.flat()));
-			const rest=buildBlocksFromSpans(filteredItems.filter(i=>!claimed.has(i)),{...options,regionsAssigned:true});
-			const ownerBands=detectColumns(filteredItems.map(i=>i.rect),pageWidth,options.pageHeight);
-			const captions:SourceBlock[]=owned.map(({region,rows},index)=>{
-				const rect=region.boundsPdf;
-				const lines=rows.map(items=>({items,rect:rectOf(items),fontSize:sizeOf(items)}));
-				return {id:region.id,pageIndex:options.pageIndex,order:rest.blocks.length+index,type:'caption',
-					sourceText:joinLines(lines.map(lineText)),lineRectsPdf:lines.map(l=>l.rect),fontSize:sizeOf(rows.flat()),
-					boundingBox:{x:rect[0],y:options.pageHeight-rect[3],width:rect[2]-rect[0],height:rect[3]-rect[1]},
-					column:columnOf(rect,ownerBands,pageWidth),sourceRegion:region};
+		const owned = captionOwnership(groupIntoRows(filteredItems), options.pageIndex, pageWidth);
+		if (owned.length) {
+			const claimed = new Set(owned.flatMap(c => c.rows.flat()));
+			const rest = buildBlocksFromSpans(filteredItems.filter(i => !claimed.has(i)), { ...options, regionsAssigned: true });
+			const ownerBands = detectColumns(filteredItems.map(i => i.rect), pageWidth, options.pageHeight);
+			const captions: SourceBlock[] = owned.map(({ region, rows }, index) => {
+				const rect = region.boundsPdf;
+				const lines = rows.map(items => ({ items, rect: rectOf(items), fontSize: sizeOf(items) }));
+				return {
+					id: region.id,
+					pageIndex: options.pageIndex,
+					order: rest.blocks.length + index,
+					type: 'caption',
+					sourceText: joinLines(lines.map(lineText)),
+					lineRectsPdf: lines.map(l => l.rect),
+					fontSize: sizeOf(rows.flat()),
+					boundingBox: { x: rect[0], y: options.pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
+					column: columnOf(rect, ownerBands, pageWidth),
+					sourceRegion: region
+				};
 			});
-			markImageCaptions(captions,captionRegions);
-			return {...rest,blocks:[...rest.blocks,...captions]};
+			markImageCaptions(captions, captionRegions);
+			return { ...rest, blocks: [...rest.blocks, ...captions] };
 		}
 	}
 	// Grid columns separate source runs BEFORE line grouping can weld neighbouring cells.
-	const gridList=options.grids ?? (options.grid ? [options.grid] : []);
-	const buckets=new Map<string,SpanItem[]>();
-	for(const item of filteredItems) {
-		let key='prose';
-		for(let gi=0;gi<gridList.length;gi++) {
-			const grid=gridList[gi]!;
-			const row=rowOfTop(grid,options.pageHeight-(item.rect[1]+item.rect[3])/2);
-			const col=columnOfX(grid,(item.rect[0]+item.rect[2])/2);
-			if(row>=0 && col>=0) {key=`${gi}:${row}:${col}`;break;}
+	const gridList = options.grids ?? (options.grid ? [options.grid] : []);
+	const buckets = new Map<string, SpanItem[]>();
+	for (const item of filteredItems) {
+		let key = 'prose';
+		for (let gi = 0; gi < gridList.length; gi++) {
+			const grid = gridList[gi]!;
+			const row = rowOfTop(grid, options.pageHeight - (item.rect[1] + item.rect[3]) / 2);
+			const col = columnOfX(grid, (item.rect[0] + item.rect[2]) / 2);
+			if (row >= 0 && col >= 0) {
+				key = `${gi}:${row}:${col}`;
+				break;
+			}
 		}
-		const list=buckets.get(key) ?? [];list.push(item);buckets.set(key,list);
+		const list = buckets.get(key) ?? [];
+		list.push(item);
+		buckets.set(key, list);
 	}
 	// 5.0: on a reference list, wide justified word gaps are not gutters (see groupIntoLines).
 	// Only continuation pages: a page carrying its own References heading keeps
 	// the heading-driven behaviour (body above, list below).
 	const pageRawText = filteredItems.map(i => i.text).join(' ');
 	const referenceText = !REFERENCES_HEADING_HINT.test(pageRawText) && looksLikeReferenceText(pageRawText);
-	const lines=[...buckets.values()].flatMap(items=>groupIntoLines(items,pageWidth,options.pageHeight,referenceText,options.knownGutters ?? []));
+	const lines = [...buckets.values()].flatMap(items => groupIntoLines(items, pageWidth, options.pageHeight, referenceText, options.knownGutters ?? []));
 
 	// 页面正文字号 = 行字号的众数,不是中位数 (1.2.5)。封面页的前置件
 	// (7pt 作者单位 17 行 + 8.5pt 摘要 18 行) 在行数上压过 10pt 正文 (28 行),
@@ -1482,8 +1584,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 	// 校验 r23 (3200): a book repeats "BIBLIOGRAPHY" as the running head of
 	// every list page. Inside a reference range that started earlier, a heading
 	// in the top margin is that running head, not a new list's heading.
-	const runningListHead = (l: SpanLine): boolean => !!options.referencesAlreadyStarted
-		&& options.pageHeight > 0 && l.rect[1] > options.pageHeight * 0.9;
+	const runningListHead = (l: SpanLine): boolean => !!options.referencesAlreadyStarted && options.pageHeight > 0 && l.rect[1] > options.pageHeight * 0.9;
 	const referenceHeadingHere = lineTexts.some((t, i) => REFERENCES_HEADINGS.test(t.trim()) && !furnitureSet.has(lines[i]!) && !runningListHead(lines[i]!));
 	// Line texts carry superscript labels ("⁷S. Rathee") that raw items do not ("7", "S. Rathee").
 	const referenceListByContent = !referenceHeadingHere && !REFERENCES_HEADING_HINT.test(pageRawText)
@@ -1495,24 +1596,26 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 	// 17:18-29") no longer split off as "cells" that are not references.
 	// Only when the page's own lines are entries (≥1/4 start one): a real table
 	// on a page inside the reference range keeps its table detection.
-	const entryLineShare = lineTexts.length
-		? lineTexts.filter(t => startsReferenceEntry(t) || startsUnnumberedEntry(t)).length / lineTexts.length : 0;
-	const referencePageKnown = referenceListByContent
-		|| (!!options.referencesAlreadyStarted && !referenceHeadingHere && entryLineShare >= 0.25);
+	const entryLineShare = lineTexts.length ? lineTexts.filter(t => startsReferenceEntry(t) || startsUnnumberedEntry(t)).length / lineTexts.length : 0;
+	const referencePageKnown = referenceListByContent || (!!options.referencesAlreadyStarted && !referenceHeadingHere && entryLineShare >= 0.25);
 	const indexPage = !referencePageKnown && looksLikeIndexPage(lineTexts);
 	// 校验 r23 (3200, a 774-page book: no document style): a list page headed by
 	// its "BIBLIOGRAPHY" at the top is a list from top to bottom — its entry tails
 	// ("2(5):270–305, 1996.") are not table cells.
 	const headedListPage = options.pageHeight > 0 && looksLikeReferencePage(lineTexts)
 		&& lines.some((l, i) => REFERENCES_HEADINGS.test(lineTexts[i]!.trim()) && l.rect[1] > options.pageHeight * 0.85);
-	const tableLineIdx = referencePageKnown || indexPage || headedListPage ? new Set<number>() : detectTableLineIndices(lines, options.pageHeight, Math.max(6, bodySize || 10), obstacles,options.panelAnchors);
+	const tableLineIdx = referencePageKnown || indexPage || headedListPage
+		? new Set<number>()
+		: detectTableLineIndices(lines, options.pageHeight, Math.max(6, bodySize || 10), obstacles, options.panelAnchors);
 	const proseLines = tableLineIdx.size ? lines.filter((_, i) => !tableLineIdx.has(i)) : lines;
- // After isolating numbered panels, order prose using prose columns, not
- // numeric table columns: a short paragraph tail must stay between its lines.
- if(options.panelAnchors?.length) {
-  const proseBands=detectColumns(proseLines.map(l=>l.rect),pageWidth,options.pageHeight);
-  proseLines.sort((a,b)=>columnOf(a.rect,proseBands,pageWidth)-columnOf(b.rect,proseBands,pageWidth)||b.rect[3]-a.rect[3]||a.rect[0]-b.rect[0]);
- }
+	// After isolating numbered panels, order prose using prose columns, not
+	// numeric table columns: a short paragraph tail must stay between its lines.
+	if (options.panelAnchors?.length) {
+		const proseBands = detectColumns(proseLines.map(l => l.rect), pageWidth, options.pageHeight);
+		proseLines.sort((a, b) =>
+			columnOf(a.rect, proseBands, pageWidth) - columnOf(b.rect, proseBands, pageWidth) || b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]
+		);
+	}
 	const gridRows = (options.grids ?? (options.grid ? [options.grid] : [])).map(g => gridRowBarriers(g, options.pageHeight));
 	// 5.0 全篇样式 (校验 r22): page furniture is grouped on its own. Left in the
 	// stream, a footer joined the column's last sentence (3036 "We compared the
@@ -1521,19 +1624,23 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 	// (3165 "Chapter Outline").
 	const furnitureLines = furnitureSet.size ? proseLines.filter(l => furnitureSet.has(l)) : [];
 	const streamLines = furnitureLines.length ? proseLines.filter(l => !furnitureSet.has(l)) : proseLines;
-	const paragraphs = joinContactStacks(gridRows.reduce((groups, rows) => mergeGridCellStacks(groups, rows, gridRows),
-		[...groupIntoParagraphs(streamLines, pageWidth, options.pageHeight, [...obstacles,...(options.textRuleRectsPdf??[])], gridRows,
-			{
+	const paragraphs = joinContactStacks(
+		gridRows.reduce((groups, rows) => mergeGridCellStacks(groups, rows, gridRows), [
+			...groupIntoParagraphs(streamLines, pageWidth, options.pageHeight, [...obstacles, ...(options.textRuleRectsPdf ?? [])], gridRows, {
 				referencePage: referencePageKnown || (!!options.referencesAlreadyStarted && !referenceHeadingHere),
 				// The heading line itself; with the document style, only on a page where a
 				// reference range really starts (3332 p1 has a lone "References" line).
 				referenceHeadingRect: referenceHeadingHere && options.referencesStartHere !== false
-					? lines.find(l => REFERENCES_HEADINGS.test(lineText(l).trim()) && !furnitureSet.has(l) && !runningListHead(l))?.rect : undefined,
+					? lines.find(l => REFERENCES_HEADINGS.test(lineText(l).trim()) && !furnitureSet.has(l) && !runningListHead(l))?.rect :
+					undefined,
 				paragraphIndent: options.paragraphIndent,
 				bodyFontSize: options.bodyFontSize,
 				indexPage,
 				...(furnitureLines.length ? { medianLineWidth: medianLineWidthOf(proseLines) } : {})
-			}), ...groupIntoParagraphs(furnitureLines, pageWidth, options.pageHeight)]));
+			}),
+			...groupIntoParagraphs(furnitureLines, pageWidth, options.pageHeight)
+		])
+	);
 
 	// 5.0 第 5 步 (校验 r22, 2852 p50): a block inside a ruled table carries
 	// that table's horizontal rules as layout barriers, so the region coalescer
@@ -1576,17 +1683,12 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		const fontSize = (type === 'paragraph' || type === 'list' || type === 'caption')
 			? (replacementFontSize(group.map(l => l.fontSize)) || repSize)
 			: repSize;
-		return {
-			group,
-			text,
-			rect,
-			column: columnOf(rect, bands, pageWidth),
-			type,
-			fontSize,
-			gapAfter: undefined as number | undefined,
-			isTableLine: false
-		};
-	}).filter(p => p.text.length >= 2 || (p.text.length === 1 && gridList.some(g=>columnOfX(g,(p.rect[0]+p.rect[2])/2)>=0 && rowOfTop(g,options.pageHeight-(p.rect[1]+p.rect[3])/2)>=0)));
+		return { group, text, rect, column: columnOf(rect, bands, pageWidth), type, fontSize, gapAfter: undefined as number | undefined, isTableLine: false };
+	}).filter(p =>
+		p.text.length >= 2 ||
+		(p.text.length === 1 &&
+			gridList.some(g => columnOfX(g, (p.rect[0] + p.rect[2]) / 2) >= 0 && rowOfTop(g, options.pageHeight - (p.rect[1] + p.rect[3]) / 2) >= 0))
+	);
 	// 5.1: a bold heading that wraps after a function word ("Diseases of the" /
 	// "Biliary Tract", 3165) arrives as two short lines; rejoin them.
 	for (let i = draft.length - 1; i > 0; i--) {
@@ -1611,28 +1713,33 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		const p = draft[i]!, prev = draft[i - 1]!;
 		if (p.type !== 'heading' || !p.group.every(lineIsBold) || prev.type !== 'paragraph' && prev.type !== 'list') continue;
 		const size = prev.fontSize > 0 ? prev.fontSize : 10;
-		if (!/[.:!?)\]]$/.test(prev.text.trim()) && linesShareColumn(prev.rect, p.rect)
-			&& prev.gapAfter !== undefined && prev.gapAfter <= size * 1.2 && prev.gapAfter >= -size * 0.5) p.type = 'paragraph';
+		if (
+			!/[.:!?)\]]$/.test(prev.text.trim()) && linesShareColumn(prev.rect, p.rect)
+			&& prev.gapAfter !== undefined && prev.gapAfter <= size * 1.2 && prev.gapAfter >= -size * 0.5
+		) p.type = 'paragraph';
 	}
 
 	// An index page keeps its one-entry-per-line paragraphs (校验 r23, 3200).
 	const entryParagraph = (i: number): boolean => indexPage || draft[i]!.group.some(l => ENTRY_LINES.has(l));
 	const merged = planMerges(draft).flatMap(indexes => indexes.some(entryParagraph) ? indexes.map(i => [i]) : [indexes]).flatMap(indexes => {
-  const groups: number[][] = [];
-  for (const index of indexes) {
-   const last = groups[groups.length - 1];
-   const isPageNumber=(i:number):boolean=>draft[i]!.rect[3]<options.pageHeight*0.1 && /^\d{1,4}$/.test(draft[i]!.text.trim());
-   if (!last || isPageNumber(last[last.length-1]!) || isPageNumber(index) || semanticBoundary(draft[last[last.length - 1]!]!.text, draft[index]!.text)
-    || obstacleBetween(draft[last[last.length-1]!]!.rect,draft[index]!.rect,options.textRuleRectsPdf??[])
-    // 5.0 第 5 步 (校验 r22, 2852 p50): a table rule is a hard edge for the
-    // continuation repair too. Paragraph grouping already stops at it, but this
-    // merge rejoined what grouping kept apart — the section heading, recommendation
-    // 1, its knowledge byte and recommendation 2, four cells, became one block.
-    || (gridRows.length > 0 && gridRowBetween(draft[last[last.length-1]!]!.rect,draft[index]!.rect,gridRows))) groups.push([index]);
-   else last.push(index);
-  }
-  return groups;
- }).map((indexes) => {
+		const groups: number[][] = [];
+		for (const index of indexes) {
+			const last = groups[groups.length - 1];
+			const isPageNumber = (i: number): boolean => draft[i]!.rect[3] < options.pageHeight * 0.1 && /^\d{1,4}$/.test(draft[i]!.text.trim());
+			if (
+				!last || isPageNumber(last[last.length - 1]!) || isPageNumber(index) ||
+				semanticBoundary(draft[last[last.length - 1]!]!.text, draft[index]!.text)
+				|| obstacleBetween(draft[last[last.length - 1]!]!.rect, draft[index]!.rect, options.textRuleRectsPdf ?? [])
+				// 5.0 第 5 步 (校验 r22, 2852 p50): a table rule is a hard edge for the
+				// continuation repair too. Paragraph grouping already stops at it, but this
+				// merge rejoined what grouping kept apart — the section heading, recommendation
+				// 1, its knowledge byte and recommendation 2, four cells, became one block.
+				|| (gridRows.length > 0 && gridRowBetween(draft[last[last.length - 1]!]!.rect, draft[index]!.rect, gridRows))
+			) groups.push([index]);
+			else last.push(index);
+		}
+		return groups;
+	}).map((indexes) => {
 		const members = indexes.map(i => draft[i]!);
 		const head = members[0]!;
 		let rect = head.rect;
@@ -1698,20 +1805,17 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 				const next = sorted[k]!.p;
 				const em = Math.max(prev.fontSize, 6);
 				const gap = prev.rect[1] - next.rect[3];
-				const sizeClose = Math.abs(prev.fontSize - next.fontSize)
-					<= Math.max(prev.fontSize, next.fontSize) * 0.1;
+				const sizeClose = Math.abs(prev.fontSize - next.fontSize) <= Math.max(prev.fontSize, next.fontSize) * 0.1;
 				// Wrapped titles need vertical stacking or adjacent fragments of one line.
 				// Larger table labels are also classified as titles: allowing a
 				// negative full-line gap welded adjacent cells on the same row.
-				const horizontalOverlap = Math.min(prev.rect[2], next.rect[2])
-					- Math.max(prev.rect[0], next.rect[0]);
+				const horizontalOverlap = Math.min(prev.rect[2], next.rect[2]) - Math.max(prev.rect[0], next.rect[0]);
 				const stacked = next.rect[3] <= (prev.rect[1] + prev.rect[3]) / 2;
 				const nextFirstLine = next.group.reduce((a, b) => a.rect[3] >= b.rect[3] ? a : b).rect;
 				const sameLineAdjacent = prev.group.length === 1
 					&& Math.abs(prev.rect[3] - nextFirstLine[3]) <= em * 0.2
 					&& nextFirstLine[0] >= prev.rect[2] && nextFirstLine[0] - prev.rect[2] <= em * 0.75;
-				if (sizeClose && (sameLineAdjacent
-					|| (stacked && horizontalOverlap > 0 && gap >= -em * 0.25 && gap <= em * 1.3))) {
+				if (sizeClose && (sameLineAdjacent || (stacked && horizontalOverlap > 0 && gap >= -em * 0.25 && gap <= em * 1.3))) {
 					chain.push(sorted[k]!);
 				}
 				else {
@@ -1819,8 +1923,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		// 递进去 —— 表格格子把 x 投影焊成假单带时只有分带检测能救。
 		columnBands.length
 	);
-	const stampColumn = (rect: Rect, isTableLine: boolean): number =>
-		bandedStamp && !isTableLine ? bandedStamp(rect) : columnOf(rect, columnBands, pageWidth);
+	const stampColumn = (rect: Rect, isTableLine: boolean): number => bandedStamp && !isTableLine ? bandedStamp(rect) : columnOf(rect, columnBands, pageWidth);
 	const blocks: SourceBlock[] = [];
 	let order = 0;
 	for (const p of [...merged, ...tableParas]) {
@@ -1864,8 +1967,11 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			// cover page with no masthead the paper's own title can sit inside the
 			// band, and losing it is far worse than translating one running head.
 			// 2.12.13:保留为 preserve('running-head') 而不是丢弃 —— 墨迹几何进遮挡物,摘要里看得见。
-			if (isJournalFurniture(p.text, p.rect, options.pageHeight)
-				|| p.type !== 'title' && !((p.type === 'heading' || /^\d/.test(p.text.trim())) && isSectionHeadingName(p.text)) && isRunningHeadOrFoot(p.rect, options.pageHeight, p.group.length, p.text)) {
+			if (
+				isJournalFurniture(p.text, p.rect, options.pageHeight)
+				|| p.type !== 'title' && !((p.type === 'heading' || /^\d/.test(p.text.trim())) && isSectionHeadingName(p.text)) &&
+					isRunningHeadOrFoot(p.rect, options.pageHeight, p.group.length, p.text)
+			) {
 				keepReason = keepReason ?? 'running-head';
 			}
 			// 字距拉开的标题 (2.7.2, 审核 C-2, jacc2020-p15 实证): "R E F E R E N C E S"
@@ -1888,13 +1994,14 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		// coalescer welded "9." … "14." into one 1413-character block. A block
 		// that itself starts like a numbered entry and carries a year is one.
 		const entryByContent = (!!referencesHeadingRect || referenceListByContent) && !p.isTableLine
-			&& (startsReferenceEntry(p.text) && /\b(?:19|20)\d{2}\b/.test(p.text)
-				|| referenceListByContent && looksLikeBibliographicFragment(p.text));
-		const isRef = p.isTableLine ? false
-			: entryByContent ? true
+			&& (startsReferenceEntry(p.text) && /\b(?:19|20)\d{2}\b/.test(p.text) || referenceListByContent && looksLikeBibliographicFragment(p.text));
+		const isRef = p.isTableLine ?
+			false
+			: entryByContent ?
+			true
 			: referencesHeadingRect && bandedStamp
-				? referenceByGeometry(p.rect, referencesHeadingRect, bandedStamp)
-				: referencesStarted;
+			? referenceByGeometry(p.rect, referencesHeadingRect, bandedStamp)
+			: referencesStarted;
 		const preserveReference = isRef && !options.includeReferences && !REFERENCES_HEADINGS.test(p.text);
 		blocks.push({
 			id: `page-${options.pageIndex}-block-${order}`,
@@ -1902,12 +2009,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			order,
 			type: p.type,
 			sourceText: p.text,
-			boundingBox: {
-				x: p.rect[0],
-				y: options.pageHeight - p.rect[3],
-				width: p.rect[2] - p.rect[0],
-				height: p.rect[3] - p.rect[1]
-			},
+			boundingBox: { x: p.rect[0], y: options.pageHeight - p.rect[3], width: p.rect[2] - p.rect[0], height: p.rect[3] - p.rect[1] },
 			lineRectsPdf: p.group.map(l => [...l.rect] as Rect),
 			...layoutBarriersFor(p.rect),
 			fontSize: p.fontSize,
@@ -1916,17 +2018,31 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			// 5.0 (校验 r22): owned as furniture, so no shard pass absorbs "e345"
 			// into the paragraph beneath it.
 			...(furnitureSet.size && p.group.every(l => furnitureSet.has(l))
-				? { sourceRegion: { id: `page-${options.pageIndex}-furniture-${order}`, kind: 'page-furniture' as const, boundsPdf: [...p.rect] as Rect, evidence: 'document-repeat' as const } }
+				? {
+					sourceRegion: {
+						id: `page-${options.pageIndex}-furniture-${order}`,
+						kind: 'page-furniture' as const,
+						boundsPdf: [...p.rect] as Rect,
+						evidence: 'document-repeat' as const
+					}
+				}
 				// 校验 r23 (3200 index, 3276 abbreviations): each list entry owns its
 				// region, so the coalescer does not weld a column of entries into one block.
 				: (indexPage || p.group.some(l => ENTRY_LINES.has(l))) && !p.isTableLine
-					? { sourceRegion: { id: `page-${options.pageIndex}-entry-${order}`, kind: 'list-entry' as const, boundsPdf: [...p.rect] as Rect, evidence: 'column-geometry' as const } }
-					: {}),
+				? {
+					sourceRegion: {
+						id: `page-${options.pageIndex}-entry-${order}`,
+						kind: 'list-entry' as const,
+						boundsPdf: [...p.rect] as Rect,
+						evidence: 'column-geometry' as const
+					}
+				}
+				: {}),
 			...(preserveReference
 				? { translationMode: 'preserve' as const, preserveReason: 'reference' }
 				: keepReason
-					? { translationMode: 'preserve' as const, preserveReason: keepReason }
-					: (isIdentifierLabel(p.text) ? { translationMode: 'translate' as const } : {}))
+				? { translationMode: 'preserve' as const, preserveReason: keepReason }
+				: (isIdentifierLabel(p.text) ? { translationMode: 'translate' as const } : {}))
 		});
 		order++;
 	}

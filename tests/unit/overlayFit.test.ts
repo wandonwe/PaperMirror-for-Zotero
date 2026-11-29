@@ -68,12 +68,7 @@ test('a run keeps every source line rect, not just their union', () => {
 });
 
 test('a paragraph flowing across the gutter yields two runs, each with its own lines', () => {
-	const lines: PdfRect[] = [
-		[54, 120, 292, 132],
-		[54, 106, 292, 118],
-		[320, 700, 558, 712],
-		[320, 686, 558, 698]
-	];
+	const lines: PdfRect[] = [[54, 120, 292, 132], [54, 106, 292, 118], [320, 700, 558, 712], [320, 686, 558, 698]];
 	const runs = groupLineRects(lines);
 	assert.equal(runs.length, 2);
 	assert.equal(runs[0]!.lines.length, 2);
@@ -85,23 +80,18 @@ test('a paragraph flowing across the gutter yields two runs, each with its own l
 
 test('the PLOS page foot is filtered', () => {
 	// 612×792 page; the foot line sits ~30pt from the bottom.
-	assert.equal(
-		isRunningHeadOrFoot([54, 28, 558, 40], 792, 1, 'PLOS ONE | DOI:10.1371/journal.pone.0121631   March 17, 2015'),
-		true
-	);
+	assert.equal(isRunningHeadOrFoot([54, 28, 558, 40], 792, 1, 'PLOS ONE | DOI:10.1371/journal.pone.0121631   March 17, 2015'), true);
 	assert.equal(isRunningHeadOrFoot([520, 28, 558, 40], 792, 1, '1 / 13'), true);
 	assert.equal(isRunningHeadOrFoot([300, 28, 312, 40], 792, 1, '7'), true);
 });
 
 test('the running head repeating the article title is filtered', () => {
-	assert.equal(
-		isRunningHeadOrFoot([300, 756, 558, 768], 792, 1, 'CT Perfusion with Acetazolamide Challenge'),
-		true
-	);
+	assert.equal(isRunningHeadOrFoot([300, 756, 558, 768], 792, 1, 'CT Perfusion with Acetazolamide Challenge'), true);
 });
 
 test('body text reaching into the band is kept', () => {
-	const body = 'Thirty-two male Sprague-Dawley rats were evaluated. The rats were divided randomly into four groups, each of which received a different implantation schedule.';
+	const body =
+		'Thirty-two male Sprague-Dawley rats were evaluated. The rats were divided randomly into four groups, each of which received a different implantation schedule.';
 	assert.equal(isRunningHeadOrFoot([54, 30, 292, 300], 792, 12, body), false);
 	// A long single line in the band is not furniture either.
 	assert.equal(isRunningHeadOrFoot([54, 30, 558, 42], 792, 1, body), false);
@@ -122,12 +112,7 @@ test('a page-foot DOI line is caught by either filter', () => {
 // ---- reading-order normalisation -------------------------------------------
 
 test('a column handed back bottom-to-top is restored to reading order', () => {
-	const topDown: PdfRect[] = [
-		[54, 700, 292, 712],
-		[54, 686, 292, 698],
-		[54, 672, 292, 684],
-		[54, 658, 292, 670]
-	];
+	const topDown: PdfRect[] = [[54, 700, 292, 712], [54, 686, 292, 698], [54, 672, 292, 684], [54, 658, 292, 670]];
 	const bottomUp = [...topDown].reverse();
 	const runs = groupLineRects(bottomUp);
 	// Without normalisation every line looks like an upward jump and becomes
@@ -140,12 +125,7 @@ test('a column handed back bottom-to-top is restored to reading order', () => {
 });
 
 test('normalisation leaves a correctly ordered two-column flow alone', () => {
-	const lines: PdfRect[] = [
-		[54, 120, 292, 132],
-		[54, 106, 292, 118],
-		[320, 700, 558, 712],
-		[320, 686, 558, 698]
-	];
+	const lines: PdfRect[] = [[54, 120, 292, 132], [54, 106, 292, 118], [320, 700, 558, 712], [320, 686, 558, 698]];
 	const runs = groupLineRects(lines);
 	assert.equal(runs.length, 2);
 	assert.equal(runs[0]!.lines[0]![0], 54, 'left column still comes first');

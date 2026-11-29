@@ -24,10 +24,7 @@ function fakeProvider(): TranslationDeps['translateRequest'] {
 	// English back would (correctly) be rejected by the completeness check.
 	const KEEP = /⟦PM\d+⟧|[A-Za-z]*\d[\w.,%±\-–/]*|[A-Z]{2,4}/g;
 	return async (request: TranslationRequest): Promise<TranslationResponse> => ({
-		translations: request.blocks.map(b => ({
-			id: b.id,
-			translatedText: '译文内容' + (b.text.match(KEEP) ?? []).map(t => ' ' + t).join('') + '。'
-		}))
+		translations: request.blocks.map(b => ({ id: b.id, translatedText: '译文内容' + (b.text.match(KEEP) ?? []).map(t => ' ' + t).join('') + '。' }))
 	});
 }
 
@@ -37,7 +34,9 @@ function managerFor(blocks: SourceBlock[], translate = fakeProvider()): Translat
 		extractPage: async () => blocks,
 		translateRequest: translate,
 		readCache: async (p) => cache.get(p) ?? null,
-		writeCache: async (p, _b, t) => { cache.set(p, t); },
+		writeCache: async (p, _b, t) => {
+			cache.set(p, t);
+		},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
 		getDocumentTitle: () => 'Fixture',
 		getGlossary: () => [],
@@ -131,9 +130,14 @@ test('50+ page document: pages translate independently and cache', async () => {
 	let translateCalls = 0;
 	const deps: TranslationDeps = {
 		extractPage: async (p) => [{ id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph', sourceText: `Body text for page ${p}.` }],
-		translateRequest: async (req) => { translateCalls++; return { translations: req.blocks.map(b => ({ id: b.id, translatedText: '译' })) }; },
+		translateRequest: async (req) => {
+			translateCalls++;
+			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: '译' })) };
+		},
 		readCache: async (p) => cache.get(p) ?? null,
-		writeCache: async (p, _b, t) => { cache.set(p, t); },
+		writeCache: async (p, _b, t) => {
+			cache.set(p, t);
+		},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
 		getDocumentTitle: () => 'Long',
 		getGlossary: () => [],

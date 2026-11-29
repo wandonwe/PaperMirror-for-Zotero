@@ -28,8 +28,11 @@ test('严格页的底图副本在覆盖层里藏起来、纸色透明 (3.1.0)', 
 
 test('覆盖层与面板共用同一个页面渲染器 (3.1.0)', () => {
 	const session = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	assert.match(session, /this\.overlay\.setPageRenderer\(\(pageIndex, host, width, signal\) => this\.renderDocPage\(pageIndex, host, width, signal\)\)/,
-		'两种模式必须走同一个 renderDocPage —— 否则同一页译出两种结果');
+	assert.match(
+		session,
+		/this\.overlay\.setPageRenderer\(\(pageIndex, host, width, signal\) => this\.renderDocPage\(pageIndex, host, width, signal\)\)/,
+		'两种模式必须走同一个 renderDocPage —— 否则同一页译出两种结果'
+	);
 	assert.match(session, /this\.pane\.setPageRenderer\(\(pageIndex, slot, width, signal\) => this\.renderDocPage\(pageIndex, slot, width, signal\)\)/);
 	// 旧引擎的"裁掉 + 省略号"不许回来。
 	assert.ok(!/data-pm-overflow/.test(src), '覆盖层不再有省略号截断');
@@ -39,10 +42,12 @@ test('覆盖层与面板共用同一个页面渲染器 (3.1.0)', () => {
 test('覆盖模式下隐藏的面板不泵 —— 两个表面共用渲染世代 (3.1.0)', () => {
 	const pane = readFileSync(join(process.cwd(), 'src/ui/translationPane.ts'), 'utf8');
 	const session = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	assert.match(pane, /windowOf: \(\) => \{\s*if \(!this\.surfaceActive \|\|/,
-		'display:none 的面板 clientHeight=0,可视范围仍会算出一页;不可见就不能进泵');
-	assert.match(pane, /setSurfaceActive\(active: boolean\): void \{[\s\S]*?this\.pump\.cancelAll\(\);[\s\S]*?this\.slotDirty\[i\] = true;/,
-		'隐藏时取消在飞;重新可见时所有槽标脏(隐藏期间覆盖层可能接管了同页的世代)');
+	assert.match(pane, /windowOf: \(\) => \{\s*if \(!this\.surfaceActive \|\|/, 'display:none 的面板 clientHeight=0,可视范围仍会算出一页;不可见就不能进泵');
+	assert.match(
+		pane,
+		/setSurfaceActive\(active: boolean\): void \{[\s\S]*?this\.pump\.cancelAll\(\);[\s\S]*?this\.slotDirty\[i\] = true;/,
+		'隐藏时取消在飞;重新可见时所有槽标脏(隐藏期间覆盖层可能接管了同页的世代)'
+	);
 	const apply = session.slice(session.indexOf('private applyViewMode(): void {'));
 	const overlayCase = apply.slice(apply.indexOf("case 'overlay':"), apply.indexOf("case 'split':"));
 	const a = overlayCase.indexOf('this.pane?.setSurfaceActive(false)');

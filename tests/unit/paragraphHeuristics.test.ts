@@ -22,10 +22,7 @@ const PAGE_W = 612;
 
 /** A two-column body row: one line in the left column, one in the right. */
 function twoColumnRow(y: number): Rect[] {
-	return [
-		[54, y - 10, 292, y],
-		[320, y - 10, 558, y]
-	];
+	return [[54, y - 10, 292, y], [320, y - 10, 558, y]];
 }
 
 // ---- font size: the bug that cut sentences in half --------------------------
@@ -75,8 +72,7 @@ test('detectColumns is not fooled into merging by a full-width title', () => {
 });
 
 test('a single-column page yields one band', () => {
-	const rects: Rect[] = Array.from({ length: 8 }, (_, i) =>
-		[72, 700 - i * 14 - 10, 540, 700 - i * 14] as Rect);
+	const rects: Rect[] = Array.from({ length: 8 }, (_, i) => [72, 700 - i * 14 - 10, 540, 700 - i * 14] as Rect);
 	assert.equal(detectColumns(rects, PAGE_W).length, 1);
 });
 
@@ -102,8 +98,7 @@ test('detectGutters votes across rows and survives a spanning title', () => {
 });
 
 test('detectGutters reports nothing for a single-column page', () => {
-	const rows: Rect[][] = Array.from({ length: 12 }, (_, i) =>
-		[[72, 700 - i * 14 - 10, 540, 700 - i * 14] as Rect]);
+	const rows: Rect[][] = Array.from({ length: 12 }, (_, i) => [[72, 700 - i * 14 - 10, 540, 700 - i * 14] as Rect]);
 	assert.deepEqual(detectGutters(rows, PAGE_W), []);
 });
 
@@ -178,10 +173,7 @@ test('bandedColumnStamp rescues a body under a full-width data table (2.6.0, rad
 	const rows: Rect[][] = [];
 	// A 5-column table in the top band.
 	for (let y = 760; y >= 440; y -= 12) {
-		rows.push([
-			[54, y - 10, 140, y], [160, y - 10, 250, y], [270, y - 10, 360, y],
-			[380, y - 10, 470, y], [490, y - 10, 558, y]
-		]);
+		rows.push([[54, y - 10, 140, y], [160, y - 10, 250, y], [270, y - 10, 360, y], [380, y - 10, 470, y], [490, y - 10, 558, y]]);
 	}
 	// A 2-column body below.
 	for (let y = 400; y >= 40; y -= 12) {
@@ -227,8 +219,12 @@ test('bandedColumnStamp does NOT fire when the global vote sees the same gutter 
 	const rows: Rect[][] = [];
 	for (let y = 700; y >= 500; y -= 12) {
 		rows.push([
-			[54, y - 10, 175, y], [187, y - 10, 268, y], [280, y - 10, 306, y],
-			[318, y - 10, 373, y], [385, y - 10, 409, y], [421, y - 10, 489, y],
+			[54, y - 10, 175, y],
+			[187, y - 10, 268, y],
+			[280, y - 10, 306, y],
+			[318, y - 10, 373, y],
+			[385, y - 10, 409, y],
+			[421, y - 10, 489, y],
 			[501, y - 10, 558, y]
 		]);
 	}
@@ -249,24 +245,15 @@ test('reachesRightMargin recognises a wrapped line and a paragraph-final one', (
 
 test('a wrapped line is never broken by line-spacing wobble', () => {
 	// A tall inline formula inflated the measured gap on this line.
-	assert.equal(shouldBreak({
-		fontSize: 10, gap: 9, wrapped: true,
-		newColumn: false, indented: false, fontJump: false, listStart: false
-	}), false);
+	assert.equal(shouldBreak({ fontSize: 10, gap: 9, wrapped: true, newColumn: false, indented: false, fontJump: false, listStart: false }), false);
 });
 
 test('the same wobble after a SHORT line does end the paragraph', () => {
-	assert.equal(shouldBreak({
-		fontSize: 10, gap: 9, wrapped: false,
-		newColumn: false, indented: false, fontJump: false, listStart: false
-	}), true);
+	assert.equal(shouldBreak({ fontSize: 10, gap: 9, wrapped: false, newColumn: false, indented: false, fontJump: false, listStart: false }), true);
 });
 
 test('a genuine section gap breaks even after a wrapped line', () => {
-	assert.equal(shouldBreak({
-		fontSize: 10, gap: 22, wrapped: true,
-		newColumn: false, indented: false, fontJump: false, listStart: false
-	}), true);
+	assert.equal(shouldBreak({ fontSize: 10, gap: 22, wrapped: true, newColumn: false, indented: false, fontJump: false, listStart: false }), true);
 });
 
 test('indentation and font jumps are strong enough to break on their own', () => {
@@ -276,10 +263,7 @@ test('indentation and font jumps are strong enough to break on their own', () =>
 });
 
 test('a new column always breaks', () => {
-	assert.equal(shouldBreak({
-		fontSize: 10, gap: -400, wrapped: true,
-		newColumn: true, indented: false, fontJump: false, listStart: false
-	}), true);
+	assert.equal(shouldBreak({ fontSize: 10, gap: -400, wrapped: true, newColumn: true, indented: false, fontJump: false, listStart: false }), true);
 });
 
 // ---- sentence / continuation detection --------------------------------------
@@ -335,18 +319,24 @@ test('planMerges refuses to merge across real whitespace', () => {
 });
 
 test('planMerges never merges across a column, or into a heading or list item', () => {
-	assert.deepEqual(planMerges([
-		{ text: 'ends open and', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10 },
-		{ text: 'continues here', column: 1, type: 'paragraph' }
-	]), [[0], [1]]);
-	assert.deepEqual(planMerges([
-		{ text: 'ends open and', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10 },
-		{ text: 'and so on', column: 0, type: 'heading' }
-	]), [[0], [1]]);
-	assert.deepEqual(planMerges([
-		{ text: 'the following hold and', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10 },
-		{ text: '[4] Vaswani et al.', column: 0, type: 'paragraph' }
-	]), [[0], [1]]);
+	assert.deepEqual(
+		planMerges([
+			{ text: 'ends open and', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10 },
+			{ text: 'continues here', column: 1, type: 'paragraph' }
+		]),
+		[[0], [1]]
+	);
+	assert.deepEqual(
+		planMerges([{ text: 'ends open and', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10 }, { text: 'and so on', column: 0, type: 'heading' }]),
+		[[0], [1]]
+	);
+	assert.deepEqual(
+		planMerges([
+			{ text: 'the following hold and', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10 },
+			{ text: '[4] Vaswani et al.', column: 0, type: 'paragraph' }
+		]),
+		[[0], [1]]
+	);
 });
 
 test('joinFragments de-hyphenates Latin words and never spaces CJK', () => {
@@ -387,16 +377,22 @@ test('planMerges uses geometry over the (unstable) column index when rects exist
 	// Same physical column (x-ranges overlap) but the flaky detector flipped the
 	// index between the two rows — they must STILL rejoin. This is the residual
 	// "one English line mid-paragraph" bug on narrow two-column pages.
-	assert.deepEqual(planMerges([
-		{ text: 'PCCT-based models will be at', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10, rect: [54, 700, 292, 712] },
-		{ text: 'least as robust, if not better, than', column: 1, type: 'paragraph', rect: [54, 686, 292, 698] }
-	]), [[0, 1]]);
+	assert.deepEqual(
+		planMerges([
+			{ text: 'PCCT-based models will be at', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10, rect: [54, 700, 292, 712] },
+			{ text: 'least as robust, if not better, than', column: 1, type: 'paragraph', rect: [54, 686, 292, 698] }
+		]),
+		[[0, 1]]
+	);
 	// Different physical columns (disjoint x-ranges) never merge, even if the
 	// index happens to agree.
-	assert.deepEqual(planMerges([
-		{ text: 'ends open and', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10, rect: [54, 700, 292, 712] },
-		{ text: 'continues here', column: 0, type: 'paragraph', rect: [320, 700, 558, 712] }
-	]), [[0], [1]]);
+	assert.deepEqual(
+		planMerges([
+			{ text: 'ends open and', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10, rect: [54, 700, 292, 712] },
+			{ text: 'continues here', column: 0, type: 'paragraph', rect: [320, 700, 558, 712] }
+		]),
+		[[0], [1]]
+	);
 });
 
 test('endsSentence: colon and semicolon do NOT end a sentence', async () => {
@@ -410,10 +406,13 @@ test('endsSentence: colon and semicolon do NOT end a sentence', async () => {
 
 test('planMerges rejoins a fragment after a colon-ending line', () => {
 	// Was blocked by the endsSentence/danglingEnd contradiction.
-	assert.deepEqual(planMerges([
-		{ text: 'the modifications include the following:', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10, rect: [54, 700, 292, 712] },
-		{ text: 'sharper kernels and thinner sections', column: 0, type: 'paragraph', rect: [54, 686, 292, 698] }
-	]), [[0, 1]]);
+	assert.deepEqual(
+		planMerges([
+			{ text: 'the modifications include the following:', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 10, rect: [54, 700, 292, 712] },
+			{ text: 'sharper kernels and thinner sections', column: 0, type: 'paragraph', rect: [54, 686, 292, 698] }
+		]),
+		[[0, 1]]
+	);
 });
 
 test('joinLines de-hyphenates line-broken words across all four hyphens', async () => {
@@ -450,60 +449,64 @@ test('ordered-list vs section-number classification', async () => {
 test('列表块 (a): 多个条目标记被黏成一块 → list,不再被并进正文段', () => {
 	// groupIntoParagraphs 把整段参考文献黏成一个块时,只有第一行带 [1] ——
 	// 逐行的 looksLikeListStart 看不见后面的条目,块级判据能。
-	assert.equal(looksLikeListBlock([
-		'[1] Smith J, Doe A. Photon-counting CT of the lumbar spine. Radiology. 2023;18:e1307.',
-		'[2] Wang L, Chen H. Dual-energy imaging in oncology. Eur Radiol. 2022;32:441-450.',
-		'[3] Horst M. Spectral reconstruction methods. J Med Phys. 2024;51:88-97.'
-	]), true);
+	assert.equal(
+		looksLikeListBlock([
+			'[1] Smith J, Doe A. Photon-counting CT of the lumbar spine. Radiology. 2023;18:e1307.',
+			'[2] Wang L, Chen H. Dual-energy imaging in oncology. Eur Radiol. 2022;32:441-450.',
+			'[3] Horst M. Spectral reconstruction methods. J Med Phys. 2024;51:88-97.'
+		]),
+		true
+	);
 	// 项目符号列表同理。
-	assert.equal(looksLikeListBlock([
-		'• 首次采集使用标准剂量协议',
-		'• 第二次采集降低至 50% 剂量',
-		'• 两次采集间隔不超过 30 天'
-	]), true);
+	assert.equal(looksLikeListBlock(['• 首次采集使用标准剂量协议', '• 第二次采集降低至 50% 剂量', '• 两次采集间隔不超过 30 天']), true);
 });
 
 test('列表块 (b): 目录引导点行 → list', () => {
-	assert.equal(looksLikeListBlock([
-		'1. Introduction ................................ 5',
-		'2. Materials and Methods ................. 12',
-		'3. Results ......................................... 24'
-	]), true);
+	assert.equal(
+		looksLikeListBlock([
+			'1. Introduction ................................ 5',
+			'2. Materials and Methods ................. 12',
+			'3. Results ......................................... 24'
+		]),
+		true
+	);
 });
 
 test('列表块 (c): ≥3 行各自以句末标点收尾 → list (MinerU 主判据)', () => {
-	assert.equal(looksLikeListBlock([
-		'All participants provided written informed consent.',
-		'The study was approved by the institutional review board.',
-		'No adverse events were recorded during follow-up.'
-	]), true);
+	assert.equal(
+		looksLikeListBlock([
+			'All participants provided written informed consent.',
+			'The study was approved by the institutional review board.',
+			'No adverse events were recorded during follow-up.'
+		]),
+		true
+	);
 	// 分号收尾同样算条目。
-	assert.equal(looksLikeListBlock([
-		'纳入标准为年龄大于 18 岁;',
-		'排除标准为既往接受过介入治疗;',
-		'所有影像由两名放射科医师独立评估。'
-	]), true);
+	assert.equal(looksLikeListBlock(['纳入标准为年龄大于 18 岁;', '排除标准为既往接受过介入治疗;', '所有影像由两名放射科医师独立评估。']), true);
 });
 
 test('列表块: 折行的散文段不误判 —— 除末行外都停在句子中间', () => {
-	assert.equal(looksLikeListBlock([
-		'Photon-counting detector CT enables spectral separation without the',
-		'dose penalty of dual-source acquisition, which has limited the routine',
-		'use of virtual noncalcium reconstructions in the lumbar spine.'
-	]), false);
-	assert.equal(looksLikeListBlock([
-		'光子计数探测器 CT 能够在不增加辐射剂量的前提下完成能谱分离,这一点',
-		'正是既往双源方案难以在腰椎常规检查中推广的原因所在,因而本研究',
-		'重点评估其在椎间盘突出检出中的表现。'
-	]), false);
+	assert.equal(
+		looksLikeListBlock([
+			'Photon-counting detector CT enables spectral separation without the',
+			'dose penalty of dual-source acquisition, which has limited the routine',
+			'use of virtual noncalcium reconstructions in the lumbar spine.'
+		]),
+		false
+	);
+	assert.equal(
+		looksLikeListBlock([
+			'光子计数探测器 CT 能够在不增加辐射剂量的前提下完成能谱分离,这一点',
+			'正是既往双源方案难以在腰椎常规检查中推广的原因所在,因而本研究',
+			'重点评估其在椎间盘突出检出中的表现。'
+		]),
+		false
+	);
 });
 
 test('列表块: ≥3 行的保守边界 —— 两行都以句号结尾在散文里很常见,不算', () => {
 	// "…et al." / "…2019." 这类巧合在真散文里并不罕见,两行不足以定性。
-	assert.equal(looksLikeListBlock([
-		'The method was first described by Smith et al.',
-		'A refined variant was published in 2019.'
-	]), false);
+	assert.equal(looksLikeListBlock(['The method was first described by Smith et al.', 'A refined variant was published in 2019.']), false);
 	// 单行块没有「行分布」可言,交给逐行判据。
 	assert.equal(looksLikeListBlock(['[1] Smith J. A single reference entry. Radiology. 2023.']), false);
 	assert.equal(looksLikeListBlock([]), false);
@@ -515,18 +518,31 @@ test('planMerges 不把页面上方的块当作"下一段" —— 负间距也�
 	// 页眉,gapAfter = −349 —— 原判据只拦「离得太远」,`-349 <= 10.8` 照样成立,
 	// 两者被焊成一个纵跨整页的块:页眉混进正文,表格区域被撑到页顶,整张表
 	// 塌成一块。
-	assert.deepEqual(planMerges([
-		{ text: 'Note.—Unless otherwise specified, data are numbers of patients, BMI = body mass index,', column: -1, type: 'paragraph', gapAfter: -349, fontSize: 9 },
-		{ text: 'Radiomics Model to Identify Vulnerable Plaque and Predict Cardiovascular Events', column: 0, type: 'paragraph' }
-	]), [[0], [1]], '往回跳的"下一段"从来不是被拆开的同一段');
+	assert.deepEqual(
+		planMerges([
+			{
+				text: 'Note.—Unless otherwise specified, data are numbers of patients, BMI = body mass index,',
+				column: -1,
+				type: 'paragraph',
+				gapAfter: -349,
+				fontSize: 9
+			},
+			{ text: 'Radiomics Model to Identify Vulnerable Plaque and Predict Cardiovascular Events', column: 0, type: 'paragraph' }
+		]),
+		[[0], [1]],
+		'往回跳的"下一段"从来不是被拆开的同一段'
+	);
 });
 
 test('planMerges 仍容忍上下标造成的轻微重叠 (2.5.5)', () => {
 	// 负间距不是一律拒绝: 段落 rect 含上标时,下一段的顶边可能略高于本段底边。
-	assert.deepEqual(planMerges([
-		{ text: 'the interaction between FFR and CCTA was explored and', column: 0, type: 'paragraph', gapAfter: -2, fontSize: 10 },
-		{ text: 'noncardiac deaths were treated as a competing event.', column: 0, type: 'paragraph' }
-	]), [[0, 1]]);
+	assert.deepEqual(
+		planMerges([
+			{ text: 'the interaction between FFR and CCTA was explored and', column: 0, type: 'paragraph', gapAfter: -2, fontSize: 10 },
+			{ text: 'noncardiac deaths were treated as a competing event.', column: 0, type: 'paragraph' }
+		]),
+		[[0, 1]]
+	);
 });
 
 test('版心左侧的页边内容自成一栏,右侧的不动 (2.5.6)', () => {
@@ -544,29 +560,41 @@ test('planMerges 把停在虚词上的碎片接回去 (2.5.7)', () => {
 	// jacc-ccta2020-p1: 摘要末行被 shortLine 撕成独立块,前一块收在
 	// 「…Published by Elsevier on behalf of the」—— 逗号判据看不见这种收尾,
 	// 摘要于是断在半句话上。
-	assert.deepEqual(planMerges([
-		{ text: '(J Am Coll Cardiol 2020;76:1226–43) Published by Elsevier on behalf of the', column: 0, type: 'paragraph', gapAfter: 3, fontSize: 7.5 },
-		{ text: 'American College of Cardiology Foundation.', column: 0, type: 'paragraph' }
-	]), [[0, 1]]);
+	assert.deepEqual(
+		planMerges([
+			{ text: '(J Am Coll Cardiol 2020;76:1226–43) Published by Elsevier on behalf of the', column: 0, type: 'paragraph', gapAfter: 3, fontSize: 7.5 },
+			{ text: 'American College of Cardiology Foundation.', column: 0, type: 'paragraph' }
+		]),
+		[[0, 1]]
+	);
 	// horst2024-p5: 停在连字符上同理。
-	assert.deepEqual(planMerges([
-		{ text: 'Noncontrast chest photon-', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 8 },
-		{ text: 'counting detector scans (Flash + ultrahigh resolution)', column: 0, type: 'paragraph' }
-	]), [[0, 1]]);
+	assert.deepEqual(
+		planMerges([
+			{ text: 'Noncontrast chest photon-', column: 0, type: 'paragraph', gapAfter: 2, fontSize: 8 },
+			{ text: 'counting detector scans (Flash + ultrahigh resolution)', column: 0, type: 'paragraph' }
+		]),
+		[[0, 1]]
+	);
 });
 
 test('planMerges 允许图注在断词连字符处接回下一段 (2.5.7)', () => {
 	// bodyOnly 本来会挡住 caption + paragraph 的合并,可断词连字符是唯一无歧义
 	// 的续接信号 —— horst2024-p5 的图 6 说明就断在 photon-/counting 之间。
-	assert.deepEqual(planMerges([
-		{ text: 'Figure 6: Noncontrast chest photon-', column: 0, type: 'caption', gapAfter: 2, fontSize: 8 },
-		{ text: 'counting detector scans (Flash + ultrahigh resolution)', column: 0, type: 'paragraph' }
-	]), [[0, 1]]);
+	assert.deepEqual(
+		planMerges([
+			{ text: 'Figure 6: Noncontrast chest photon-', column: 0, type: 'caption', gapAfter: 2, fontSize: 8 },
+			{ text: 'counting detector scans (Flash + ultrahigh resolution)', column: 0, type: 'paragraph' }
+		]),
+		[[0, 1]]
+	);
 	// 没有连字符时照旧不跨类型合并。
-	assert.deepEqual(planMerges([
-		{ text: 'Figure 6: Noncontrast chest scans and', column: 0, type: 'caption', gapAfter: 2, fontSize: 8 },
-		{ text: 'the following body paragraph starts here', column: 0, type: 'paragraph' }
-	]), [[0], [1]]);
+	assert.deepEqual(
+		planMerges([
+			{ text: 'Figure 6: Noncontrast chest scans and', column: 0, type: 'caption', gapAfter: 2, fontSize: 8 },
+			{ text: 'the following body paragraph starts here', column: 0, type: 'paragraph' }
+		]),
+		[[0], [1]]
+	);
 });
 
 test('bandedColumnStamp rescues a single-gutter page under a full-width block (2.6.3, fletcher2024-p7)', () => {

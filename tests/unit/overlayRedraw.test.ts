@@ -52,7 +52,7 @@ test('a document-level event (undefined index) redraws every known page', async 
 test('a page event followed by a document event still redraws all', async () => {
 	const { overlay, drawn } = makeOverlay([0, 1, 2]);
 	const s = overlay as unknown as { scheduleRedraw: (p?: number) => void };
-	s.scheduleRedraw(1);        // one page dirty…
+	s.scheduleRedraw(1); // one page dirty…
 	s.scheduleRedraw(undefined); // …then a zoom → escalate to all
 	await sleep(140);
 	assert.deepEqual([...drawn].sort(), [0, 1, 2]);

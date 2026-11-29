@@ -31,13 +31,20 @@ test('空值 / bing.com 不算覆盖;解析失败 fail-closed 算覆盖 (P3, 2.0
 
 test('判据与 resolveBingApiBase 严格一致(防两处漂移)', () => {
 	const origin = 'https://www.bing.com';
-	const cases = ['', '   ', 'https://www.bing.com', 'https://cn.bing.com/', 'https://bing.com',
-		'not a url', 'https://mt.corp.internal', 'http://192.168.1.10:8080/'];
+	const cases = [
+		'',
+		'   ',
+		'https://www.bing.com',
+		'https://cn.bing.com/',
+		'https://bing.com',
+		'not a url',
+		'https://mt.corp.internal',
+		'http://192.168.1.10:8080/'
+	];
 	for (const c of cases) {
 		const resolved = resolveBingApiBase(c, origin);
 		const isOverride = resolved !== origin.replace(/\/+$/, '');
-		assert.equal(hasCustomBingBase(c), isOverride,
-			`"${c}": hasCustomBingBase 与 resolveBingApiBase 的判定必须一致`);
+		assert.equal(hasCustomBingBase(c), isOverride, `"${c}": hasCustomBingBase 与 resolveBingApiBase 的判定必须一致`);
 	}
 });
 
@@ -62,17 +69,34 @@ test('3.1.9:抓取通道里 statusCode 429 与二次空 200 都走 RATE_LIMITED,
 		+ '<script>var params_RichTranslateHelper = [1721400000000,"qWeRtY123_-tokenvalue",3600000,true];</script>';
 	let reply: () => { status: number; text: string } = () => ({ status: 200, text: '[]' });
 	let pages = 0, posts = 0;
-	(globalThis as Record<string, unknown>).Zotero = { HTTP: { request: async (method: string, url: string) => {
-		if (method === 'GET') { pages++; return { status: 200, responseText: PAGE, response: null, responseURL: url }; }
-		if (/ttranslatev3/.test(url)) { posts++; const r = reply(); return { status: r.status, responseText: r.text, response: null }; }
-		throw new Error(`unexpected ${method} ${url}`);
-	} } };
+	(globalThis as Record<string, unknown>).Zotero = {
+		HTTP: {
+			request: async (method: string, url: string) => {
+				if (method === 'GET') {
+					pages++;
+					return { status: 200, responseText: PAGE, response: null, responseURL: url };
+				}
+				if (/ttranslatev3/.test(url)) {
+					posts++;
+					const r = reply();
+					return { status: r.status, responseText: r.text, response: null };
+				}
+				throw new Error(`unexpected ${method} ${url}`);
+			}
+		}
+	};
 	// 自定义 Base URL: Edge 兜底被跳过,最终错误只反映抓取通道 (审核 P1-3)。
 	const settings = { providerId: 'bing-free', apiBaseURL: 'https://proxy.example.org', apiKey: '', model: '', timeoutMs: 2000 } as never;
-	const request = { sourceLanguage: 'en', targetLanguage: 'zh-CN', documentTitle: '', previousContext: '', glossary: [],
-		blocks: [{ id: 'b0', type: 'paragraph' as const, text: 'A synthetic sentence.' }] } as never;
-	const rateLimited = (e: unknown) => (e as { code?: string; httpStatus?: number }).code === 'RATE_LIMITED'
-		&& (e as { httpStatus?: number }).httpStatus === 429;
+	const request = {
+		sourceLanguage: 'en',
+		targetLanguage: 'zh-CN',
+		documentTitle: '',
+		previousContext: '',
+		glossary: [],
+		blocks: [{ id: 'b0', type: 'paragraph' as const, text: 'A synthetic sentence.' }]
+	} as never;
+	const rateLimited = (e: unknown) =>
+		(e as { code?: string; httpStatus?: number }).code === 'RATE_LIMITED' && (e as { httpStatus?: number }).httpStatus === 429;
 	try {
 		reply = () => ({ status: 200, text: '{"statusCode":429}' });
 		const pagesBefore = pages;
@@ -84,5 +108,7 @@ test('3.1.9:抓取通道里 statusCode 429 与二次空 200 都走 RATE_LIMITED,
 		await assert.rejects(bingFreeProvider.translate(request, settings, {}), rateLimited);
 		assert.equal(posts, 2, '空 200: 换主机重试一次;仍是空 → 限流,不再继续锤');
 	}
-	finally { delete (globalThis as Record<string, unknown>).Zotero; }
+	finally {
+		delete (globalThis as Record<string, unknown>).Zotero;
+	}
 });

@@ -7,28 +7,27 @@ import assert from 'node:assert/strict';
  * 存在(旧平台)或抛错(Windows)都不得让缓存写入失败。
  */
 
-function installIO(): {
-	perms: { path: string; mode: number }[];
-	files: Map<string, unknown>;
-	teardown: () => void;
-	setPermissionsThrows: boolean;
-} {
+function installIO(): { perms: { path: string; mode: number }[]; files: Map<string, unknown>; teardown: () => void; setPermissionsThrows: boolean } {
 	const files = new Map<string, unknown>();
 	const perms: { path: string; mode: number }[] = [];
 	const state = { setPermissionsThrows: false };
 	(globalThis as Record<string, any>).IOUtils = {
 		exists: async (p: string) => files.has(p),
 		readJSON: async (p: string) => {
-			if (!files.has(p)) { throw new Error('ENOENT'); }
+			if (!files.has(p)) throw new Error('ENOENT');
 			return JSON.parse(JSON.stringify(files.get(p)));
 		},
-		writeJSON: async (p: string, data: unknown) => { files.set(p, JSON.parse(JSON.stringify(data))); },
+		writeJSON: async (p: string, data: unknown) => {
+			files.set(p, JSON.parse(JSON.stringify(data)));
+		},
 		makeDirectory: async () => {},
-		remove: async (p: string) => { files.delete(p); },
+		remove: async (p: string) => {
+			files.delete(p);
+		},
 		getChildren: async () => [],
 		stat: async () => ({ type: 'regular', size: 0 }),
 		setPermissions: async (path: string, mode: number) => {
-			if (state.setPermissionsThrows) { throw new Error('EPERM (windows/NTFS)'); }
+			if (state.setPermissionsThrows) throw new Error('EPERM (windows/NTFS)');
 			perms.push({ path, mode });
 		}
 	};
@@ -41,8 +40,12 @@ function installIO(): {
 	return {
 		perms,
 		files,
-		get setPermissionsThrows() { return state.setPermissionsThrows; },
-		set setPermissionsThrows(v: boolean) { state.setPermissionsThrows = v; },
+		get setPermissionsThrows() {
+			return state.setPermissionsThrows;
+		},
+		set setPermissionsThrows(v: boolean) {
+			state.setPermissionsThrows = v;
+		},
 		teardown: () => {
 			delete (globalThis as Record<string, any>).IOUtils;
 			delete (globalThis as Record<string, any>).PathUtils;
@@ -52,14 +55,31 @@ function installIO(): {
 }
 
 const PAGE_PARTS = {
-	attachmentKey: 'PK', fileHash: 'PH', pageIndex: 0, sourceLanguage: 'en', targetLanguage: 'zh',
-	provider: 'openai', model: 'm', promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g',
-	noTranslateHash: 'n', settingsHash: 's', sourceTextHash: 'sth'
+	attachmentKey: 'PK',
+	fileHash: 'PH',
+	pageIndex: 0,
+	sourceLanguage: 'en',
+	targetLanguage: 'zh',
+	provider: 'openai',
+	model: 'm',
+	promptVersion: 2,
+	customPromptHash: 'cp',
+	glossaryHash: 'g',
+	noTranslateHash: 'n',
+	settingsHash: 's',
+	sourceTextHash: 'sth'
 };
 
 const SEG_PARTS = {
-	attachmentKey: 'PK', fileHash: 'PH', provider: 'openai', model: 'm',
-	promptVersion: 2, customPromptHash: 'cp', glossaryHash: 'g', noTranslateHash: 'n', settingsHash: 's'
+	attachmentKey: 'PK',
+	fileHash: 'PH',
+	provider: 'openai',
+	model: 'm',
+	promptVersion: 2,
+	customPromptHash: 'cp',
+	glossaryHash: 'g',
+	noTranslateHash: 'n',
+	settingsHash: 's'
 };
 
 test('writePage: 文件收到 0600、目录收到 0700', async () => {
@@ -74,7 +94,9 @@ test('writePage: 文件收到 0600、目录收到 0700', async () => {
 		assert.ok(dirPerm, '缓存目录必须被收紧权限');
 		assert.equal(dirPerm.mode, 0o700);
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });
 
 test('writeSegments: 文件收到 0600、目录收到 0700', async () => {
@@ -87,7 +109,9 @@ test('writeSegments: 文件收到 0600、目录收到 0700', async () => {
 		assert.equal(filePerm?.mode, 0o600);
 		assert.equal(dirPerm?.mode, 0o700);
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });
 
 test('setPermissions 抛错(Windows/NTFS)不得让缓存写入失败', async () => {
@@ -99,5 +123,7 @@ test('setPermissions 抛错(Windows/NTFS)不得让缓存写入失败', async () 
 		const out = await readPage(PAGE_PARTS);
 		assert.ok(out && out.length === 1, '权限收紧失败时,内容仍必须正常写入并可读回');
 	}
-	finally { io.teardown(); }
+	finally {
+		io.teardown();
+	}
 });

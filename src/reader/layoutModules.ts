@@ -22,12 +22,7 @@
 
 import type { SourceBlock } from '../types/models';
 
-export type ModuleAnchorType =
-	| 'heading'
-	| 'column-continuation'
-	| 'figure'
-	| 'table'
-	| 'references';
+export type ModuleAnchorType = 'heading' | 'column-continuation' | 'figure' | 'table' | 'references';
 
 export interface LayoutModule {
 	id: string;
@@ -56,8 +51,7 @@ const isReferencesHeading = (b: SourceBlock): boolean => isHeadingType(b) && REF
  * 与正文同请求。不改 block.type,故渲染/其余 paragraph 消费点零影响。数字/统计
  * 单元格另由 translationMode:'preserve' 保护(结构化时已设),根本不进翻译。
  */
-const isTableCellBlock = (b: SourceBlock): boolean =>
-	typeof b.tableRow === 'number' && typeof b.tableCol === 'number';
+const isTableCellBlock = (b: SourceBlock): boolean => typeof b.tableRow === 'number' && typeof b.tableCol === 'number';
 
 /** The anchor type a block would take if it STARTS a module. */
 function anchorTypeForStart(b: SourceBlock): ModuleAnchorType {
@@ -88,13 +82,7 @@ export function buildLayoutModules(blocks: SourceBlock[]): LayoutModule[] {
 	const pageIndex = blocks[0]?.pageIndex ?? 0;
 
 	const startModule = (b: SourceBlock, anchorType: ModuleAnchorType): LayoutModule => {
-		const m: LayoutModule = {
-			id: `page-${pageIndex}-mod-${modules.length}`,
-			column: b.column ?? 0,
-			anchorId: b.id,
-			anchorType,
-			memberIds: [b.id]
-		};
+		const m: LayoutModule = { id: `page-${pageIndex}-mod-${modules.length}`, column: b.column ?? 0, anchorId: b.id, anchorType, memberIds: [b.id] };
 		modules.push(m);
 		b.moduleId = m.id;
 		return m;

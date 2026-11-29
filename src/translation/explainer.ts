@@ -16,18 +16,16 @@ export const MAX_EXPLAIN_CHARS = 2000;
 
 export function explanationLanguageName(targetLanguage: string): string {
 	switch (targetLanguage) {
-		case 'en': return 'English';
-		case 'zh-TW': return '繁體中文';
-		default: return '简体中文';
+		case 'en':
+			return 'English';
+		case 'zh-TW':
+			return '繁體中文';
+		default:
+			return '简体中文';
 	}
 }
 
-export function buildExplainPrompt(options: {
-	text: string;
-	targetLanguage: string;
-	documentTitle?: string;
-	context?: string;
-}): string {
+export function buildExplainPrompt(options: { text: string; targetLanguage: string; documentTitle?: string; context?: string }): string {
 	const lang = explanationLanguageName(options.targetLanguage);
 	const lines: string[] = [
 		`You are an expert academic reading tutor. Explain the following passage from a scholarly paper in ${lang}. Structure your answer in plain text (no markdown headers) with these labeled sections:`,
@@ -52,13 +50,7 @@ export function buildExplainPrompt(options: {
 export async function explainText(
 	provider: TranslationProvider,
 	settings: ProviderSettings,
-	options: {
-		text: string;
-		targetLanguage: string;
-		documentTitle?: string;
-		context?: string;
-		signal?: AbortSignal;
-	}
+	options: { text: string; targetLanguage: string; documentTitle?: string; context?: string; signal?: AbortSignal }
 ): Promise<string> {
 	const text = options.text.trim();
 	if (!text) {
@@ -93,9 +85,18 @@ export interface ExplanationSection {
 }
 
 const SECTION_LABELS = [
-	'整体翻译', '關鍵術語', '关键术语', '句法结构', '句法結構',
-	'缩写与符号', '縮寫與符號', 'Full translation', 'Key terms',
-	'Syntax', 'Sentence structure', 'Abbreviations'
+	'整体翻译',
+	'關鍵術語',
+	'关键术语',
+	'句法结构',
+	'句法結構',
+	'缩写与符号',
+	'縮寫與符號',
+	'Full translation',
+	'Key terms',
+	'Syntax',
+	'Sentence structure',
+	'Abbreviations'
 ];
 
 /**
@@ -108,13 +109,8 @@ export function parseExplanationSections(raw: string): ExplanationSection[] {
 	if (!text) {
 		return [];
 	}
-	const labelAlternation = SECTION_LABELS
-		.map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-		.join('|');
-	const headerPattern = new RegExp(
-		`^\\s*(?:\\d+[.)、]?\\s*)?(?:\\*\\*)?(${labelAlternation})(?:\\*\\*)?\\s*[—\\-–::]?\\s*`,
-		'i'
-	);
+	const labelAlternation = SECTION_LABELS.map(l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+	const headerPattern = new RegExp(`^\\s*(?:\\d+[.)、]?\\s*)?(?:\\*\\*)?(${labelAlternation})(?:\\*\\*)?\\s*[—\\-–::]?\\s*`, 'i');
 	const sections: ExplanationSection[] = [];
 	let current: ExplanationSection | null = null;
 	for (const line of text.split(/\r?\n/)) {

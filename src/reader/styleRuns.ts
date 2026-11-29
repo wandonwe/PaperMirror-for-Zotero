@@ -55,8 +55,7 @@ export function detectStyleRuns(chars: PdfChar[]): StyleRun[] {
 	for (const s of styles) {
 		counts[s ?? 'n']++;
 	}
-	const dominant: 'b' | 'i' | null =
-		counts.b > chars.length * 0.6 ? 'b' : counts.i > chars.length * 0.6 ? 'i' : null;
+	const dominant: 'b' | 'i' | null = counts.b > chars.length * 0.6 ? 'b' : counts.i > chars.length * 0.6 ? 'i' : null;
 	const runs: StyleRun[] = [];
 	let start = -1;
 	let current: 'b' | 'i' | null = null;

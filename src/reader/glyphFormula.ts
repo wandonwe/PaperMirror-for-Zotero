@@ -46,18 +46,18 @@ export function isFormulaCodepoint(ch: string): boolean {
 	if ('=<>+|~^±×÷¬'.includes(ch) || cp === 0x00B9 || cp === 0x00B2 || cp === 0x00B3) {
 		return true;
 	}
-	return (cp >= 0x0300 && cp <= 0x036F)   // combining marks (Mn)
-		|| (cp >= 0x02B0 && cp <= 0x02FF)   // modifier letters (Lm/Sk)
-		|| (cp >= 0x0370 && cp <= 0x03FF)   // Greek
-		|| (cp >= 0x2070 && cp <= 0x209F)   // super/subscripts
-		|| (cp >= 0x2100 && cp <= 0x214F)   // letterlike symbols
-		|| (cp >= 0x2190 && cp <= 0x21FF)   // arrows
-		|| (cp >= 0x2200 && cp <= 0x22FF)   // mathematical operators (Sm)
-		|| (cp >= 0x27C0 && cp <= 0x27EF)   // misc math symbols A
-		|| (cp >= 0x2980 && cp <= 0x29FF)   // misc math symbols B
-		|| (cp >= 0x2A00 && cp <= 0x2AFF)   // supplemental operators
-		|| (cp >= 0xE000 && cp <= 0xF8FF)   // private use (BabelDOC "Co")
-		|| ch.startsWith('(cid:');          // undecoded glyph (both projects)
+	return (cp >= 0x0300 && cp <= 0x036F) // combining marks (Mn)
+		|| (cp >= 0x02B0 && cp <= 0x02FF) // modifier letters (Lm/Sk)
+		|| (cp >= 0x0370 && cp <= 0x03FF) // Greek
+		|| (cp >= 0x2070 && cp <= 0x209F) // super/subscripts
+		|| (cp >= 0x2100 && cp <= 0x214F) // letterlike symbols
+		|| (cp >= 0x2190 && cp <= 0x21FF) // arrows
+		|| (cp >= 0x2200 && cp <= 0x22FF) // mathematical operators (Sm)
+		|| (cp >= 0x27C0 && cp <= 0x27EF) // misc math symbols A
+		|| (cp >= 0x2980 && cp <= 0x29FF) // misc math symbols B
+		|| (cp >= 0x2A00 && cp <= 0x2AFF) // supplemental operators
+		|| (cp >= 0xE000 && cp <= 0xF8FF) // private use (BabelDOC "Co")
+		|| ch.startsWith('(cid:'); // undecoded glyph (both projects)
 }
 
 /** 角标判定阈值 (pdf2zh 原样注释: 0.76 角标与 0.799 大写之间取 0.79). */

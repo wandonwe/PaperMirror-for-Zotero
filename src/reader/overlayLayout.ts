@@ -191,8 +191,8 @@ export function splitSentences(text: string): string[] {
  * stop: a single initial ("J."), or one of the abbreviations that pervade
  * academic prose.
  */
-const ABBREVIATION_BEFORE_PERIOD
-	= /(^|[\s(])(?:[A-Za-z]|al|Fig|fig|Eq|eq|No|no|vs|cf|resp|approx|Ref|ref|Sec|sec|Tab|tab|Dr|Mr|Ms|Mrs|Prof|St|Inc|Ltd|e\.g|i\.e|etc)\.$/;
+const ABBREVIATION_BEFORE_PERIOD =
+	/(^|[\s(])(?:[A-Za-z]|al|Fig|fig|Eq|eq|No|no|vs|cf|resp|approx|Ref|ref|Sec|sec|Tab|tab|Dr|Mr|Ms|Mrs|Prof|St|Inc|Ltd|e\.g|i\.e|etc)\.$/;
 
 /**
  * Split a translation across several overlay boxes in proportion to the space

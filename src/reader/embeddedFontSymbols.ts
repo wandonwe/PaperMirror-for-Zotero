@@ -1,14 +1,11 @@
 import fontkit, { type Font } from '@pdf-lib/fontkit';
-import {
-	PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream,
-	decodePDFRawStream
-} from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
 import { parsedDocument } from './legacyTextEncoding';
 import { OPERATOR_SLOTS, operatorFromGlyphPath, relationFromGlyphPath, squareBulletFromGlyphPath } from './symbolFontSemantics';
 
 // The browser entry exports the factory on its default object; Node's CJS
 // entry also has a named export, which must not hide a browser build failure.
-const createFont = (fontkit as unknown as {create(data: Uint8Array): Font}).create;
+const createFont = (fontkit as unknown as { create(data: Uint8Array): Font }).create;
 
 export interface SymbolGlyphObservation {
 	fontName: string;
@@ -26,8 +23,7 @@ const subtypeKey = PDFName.of('Subtype');
 /** A read-only sfnt envelope lets fontkit read an original Type1C CFF table.
  * It is never installed as a browser font, and its CFF bytes stay unchanged. */
 export function wrapRawCff(raw: Uint8Array): Uint8Array {
-	if (raw.length < 4 || raw.length > MAX_FONT_BYTES || raw[0] !== 1
-		|| raw[2]! < 4 || raw[2]! > raw.length || raw[3]! < 1 || raw[3]! > 4) {
+	if (raw.length < 4 || raw.length > MAX_FONT_BYTES || raw[0] !== 1 || raw[2]! < 4 || raw[2]! > raw.length || raw[3]! < 1 || raw[3]! > 4) {
 		throw new RangeError('Unsupported embedded CFF data');
 	}
 	const paddedLength = Math.ceil(raw.length / 4) * 4;
@@ -95,8 +91,7 @@ function fontsForPage(pdf: PDFDocument, pageIndex: number): Map<string, PDFDict 
 		if (!(objects instanceof PDFDict)) return;
 		for (const [, ref] of objects.entries()) {
 			const object = pdf.context.lookup(ref);
-			if (!(object instanceof PDFRawStream)
-				|| object.dict.lookup(subtypeKey)?.toString() !== '/Form') continue;
+			if (!(object instanceof PDFRawStream) || object.dict.lookup(subtypeKey)?.toString() !== '/Form') continue;
 			const nested = object.dict.lookup(PDFName.of('Resources'));
 			if (nested instanceof PDFDict) collect(nested, depth + 1);
 		}
@@ -120,22 +115,23 @@ function readEmbeddedFont(fontDict: PDFDict): EmbeddedFont | undefined {
 		const descriptor = fontDict.lookup(PDFName.of('FontDescriptor'));
 		if (!(descriptor instanceof PDFDict)) return undefined;
 		const stream = descriptor.lookup(PDFName.of('FontFile3'));
-		if (!(stream instanceof PDFRawStream)
-			|| stream.dict.lookup(subtypeKey)?.toString() !== '/Type1C'
-			|| stream.contents.length > MAX_FONT_BYTES) return undefined;
+		if (!(stream instanceof PDFRawStream) || stream.dict.lookup(subtypeKey)?.toString() !== '/Type1C' || stream.contents.length > MAX_FONT_BYTES) {
+			return undefined;
+		}
 		const raw = decodePDFRawStream(stream).decode();
 		const font = createFont(wrapRawCff(raw));
 		// fontkit exposes the original CFF directory but omits it from its d.ts.
 		const cff = (font as unknown as { 'CFF '?: CffFont })['CFF '];
 		const count = cff?.topDict.CharStrings?.length;
-		if (!cff || cff.isCIDFont || cff.topDict.FDSelect
-			|| cff.topDict.CharstringType !== 2 || !count || count > MAX_GLYPHS) return undefined;
+		if (!cff || cff.isCIDFont || cff.topDict.FDSelect || cff.topDict.CharstringType !== 2 || !count || count > MAX_GLYPHS) return undefined;
 		// Classification uses the untransformed outline. Only orientation-
 		// preserving uniform scales and translations keep that evidence valid.
 		// fontkit supplies the CFF default when FontMatrix was omitted.
 		const matrix = cff.topDict.FontMatrix;
-		if (!Array.isArray(matrix) || matrix.length !== 6 || !matrix.every(Number.isFinite)
-			|| matrix[0] <= 0 || matrix[0] !== matrix[3] || matrix[1] !== 0 || matrix[2] !== 0) return undefined;
+		if (
+			!Array.isArray(matrix) || matrix.length !== 6 || !matrix.every(Number.isFinite)
+			|| matrix[0] <= 0 || matrix[0] !== matrix[3] || matrix[1] !== 0 || matrix[2] !== 0
+		) return undefined;
 		const gids = new Map<string, number | null>();
 		for (let gid = 1; gid < count; gid++) {
 			const name = cff.getGlyphName(gid);
@@ -190,9 +186,7 @@ function relationForCode(fontDict: PDFDict, parsed: EmbeddedFont, code: number):
 	if (gid === undefined || gid === null) return undefined;
 	if (!parsed.relations.has(gid)) {
 		try {
-			const path = parsed.font.getGlyph(gid).path as unknown as {
-				commands: Parameters<typeof relationFromGlyphPath>[0];
-			};
+			const path = parsed.font.getGlyph(gid).path as unknown as { commands: Parameters<typeof relationFromGlyphPath>[0] };
 			parsed.relations.set(gid, relationFromGlyphPath(path.commands) ?? squareBulletFromGlyphPath(path.commands) ?? operatorFromGlyphPath(path.commands));
 		} catch {
 			parsed.relations.set(gid, undefined);
@@ -215,9 +209,15 @@ export async function embeddedSymbolRepairs(
 	for (const observation of observations) {
 		if (!candidateUnicode.has(observation.unicode) || !observation.fontName) continue;
 		let byUnicode = groups.get(observation.fontName);
-		if (!byUnicode) { byUnicode = new Map(); groups.set(observation.fontName, byUnicode); }
+		if (!byUnicode) {
+			byUnicode = new Map();
+			groups.set(observation.fontName, byUnicode);
+		}
 		let codes = byUnicode.get(observation.unicode);
-		if (!codes) { codes = new Set(); byUnicode.set(observation.unicode, codes); }
+		if (!codes) {
+			codes = new Set();
+			byUnicode.set(observation.unicode, codes);
+		}
 		codes.add(observation.originalCharCode);
 	}
 	if (!groups.size) return result;
@@ -242,7 +242,10 @@ export async function embeddedSymbolRepairs(
 				}
 				if (!ambiguous && identified) {
 					let repairs = result.get(fontName);
-					if (!repairs) { repairs = new Map(); result.set(fontName, repairs); }
+					if (!repairs) {
+						repairs = new Map();
+						result.set(fontName, repairs);
+					}
 					repairs.set(unicode, identified.relation);
 				}
 			}

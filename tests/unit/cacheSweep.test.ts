@@ -20,10 +20,7 @@ interface FileSpec {
 	lastModified?: number;
 }
 
-function installIO(dirs: Record<string, Record<string, FileSpec>>): {
-	removed: string[];
-	teardown: () => void;
-} {
+function installIO(dirs: Record<string, Record<string, FileSpec>>): { removed: string[]; teardown: () => void } {
 	const removed: string[] = [];
 	const root = '/data/bilingual-reader/cache';
 	const lookup = (path: string): FileSpec | undefined => {
@@ -59,11 +56,14 @@ function installIO(dirs: Record<string, Record<string, FileSpec>>): {
 			}
 			return JSON.parse(JSON.stringify(spec.content));
 		},
-		remove: async (p: string) => { removed.push(p); },
+		remove: async (p: string) => {
+			removed.push(p);
+		},
 		writeJSON: async () => {},
 		makeDirectory: async () => {},
 		stat: async (p: string) => ({
-			type: 'regular', size: 0,
+			type: 'regular',
+			size: 0,
 			lastModified: lookup(p)?.lastModified ?? 0 // 默认「很旧」
 		})
 	};

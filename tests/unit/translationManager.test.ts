@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TranslationManager, displayTranslations, looksContextBleed, looksTranslated, untranslatedLatinWords, type PageTranslationState, type TranslationDeps } from '../../src/translation/translationManager';
+import {
+	TranslationManager,
+	displayTranslations,
+	looksContextBleed,
+	looksTranslated,
+	untranslatedLatinWords,
+	type PageTranslationState,
+	type TranslationDeps
+} from '../../src/translation/translationManager';
 import { DEFAULT_CHUNK_BUDGET } from '../../src/translation/segmenter';
 import type { GlossaryRule, SourceBlock, TranslationRequest, TranslationResponse } from '../../src/types/models';
 
@@ -24,7 +32,9 @@ function makeDeps(overrides: Partial<TranslationDeps> = {}): { deps: Translation
 			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '译:' + b.text })) };
 		},
 		readCache: async (pageIndex) => cache.get(pageIndex) ?? null,
-		writeCache: async (pageIndex, _blocks, translations) => { cache.set(pageIndex, translations); },
+		writeCache: async (pageIndex, _blocks, translations) => {
+			cache.set(pageIndex, translations);
+		},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
 		getDocumentTitle: () => 'Test Doc',
 		getGlossary: () => [],
@@ -96,9 +106,7 @@ test('salvage: ids dropped by batch AND retry get single-block requests', async 
 				return { translations: [{ id: 'whatever-the-model-said', translatedText: '单独救回' }] };
 			}
 			// Batches always drop the last block, batch retry included.
-			return {
-				translations: request.blocks.slice(0, -1).map(b => ({ id: b.id, translatedText: '批量' }))
-			};
+			return { translations: request.blocks.slice(0, -1).map(b => ({ id: b.id, translatedText: '批量' })) };
 		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
@@ -161,13 +169,9 @@ test('no-text-layer surfaces as its own status', async () => {
 
 test('formula placeholders are protected and restored around translation', async () => {
 	const { deps } = makeDeps({
-		extractPage: async (pageIndex) => [{
-			id: `page-${pageIndex}-block-0`,
-			pageIndex,
-			order: 0,
-			type: 'paragraph',
-			sourceText: 'The equation $E=mc^2$ is famous.'
-		}],
+		extractPage: async (
+			pageIndex
+		) => [{ id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph', sourceText: 'The equation $E=mc^2$ is famous.' }],
 		translateRequest: async (request) => {
 			// Model must have received a placeholder, not raw formula
 			assert.ok(!request.blocks[0]!.text.includes('mc^2'), 'formula should be masked in request');
@@ -190,7 +194,9 @@ test('scrolling does not cancel an in-flight compress for a still-wanted page', 
 	deps.translateRequest = async (request, signal) => {
 		if (request.blocks.some(b => b.charBudget !== undefined)) {
 			// Slow compress round: hold it open so setCurrentPage races it.
-			await new Promise<void>(r => { release = r; });
+			await new Promise<void>(r => {
+				release = r;
+			});
 			compressAborted = signal.aborted;
 			// Genuinely shorter than the original and keeps its numbers (5.2) — the manager accepts it.
 			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '第0页第0段' })) };
@@ -208,11 +214,7 @@ test('scrolling does not cancel an in-flight compress for a still-wanted page', 
 	assert.equal(compressAborted, false, 'page-0-compress must survive setCurrentPage(0)');
 	assert.equal(accepted.get('page-0-block-0'), '第0页第0段', 'the shorter retry is returned to the caller');
 	// 5.2: display-only — the in-place view shows it, the full text stays in the state.
-	assert.equal(
-		displayTranslations(manager.getPageState(0)!).get('page-0-block-0'),
-		'第0页第0段',
-		'the budgeted re-translation landed in the page view'
-	);
+	assert.equal(displayTranslations(manager.getPageState(0)!).get('page-0-block-0'), '第0页第0段', 'the budgeted re-translation landed in the page view');
 	manager.dispose();
 });
 
@@ -223,7 +225,9 @@ test('compressBlocks rejects a retry that is not shorter than the current transl
 		if (request.blocks.some(b => b.charBudget !== undefined)) {
 			// A service that echoes back a NOT-shorter string must NOT overwrite
 			// (base translation '译:Source paragraph 0 on page 0.' is 31 chars).
-			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '这个压缩结果并没有真正变短反而还更长了一点点所以必须被拒绝掉才对' })) };
+			return {
+				translations: request.blocks.map(b => ({ id: b.id, translatedText: '这个压缩结果并没有真正变短反而还更长了一点点所以必须被拒绝掉才对' }))
+			};
 		}
 		return plain(request, signal);
 	};
@@ -244,7 +248,11 @@ test('a compress for a page no longer wanted IS cancelled on scroll', async () =
 		if (request.blocks.some(b => b.charBudget !== undefined)) {
 			await new Promise<void>((resolve, reject) => {
 				const t = setTimeout(resolve, 200);
-				signal.addEventListener?.('abort', () => { clearTimeout(t); sawAbort = true; reject(new Error('aborted')); });
+				signal.addEventListener?.('abort', () => {
+					clearTimeout(t);
+					sawAbort = true;
+					reject(new Error('aborted'));
+				});
 			});
 			return { translations: [] };
 		}
@@ -272,11 +280,14 @@ test('salvage is BOUNDED: a dropping provider cannot cause a request storm', asy
 	const run = async (N: number, cap: number): Promise<number> => {
 		let totalCalls = 0;
 		const { deps } = makeDeps({
-			extractPage: async (pageIndex) => Array.from({ length: N }, (_, i) => ({
-				id: `page-${pageIndex}-block-${i}`,
-				pageIndex, order: i, type: 'paragraph' as const,
-				sourceText: `Paragraph ${i} with enough text to be a real block on page ${pageIndex}.`
-			})),
+			extractPage: async (pageIndex) =>
+				Array.from({ length: N }, (_, i) => ({
+					id: `page-${pageIndex}-block-${i}`,
+					pageIndex,
+					order: i,
+					type: 'paragraph' as const,
+					sourceText: `Paragraph ${i} with enough text to be a real block on page ${pageIndex}.`
+				})),
 			translateRequest: async (request) => {
 				totalCalls++;
 				// A provider that drops everything but the first block of any batch,
@@ -307,11 +318,14 @@ test('熔断: >25% of a chunk missing fires onProviderUnstable exactly once per 
 	const N = 8;
 	const unstable: { pageIndex: number; ratio: number }[] = [];
 	const { deps } = makeDeps({
-		extractPage: async (pageIndex) => Array.from({ length: N }, (_, i) => ({
-			id: `page-${pageIndex}-block-${i}`,
-			pageIndex, order: i, type: 'paragraph' as const,
-			sourceText: `Paragraph ${i} with enough English words to count as prose content.`
-		})),
+		extractPage: async (pageIndex) =>
+			Array.from({ length: N }, (_, i) => ({
+				id: `page-${pageIndex}-block-${i}`,
+				pageIndex,
+				order: i,
+				type: 'paragraph' as const,
+				sourceText: `Paragraph ${i} with enough English words to count as prose content.`
+			})),
 		translateRequest: async (request) => {
 			if (request.blocks.length > 1) {
 				// Batches drop everything except the first block → far over 25%.
@@ -341,11 +355,14 @@ test('P2-16: 熔断切换引擎后,429 反馈打到新引擎的 lane,旧引擎�
 	let rateLimitFired = false;
 	const { deps } = makeDeps({
 		laneFor: () => (offset === 0 ? 'A' : 'B'),
-		extractPage: async (pageIndex) => Array.from({ length: N }, (_, i) => ({
-			id: `page-${pageIndex}-block-${i}`,
-			pageIndex, order: i, type: 'paragraph' as const,
-			sourceText: `Paragraph ${i} with enough English words to count as prose content.`
-		})),
+		extractPage: async (pageIndex) =>
+			Array.from({ length: N }, (_, i) => ({
+				id: `page-${pageIndex}-block-${i}`,
+				pageIndex,
+				order: i,
+				type: 'paragraph' as const,
+				sourceText: `Paragraph ${i} with enough English words to count as prose content.`
+			})),
 		translateRequest: async (request) => {
 			if (request.blocks.length > 1) {
 				// 批量丢弃 >25% → 触发熔断切换。
@@ -361,7 +378,12 @@ test('P2-16: 熔断切换引擎后,429 反馈打到新引擎的 lane,旧引擎�
 	});
 	const manager = new TranslationManager(
 		deps,
-		{ onPageUpdate: () => {}, onProviderUnstable: () => { offset = 1; } },
+		{
+			onPageUpdate: () => {},
+			onProviderUnstable: () => {
+				offset = 1;
+			}
+		},
 		{ prefetch: false, delayFn: () => Promise.resolve() }
 	);
 	// min=1, initial=max=4: 成功奖励封顶不再上调,唯一能改变 cap 的是 429 惩罚。
@@ -391,8 +413,13 @@ test('looksTranslated rejects echoed English prose but accepts CJK and acronym c
 
 test('an echoed-English response is treated as untranslated, not accepted', async () => {
 	const { deps } = makeDeps({
-		extractPage: async (pageIndex) => [{
-			id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph',
+		extractPage: async (
+			pageIndex
+		) => [{
+			id: `page-${pageIndex}-block-0`,
+			pageIndex,
+			order: 0,
+			type: 'paragraph',
 			sourceText: 'PCCT improved feature visualization despite a lower radiation dose.'
 		}],
 		// Batch echoes English; single-block salvage returns real Chinese.
@@ -418,21 +445,18 @@ test('looksTranslated rejects a HALF-translated / mixed response, not just pure 
 	const source = 'PCCT improved feature visualization despite a lower radiation dose in these patients';
 	// Mostly English with a couple of Chinese words dropped in — the old
 	// "contains any CJK" check accepted this; the ratio check must reject it.
-	assert.equal(
-		looksTranslated(source, 'PCCT 改善 feature visualization despite a lower radiation dose in these patients', 'zh-CN'),
-		false
-	);
+	assert.equal(looksTranslated(source, 'PCCT 改善 feature visualization despite a lower radiation dose in these patients', 'zh-CN'), false);
 	// A fully Chinese translation with the usual embedded acronyms → accepted.
-	assert.equal(
-		looksTranslated(source, '在这些患者中，PCCT 在更低的辐射剂量下改善了特征的可视化。', 'zh-CN'),
-		true
-	);
+	assert.equal(looksTranslated(source, '在这些患者中，PCCT 在更低的辐射剂量下改善了特征的可视化。', 'zh-CN'), true);
 });
 
 test('initialCharBudget: first request carries a geometry-derived budget', async () => {
 	const { initialCharBudget } = await import('../../src/translation/translationManager');
 	const block: SourceBlock = {
-		id: 'p0-b0', pageIndex: 0, order: 0, type: 'paragraph',
+		id: 'p0-b0',
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
 		sourceText: 'A long enough English paragraph with plenty of words to translate here.',
 		fontSize: 10,
 		// 3 lines × 300pt wide at 10pt font → 30 cols each → 90 cols ×0.9 = 81
@@ -446,17 +470,19 @@ test('initialCharBudget: first request carries a geometry-derived budget', async
 	// No geometry → no budget.
 	assert.equal(initialCharBudget({ ...block, lineRectsPdf: undefined }, 'zh-CN'), undefined);
 	// A tiny fragment (budget < 24) gets none — too tight to be guidance.
-	assert.equal(
-		initialCharBudget({ ...block, lineRectsPdf: [[50, 700, 150, 710]] }, 'zh-CN'),
-		undefined
-	);
+	assert.equal(initialCharBudget({ ...block, lineRectsPdf: [[50, 700, 150, 710]] }, 'zh-CN'), undefined);
 });
 
 test('the first batch request includes charBudget for prose blocks', async () => {
 	let seen: (number | undefined)[] = [];
 	const { deps } = makeDeps({
-		extractPage: async (pageIndex) => [{
-			id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph',
+		extractPage: async (
+			pageIndex
+		) => [{
+			id: `page-${pageIndex}-block-0`,
+			pageIndex,
+			order: 0,
+			type: 'paragraph',
 			sourceText: 'Enough English words to be a real prose paragraph for translation.',
 			fontSize: 10,
 			lineRectsPdf: [[50, 700, 350, 710], [50, 688, 350, 698]]
@@ -489,23 +515,25 @@ test('局部英文残留: only the residual block is re-translated, and it is pa
 	let batchCalls = 0;
 	let singleCalls = 0;
 	const { deps } = makeDeps({
-		extractPage: async (p) => [
-			{ id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph',
-				sourceText: 'A clean paragraph that translates fully into Chinese here.' },
-			{ id: `page-${p}-block-1`, pageIndex: p, order: 1, type: 'paragraph',
-				sourceText: 'A paragraph whose middle clause is dropped by the batch model.' }
+		extractPage: async (
+			p
+		) => [
+			{ id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph', sourceText: 'A clean paragraph that translates fully into Chinese here.' },
+			{ id: `page-${p}-block-1`, pageIndex: p, order: 1, type: 'paragraph', sourceText: 'A paragraph whose middle clause is dropped by the batch model.' }
 		],
 		readCache: async () => null,
 		translateRequest: async (request: TranslationRequest): Promise<TranslationResponse> => {
 			if (request.blocks.length > 1) {
 				batchCalls++;
-				return { translations: request.blocks.map((b) => ({
-					id: b.id,
-					// block-1 comes back mostly Chinese but with an English run left in.
-					translatedText: b.id.endsWith('block-1')
-						? '本段落 whose middle clause is dropped by the 模型,需要补译。'
-						: '这是一段完整的中文译文内容,足够长。'
-				})) };
+				return {
+					translations: request.blocks.map((b) => ({
+						id: b.id,
+						// block-1 comes back mostly Chinese but with an English run left in.
+						translatedText: b.id.endsWith('block-1')
+							? '本段落 whose middle clause is dropped by the 模型,需要补译。'
+							: '这是一段完整的中文译文内容,足够长。'
+					}))
+				};
 			}
 			singleCalls++;
 			return { translations: [{ id: request.blocks[0]!.id, translatedText: '本段落的中间从句已被补译为完整中文内容。' }] };
@@ -526,11 +554,23 @@ test('段落级缓存: hits skip requests entirely; misses translate and are sto
 	const { segmentHash } = await import('../../src/translation/translationManager');
 	const store = new Map<string, string>();
 	let requests = 0;
-	const mkBlocks = (pageIndex: number): SourceBlock[] => [
-		{ id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph',
-			sourceText: 'First English paragraph with plenty of words to translate properly.' },
-		{ id: `page-${pageIndex}-block-1`, pageIndex, order: 1, type: 'paragraph',
-			sourceText: 'Second English paragraph, also long enough to be prose for the test.' }
+	const mkBlocks = (
+		pageIndex: number
+	): SourceBlock[] => [
+		{
+			id: `page-${pageIndex}-block-0`,
+			pageIndex,
+			order: 0,
+			type: 'paragraph',
+			sourceText: 'First English paragraph with plenty of words to translate properly.'
+		},
+		{
+			id: `page-${pageIndex}-block-1`,
+			pageIndex,
+			order: 1,
+			type: 'paragraph',
+			sourceText: 'Second English paragraph, also long enough to be prose for the test.'
+		}
 	];
 	const { deps } = makeDeps({
 		extractPage: async p => mkBlocks(p),
@@ -583,20 +623,33 @@ test('段落级缓存: only the failed segment re-requests on normal refresh', a
 	const store = new Map<string, string>();
 	const requestedTexts: string[][] = [];
 	const { deps } = makeDeps({
-		extractPage: async pageIndex => [
-			{ id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph',
-				sourceText: 'A good paragraph that translates fine with plenty of words.' },
-			{ id: `page-${pageIndex}-block-1`, pageIndex, order: 1, type: 'paragraph',
-				sourceText: 'A difficult paragraph the provider keeps echoing back in English.' }
-		],
+		extractPage:
+			async pageIndex => [
+				{
+					id: `page-${pageIndex}-block-0`,
+					pageIndex,
+					order: 0,
+					type: 'paragraph',
+					sourceText: 'A good paragraph that translates fine with plenty of words.'
+				},
+				{
+					id: `page-${pageIndex}-block-1`,
+					pageIndex,
+					order: 1,
+					type: 'paragraph',
+					sourceText: 'A difficult paragraph the provider keeps echoing back in English.'
+				}
+			],
 		readCache: async () => null,
 		translateRequest: async (request: TranslationRequest): Promise<TranslationResponse> => {
 			requestedTexts.push(request.blocks.map(b => b.text));
-			return { translations: request.blocks.map((b) => ({
-				id: b.id,
-				// The 'difficult' block echoes English (rejected); the good one translates.
-				translatedText: b.text.includes('difficult') ? b.text : '合格的中文译文内容,足够长的一段。'
-			})) };
+			return {
+				translations: request.blocks.map((b) => ({
+					id: b.id,
+					// The 'difficult' block echoes English (rejected); the good one translates.
+					translatedText: b.text.includes('difficult') ? b.text : '合格的中文译文内容,足够长的一段。'
+				}))
+			};
 		},
 		readSegments: async (_p, hashes) => {
 			const out = new Map<string, string>();
@@ -635,8 +688,13 @@ test('provider pool: another lane prefetches WHILE the current page (its lane) i
 	const { deps } = makeDeps({
 		pageCount: () => 10,
 		laneFor: (p: number) => (p % 2 === 0 ? 'A' : 'B'), // even→A, odd→B
-		extractPage: async (p) => [{
-			id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph',
+		extractPage: async (
+			p
+		) => [{
+			id: `page-${p}-block-0`,
+			pageIndex: p,
+			order: 0,
+			type: 'paragraph',
 			sourceText: `Body text for page ${p} with enough words to be prose here.`
 		}],
 		translateRequest: async (request: TranslationRequest, signal?: AbortSignal): Promise<TranslationResponse> => {
@@ -675,10 +733,9 @@ test('navigating to a QUEUED prefetch page promotes it to run now (not stuck)', 
 	const order: number[] = [];
 	const { deps } = makeDeps({
 		pageCount: () => 10,
-		extractPage: async (p) => [{
-			id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph',
-			sourceText: `Body text for page ${p} with enough words here now.`
-		}],
+		extractPage: async (
+			p
+		) => [{ id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph', sourceText: `Body text for page ${p} with enough words here now.` }],
 		translateRequest: async (request: TranslationRequest, signal?: AbortSignal): Promise<TranslationResponse> => {
 			const p = request.pageIndex ?? -1;
 			if (p === 6) {
@@ -691,7 +748,11 @@ test('navigating to a QUEUED prefetch page promotes it to run now (not stuck)', 
 			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '译文内容' })) };
 		}
 	});
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: true, maxConcurrent: 1, delayFn: () => Promise.resolve(), prefetchDebounceMs: 0 });
+	const manager = new TranslationManager(
+		deps,
+		{ onPageUpdate: () => {} },
+		{ prefetch: true, maxConcurrent: 1, delayFn: () => Promise.resolve(), prefetchDebounceMs: 0 }
+	);
 	manager.setCurrentPage(5);
 	await new Promise(r => setTimeout(r, 20));
 	assert.ok(order.includes(5), 'the current page 5 translated');
@@ -706,10 +767,9 @@ test('按方向备下一页 (2.3.2 item4): 向回看时预取窗口翻转到行�
 	const order: number[] = [];
 	const { deps } = makeDeps({
 		pageCount: () => 10,
-		extractPage: async (p) => [{
-			id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph',
-			sourceText: `Body text for page ${p} with enough words here.`
-		}],
+		extractPage: async (
+			p
+		) => [{ id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph', sourceText: `Body text for page ${p} with enough words here.` }],
 		translateRequest: async (request) => {
 			order.push(request.pageIndex ?? -1);
 			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '译文内容' })) };
@@ -730,13 +790,10 @@ test('按方向备下一页 (2.3.2 item4): 向回看时预取窗口翻转到行�
 test('用量统计 (2.3.9): 预取浪费按页去重,读到即移出;诊断 usage 段成形', async () => {
 	const { deps } = makeDeps({
 		pageCount: () => 10,
-		extractPage: async (p) => [{
-			id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph',
-			sourceText: `Body text for page ${p} with enough words here.`
-		}],
-		translateRequest: async (request) => ({
-			translations: request.blocks.map(b => ({ id: b.id, translatedText: '译文内容' }))
-		})
+		extractPage: async (
+			p
+		) => [{ id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph', sourceText: `Body text for page ${p} with enough words here.` }],
+		translateRequest: async (request) => ({ translations: request.blocks.map(b => ({ id: b.id, translatedText: '译文内容' })) })
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: true, delayFn: () => Promise.resolve(), prefetchDebounceMs: 0 });
 	manager.setPrefetchWindow(2, 1);
@@ -759,10 +816,9 @@ test('优先翻译当前页: the current page translates before any neighbour is
 	const order: number[] = [];
 	const { deps } = makeDeps({
 		pageCount: () => 10,
-		extractPage: async (p) => [{
-			id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph',
-			sourceText: `Body text for page ${p} with enough words here.`
-		}],
+		extractPage: async (
+			p
+		) => [{ id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph', sourceText: `Body text for page ${p} with enough words here.` }],
 		translateRequest: async (request) => {
 			order.push(request.pageIndex ?? -1);
 			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '译文内容' })) };
@@ -785,11 +841,14 @@ test('chunks of one page run concurrently (2-way), and every block still lands',
 	let active = 0;
 	let maxActive = 0;
 	const { deps } = makeDeps({
-		extractPage: async (pageIndex) => [0, 1].map(i => ({
-			id: `page-${pageIndex}-block-${i}`,
-			pageIndex, order: i, type: 'paragraph' as const,
-			sourceText: (i === 0 ? 'x' : 'y').repeat(5000)
-		})),
+		extractPage: async (pageIndex) =>
+			[0, 1].map(i => ({
+				id: `page-${pageIndex}-block-${i}`,
+				pageIndex,
+				order: i,
+				type: 'paragraph' as const,
+				sourceText: (i === 0 ? 'x' : 'y').repeat(5000)
+			})),
 		translateRequest: async (request) => {
 			active++;
 			maxActive = Math.max(maxActive, active);
@@ -834,14 +893,19 @@ test('cancelled pages persist already-translated segments (增量持久化)', as
 	const { deps } = makeDeps({
 		extractPage: async (pageIndex) => [0, 1].map(i => ({
 			id: `page-${pageIndex}-block-${i}`,
-			pageIndex, order: i, type: 'paragraph' as const,
+			pageIndex,
+			order: i,
+			type: 'paragraph' as const,
 			sourceText: (i === 0 ? 'x' : 'y').repeat(5000) // two chunks → chunk 1 completes, chunk 2 cancels
 		})),
-		writeSegments: async (_p, entries) => { written.push(...entries); },
+		writeSegments: async (_p, entries) => {
+			written.push(...entries);
+		},
 		translateRequest: (() => {
 			let calls = 0;
 			return async (request: TranslationRequest, sig: AbortSignal): Promise<TranslationResponse> => {
-				calls++;actualCalls++;
+				calls++;
+				actualCalls++;
 				if (calls === 1) {
 					return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '第一批译文成功保留' })) };
 				}
@@ -861,12 +925,12 @@ test('cancelled pages persist already-translated segments (增量持久化)', as
 	assert.equal(manager.getPageState(0)?.translations.size, 1, 'cancellation retains accepted blocks in memory');
 	deps.translateRequest = async request => {
 		assert.ok(request.blocks.every(b => b.id !== 'page-0-block-0'), 'completed chunk must never be resent');
-		return {translations:request.blocks.map(b=>({id:b.id,translatedText:'第二批译文'}))};
+		return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '第二批译文' })) };
 	};
-	await manager.ensurePage(0,10);
-	assert.equal(manager.getPageState(0)?.translations.size,2);
-	assert.equal((manager.exportDiagnostics() as any).usage.resumedPages,1);
-	assert.equal((manager.exportDiagnostics() as any).usage.supplementBlocks,1);
+	await manager.ensurePage(0, 10);
+	assert.equal(manager.getPageState(0)?.translations.size, 2);
+	assert.equal((manager.exportDiagnostics() as any).usage.resumedPages, 1);
+	assert.equal((manager.exportDiagnostics() as any).usage.supplementBlocks, 1);
 	manager.dispose();
 });
 
@@ -890,7 +954,13 @@ test('formula-dense block travels alone in a slow-lane request (三分道)', asy
 	const blocks: SourceBlock[] = [
 		{ id: 'n1', pageIndex: 0, order: 0, type: 'paragraph', sourceText: 'Plain prose paragraph one for the fast lane batch.' },
 		{ id: 'n2', pageIndex: 0, order: 1, type: 'paragraph', sourceText: 'Plain prose paragraph two for the fast lane batch.' },
-		{ id: 'risky', pageIndex: 0, order: 2, type: 'paragraph', sourceText: 'Equations $a=1$ then $b=2$ then $c=3$ then $d=4$ then $e=5$ appear densely here in one block.' }
+		{
+			id: 'risky',
+			pageIndex: 0,
+			order: 2,
+			type: 'paragraph',
+			sourceText: 'Equations $a=1$ then $b=2$ then $c=3$ then $d=4$ then $e=5$ appear densely here in one block.'
+		}
 	];
 	const { deps } = makeDeps({
 		extractPage: async () => blocks,
@@ -943,7 +1013,9 @@ test('plain-mode recovery rescues a block the JSON chain kept rejecting (批次3
 test('a hash that failed on two pages is keep-origin skipped on a third page (止损)', async () => {
 	const CURSED = 'A cursed paragraph that the provider refuses to ever translate properly.';
 	let cursedRequests = 0;
-	const pageBlocks = (p: number): SourceBlock[] => [
+	const pageBlocks = (
+		p: number
+	): SourceBlock[] => [
 		{ id: `p${p}-good`, pageIndex: p, order: 0, type: 'paragraph', sourceText: 'Short good text.' },
 		{ id: `p${p}-cursed`, pageIndex: p, order: 1, type: 'paragraph', sourceText: CURSED }
 	];
@@ -954,12 +1026,7 @@ test('a hash that failed on two pages is keep-origin skipped on a third page (�
 			if (req.blocks.some(b => b.text.includes('cursed') || b.text === CURSED || b.text.includes('refuses'))) {
 				cursedRequests++;
 			}
-			return {
-				translations: req.blocks.map(b => ({
-					id: b.id,
-					translatedText: b.id.endsWith('cursed') ? b.text : '好段落的完整中文译文内容示例。'
-				}))
-			};
+			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: b.id.endsWith('cursed') ? b.text : '好段落的完整中文译文内容示例。' })) };
 		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
@@ -978,8 +1045,13 @@ test('a hash that failed on two pages is keep-origin skipped on a third page (�
 
 test('term pairs learned on one page are injected as suggested rules on the next (文档记忆)', async () => {
 	const seenGlossaries: (GlossaryRule[] | undefined)[] = [];
-	const pageBlocks = (p: number): SourceBlock[] => [{
-		id: `p${p}b0`, pageIndex: p, order: 0, type: 'paragraph',
+	const pageBlocks = (
+		p: number
+	): SourceBlock[] => [{
+		id: `p${p}b0`,
+		pageIndex: p,
+		order: 0,
+		type: 'paragraph',
 		sourceText: p === 0
 			? 'Contrast-enhanced ultrasound (CEUS) improves detection of hepatic lesions in cirrhotic patients today.'
 			: 'Follow-up imaging with CEUS confirmed the lesion characteristics in most patients over time.'
@@ -992,9 +1064,7 @@ test('term pairs learned on one page are injected as suggested rules on the next
 			return {
 				translations: req.blocks.map(b => ({
 					id: b.id,
-					translatedText: b.id === 'p0b0'
-						? '对比增强超声(CEUS)提高了肝硬化患者肝脏病灶的检出率。'
-						: '随访 CEUS 影像证实了大多数患者的病灶特征。'
+					translatedText: b.id === 'p0b0' ? '对比增强超声(CEUS)提高了肝硬化患者肝脏病灶的检出率。' : '随访 CEUS 影像证实了大多数患者的病灶特征。'
 				}))
 			};
 		}
@@ -1003,8 +1073,10 @@ test('term pairs learned on one page are injected as suggested rules on the next
 	await manager.ensurePage(0, 10);
 	await manager.ensurePage(1, 10);
 	const later = seenGlossaries.slice(1).flat().filter(Boolean) as GlossaryRule[];
-	assert.ok(later.some(r => r.source === 'CEUS' && r.target === '对比增强超声' && r.mode === 'suggested'),
-		`page-2 request must carry the remembered pair, got ${JSON.stringify(later)}`);
+	assert.ok(
+		later.some(r => r.source === 'CEUS' && r.target === '对比增强超声' && r.mode === 'suggested'),
+		`page-2 request must carry the remembered pair, got ${JSON.stringify(later)}`
+	);
 	manager.dispose();
 });
 
@@ -1041,23 +1113,14 @@ test('page diagnostics record requests and 429s; export carries no text (批次6
 test('retranslateBlock replaces one segment and clears keep-origin (单段重译)', async () => {
 	let mode: 'echo' | 'good' = 'echo';
 	const blocks: SourceBlock[] = [
-		{
-			id: 'fine', pageIndex: 0, order: 0, type: 'paragraph',
-			sourceText: 'A perfectly ordinary paragraph that translates fine on the first attempt.'
-		},
-		{
-			id: 'seg', pageIndex: 0, order: 1, type: 'paragraph',
-			sourceText: 'A paragraph the provider first echoes back and later translates properly.'
-		}
+		{ id: 'fine', pageIndex: 0, order: 0, type: 'paragraph', sourceText: 'A perfectly ordinary paragraph that translates fine on the first attempt.' },
+		{ id: 'seg', pageIndex: 0, order: 1, type: 'paragraph', sourceText: 'A paragraph the provider first echoes back and later translates properly.' }
 	];
 	const { deps } = makeDeps({
 		extractPage: async () => blocks,
 		readCache: async () => null,
 		translateRequest: async (req) => ({
-			translations: req.blocks.map(b => ({
-				id: b.id,
-				translatedText: b.id === 'seg' && mode === 'echo' ? b.text : '服务商给出了完整的中文译文段落。'
-			}))
+			translations: req.blocks.map(b => ({ id: b.id, translatedText: b.id === 'seg' && mode === 'echo' ? b.text : '服务商给出了完整的中文译文段落。' }))
 		})
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
@@ -1087,14 +1150,20 @@ test('looksContextBleed flags an impossibly long first-block translation', () =>
 
 test('an unfinished previous-page tail is bound to the continuing body block (跨页续接)', async () => {
 	const contexts: string[] = [];
-	const pageBlocks = (p: number): SourceBlock[] => [{
-		id: `p${p}b0`, pageIndex: p, order: 0, type: 'paragraph',
+	const pageBlocks = (
+		p: number
+	): SourceBlock[] => [{
+		id: `p${p}b0`,
+		pageIndex: p,
+		order: 0,
+		type: 'paragraph',
 		sourceText: p === 0
 			? 'The measurement protocol was applied to every cohort, and the resulting values were' // ends mid-sentence
 			: 'subsequently normalized against the baseline scans acquired before contrast injection.',
-  column: 0, fontSize: 8,
-  boundingBox: {x:40,y:p===0?700:60,width:240,height:24},
-  lineRectsPdf: [[40,p===0?68:708,280,p===0?76:716]]
+		column: 0,
+		fontSize: 8,
+		boundingBox: { x: 40, y: p === 0 ? 700 : 60, width: 240, height: 24 },
+		lineRectsPdf: [[40, p === 0 ? 68 : 708, 280, p === 0 ? 76 : 716]]
 	}];
 	const { deps } = makeDeps({
 		extractPage: async p => pageBlocks(p),
@@ -1107,15 +1176,20 @@ test('an unfinished previous-page tail is bound to the continuing body block (�
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
 	await manager.ensurePage(0, 10);
 	await manager.ensurePage(1, 10);
-	assert.ok(contexts.some(c => c.includes('resulting values were')),
-		`the continuing block must carry the page-1 source tail, got ${JSON.stringify(contexts)}`);
+	assert.ok(
+		contexts.some(c => c.includes('resulting values were')),
+		`the continuing block must carry the page-1 source tail, got ${JSON.stringify(contexts)}`
+	);
 	manager.dispose();
 });
 
 test('no-translate literals are masked in requests and restored in results (不译词)', async () => {
 	const sent: string[] = [];
 	const blocks: SourceBlock[] = [{
-		id: 'b', pageIndex: 0, order: 0, type: 'paragraph',
+		id: 'b',
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
 		sourceText: 'The RetainNet framework consistently outperforms every baseline model in our experiments.'
 	}];
 	const { deps } = makeDeps({
@@ -1124,7 +1198,15 @@ test('no-translate literals are masked in requests and restored in results (不�
 		getNoTranslate: () => ['RetainNet'],
 		translateRequest: async (req) => {
 			sent.push(req.blocks.map(b => b.text).join('\n'));
-			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: b.text.replace(/The .* framework consistently outperforms every baseline model in our experiments\./, '该⟦PM0⟧框架在我们的实验中始终优于所有基线模型。') })) };
+			return {
+				translations: req.blocks.map(b => ({
+					id: b.id,
+					translatedText: b.text.replace(
+						/The .* framework consistently outperforms every baseline model in our experiments\./,
+						'该⟦PM0⟧框架在我们的实验中始终优于所有基线模型。'
+					)
+				}))
+			};
 		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
@@ -1140,21 +1222,28 @@ test('no-translate literals are masked in requests and restored in results (不�
 // ---------------------------------------------------------------------------
 
 test('looksTranslated: truncated stub rejected, author byline accepted (源码对齐)', () => {
-	const longSource = 'The measurement protocol was applied to every cohort in the study and the resulting attenuation values were subsequently normalized against baseline scans acquired before contrast injection. '.repeat(2);
+	const longSource =
+		'The measurement protocol was applied to every cohort in the study and the resulting attenuation values were subsequently normalized against baseline scans acquired before contrast injection. '
+			.repeat(2);
 	assert.equal(looksTranslated(longSource, '协议已应用。', 'zh-CN'), false, 'a stub answer for a long source is a truncation');
 	const byline = 'John A. Smith, Maria García, Wei Zhang, and Pierre Dubois';
 	assert.equal(looksTranslated(byline, byline, 'zh-CN'), true, 'author list legitimately stays Latin');
 });
 
 test('looksTranslated: Chinese-dominant output with a copied tail clause is rejected', () => {
-	const source = 'Contrast enhancement increases proportionally with iodine concentration in every patient cohort. For a given tube voltage the proportionality of contrast enhancement to iodine concentration remains nearly constant across scanner generations and vendors, which simplifies protocol design considerably in clinical practice.';
-	const half = '对比增强在每个患者队列中都随碘浓度成比例增加,这是稳定的物理规律,临床上极为有用,协议设计因此大为简化,各代设备之间基本一致,厂商差异也很小,总体表现稳定可靠。 For a given tube voltage the proportionality of contrast enhancement to iodine concentration remains nearly constant across scanner generations and vendors.';
+	const source =
+		'Contrast enhancement increases proportionally with iodine concentration in every patient cohort. For a given tube voltage the proportionality of contrast enhancement to iodine concentration remains nearly constant across scanner generations and vendors, which simplifies protocol design considerably in clinical practice.';
+	const half =
+		'对比增强在每个患者队列中都随碘浓度成比例增加,这是稳定的物理规律,临床上极为有用,协议设计因此大为简化,各代设备之间基本一致,厂商差异也很小,总体表现稳定可靠。 For a given tube voltage the proportionality of contrast enhancement to iodine concentration remains nearly constant across scanner generations and vendors.';
 	assert.equal(looksTranslated(source, half, 'zh-CN'), false);
 });
 
 test('hasEnglishResidue: Title-Case residue span caught, NMR line exempt (跨度规则)', async () => {
 	const { hasEnglishResidue } = await import('../../src/translation/translationManager');
-	assert.equal(hasEnglishResidue('该方法优于基线。 The Proposed Method Consistently Outperforms Existing Baselines On Every Benchmark Considered Here. 其余正常。'), true);
+	assert.equal(
+		hasEnglishResidue('该方法优于基线。 The Proposed Method Consistently Outperforms Existing Baselines On Every Benchmark Considered Here. 其余正常。'),
+		true
+	);
 	assert.equal(hasEnglishResidue('产物表征 1H NMR (400 MHz, CDCl3) 7.42 (d, J = 8.2 Hz, 2H), 7.21 (t, 1H), 3.85 (s, 3H) 与文献一致。'), false);
 });
 
@@ -1168,12 +1257,9 @@ test('a hung extraction times out, releases the page, and the next visit retries
 		extractPage: async (pageIndex) => {
 			calls++;
 			if (calls === 1) {
-				return new Promise(() => { /* hangs forever (unrendered page) */ });
+				return new Promise(() => {/* hangs forever (unrendered page) */});
 			}
-			return [{
-				id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph',
-				sourceText: 'Short paragraph here.'
-			}];
+			return [{ id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph', sourceText: 'Short paragraph here.' }];
 		},
 		readCache: async () => null
 	});
@@ -1190,12 +1276,9 @@ test('two hung extractions do not deadlock the 2-slot semaphore for later pages'
 	const { deps } = makeDeps({
 		extractPage: async (pageIndex) => {
 			if (pageIndex <= 1) {
-				return new Promise(() => { /* pages 1+2 hang */ });
+				return new Promise(() => {/* pages 1+2 hang */});
 			}
-			return [{
-				id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph',
-				sourceText: 'Third page text.'
-			}];
+			return [{ id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph', sourceText: 'Third page text.' }];
 		},
 		readCache: async () => null
 	});
@@ -1215,15 +1298,13 @@ test('timed-out current page recovers from rendered text without starting a dupl
 	const { deps } = makeDeps({
 		extractPage: async () => {
 			workerCalls++;
-			return new Promise(() => { /* worker promise remains alive */ });
+			return new Promise(() => {/* worker promise remains alive */});
 		},
 		extractRenderedPage: async (pageIndex) => {
 			renderedCalls++;
 			return makeBlocks(pageIndex, 1);
 		},
-		translateRequest: async request => ({
-			translations: request.blocks.map(block => ({ id: block.id, translatedText: '当前页译文已恢复完成。' }))
-		}),
+		translateRequest: async request => ({ translations: request.blocks.map(block => ({ id: block.id, translatedText: '当前页译文已恢复完成。' })) }),
 		readCache: async () => null
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, extractTimeoutMs: 30 });
@@ -1241,9 +1322,12 @@ test('an extraction completed after navigation cannot enqueue stale translation 
 	let resolveOld!: (blocks: SourceBlock[]) => void;
 	const translatedPages: number[] = [];
 	const { deps } = makeDeps({
-		extractPage: async (pageIndex) => pageIndex === 0
-			? new Promise<SourceBlock[]>(resolve => { resolveOld = resolve; })
-			: makeBlocks(pageIndex, 1),
+		extractPage: async (pageIndex) =>
+			pageIndex === 0
+				? new Promise<SourceBlock[]>(resolve => {
+					resolveOld = resolve;
+				})
+				: makeBlocks(pageIndex, 1),
 		translateRequest: async request => {
 			translatedPages.push(request.blocks[0]!.id.startsWith('page-0-') ? 0 : 5);
 			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: `译:${b.text}` })) };
@@ -1264,19 +1348,20 @@ test('an extraction completed after navigation cannot enqueue stale translation 
 test('a keep-origin page is never written to the page cache (审核 P1)', async () => {
 	const CURSED = 'A cursed paragraph that the provider refuses to ever translate properly.';
 	const cacheWrites: number[] = [];
-	const pageBlocks = (p: number): SourceBlock[] => [
+	const pageBlocks = (
+		p: number
+	): SourceBlock[] => [
 		{ id: `p${p}-good`, pageIndex: p, order: 0, type: 'paragraph', sourceText: 'Short good text.' },
 		{ id: `p${p}-cursed`, pageIndex: p, order: 1, type: 'paragraph', sourceText: CURSED }
 	];
 	const { deps } = makeDeps({
 		extractPage: async p => pageBlocks(p),
 		readCache: async () => null,
-		writeCache: async (pageIndex) => { cacheWrites.push(pageIndex); },
+		writeCache: async (pageIndex) => {
+			cacheWrites.push(pageIndex);
+		},
 		translateRequest: async req => ({
-			translations: req.blocks.map(b => ({
-				id: b.id,
-				translatedText: b.id.endsWith('cursed') ? b.text : '好段落的完整中文译文内容示例。'
-			}))
+			translations: req.blocks.map(b => ({ id: b.id, translatedText: b.id.endsWith('cursed') ? b.text : '好段落的完整中文译文内容示例。' }))
 		})
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
@@ -1288,11 +1373,7 @@ test('a keep-origin page is never written to the page cache (审核 P1)', async 
 });
 
 test('visible page with hung worker AND empty text layer surfaces a retryable error, not idle', async () => {
-	const { deps } = makeDeps({
-		extractPage: async () => new Promise(() => { /* hangs */ }),
-		extractRenderedPage: async () => [],
-		readCache: async () => null
-	});
+	const { deps } = makeDeps({ extractPage: async () => new Promise(() => {/* hangs */}), extractRenderedPage: async () => [], readCache: async () => null });
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, extractTimeoutMs: 30 });
 	await manager.ensurePage(0, 10);
 	const state = manager.getPageState(0);
@@ -1309,7 +1390,7 @@ test('visible page with hung worker AND empty text layer surfaces a retryable er
 test('zombie fallback retries the text layer and never marks an empty page done', async () => {
 	let renderedCalls = 0;
 	const { deps } = makeDeps({
-		extractPage: async () => new Promise(() => { /* worker hangs → zombie */ }),
+		extractPage: async () => new Promise(() => {/* worker hangs → zombie */}),
 		extractRenderedPage: async (pageIndex) => {
 			renderedCalls++;
 			// The text layer appears on the third read (user just arrived).
@@ -1328,7 +1409,7 @@ test('zombie fallback retries the text layer and never marks an empty page done'
 
 test('a permanently empty text layer surfaces a retryable error, never a fake done', async () => {
 	const { deps } = makeDeps({
-		extractPage: async () => new Promise(() => { /* worker hangs */ }),
+		extractPage: async () => new Promise(() => {/* worker hangs */}),
 		extractRenderedPage: async () => [],
 		readCache: async () => null
 	});
@@ -1346,7 +1427,10 @@ test('a permanently empty text layer surfaces a retryable error, never a fake do
 test('glyph formula runs are masked as literals in requests (字形级公式, 1.0.4)', async () => {
 	const sent: string[] = [];
 	const blocks: SourceBlock[] = [{
-		id: 'b', pageIndex: 0, order: 0, type: 'paragraph',
+		id: 'b',
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
 		sourceText: 'The regression y = βx + ε predicts the outcome in every cohort we studied.',
 		formulaRuns: ['y = βx + ε']
 	}];
@@ -1355,7 +1439,15 @@ test('glyph formula runs are masked as literals in requests (字形级公式, 1.
 		readCache: async () => null,
 		translateRequest: async (req) => {
 			sent.push(req.blocks.map(b => b.text).join('\n'));
-			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: b.text.replace(/The regression (⟦PM\d+⟧) predicts the outcome in every cohort we studied\./, '回归模型 $1 在我们研究的每个队列中都能预测结局。') })) };
+			return {
+				translations: req.blocks.map(b => ({
+					id: b.id,
+					translatedText: b.text.replace(
+						/The regression (⟦PM\d+⟧) predicts the outcome in every cohort we studied\./,
+						'回归模型 $1 在我们研究的每个队列中都能预测结局。'
+					)
+				}))
+			};
 		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
@@ -1369,7 +1461,10 @@ test('glyph formula runs are masked as literals in requests (字形级公式, 1.
 test('cross-page tail is NOT injected when the last line falls short of the block edge (MinerU 几何收紧)', async () => {
 	const contexts: string[] = [];
 	const pageBlocks = (p: number): SourceBlock[] => [{
-		id: `p${p}b0`, pageIndex: p, order: 0, type: 'paragraph',
+		id: `p${p}b0`,
+		pageIndex: p,
+		order: 0,
+		type: 'paragraph',
 		sourceText: p === 0
 			? 'The protocol was applied to every cohort and the resulting values were' // 未完句…
 			: 'subsequently normalized against baseline scans acquired before injection.',
@@ -1388,8 +1483,7 @@ test('cross-page tail is NOT injected when the last line falls short of the bloc
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
 	await manager.ensurePage(0, 10);
 	await manager.ensurePage(1, 10);
-	assert.ok(!contexts.some(c => c.includes('resulting values were')),
-		'short last line must veto the injection');
+	assert.ok(!contexts.some(c => c.includes('resulting values were')), 'short last line must veto the injection');
 	manager.dispose();
 });
 
@@ -1465,9 +1559,7 @@ test('untranslatedLatinWords: 只数小写开头的普通词', () => {
 test('不完整的页面缓存只作预填, 缺失块继续翻译, 不允许直接 done', async () => {
 	// 缓存里只有 block-0 的译文(比如压缩路径曾写入部分结果),block-1 缺失。
 	// 旧行为: 命中即 done,block-1 永远英文。新行为: 预填 block-0,翻译 block-1。
-	const { deps, calls } = makeDeps({
-		readCache: async () => [{ id: 'page-0-block-0', translatedText: '缓存译文零' }]
-	});
+	const { deps, calls } = makeDeps({ readCache: async () => [{ id: 'page-0-block-0', translatedText: '缓存译文零' }] });
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 	await manager.ensurePage(0, 10);
 	const final = manager.getPageState(0)!;
@@ -1485,16 +1577,14 @@ test('缓存含过期 ID 与回显英文时: 过期 ID 忽略, 未通过校验�
 	const longSrc = (i: number): string =>
 		`The quick brown fox jumps over the lazy dog while the committee deliberates extensively on paragraph ${i} of the manuscript today.`;
 	const { deps } = makeDeps({
-		extractPage: async (pageIndex) => [0, 1].map(i => ({
-			id: `page-${pageIndex}-block-${i}`, pageIndex, order: i,
-			type: 'paragraph' as const, sourceText: longSrc(i)
-		})),
+		extractPage: async (pageIndex) =>
+			[0, 1].map(i => ({ id: `page-${pageIndex}-block-${i}`, pageIndex, order: i, type: 'paragraph' as const, sourceText: longSrc(i) })),
 		translateRequest: async (request) => ({
 			translations: request.blocks.map(b => ({ id: b.id, translatedText: '敏捷的棕色狐狸跳过懒狗,与此同时委员会今天对稿件的这一段进行了详尽的审议。' }))
 		}),
 		readCache: async () => [
-			{ id: 'page-0-block-999', translatedText: '幽灵块' },   // 过期 ID
-			{ id: 'page-0-block-0', translatedText: longSrc(0) },   // 回显英文
+			{ id: 'page-0-block-999', translatedText: '幽灵块' }, // 过期 ID
+			{ id: 'page-0-block-0', translatedText: longSrc(0) }, // 回显英文
 			{ id: 'page-0-block-1', translatedText: '这是一段完全有效的中文译文,足够长也足够中文。' }
 		]
 	});
@@ -1510,10 +1600,7 @@ test('缓存含过期 ID 与回显英文时: 过期 ID 忽略, 未通过校验�
 
 test('完整且全部通过校验的缓存仍整页命中 (行为不回退)', async () => {
 	const { deps, calls } = makeDeps({
-		readCache: async () => [
-			{ id: 'page-0-block-0', translatedText: '译文零' },
-			{ id: 'page-0-block-1', translatedText: '译文一' }
-		]
+		readCache: async () => [{ id: 'page-0-block-0', translatedText: '译文零' }, { id: 'page-0-block-1', translatedText: '译文一' }]
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
 	await manager.ensurePage(0, 10);
@@ -1538,7 +1625,9 @@ test('含 preserve 块的页面: 重译此段后新译文能进页面缓存', as
 	const { deps } = makeDeps({
 		extractPage: async () => blocks,
 		readCache: async () => null,
-		writeCache: async (_p, _b, translations) => { written.push(translations); }
+		writeCache: async (_p, _b, translations) => {
+			written.push(translations);
+		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 	await manager.ensurePage(0, 1);
@@ -1563,10 +1652,11 @@ test('仍有未译的可翻译块时, 页面缓存不得写入(不变量不放�
 		readCache: async () => null,
 		// 只翻第一个块,第二个永远缺席
 		translateRequest: async (request) => ({
-			translations: request.blocks.filter(b => b.id === 'page-0-block-0')
-				.map(b => ({ id: b.id, translatedText: '译文' }))
+			translations: request.blocks.filter(b => b.id === 'page-0-block-0').map(b => ({ id: b.id, translatedText: '译文' }))
 		}),
-		writeCache: async () => { written.push(1); }
+		writeCache: async () => {
+			written.push(1);
+		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 	await manager.ensurePage(0, 1);
@@ -1598,8 +1688,8 @@ test('翻译进行中点「刷新本页」: 必须真的重翻, 而不是两头�
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 
-	const first = manager.ensurePage(0, 10).catch(() => { /* 会被取消 */ });
-	for (let i = 0; i < 100 && calls === 0; i++) { await new Promise(r => setTimeout(r, 0)); }
+	const first = manager.ensurePage(0, 10).catch(() => {/* 会被取消 */});
+	for (let i = 0; i < 100 && calls === 0; i++) await new Promise(r => setTimeout(r, 0));
 	assert.equal(calls, 1, '第一次翻译应已在飞行中');
 
 	await manager.retranslatePage(0, 'normal');
@@ -1620,11 +1710,15 @@ test('止损: 并发页面同一段只算一轮;此后的新运行才叠加;rese
 	const DOOMED = 'This doomed paragraph never translates properly at all.';
 	const seenPages = new Set<number>();
 	let releaseBarrier!: () => void;
-	const barrier = new Promise<void>(r => { releaseBarrier = r; });
+	const barrier = new Promise<void>(r => {
+		releaseBarrier = r;
+	});
 	const { deps } = makeDeps({
 		pageCount: () => 10,
 		// 每页一好一坏: 全部失败会直接进 error 分支,不会走 keep-origin 记账。
-		extractPage: async (p) => [
+		extractPage: async (
+			p
+		) => [
 			{ id: `page-${p}-good`, pageIndex: p, order: 0, type: 'paragraph' as const, sourceText: 'A perfectly fine paragraph with words.' },
 			{ id: `page-${p}-block-0`, pageIndex: p, order: 1, type: 'paragraph' as const, sourceText: DOOMED }
 		],
@@ -1640,8 +1734,7 @@ test('止损: 并发页面同一段只算一轮;此后的新运行才叠加;rese
 			}
 			return {
 				// 引擎永远丢弃 DOOMED 的 id,好段照常翻。
-				translations: req.blocks.filter(b => !b.id.endsWith('block-0'))
-					.map(b => ({ id: b.id, translatedText: '好段落的中文译文内容。' }))
+				translations: req.blocks.filter(b => !b.id.endsWith('block-0')).map(b => ({ id: b.id, translatedText: '好段落的中文译文内容。' }))
 			};
 		}
 	});
@@ -1674,7 +1767,9 @@ test('止损: 并发页面同一段只算一轮;此后的新运行才叠加;rese
 test('孤儿 state 的迟到错误不得推给 UI (身份校验闸)', async () => {
 	const { PaperMirrorError } = await import('../../src/types/models');
 	let releaseExtract!: () => void;
-	const gate = new Promise<void>(r => { releaseExtract = r; });
+	const gate = new Promise<void>(r => {
+		releaseExtract = r;
+	});
 	const states: PageTranslationState[] = [];
 	const { deps } = makeDeps({
 		extractPage: async () => {
@@ -1690,8 +1785,10 @@ test('孤儿 state 的迟到错误不得推给 UI (身份校验闸)', async () =
 	(manager as any).pages.set(0, fresh);
 	releaseExtract();
 	await running;
-	assert.ok(!states.some(s => s.pageIndex === 0 && (s.status === 'no-text-layer' || s.status === 'error')),
-		'旧任务迟到的失败不得把错误胶囊推给正在正常运行的新页面');
+	assert.ok(
+		!states.some(s => s.pageIndex === 0 && (s.status === 'no-text-layer' || s.status === 'error')),
+		'旧任务迟到的失败不得把错误胶囊推给正在正常运行的新页面'
+	);
 	assert.equal((manager as any).pages.get(0), fresh, '新状态不受影响');
 	manager.dispose();
 });
@@ -1703,16 +1800,19 @@ test('全段落缓存分支: keepOrigin 非空时不写页面缓存(否则跳过
 	const pageCacheWrites: number[] = [];
 	const { deps } = makeDeps({
 		pageCount: () => 10,
-		extractPage: async (p) => [
+		extractPage: async (
+			p
+		) => [
 			{ id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph' as const, sourceText: GOOD },
 			{ id: `page-${p}-block-1`, pageIndex: p, order: 1, type: 'paragraph' as const, sourceText: DOOMED }
 		],
 		translateRequest: async (req) => ({
 			// DOOMED 的 id 永远被丢弃,GOOD 照常翻 (全失败会走 error 分支)。
-			translations: req.blocks.filter(b => !b.text.includes('doomed'))
-				.map(b => ({ id: b.id, translatedText: '正常段落的中文译文内容。' }))
+			translations: req.blocks.filter(b => !b.text.includes('doomed')).map(b => ({ id: b.id, translatedText: '正常段落的中文译文内容。' }))
 		}),
-		writeCache: async (pageIndex) => { pageCacheWrites.push(pageIndex); },
+		writeCache: async (pageIndex) => {
+			pageCacheWrites.push(pageIndex);
+		},
 		readSegments: async (_p, hashes) => {
 			// 段落缓存命中 GOOD,不命中 DOOMED。
 			const doomedHash = segmentHash(DOOMED, 'en', 'zh-CN');
@@ -1739,11 +1839,18 @@ test('全段落缓存分支: keepOrigin 非空时不写页面缓存(否则跳过
 
 test('压缩请求飞行期间页面被刷新接管 → 旧 compress 结果不再写缓存', async () => {
 	let releaseCompress!: () => void;
-	const gate = new Promise<void>(r => { releaseCompress = r; });
+	const gate = new Promise<void>(r => {
+		releaseCompress = r;
+	});
 	const pageCacheWrites: number[] = [];
 	const { deps } = makeDeps({
-		extractPage: async (p) => [{
-			id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph' as const,
+		extractPage: async (
+			p
+		) => [{
+			id: `page-${p}-block-0`,
+			pageIndex: p,
+			order: 0,
+			type: 'paragraph' as const,
 			sourceText: 'A paragraph long enough to be compressed properly here.'
 		}],
 		translateRequest: async (req) => {
@@ -1753,7 +1860,9 @@ test('压缩请求飞行期间页面被刷新接管 → 旧 compress 结果不�
 			}
 			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: '这是一个比较长的初始译文内容。' })) };
 		},
-		writeCache: async (pageIndex) => { pageCacheWrites.push(pageIndex); }
+		writeCache: async (pageIndex) => {
+			pageCacheWrites.push(pageIndex);
+		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 	await manager.ensurePage(0, 10);
@@ -1778,10 +1887,14 @@ test('resetAllAndWait 返回时,被取消任务的 persistPartial 已经落盘�
 	const { deps } = makeDeps({
 		// 两个超长段各占一个 chunk: chunk 1 完整完成 (results 已收录),
 		// chunk 2 悬停到被 abort —— persistPartial 应把 chunk 1 落盘。
-		extractPage: async (p) => [0, 1].map(i => ({
-			id: `page-${p}-block-${i}`, pageIndex: p, order: i, type: 'paragraph' as const,
-			sourceText: `Paragraph ${i}. ` + 'Plenty of English words here. '.repeat(300)
-		})),
+		extractPage: async (p) =>
+			[0, 1].map(i => ({
+				id: `page-${p}-block-${i}`,
+				pageIndex: p,
+				order: i,
+				type: 'paragraph' as const,
+				sourceText: `Paragraph ${i}. ` + 'Plenty of English words here. '.repeat(300)
+			})),
 		translateRequest: async (req, signal) => {
 			if (req.blocks.some(b => b.id === 'page-0-block-1')) {
 				sawSalvageHang = true; // 第二个 chunk 悬停直到 abort
@@ -1801,9 +1914,8 @@ test('resetAllAndWait 返回时,被取消任务的 persistPartial 已经落盘�
 	await new Promise(r => setTimeout(r, 30));
 	assert.equal(sawSalvageHang, true, '场景成立: 救回请求确实在飞');
 	await manager.resetAllAndWait();
-	assert.equal(segWriteDone, true,
-		'resetAllAndWait 返回即意味着没有写还悬在队列里 —— 否则「刷新全部」的清盘会与它竞态,被丢弃的译文复活');
-	await running.catch(() => { /* cancelled */ });
+	assert.equal(segWriteDone, true, 'resetAllAndWait 返回即意味着没有写还悬在队列里 —— 否则「刷新全部」的清盘会与它竞态,被丢弃的译文复活');
+	await running.catch(() => {/* cancelled */});
 	manager.dispose();
 });
 
@@ -1814,16 +1926,12 @@ test("retranslatePage('rotate') 绕过段落库真正重译;'normal' 仍复用�
 	let translateCalls = 0;
 	const TEXT = 'A paragraph with plenty of English words to translate here.';
 	const { deps } = makeDeps({
-		extractPage: async (p) => [{
-			id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph' as const,
-			sourceText: TEXT
-		}],
+		extractPage: async (p) => [{ id: `page-${p}-block-0`, pageIndex: p, order: 0, type: 'paragraph' as const, sourceText: TEXT }],
 		translateRequest: async (req) => {
 			translateCalls++;
 			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: '新引擎的完整中文译文内容。' })) };
 		},
-		readSegments: async (_p, hashes) =>
-			new Map(hashes.map(h => [h, '旧引擎存进段落库的译文。'])),
+		readSegments: async (_p, hashes) => new Map(hashes.map(h => [h, '旧引擎存进段落库的译文。'])),
 		writeSegments: async () => {}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
@@ -1851,7 +1959,9 @@ test("retranslatePage('rotate') 绕过段落库真正重译;'normal' 仍复用�
 test('同页同文块只翻译一次,其余镜像共享译文', async () => {
 	const requested: string[][] = [];
 	const { deps } = makeDeps({
-		extractPage: async (pageIndex) => [
+		extractPage: async (
+			pageIndex
+		) => [
 			{ id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph' as const, sourceText: 'Repeated boilerplate sentence here.' },
 			{ id: `page-${pageIndex}-block-1`, pageIndex, order: 1, type: 'paragraph' as const, sourceText: 'A different body paragraph entirely.' },
 			{ id: `page-${pageIndex}-block-2`, pageIndex, order: 2, type: 'paragraph' as const, sourceText: 'Repeated boilerplate sentence here.' }
@@ -1884,7 +1994,9 @@ test('被导航取消、仍在解绕的页任务不再挡回重新排期 (2.5.8)
 			translateCalls++;
 			if (translateCalls === 1) {
 				// 第一次请求挂住,模拟"停在闸上/在飞"的那一刻
-				await new Promise<void>(r => { releaseFirst = r; });
+				await new Promise<void>(r => {
+					releaseFirst = r;
+				});
 				throw new Error('aborted in flight');
 			}
 			void signal;
@@ -1901,7 +2013,7 @@ test('被导航取消、仍在解绕的页任务不再挡回重新排期 (2.5.8)
 	const second = manager.ensurePage(3, 10, { foreground: true });
 	await new Promise(r => setTimeout(r, 5));
 	releaseFirst();
-	await first.catch(() => { /* 预期被取消 */ });
+	await first.catch(() => {/* 预期被取消 */});
 	await second;
 
 	const state = manager.getPageState(3);
@@ -1920,7 +2032,9 @@ test('段落写盘不再占着调度槽,但 resetAllAndWait 仍等得到 (2.5.9)
 	const { deps } = makeDeps({
 		writeSegments: async () => {
 			writeStarted = true;
-			await new Promise<void>(r => { releaseWrite = r; });
+			await new Promise<void>(r => {
+				releaseWrite = r;
+			});
 			writeFinished = true;
 		}
 	});
@@ -1933,7 +2047,9 @@ test('段落写盘不再占着调度槽,但 resetAllAndWait 仍等得到 (2.5.9)
 
 	// 清盘前必须收口: resetAllAndWait 要等到这笔写真正落地。
 	let resetDone = false;
-	const reset = manager.resetAllAndWait().then(() => { resetDone = true; });
+	const reset = manager.resetAllAndWait().then(() => {
+		resetDone = true;
+	});
 	await new Promise(r => setTimeout(r, 10));
 	assert.equal(resetDone, false, '写还没落地,清盘不能先跑');
 	releaseWrite();
@@ -1945,7 +2061,9 @@ test('段落写盘不再占着调度槽,但 resetAllAndWait 仍等得到 (2.5.9)
 
 test('写盘失败不影响翻译结果 (2.5.9)', async () => {
 	const { deps } = makeDeps({
-		writeSegments: async () => { throw new Error('disk full'); }
+		writeSegments: async () => {
+			throw new Error('disk full');
+		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 	await manager.ensurePage(0, 10);
@@ -1967,7 +2085,8 @@ test('hasEnglishResidue: 中性 token 不打断连跑 (2.5.12, wu2026-p4 夹生�
 test('占位符降级重试: 掩码链失败后不掩码重发并接受 (2.5.12)', async () => {
 	// 源文本带引用占位符;JSON 链与掩码 plain 均返回「丢了占位符但翻译合格」的
 	// 译文 → reg.ok 永远失败;降级不掩码重发后接受。
-	const SRC = 'Early detection and removal of precancerous polyps constitute the cornerstone of effective prevention efforts [4]. This long paragraph keeps failing the placeholder audit each round.';
+	const SRC =
+		'Early detection and removal of precancerous polyps constitute the cornerstone of effective prevention efforts [4]. This long paragraph keeps failing the placeholder audit each round.';
 	let bareSeen = 0;
 	const blocks: SourceBlock[] = [
 		{ id: 'good', pageIndex: 0, order: 0, type: 'paragraph', sourceText: 'This neighbouring paragraph translates fine on the first attempt.' },
@@ -1979,7 +2098,12 @@ test('占位符降级重试: 掩码链失败后不掩码重发并接受 (2.5.12)
 			if (req.plain && req.blocks.some(b => b.id === 'phfail' && !/⟦PM\d+⟧/.test(b.text))) {
 				// 不掩码降级重试: 原文直达,返回合格中文(引用原样保留)。
 				bareSeen++;
-				return { translations: [{ id: 'phfail', translatedText: '早期发现并切除癌前息肉是有效预防工作的基石 [4]。这段长文此前每一轮都死在占位符清单校验上。' }] };
+				return {
+					translations: [{
+						id: 'phfail',
+						translatedText: '早期发现并切除癌前息肉是有效预防工作的基石 [4]。这段长文此前每一轮都死在占位符清单校验上。'
+					}]
+				};
 			}
 			// 掩码请求: phfail 返回「合格中文但丢占位符」→ looksTranslated 过、
 			// reg.ok 挂;邻居块正常成功,页面不因空结果整体报错。
@@ -2007,18 +2131,23 @@ test('占位符降级重试: 掩码链失败后不掩码重发并接受 (2.5.12)
 test('单元格批不再收到正文段尾作 previousContext;正文批之间照旧 (2.7.1)', async () => {
 	const requests: TranslationRequest[] = [];
 	const prose = (i: number, len: number): SourceBlock => ({
-		id: `page-0-p-${i}`, pageIndex: 0, order: i, type: 'paragraph',
+		id: `page-0-p-${i}`,
+		pageIndex: 0,
+		order: i,
+		type: 'paragraph',
 		sourceText: `Body paragraph ${i} ` + 'word '.repeat(len)
 	});
 	const cell = (i: number): SourceBlock => ({
-		id: `page-0-c-${i}`, pageIndex: 0, order: 100 + i, type: 'paragraph',
-		sourceText: `Cell value ${i}`, tableRow: Math.floor(i / 2), tableCol: i % 2
+		id: `page-0-c-${i}`,
+		pageIndex: 0,
+		order: 100 + i,
+		type: 'paragraph',
+		sourceText: `Cell value ${i}`,
+		tableRow: Math.floor(i / 2),
+		tableCol: i % 2
 	});
 	// 正文超过一批的字符预算 → ≥2 个正文批;单元格另成一批。
-	const blocks = [
-		...Array.from({ length: 6 }, (_, i) => prose(i, 400)),
-		...Array.from({ length: 6 }, (_, i) => cell(i))
-	];
+	const blocks = [...Array.from({ length: 6 }, (_, i) => prose(i, 400)), ...Array.from({ length: 6 }, (_, i) => cell(i))];
 	const { deps } = makeDeps({
 		extractPage: async () => blocks,
 		translateRequest: async (request: TranslationRequest): Promise<TranslationResponse> => {
@@ -2046,7 +2175,9 @@ test('限流退避可取消: Retry-After 120s 期间 resetAllAndWait 立即完�
 	const { PaperMirrorError } = await import('../../src/types/models');
 	let calls = 0;
 	let backoffStarted: (() => void) | null = null;
-	const backoffSignal = new Promise<void>(r => { backoffStarted = r; });
+	const backoffSignal = new Promise<void>(r => {
+		backoffStarted = r;
+	});
 	let pendingDelay: Promise<void> | null = null;
 	const { deps } = makeDeps({
 		translateRequest: async (req) => {
@@ -2057,17 +2188,27 @@ test('限流退避可取消: Retry-After 120s 期间 resetAllAndWait 立即完�
 			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })) };
 		}
 	});
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, {
-		prefetch: false,
-		// 假时钟: 退避永远不自行结束 —— 只有取消能让它落地。
-		delayFn: () => { pendingDelay = new Promise<void>(() => {}); backoffStarted?.(); return pendingDelay; }
-	});
+	const manager = new TranslationManager(
+		deps,
+		{ onPageUpdate: () => {} },
+		{
+			prefetch: false,
+			// 假时钟: 退避永远不自行结束 —— 只有取消能让它落地。
+			delayFn: () => {
+				pendingDelay = new Promise<void>(() => {});
+				backoffStarted?.();
+				return pendingDelay;
+			}
+		}
+	);
 	const run = manager.ensurePage(0, 10).catch(() => {});
 	try {
 		await backoffSignal; // 已进入退避
 		const t0 = Date.now();
 		let settled = false;
-		const reset = manager.resetAllAndWait().then(() => { settled = true; });
+		const reset = manager.resetAllAndWait().then(() => {
+			settled = true;
+		});
 		await Promise.race([reset, new Promise(r => setTimeout(r, 500))]);
 		assert.equal(settled, true, `重置必须在退避内完成 (耗时 ${Date.now() - t0}ms), 而不是等 Retry-After`);
 		// 退避不可取消的旧实现会让 run 永远悬着 —— 这里同样限时, 让突变体红而不是挂住。
@@ -2092,10 +2233,17 @@ test('未取消的限流退避仍完整等待 delayFn (反例: 正常等待不�
 			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })) };
 		}
 	});
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, {
-		prefetch: false,
-		delayFn: async (ms) => { delayed += ms; await new Promise(r => setTimeout(r, 5)); }
-	});
+	const manager = new TranslationManager(
+		deps,
+		{ onPageUpdate: () => {} },
+		{
+			prefetch: false,
+			delayFn: async (ms) => {
+				delayed += ms;
+				await new Promise(r => setTimeout(r, 5));
+			}
+		}
+	);
 	await manager.ensurePage(0, 10);
 	assert.equal(manager.getPageState(0)!.status, 'done');
 	assert.ok(delayed >= 1500, `429 退避至少 1.5s 的计时必须交给 delayFn (记到 ${delayed}ms)`);
@@ -2112,7 +2260,10 @@ test('诊断分开记 requests(批次) 与 attempts(尝试): 两次失败一次�
 			if (calls <= 2) {
 				throw new PaperMirrorError('NETWORK', 'flaky', { retryable: true });
 			}
-			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })), usage: { inputTokens: 100, outputTokens: 40, cachedInputTokens: 0 } };
+			return {
+				translations: req.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })),
+				usage: { inputTokens: 100, outputTokens: 40, cachedInputTokens: 0 }
+			};
 		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
@@ -2139,10 +2290,7 @@ test('单段重译经过计量入口: 重译后 token 用量增长 (审核 P2)',
 		extractPage: async () => blocks,
 		readCache: async () => null,
 		translateRequest: async (req) => ({
-			translations: req.blocks.map(b => ({
-				id: b.id,
-				translatedText: b.id === 'seg' && mode === 'echo' ? b.text : '服务商给出了完整的中文译文段落。'
-			})),
+			translations: req.blocks.map(b => ({ id: b.id, translatedText: b.id === 'seg' && mode === 'echo' ? b.text : '服务商给出了完整的中文译文段落。' })),
 			usage: { inputTokens: 50, outputTokens: 20, cachedInputTokens: 0 }
 		})
 	});
@@ -2178,7 +2326,7 @@ test('429 反馈同时收窄请求闸的真实 HTTP 上限, 带 Retry-After 时�
 	assert.equal(gate.caps.get('openai'), 4, '起点是 initial 不是 max');
 	const run = manager.ensurePage(0, 10).catch(() => {});
 	// 等到第一次 429 已反馈
-	for (let i = 0; i < 50 && calls < 1; i++) { await new Promise(r => setTimeout(r, 5)); }
+	for (let i = 0; i < 50 && calls < 1; i++) await new Promise(r => setTimeout(r, 5));
 	await new Promise(r => setTimeout(r, 10));
 	assert.equal((manager as any).requestGate.caps.get('openai'), 2, '429 后闸上限跟着 laneCap 减半 (4→2)');
 	assert.equal(gate.coolingDown('openai'), true, 'Retry-After 60s → lane 冷却');
@@ -2200,7 +2348,10 @@ test('计量经回调: 适配器自愈重试计入 attempts, 校验失败的响�
 			if (calls === 1) {
 				throw new PaperMirrorError('BAD_RESPONSE', 'malformed', { retryable: true });
 			}
-			return { translations: req.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })), usage: { inputTokens: 100, outputTokens: 10, cachedInputTokens: 0 } };
+			return {
+				translations: req.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })),
+				usage: { inputTokens: 100, outputTokens: 10, cachedInputTokens: 0 }
+			};
 		}
 	});
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
@@ -2251,14 +2402,24 @@ test('尝试去向明细 (2.7.9): 自愈按参数枚举计,失败请求按错误
 	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 	await manager.ensurePage(0, 10);
 	await manager.ensurePage(1, 10).catch(() => {});
-	const usage = (manager.exportDiagnostics() as {
-		usage: { httpAttempts: number; usageReports: number; usageMissing: number; paramHeals?: Record<string, number>; attemptErrors?: Record<string, number> };
-	}).usage;
+	const usage =
+		(manager.exportDiagnostics() as {
+			usage: {
+				httpAttempts: number;
+				usageReports: number;
+				usageMissing: number;
+				paramHeals?: Record<string, number>;
+				attemptErrors?: Record<string, number>;
+			};
+		}).usage;
 	assert.deepEqual(usage.paramHeals, { reasoning_effort: 1, temperature: 1 }, '按参数枚举分开计');
 	assert.deepEqual(usage.attemptErrors, { TIMEOUT: calls - 1 }, '每一次白发的尝试都按错误码计一次');
 	const sum = (o?: Record<string, number>): number => Object.values(o ?? {}).reduce((a, b) => a + b, 0);
-	assert.equal(usage.usageReports + usage.usageMissing + sum(usage.paramHeals) + sum(usage.attemptErrors),
-		usage.httpAttempts, 'httpAttempts = 响应 + 自愈 + 白发的尝试 —— 尝试数不再有说不清的去向');
+	assert.equal(
+		usage.usageReports + usage.usageMissing + sum(usage.paramHeals) + sum(usage.attemptErrors),
+		usage.httpAttempts,
+		'httpAttempts = 响应 + 自愈 + 白发的尝试 —— 尝试数不再有说不清的去向'
+	);
 	manager.dispose();
 });
 
@@ -2310,17 +2471,13 @@ test('译文修订号: 内容变了才 +1,重复通知不前进 (2.8.2 第三批
 	const seen: { status: string; revision: number; count: number }[] = [];
 	const { deps } = makeDeps({
 		extractPage: async () => makeBlocks(0, 3),
-		translateRequest: async (req) => ({
-			translations: req.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' }))
-		})
+		translateRequest: async (req) => ({ translations: req.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })) })
 	});
-	const manager = new TranslationManager(deps, {
-		onPageUpdate: state => seen.push({
-			status: state.status,
-			revision: state.translationRevision ?? -1,
-			count: state.translations.size
-		})
-	}, { prefetch: false, delayFn: () => Promise.resolve() });
+	const manager = new TranslationManager(
+		deps,
+		{ onPageUpdate: state => seen.push({ status: state.status, revision: state.translationRevision ?? -1, count: state.translations.size }) },
+		{ prefetch: false, delayFn: () => Promise.resolve() }
+	);
 	await manager.ensurePage(0, 10);
 
 	assert.ok(seen.length >= 2, '至少有"开始翻"与"翻完"两次通知');
@@ -2329,14 +2486,12 @@ test('译文修订号: 内容变了才 +1,重复通知不前进 (2.8.2 第三批
 	const done = seen.at(-1)!;
 	assert.equal(done.status, 'done');
 	assert.equal(done.count, 3, '三块都译好了');
-	assert.ok(done.revision > first.revision,
-		`译文到手后修订号必须前进 (${first.revision} → ${done.revision})`);
+	assert.ok(done.revision > first.revision, `译文到手后修订号必须前进 (${first.revision} → ${done.revision})`);
 	// 修订号只增不减,且不会在同一份内容上跳号。
 	for (let i = 1; i < seen.length; i++) {
 		assert.ok(seen[i]!.revision >= seen[i - 1]!.revision, '修订号只增不减');
 		if (seen[i]!.count === seen[i - 1]!.count && seen[i]!.count === 3) {
-			assert.equal(seen[i]!.revision, seen[i - 1]!.revision,
-				'同一份译文被重复通知时修订号不动 —— 否则页视图会白重建一次');
+			assert.equal(seen[i]!.revision, seen[i - 1]!.revision, '同一份译文被重复通知时修订号不动 —— 否则页视图会白重建一次');
 		}
 	}
 	manager.dispose();
@@ -2346,14 +2501,14 @@ test('译文修订号: 原地重译(块数不变、内容变了)也要前进 (2.
 	let text = '第一版的中文译文段落内容。';
 	const { deps } = makeDeps({
 		extractPage: async () => makeBlocks(0, 2),
-		translateRequest: async (req) => ({
-			translations: req.blocks.map(b => ({ id: b.id, translatedText: text }))
-		})
+		translateRequest: async (req) => ({ translations: req.blocks.map(b => ({ id: b.id, translatedText: text })) })
 	});
 	const revisions: number[] = [];
-	const manager = new TranslationManager(deps, {
-		onPageUpdate: state => revisions.push(state.translationRevision ?? -1)
-	}, { prefetch: false, delayFn: () => Promise.resolve() });
+	const manager = new TranslationManager(
+		deps,
+		{ onPageUpdate: state => revisions.push(state.translationRevision ?? -1) },
+		{ prefetch: false, delayFn: () => Promise.resolve() }
+	);
 	await manager.ensurePage(0, 10);
 	const afterFirst = revisions.at(-1)!;
 	const size = manager.getPageState(0)!.translations.size;
@@ -2363,8 +2518,7 @@ test('译文修订号: 原地重译(块数不变、内容变了)也要前进 (2.
 	await manager.retranslateBlock(0, 'page-0-block-0');
 	const state = manager.getPageState(0)!;
 	assert.equal(state.translations.size, size, '块数没变');
-	assert.ok((state.translationRevision ?? 0) > afterFirst,
-		'内容变了,修订号必须前进 —— 这正是不用块数当判据的原因');
+	assert.ok((state.translationRevision ?? 0) > afterFirst, '内容变了,修订号必须前进 —— 这正是不用块数当判据的原因');
 	manager.dispose();
 });
 
@@ -2374,13 +2528,18 @@ test('连续读 100 页: 完整页状态受控,回到旧页零新增 API 请求 
 	let extractions = 0;
 	const inUse = new Set<number>();
 	const deps: TranslationDeps = {
-		extractPage: async (pageIndex) => { extractions++; return makeBlocks(pageIndex, 4); },
+		extractPage: async (pageIndex) => {
+			extractions++;
+			return makeBlocks(pageIndex, 4);
+		},
 		translateRequest: async (request) => {
 			apiCalls++;
 			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })) };
 		},
 		readCache: async (pageIndex) => cache.get(pageIndex) ?? null,
-		writeCache: async (pageIndex, _blocks, translations) => { cache.set(pageIndex, translations); },
+		writeCache: async (pageIndex, _blocks, translations) => {
+			cache.set(pageIndex, translations);
+		},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
 		getDocumentTitle: () => 'Long Doc',
 		getGlossary: () => [],
@@ -2388,11 +2547,10 @@ test('连续读 100 页: 完整页状态受控,回到旧页零新增 API 请求 
 		pageCount: () => 100,
 		isPageInUse: (pageIndex) => inUse.has(pageIndex)
 	};
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} },
-		{ prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 20 });
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 20 });
 
-	const holding = (): number[] => Array.from({ length: 100 }, (_, i) => i)
-		.filter(i => {
+	const holding = (): number[] =>
+		Array.from({ length: 100 }, (_, i) => i).filter(i => {
 			const s = manager.getPageState(i);
 			return !!s && s.evicted !== true;
 		});
@@ -2406,8 +2564,7 @@ test('连续读 100 页: 完整页状态受控,回到旧页零新增 API 请求 
 	}
 	const apiAfterFirstPass = apiCalls;
 	assert.equal(apiAfterFirstPass, 100, '第一趟每页各一次请求');
-	assert.ok(holding().length <= 20,
-		`持有完整内容的页必须受控,实际 ${holding().length} 页 —— 关掉淘汰这里就是 100`);
+	assert.ok(holding().length <= 20, `持有完整内容的页必须受控,实际 ${holding().length} 页 —— 关掉淘汰这里就是 100`);
 	assert.equal(manager.getPageState(0)?.status, 'done', '轻量状态还在,诊断不会少掉这几页');
 	assert.equal(manager.getPageState(0)?.evicted, true, '第 0 页早已被卸');
 	assert.equal(manager.getPageState(0)?.translations.size, 0);
@@ -2436,12 +2593,15 @@ test('正在用的页与没落盘的页不会被卸 (2.8.3 第四批)', async ()
 	const deps: TranslationDeps = {
 		extractPage: async (pageIndex) => makeBlocks(pageIndex, 2),
 		translateRequest: async (request) => ({
-			translations: request.blocks
-				.filter(b => !(b.id.startsWith('page-7-') && b.id.endsWith('-1')))
-				.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' }))
+			translations: request.blocks.filter(b => !(b.id.startsWith('page-7-') && b.id.endsWith('-1'))).map(b => ({
+				id: b.id,
+				translatedText: '这是完整的中文译文段落内容。'
+			}))
 		}),
 		readCache: async (pageIndex) => cache.get(pageIndex) ?? null,
-		writeCache: async (pageIndex, _blocks, translations) => { cache.set(pageIndex, translations); },
+		writeCache: async (pageIndex, _blocks, translations) => {
+			cache.set(pageIndex, translations);
+		},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
 		getDocumentTitle: () => 'Doc',
 		getGlossary: () => [],
@@ -2449,8 +2609,7 @@ test('正在用的页与没落盘的页不会被卸 (2.8.3 第四批)', async ()
 		pageCount: () => 40,
 		isPageInUse: (pageIndex) => inUse.has(pageIndex)
 	};
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} },
-		{ prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 5 });
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 5 });
 	for (let page = 0; page < 40; page++) {
 		await manager.ensurePage(page, 10);
 		manager.setCurrentPage(page);
@@ -2467,11 +2626,11 @@ test('LRU 看的是"最近用到"而不是页码: 回访过的旧页留下,没�
 	const cache = new Map<number, { id: string; translatedText: string }[]>();
 	const deps: TranslationDeps = {
 		extractPage: async (pageIndex) => makeBlocks(pageIndex, 2),
-		translateRequest: async (request) => ({
-			translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' }))
-		}),
+		translateRequest: async (request) => ({ translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })) }),
 		readCache: async (pageIndex) => cache.get(pageIndex) ?? null,
-		writeCache: async (pageIndex, _blocks, translations) => { cache.set(pageIndex, translations); },
+		writeCache: async (pageIndex, _blocks, translations) => {
+			cache.set(pageIndex, translations);
+		},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
 		getDocumentTitle: () => 'Doc',
 		getGlossary: () => [],
@@ -2479,8 +2638,7 @@ test('LRU 看的是"最近用到"而不是页码: 回访过的旧页留下,没�
 		pageCount: () => 60,
 		isPageInUse: () => false
 	};
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} },
-		{ prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 10 });
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 10 });
 	const settle = async (page: number): Promise<void> => {
 		for (let tick = 0; tick < 50 && manager.getPageState(page)?.status !== 'done'; tick++) {
 			await new Promise(resolve => setTimeout(resolve, 0));
@@ -2504,8 +2662,7 @@ test('LRU 看的是"最近用到"而不是页码: 回访过的旧页留下,没�
 		await manager.ensurePage(page, 10);
 		manager.setCurrentPage(page);
 	}
-	assert.equal(manager.getPageState(5)?.evicted, undefined,
-		'刚回访过的旧页必须留下 —— 只按页码排序会把它当成"最冷"的先卸掉');
+	assert.equal(manager.getPageState(5)?.evicted, undefined, '刚回访过的旧页必须留下 —— 只按页码排序会把它当成"最冷"的先卸掉');
 	assert.equal(manager.getPageState(6)?.evicted, true, '没人回访的邻页照卸');
 	assert.equal(manager.getPageState(32)?.evicted, true, '比它更久没用到的页先卸');
 	manager.dispose();
@@ -2517,11 +2674,11 @@ test('从页面缓存复原的页仍然可以再被卸 (2.8.3 第四批)', async
 	const cache = new Map<number, { id: string; translatedText: string }[]>();
 	const deps: TranslationDeps = {
 		extractPage: async (pageIndex) => makeBlocks(pageIndex, 2),
-		translateRequest: async (request) => ({
-			translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' }))
-		}),
+		translateRequest: async (request) => ({ translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })) }),
 		readCache: async (pageIndex) => cache.get(pageIndex) ?? null,
-		writeCache: async (pageIndex, _blocks, translations) => { cache.set(pageIndex, translations); },
+		writeCache: async (pageIndex, _blocks, translations) => {
+			cache.set(pageIndex, translations);
+		},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
 		getDocumentTitle: () => 'Doc',
 		getGlossary: () => [],
@@ -2529,8 +2686,7 @@ test('从页面缓存复原的页仍然可以再被卸 (2.8.3 第四批)', async
 		pageCount: () => 60,
 		isPageInUse: () => false
 	};
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} },
-		{ prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 6 });
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 6 });
 	for (let page = 0; page <= 20; page++) {
 		await manager.ensurePage(page, 10);
 		manager.setCurrentPage(page);
@@ -2542,8 +2698,7 @@ test('从页面缓存复原的页仍然可以再被卸 (2.8.3 第四批)', async
 	}
 	assert.equal(manager.getPageState(0)?.evicted, undefined, '复原了');
 	assert.equal(manager.getPageState(0)?.status, 'done');
-	assert.equal(manager.getPageState(0)?.cached, true,
-		'缓存命中的页当然还在缓存里 —— 必须仍可被卸,否则上限被架空');
+	assert.equal(manager.getPageState(0)?.cached, true, '缓存命中的页当然还在缓存里 —— 必须仍可被卸,否则上限被架空');
 
 	// 再往后读,它应该能像任何冷页一样被卸掉。
 	for (let page = 21; page <= 40; page++) {
@@ -2551,15 +2706,19 @@ test('从页面缓存复原的页仍然可以再被卸 (2.8.3 第四批)', async
 		manager.setCurrentPage(page);
 	}
 	assert.equal(manager.getPageState(0)?.evicted, true, '复原过的页仍然可以再被卸');
-	const holding = Array.from({ length: 60 }, (_, i) => i)
-		.filter(i => { const st = manager.getPageState(i); return !!st && st.evicted !== true; });
+	const holding = Array.from({ length: 60 }, (_, i) => i).filter(i => {
+		const st = manager.getPageState(i);
+		return !!st && st.evicted !== true;
+	});
 	assert.ok(holding.length <= 6, `持有量仍受上限约束,实际 ${holding.length}`);
 	manager.dispose();
 });
 
 test('时序三段: 排队 / 抽取 / 首字各自成立,首字早于整页译完 (2.8.4 第五批)', async () => {
 	let releaseFirstChunk: (() => void) | null = null;
-	const gate = new Promise<void>(resolve => { releaseFirstChunk = resolve; });
+	const gate = new Promise<void>(resolve => {
+		releaseFirstChunk = resolve;
+	});
 	const { deps } = makeDeps({
 		extractPage: async (pageIndex) => {
 			await new Promise(resolve => setTimeout(resolve, 12)); // 抽取要花点时间
@@ -2570,8 +2729,7 @@ test('时序三段: 排队 / 抽取 / 首字各自成立,首字早于整页译�
 			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })) };
 		}
 	});
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} },
-		{ prefetch: false, delayFn: () => Promise.resolve() });
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
 	const run = manager.ensurePage(0, 10);
 	await new Promise(resolve => setTimeout(resolve, 40));
 	releaseFirstChunk!();
@@ -2594,10 +2752,8 @@ test('时序三段: 排队 / 抽取 / 首字各自成立,首字早于整页译�
 	const m = timingsOf(manager);
 	assert.ok(m.extractMs >= 10, `抽取耗时应被记下,实际 ${m.extractMs}`);
 	assert.ok(m.queuedMs >= 0, '排队时间应被记下');
-	assert.ok(m.firstTextMs >= 30,
-		`首字时间应含被拦住的那 40ms,实际 ${m.firstTextMs}`);
-	assert.ok(m.firstTextMs <= m.durationMs + m.extractMs + 50,
-		'首字不该晚于整页译完太多 —— 两个数字口径不同,但不能互相矛盾');
+	assert.ok(m.firstTextMs >= 30, `首字时间应含被拦住的那 40ms,实际 ${m.firstTextMs}`);
+	assert.ok(m.firstTextMs <= m.durationMs + m.extractMs + 50, '首字不该晚于整页译完太多 —— 两个数字口径不同,但不能互相矛盾');
 
 	// 首字时刻只记**第一次**。之后任何一次通知(单块重译、补救回填)都不该
 	// 把它往后推 —— 否则这个字段就退化成"最后一次通知的时间",毫无意义。
@@ -2611,11 +2767,11 @@ test('热页面数量随淘汰下降,是"当前持有完整内容"的实数 (2.8
 	const cache = new Map<number, { id: string; translatedText: string }[]>();
 	const deps: TranslationDeps = {
 		extractPage: async (pageIndex) => makeBlocks(pageIndex, 2),
-		translateRequest: async (request) => ({
-			translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' }))
-		}),
+		translateRequest: async (request) => ({ translations: request.blocks.map(b => ({ id: b.id, translatedText: '这是完整的中文译文段落内容。' })) }),
 		readCache: async (pageIndex) => cache.get(pageIndex) ?? null,
-		writeCache: async (pageIndex, _blocks, translations) => { cache.set(pageIndex, translations); },
+		writeCache: async (pageIndex, _blocks, translations) => {
+			cache.set(pageIndex, translations);
+		},
 		getLanguages: () => ({ source: 'en', target: 'zh-CN' }),
 		getDocumentTitle: () => 'Doc',
 		getGlossary: () => [],
@@ -2623,8 +2779,7 @@ test('热页面数量随淘汰下降,是"当前持有完整内容"的实数 (2.8
 		pageCount: () => 40,
 		isPageInUse: () => false
 	};
-	const manager = new TranslationManager(deps, { onPageUpdate: () => {} },
-		{ prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 8 });
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve(), retainLimit: 8 });
 	for (let page = 0; page < 30; page++) {
 		await manager.ensurePage(page, 10);
 		manager.setCurrentPage(page);
@@ -2654,9 +2809,13 @@ test('热页面数量随淘汰下降,是"当前持有完整内容"的实数 (2.8
 test('long prose pages publish a completed batch while another request is pending', async () => {
 	// 每块约 1560 字符 × 8 块 ≈ 12.5k,必然被切成 ≥2 个请求(预算 8000)。
 	const blocks = makeBlocks(0, 8).map(b => ({ ...b, sourceText: ('The study evaluated treatment outcomes in patients. ').repeat(30) }));
-	blocks.forEach((b, i) => { b.sourceText += String(i); });
+	blocks.forEach((b, i) => {
+		b.sourceText += String(i);
+	});
 	let release!: () => void;
-	const pending = new Promise<void>(resolve => { release = resolve; });
+	const pending = new Promise<void>(resolve => {
+		release = resolve;
+	});
 	let started = 0;
 	let published = false;
 	const sizes: number[] = [];
@@ -2672,12 +2831,18 @@ test('long prose pages publish a completed batch while another request is pendin
 			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: 'Traduction française.' })) };
 		}
 	});
-	const manager = new TranslationManager(deps, { onPageUpdate: state => {
-		if (state.status === 'translating' && state.translations.size > 0 && state.translations.size < blocks.length) {
-			published = true;
-			release();
-		}
-	} }, { prefetch: false, delayFn: () => Promise.resolve() });
+	const manager = new TranslationManager(
+		deps,
+		{
+			onPageUpdate: state => {
+				if (state.status === 'translating' && state.translations.size > 0 && state.translations.size < blocks.length) {
+					published = true;
+					release();
+				}
+			}
+		},
+		{ prefetch: false, delayFn: () => Promise.resolve() }
+	);
 	try {
 		await manager.ensurePage(0, 10);
 		assert.ok(started >= 2, `输入必须跨块才谈得上"另一个还在飞",实际只发了 ${started} 个请求`);
@@ -2686,7 +2851,10 @@ test('long prose pages publish a completed batch while another request is pendin
 		}
 		assert.equal(published, true, '已完成的那批必须在整页翻完之前就发出去');
 		assert.equal(manager.getPageState(0)!.translations.size, blocks.length);
-	} finally { release(); manager.dispose(); }
+	} finally {
+		release();
+		manager.dispose();
+	}
 });
 
 // ---- 3.1.3: 署名行与文献尾段原样返回是正当的 (Goenka 2016 p1 / p8) --------------
@@ -2694,8 +2862,15 @@ test('long prose pages publish a completed batch while another request is pendin
 // 4/7 个作者行、参考文献的作者串与期刊尾段被回声规则判成"没译",反复重试后 unrecovered。
 // "人名原样保留"正是提示词要求的;回声规则只该拦自然语言。
 test('3.1.3:署名行原样返回视为合格 —— 人名 + 学位', () => {
-	for (const line of ['Nancy A. Obuchowski, PhD', 'Wadih Karim, RT', 'Mark E. Baker, MD', 'Andrew N. Primak, PhD',
-		'Morsbach F, Bickelhaupt S, Rätzer S,', 'José Ramirez-Giraldo, Jean-Pierre O\'Neil', 'Ludwig van der Berg, MD, PhD']) {
+	for (const line of [
+		'Nancy A. Obuchowski, PhD',
+		'Wadih Karim, RT',
+		'Mark E. Baker, MD',
+		'Andrew N. Primak, PhD',
+		'Morsbach F, Bickelhaupt S, Rätzer S,',
+		"José Ramirez-Giraldo, Jean-Pierre O'Neil",
+		'Ludwig van der Berg, MD, PhD'
+	]) {
 		assert.equal(looksTranslated(line, line, 'zh-CN'), true, line);
 	}
 });
@@ -2710,8 +2885,11 @@ test('3.1.3:参考文献期刊尾段原样返回视为合格', () => {
 	for (const line of ['Radiol 2013;48(1):32–40.', '2013;201(4):W626–W632.', 'Invest Radiol 2013;48(1):32-40', 'Radiology 2015;275(2):E14–E15.']) {
 		assert.equal(looksTranslated(line, line, 'zh-CN'), true, line);
 	}
-	assert.equal(looksTranslated('Reducing image noise in CT 2013;48(1):32–40.', 'Reducing image noise in CT 2013;48(1):32–40.', 'zh-CN'), false,
-		'尾段前面带自然语言就不是尾段');
+	assert.equal(
+		looksTranslated('Reducing image noise in CT 2013;48(1):32–40.', 'Reducing image noise in CT 2013;48(1):32–40.', 'zh-CN'),
+		false,
+		'尾段前面带自然语言就不是尾段'
+	);
 });
 
 // ---- 3.2.0: 参考文献块的回声视为合格 (Mets 2013 p8) -------------------------------
@@ -2723,49 +2901,91 @@ test('reference title fragments must be translated even when marked isReference'
 	assert.equal(looksTranslated('6. Mets OM, Buckens CF, Zanen P, et al.', '6. Mets OM, Buckens CF, Zanen P, et al.', 'zh-CN', { isReference: true }), true);
 });
 
-test('display restoration coalesces archive reads and sends no provider requests',async()=>{
- let reads=0,extracts=0;
- const blocks=makeBlocks(0,2);
- const {deps,calls}=makeDeps({extractPage:async()=>{extracts++;return blocks;},restoreSnapshot:async()=>{reads++;return {pageIndex:0,status:'done',blocks,translations:new Map(blocks.map(b=>[b.id,'完整译文']))};}});
- const manager=new TranslationManager(deps,{onPageUpdate:()=>{}},{prefetch:false});
- const [a,b]=await Promise.all([manager.restoreForDisplay(0),manager.restoreForDisplay(0)]);
- assert.equal((manager.exportDiagnostics() as any).usage.displayRestores,1);
- assert.equal(a,b);assert.equal(reads,1);assert.equal(extracts,0);assert.equal(calls.translate,0);
- await manager.ensurePage(0,10);
- assert.equal(calls.translate,0);assert.equal(extracts,0);
- manager.dispose();
+test('display restoration coalesces archive reads and sends no provider requests', async () => {
+	let reads = 0, extracts = 0;
+	const blocks = makeBlocks(0, 2);
+	const { deps, calls } = makeDeps({
+		extractPage: async () => {
+			extracts++;
+			return blocks;
+		},
+		restoreSnapshot: async () => {
+			reads++;
+			return { pageIndex: 0, status: 'done', blocks, translations: new Map(blocks.map(b => [b.id, '完整译文'])) };
+		}
+	});
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
+	const [a, b] = await Promise.all([manager.restoreForDisplay(0), manager.restoreForDisplay(0)]);
+	assert.equal((manager.exportDiagnostics() as any).usage.displayRestores, 1);
+	assert.equal(a, b);
+	assert.equal(reads, 1);
+	assert.equal(extracts, 0);
+	assert.equal(calls.translate, 0);
+	await manager.ensurePage(0, 10);
+	assert.equal(calls.translate, 0);
+	assert.equal(extracts, 0);
+	manager.dispose();
 });
-test('an archive read started before reset cannot resurrect old-language content',async()=>{
- let resolve!:(state:PageTranslationState)=>void;
- const {deps}=makeDeps({restoreSnapshot:()=>new Promise(r=>{resolve=r;})});
- const manager=new TranslationManager(deps,{onPageUpdate:()=>{}},{prefetch:false});
- const pending=manager.restoreForDisplay(0);manager.resetAll();
- resolve({pageIndex:0,status:'done',blocks:makeBlocks(0,1),translations:new Map([['a','旧译文']])});
- assert.equal(await pending,undefined);assert.equal(manager.getPageState(0),undefined);manager.dispose();
+test('an archive read started before reset cannot resurrect old-language content', async () => {
+	let resolve!: (state: PageTranslationState) => void;
+	const { deps } = makeDeps({
+		restoreSnapshot: () =>
+			new Promise(r => {
+				resolve = r;
+			})
+	});
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
+	const pending = manager.restoreForDisplay(0);
+	manager.resetAll();
+	resolve({ pageIndex: 0, status: 'done', blocks: makeBlocks(0, 1), translations: new Map([['a', '旧译文']]) });
+	assert.equal(await pending, undefined);
+	assert.equal(manager.getPageState(0), undefined);
+	manager.dispose();
 });
 
-test('repeat submission counter records repeated block payloads, not page renders',async()=>{
- const {deps}=makeDeps({translateRequest:async(request,_signal,hooks)=>{
-  hooks?.onAttempt?.();hooks?.onAttempt?.();
-  return {translations:request.blocks.map(b=>({id:b.id,translatedText:'完整译文'}))};
- }});
- const manager=new TranslationManager(deps,{onPageUpdate:()=>{}},{prefetch:false});
- await manager.ensurePage(0,10);
- assert.equal((manager.exportDiagnostics() as any).usage.repeatedBlockSubmissions,2);
- await manager.restoreForDisplay(0);
- assert.equal((manager.exportDiagnostics() as any).usage.repeatedBlockSubmissions,2);
- manager.dispose();
+test('repeat submission counter records repeated block payloads, not page renders', async () => {
+	const { deps } = makeDeps({
+		translateRequest: async (request, _signal, hooks) => {
+			hooks?.onAttempt?.();
+			hooks?.onAttempt?.();
+			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: '完整译文' })) };
+		}
+	});
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false });
+	await manager.ensurePage(0, 10);
+	assert.equal((manager.exportDiagnostics() as any).usage.repeatedBlockSubmissions, 2);
+	await manager.restoreForDisplay(0);
+	assert.equal((manager.exportDiagnostics() as any).usage.repeatedBlockSubmissions, 2);
+	manager.dispose();
 });
 
-test('wrong reference identity is rejected from both page and segment caches and repaired locally', async()=>{
- const block:SourceBlock={id:'ref-8',pageIndex:0,order:0,type:'list',sourceText:'8. Katsuragawa M, Fujiwara H, et al. Histologic studies in coronary arteries.'};
- const bad='10. Opolski MP, Achenbach S. 用于CTO血运重建的CT血管造影：';
- const good='8. Katsuragawa M, Fujiwara H, 等。冠状动脉组织学研究。';
- let requests=0;
- const {deps}=makeDeps({extractPage:async()=>[block],readCache:async()=>[{id:block.id,translatedText:bad}],
- readSegments:async(_page,hashes)=>new Map(hashes.map(h=>[h,bad])),
- translateRequest:async request=>{requests++;return {translations:request.blocks.map(b=>({id:b.id,translatedText:good}))};}});
- const manager=new TranslationManager(deps,{onPageUpdate:()=>{}},{prefetch:false,delayFn:()=>Promise.resolve()});
- try {await manager.ensurePage(0,10);assert.ok(requests>0);assert.equal(manager.getPageState(0)!.translations.get(block.id),good);}
- finally {manager.dispose();}
+test('wrong reference identity is rejected from both page and segment caches and repaired locally', async () => {
+	const block: SourceBlock = {
+		id: 'ref-8',
+		pageIndex: 0,
+		order: 0,
+		type: 'list',
+		sourceText: '8. Katsuragawa M, Fujiwara H, et al. Histologic studies in coronary arteries.'
+	};
+	const bad = '10. Opolski MP, Achenbach S. 用于CTO血运重建的CT血管造影：';
+	const good = '8. Katsuragawa M, Fujiwara H, 等。冠状动脉组织学研究。';
+	let requests = 0;
+	const { deps } = makeDeps({
+		extractPage: async () => [block],
+		readCache: async () => [{ id: block.id, translatedText: bad }],
+		readSegments: async (_page, hashes) => new Map(hashes.map(h => [h, bad])),
+		translateRequest: async request => {
+			requests++;
+			return { translations: request.blocks.map(b => ({ id: b.id, translatedText: good })) };
+		}
+	});
+	const manager = new TranslationManager(deps, { onPageUpdate: () => {} }, { prefetch: false, delayFn: () => Promise.resolve() });
+	try {
+		await manager.ensurePage(0, 10);
+		assert.ok(requests > 0);
+		assert.equal(manager.getPageState(0)!.translations.get(block.id), good);
+	}
+	finally {
+		manager.dispose();
+	}
 });

@@ -17,21 +17,28 @@ export function mapHTTPError(status: number, bodySnippet?: string): PaperMirrorE
 	// status 0 分支)。主路径已在 httpClient 里还原语义,这里是二道防线:
 	// 任何其他调用方拿到 0 时也不该得到「不可重试的 UNKNOWN」。
 	if (!(status > 0)) {
-		return new PaperMirrorError('NETWORK',
-			'Network error: the request did not complete (no response from the server).',
-			{ httpStatus: status, retryable: true });
+		return new PaperMirrorError('NETWORK', 'Network error: the request did not complete (no response from the server).', {
+			httpStatus: status,
+			retryable: true
+		});
 	}
 	if (status === 401 || status === 403) {
 		return new PaperMirrorError('INVALID_API_KEY', `Authentication failed (HTTP ${status}). Check your API key.`, { httpStatus: status, retryable: false });
 	}
 	if (status === 404) {
-		return new PaperMirrorError('INVALID_MODEL', `Endpoint or model not found (HTTP 404). Check the Base URL and model name.`, { httpStatus: status, retryable: false });
+		return new PaperMirrorError('INVALID_MODEL', `Endpoint or model not found (HTTP 404). Check the Base URL and model name.`, {
+			httpStatus: status,
+			retryable: false
+		});
 	}
 	if (status === 429) {
 		if (/quota|billing|insufficient|credit/i.test(snippet)) {
 			return new PaperMirrorError('QUOTA_EXCEEDED', 'The API reports insufficient quota/credits (HTTP 429).', { httpStatus: status, retryable: false });
 		}
-		return new PaperMirrorError('RATE_LIMITED', 'The API is rate-limiting requests (HTTP 429). PaperMirror will retry with backoff.', { httpStatus: status, retryable: true });
+		return new PaperMirrorError('RATE_LIMITED', 'The API is rate-limiting requests (HTTP 429). PaperMirror will retry with backoff.', {
+			httpStatus: status,
+			retryable: true
+		});
 	}
 	// 参数被拒的 400 必须先于「模型名」判定 (1.3.1): temperature/reasoning_effort
 	// 的拒绝语里常带 "with this model" 字样,曾被下面的 /model/ 分支包装成
@@ -41,13 +48,24 @@ export function mapHTTPError(status: number, bodySnippet?: string): PaperMirrorE
 	// 请求正文 —— 也就是论文原文/译文 —— 而 message 会进 logger 与面板,违反
 	// "原文译文不进日志" 硬约束 (sanitize 只认密钥形态,认不出任意论文文本)。
 	// 自愈所需的信息归一为 rejectedParam 枚举;message 只有固定措辞。
-	if (status === 400
-		&& /unsupported\s+value|unrecognized\s+request\s+argument|unknown\s+parameter|not\s+supported\s+with\s+this\s+model|only\s+the\s+default|does\s+not\s+support|is\s+not\s+supported|not\s+enabled/i.test(snippet)) {
+	if (
+		status === 400
+		&& /unsupported\s+value|unrecognized\s+request\s+argument|unknown\s+parameter|not\s+supported\s+with\s+this\s+model|only\s+the\s+default|does\s+not\s+support|is\s+not\s+supported|not\s+enabled/i
+			.test(snippet)
+	) {
 		const rejectedParam = classifyRejectedParam(snippet);
-		return new PaperMirrorError('UNKNOWN', `The API rejected a request parameter (HTTP 400): ${rejectedParam}`, { httpStatus: status, retryable: false, rejectedParam });
+		return new PaperMirrorError('UNKNOWN', `The API rejected a request parameter (HTTP 400): ${rejectedParam}`, {
+			httpStatus: status,
+			retryable: false,
+			rejectedParam
+		});
 	}
 	if (status === 400 && /model/i.test(snippet)) {
-		return new PaperMirrorError('INVALID_MODEL', 'The API rejected the model name (HTTP 400). Check the model name.', { httpStatus: status, retryable: false, rejectedParam: 'model' });
+		return new PaperMirrorError('INVALID_MODEL', 'The API rejected the model name (HTTP 400). Check the model name.', {
+			httpStatus: status,
+			retryable: false,
+			rejectedParam: 'model'
+		});
 	}
 	if (status === 402) {
 		return new PaperMirrorError('QUOTA_EXCEEDED', 'The API reports insufficient balance (HTTP 402).', { httpStatus: status, retryable: false });

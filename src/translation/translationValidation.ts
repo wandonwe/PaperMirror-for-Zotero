@@ -11,12 +11,7 @@ import { technicalUnitIssue, protectTechnicalUnits } from './technicalUnits';
 import { referenceAlignmentIssue } from './referenceAlignment';
 import { stripProtectable } from '../reader/formulaGuard';
 import { SURNAME_PARTICLES, YEAR } from '../reader/referenceDetect';
-import {
-	hasMixedCopiedResidue,
-	isTruncatedTranslation,
-	longEnglishResidueSpans,
-	looksLikeAuthorNameList
-} from './residueRules';
+import { hasMixedCopiedResidue, isTruncatedTranslation, longEnglishResidueSpans, looksLikeAuthorNameList } from './residueRules';
 
 /**
  * Accept a response as a REAL translation, not an echo or a half-translation.
@@ -49,13 +44,12 @@ export function looksTranslated(source: string, translated: string, targetLang: 
 		return !untranslatedCjk(source, t);
 	}
 	// A provider that preserves paragraph boundaries can be validated locally:
- // an unchanged byline must not dominate the language score of translated prose.
- const sourceParts=source.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean);
- const targetParts=t.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean);
- if(sourceParts.length>1 && sourceParts.length===targetParts.length
-  && sourceParts.some(p=>looksLikeAuthorNameList(p)||looksLikePersonNames(p))) {
-  return sourceParts.every((p,i)=>looksTranslated(p,targetParts[i]!,targetLang,opts));
- }
+	// an unchanged byline must not dominate the language score of translated prose.
+	const sourceParts = source.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+	const targetParts = t.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+	if (sourceParts.length > 1 && sourceParts.length === targetParts.length && sourceParts.some(p => looksLikeAuthorNameList(p) || looksLikePersonNames(p))) {
+		return sourceParts.every((p, i) => looksTranslated(p, targetParts[i]!, targetLang, opts));
+	}
 	// 5.0 (联网校验 3384): authors stay in their source spelling — "Simsek ME"
 	// must not come back as "西姆谢克 ME".
 	if (opts?.isReference && referenceAuthorsChanged(source, t)) return false;
@@ -64,10 +58,13 @@ export function looksTranslated(source: string, translated: string, targetLang: 
 	if (opts?.isReference && referenceYearDropped(source, t)) return false;
 	if (contactNamesChanged(source, t)) return false;
 	// Preserve only identifiable author/journal fragments, never all reference prose.
-	if (opts?.isReference && isEcho(source, t) && (looksLikeAuthorNameList(source.replace(/^\d+\.\s*/, ''))
-		|| looksLikePersonNames(source.replace(/^\d+\.\s*/, ''))
-|| /^(?:\d+\.\s*)?(?:[A-Z][a-z'’-]+\s+[A-Z]{1,4},\s*)+(?:[A-Z][a-z'’-]+\s+[A-Z]{1,4},?\s*)?et al\.$/.test(source.trim())
-		|| /^[A-Z][A-Za-z .&-]{1,70}\s+(?:19|20)\d{2}\s*;\s*\d+[\d:()–—-]*[.:]?\s*$/.test(source.trim()))) {
+	if (
+		opts?.isReference && isEcho(source, t) &&
+		(looksLikeAuthorNameList(source.replace(/^\d+\.\s*/, ''))
+			|| looksLikePersonNames(source.replace(/^\d+\.\s*/, ''))
+			|| /^(?:\d+\.\s*)?(?:[A-Z][a-z'’-]+\s+[A-Z]{1,4},\s*)+(?:[A-Z][a-z'’-]+\s+[A-Z]{1,4},?\s*)?et al\.$/.test(source.trim())
+			|| /^[A-Z][A-Za-z .&-]{1,70}\s+(?:19|20)\d{2}\s*;\s*\d+[\d:()–—-]*[.:]?\s*$/.test(source.trim()))
+	) {
 		return true;
 	}
 	// 参考文献条目原样(或标题照抄)返回 (5.0, 真机 Frontiers 一文第 9/12/13/14 页):
@@ -75,9 +72,11 @@ export function looksTranslated(source: string, translated: string, targetLang: 
 	// 仍留英文,还触发「引擎不稳定」换引擎。现在当作「保持原文」接受。只对
 	// 结构上确实是参考文献条目的块生效(looksLikeReferenceEntry: 年份 + 至少两种
 	// 书目特征),正文即使被误标为参考文献区,也不会因此被放过不翻。
-	if (opts?.isReference && looksLikeReferenceBlock(source)
+	if (
+		opts?.isReference && looksLikeReferenceBlock(source)
 		&& !isTruncatedTranslation(stripProtectable(source), stripProtectable(t))
-		&& (isEcho(source, t) || hasMixedCopiedResidue(source, t))) {
+		&& (isEcho(source, t) || hasMixedCopiedResidue(source, t))
+	) {
 		return true;
 	}
 	// 5.0 (校验 r22, 2852 p74): a reference whose author list dwarfs its title —
@@ -211,8 +210,7 @@ export function hasEnglishResidue(text: string): boolean {
 		// (ROI, CT, PCD-CT) 本就同时出现在残留英文与合格译文里,不是"已翻译"
 		// 的证据 —— 既不计数也不重置。含 CJK 的 token 仍然重置: 中文字符才是
 		// 真正的翻译证据,否则整段中文里零星散布的 6 个英文虚词会被误连成跑。
-		else if (!/[㐀-鿿]/.test(tok)
-			&& (w === '' || /^[A-Za-z]$/.test(w) || /^[A-Z]{2,}(?:-[A-Z0-9]+)*$/.test(w))) {
+		else if (!/[㐀-鿿]/.test(tok) && (w === '' || /^[A-Za-z]$/.test(w) || /^[A-Z]{2,}(?:-[A-Z0-9]+)*$/.test(w))) {
 			// neutral: keep the run
 		}
 		else {
@@ -297,7 +295,10 @@ export function referenceLeadSurnames(source: string): string[] {
 	// 校验 r23: surname particles ("van Everdingen KJ", "de Castro SM") and
 	// initials the PDF glued to the surname ("de CastroSM, BuschOR") — kept as written.
 	const particles = SURNAME_PARTICLES;
-	const vancouver = new RegExp(String.raw`(?:^|,\s*)${particles}([A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+)?)\s+(?:[A-Z]{1,3}|(?:[A-Z]\.\s?){1,3})(?=[,.:\s]|$)`, 'gu');
+	const vancouver = new RegExp(
+		String.raw`(?:^|,\s*)${particles}([A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+)?)\s+(?:[A-Z]{1,3}|(?:[A-Z]\.\s?){1,3})(?=[,.:\s]|$)`,
+		'gu'
+	);
 	const glued = new RegExp(String.raw`(?:^|,\s*)${particles}([A-Z][\p{L}'’-]*\p{Ll}[A-Z]{1,3})(?=[,.])`, 'gu');
 	const initialsFirst = /(?:^|,\s*)(?:[A-Z]\.\s?){1,3}\s?([A-Z][\p{L}'’-]+)/gu;
 	for (const re of [vancouver, glued, initialsFirst]) {
@@ -407,7 +408,7 @@ function isAuthorCitation(source: string): boolean {
 
 function mayStayUntranslated(proseSource: string): boolean {
 	let t = proseSource.trim();
-	if (!t) { return true; }
+	if (!t) return true;
 	// 5.0 (联网校验 3064/3132: 表格单元格回声被拒 3–4 次): domain names and
 	// e-mail-like tokens ("uclouvain.be") are identifiers, and a bare journal
 	// locator ("Curr Opin Nephrol Hypertens. 2019;28:316-320.") is a citation —
@@ -415,12 +416,11 @@ function mayStayUntranslated(proseSource: string): boolean {
 	t = t.replace(/\b[\w.+-]*[A-Za-z][\w-]*\.(?:[A-Za-z]{2,}\.)*[A-Za-z]{2,}\b(?:\/\S*)?/g, m => /^[A-Z][a-z]+\.\s?[A-Z]/.test(m) ? m : ' ').trim();
 	// "40 keV" / "120 kVp" in a table header is a value with its unit (校验 2638).
 	t = protectTechnicalUnits(t, () => ' ').trim();
-	if (!t || !/[A-Za-z]{3}/.test(t)) { return true; }
+	if (!t || !/[A-Za-z]{3}/.test(t)) return true;
 
-	if (/\b(?:19|20)\d{2}\s*[;:]\s*\d+/.test(t) && !/\b[a-z][a-z'’-]{3,}\b/.test(t.replace(/\b(?:doi|pmid|et al)\b/gi, ''))) { return true; }
-	const words = (t.match(/[A-Za-z][A-Za-z'’-]*/g) ?? [])
-		.filter(w => w.replace(/[^A-Za-z]/g, '').length >= 3 && (w.match(/[a-z]/g) ?? []).length >= 2);
-	if (words.length === 0) { return true; }
+	if (/\b(?:19|20)\d{2}\s*[;:]\s*\d+/.test(t) && !/\b[a-z][a-z'’-]{3,}\b/.test(t.replace(/\b(?:doi|pmid|et al)\b/gi, ''))) return true;
+	const words = (t.match(/[A-Za-z][A-Za-z'’-]*/g) ?? []).filter(w => w.replace(/[^A-Za-z]/g, '').length >= 3 && (w.match(/[a-z]/g) ?? []).length >= 2);
+	if (words.length === 0) return true;
 	// 作者名单(≥3 段、每段 ≥2 词)至少 6 个词,根本到不了这个分支 —— 它在上面的
 	// PROSE_WORD_GATE 之后另有豁免;这里只需要认短形式的人名。
 	// 姓 + 首字母缩写(可逗号连排),或 首字母. 姓。
@@ -430,7 +430,49 @@ function mayStayUntranslated(proseSource: string): boolean {
 }
 
 /** 学位/职称缩写 —— 署名行里跟在人名后面、原样保留是正当的。 */
-const DEGREE_TOKENS = new Set(['MD', 'PhD', 'DPhil', 'RT', 'RN', 'MS', 'MSc', 'MA', 'BA', 'BS', 'BSc', 'MPH', 'MHS', 'MBA', 'DO', 'DDS', 'DVM', 'PharmD', 'ScD', 'DrPH', 'MBBS', 'MBChB', 'FRCR', 'FRCP', 'FACR', 'FACC', 'FAHA', 'FESC', 'FSIR', 'FRCPC', 'MRCP', 'DMD', 'OD', 'PA', 'NP', 'Dr', 'Prof', 'Jr', 'Sr', 'II', 'III']);
+const DEGREE_TOKENS = new Set([
+	'MD',
+	'PhD',
+	'DPhil',
+	'RT',
+	'RN',
+	'MS',
+	'MSc',
+	'MA',
+	'BA',
+	'BS',
+	'BSc',
+	'MPH',
+	'MHS',
+	'MBA',
+	'DO',
+	'DDS',
+	'DVM',
+	'PharmD',
+	'ScD',
+	'DrPH',
+	'MBBS',
+	'MBChB',
+	'FRCR',
+	'FRCP',
+	'FACR',
+	'FACC',
+	'FAHA',
+	'FESC',
+	'FSIR',
+	'FRCPC',
+	'MRCP',
+	'DMD',
+	'OD',
+	'PA',
+	'NP',
+	'Dr',
+	'Prof',
+	'Jr',
+	'Sr',
+	'II',
+	'III'
+]);
 
 /**
  * 署名行 / 作者串 (3.1.3, Goenka 2016 p1、p8 实证): "Nancy A. Obuchowski, PhD"、
@@ -449,7 +491,7 @@ export function looksLikePersonNames(text: string): boolean {
 	if (!segments.length || segments.length > 12) {
 		return false;
 	}
-	const nameWord = /^\p{Lu}[\p{Ll}\p{Lu}'’-]*\p{Ll}[\p{Ll}'’-]*$/u;   // Nancy / Obuchowski / Ramirez-Giraldo / O'Neil / Rätzer / McDonald
+	const nameWord = /^\p{Lu}[\p{Ll}\p{Lu}'’-]*\p{Ll}[\p{Ll}'’-]*$/u; // Nancy / Obuchowski / Ramirez-Giraldo / O'Neil / Rätzer / McDonald
 	// 首字母缩写:A. / A.B. / AB / F —— 至多两个字母。三个大写字母(CNR / MRI)是缩写词,不是人名。
 	const initials = /^(?:\p{Lu}\.){1,2}$|^\p{Lu}{1,2}$/u;
 	const particle = /^(?:van|von|de|der|den|del|da|di|la|le|du|dos|das|bin|ibn|ter|ten|af|el)$/;
@@ -573,26 +615,26 @@ function introducesInvalidCharacters(source: string, translated: string): boolea
 
 /** Reason codes contain no source or response text and are safe for diagnostics. */
 export function referenceRejectReason(source: string, translated: string, phase: string): string {
- const alignment = referenceAlignmentIssue(source, translated);
- if (alignment) return `${phase}:${alignment}`;
- if(!translated.trim()) return `${phase}:empty`;
- if(referenceAuthorsChanged(source,translated)) return `${phase}:reference-authors`;
- if(isEcho(source,translated)) return `${phase}:reference-echo`;
- if(isTruncatedTranslation(stripProtectable(source),stripProtectable(translated))) return `${phase}:reference-truncated`;
- return `${phase}:reference-${translationRejectReason(source,translated,'zh-CN') ?? 'integrity'}`;
+	const alignment = referenceAlignmentIssue(source, translated);
+	if (alignment) return `${phase}:${alignment}`;
+	if (!translated.trim()) return `${phase}:empty`;
+	if (referenceAuthorsChanged(source, translated)) return `${phase}:reference-authors`;
+	if (isEcho(source, translated)) return `${phase}:reference-echo`;
+	if (isTruncatedTranslation(stripProtectable(source), stripProtectable(translated))) return `${phase}:reference-truncated`;
+	return `${phase}:reference-${translationRejectReason(source, translated, 'zh-CN') ?? 'integrity'}`;
 }
 
 /** Same validator, with a stable, text-free explanation for its rejection. */
 export function translationRejectReason(source: string, translated: string, target: string): string | null {
- if (introducesInvalidCharacters(source, translated)) return 'invalid-character';
- const alignment = referenceAlignmentIssue(source, translated);
- if (alignment) return alignment;
- const unitIssue = technicalUnitIssue(source, translated) || numericPowerIssue(source, translated);
- if (unitIssue) return unitIssue;
- if (looksTranslated(source, translated, target)) return null;
- if (!translated.trim()) return 'empty';
- if (isEcho(source, translated)) return 'echo';
- if (isTruncatedTranslation(stripProtectable(source), stripProtectable(translated))) return 'truncated';
- if (hasMixedCopiedResidue(source, translated)) return 'copied-residue';
- return 'target-language-ratio';
+	if (introducesInvalidCharacters(source, translated)) return 'invalid-character';
+	const alignment = referenceAlignmentIssue(source, translated);
+	if (alignment) return alignment;
+	const unitIssue = technicalUnitIssue(source, translated) || numericPowerIssue(source, translated);
+	if (unitIssue) return unitIssue;
+	if (looksTranslated(source, translated, target)) return null;
+	if (!translated.trim()) return 'empty';
+	if (isEcho(source, translated)) return 'echo';
+	if (isTruncatedTranslation(stripProtectable(source), stripProtectable(translated))) return 'truncated';
+	if (hasMixedCopiedResidue(source, translated)) return 'copied-residue';
+	return 'target-language-ratio';
 }

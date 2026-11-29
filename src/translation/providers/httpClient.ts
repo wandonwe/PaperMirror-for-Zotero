@@ -35,9 +35,13 @@ export function isLoopbackHost(hostname: string): boolean {
 export function assertLocalOnlyAllows(url: string): void {
 	if (!getPref<boolean>('localOnlyMode', false)) return;
 	let host = '';
-	try { host = new URL(url).hostname; } catch { /* unparsable: refuse below */ }
+	try {
+		host = new URL(url).hostname;
+	} catch { /* unparsable: refuse below */ }
 	if (!host || !isLoopbackHost(host)) {
-		throw new PaperMirrorError('HTTP_INSECURE', 'Local-only mode is enabled: requests may only go to this computer (localhost). Nothing was sent.', { retryable: false });
+		throw new PaperMirrorError('HTTP_INSECURE', 'Local-only mode is enabled: requests may only go to this computer (localhost). Nothing was sent.', {
+			retryable: false
+		});
 	}
 }
 
@@ -72,7 +76,9 @@ export function checkEndpointURL(url: string, allowInsecureHTTP: boolean): URL {
 	if (parsed.protocol === 'http:') {
 		const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
 		if (!(allowInsecureHTTP || isLocal)) {
-			throw new PaperMirrorError('HTTP_INSECURE', 'Refusing to send text over insecure HTTP. Enable "Allow HTTP endpoint" in settings to override.', { retryable: false });
+			throw new PaperMirrorError('HTTP_INSECURE', 'Refusing to send text over insecure HTTP. Enable "Allow HTTP endpoint" in settings to override.', {
+				retryable: false
+			});
 		}
 		return parsed;
 	}
@@ -188,9 +194,7 @@ async function send(
 				if (signal?.aborted) {
 					throw new PaperMirrorError('CANCELLED', 'Translation was cancelled.', { retryable: false });
 				}
-				throw new PaperMirrorError('NETWORK',
-					'Network error: the request did not complete (no response from the server).',
-					{ retryable: true });
+				throw new PaperMirrorError('NETWORK', 'Network error: the request did not complete (no response from the server).', { retryable: true });
 			}
 			// A redirect off this computer is refused too (the response is discarded).
 			const redirected = (response as { responseURL?: string }).responseURL;
@@ -272,7 +276,8 @@ async function send(
 				: undefined,
 			elapsedMs: Date.now() - started
 		}));
-		xhr.onerror = () => finish(() => reject(new PaperMirrorError('NETWORK', 'Network error while contacting the translation service.', { retryable: true })));
+		xhr.onerror = () =>
+			finish(() => reject(new PaperMirrorError('NETWORK', 'Network error while contacting the translation service.', { retryable: true })));
 		xhr.ontimeout = () => finish(() => reject(new PaperMirrorError('TIMEOUT', `The request timed out after ${timeoutMs} ms.`, { retryable: true })));
 		xhr.onabort = () => finish(() => reject(new PaperMirrorError('CANCELLED', 'Translation was cancelled.', { retryable: false })));
 		signal?.addEventListener('abort', onAbortSignal);
@@ -287,19 +292,10 @@ async function send(
 
 export async function requestJSON(url: string, options: HttpJSONOptions): Promise<{ status: number; json: unknown; elapsedMs: number }> {
 	checkEndpointURL(url, options.allowInsecureHTTP ?? false);
-	const payload = options.rawBody !== undefined
-		? options.rawBody
-		: options.body !== undefined ? JSON.stringify(options.body) : null;
+	const payload = options.rawBody !== undefined ? options.rawBody : options.body !== undefined ? JSON.stringify(options.body) : null;
 
 	options.onAttempt?.();
-	const { status, text, elapsedMs, retryAfterMs } = await send(
-		options.method ?? 'POST',
-		url,
-		options.headers,
-		payload,
-		options.timeoutMs,
-		options.signal
-	);
+	const { status, text, elapsedMs, retryAfterMs } = await send(options.method ?? 'POST', url, options.headers, payload, options.timeoutMs, options.signal);
 	if (status < 200 || status >= 300) {
 		const error = mapHTTPError(status, text);
 		// Honest backoff: surface the server's Retry-After so the scheduler and
@@ -319,8 +315,8 @@ export async function requestJSON(url: string, options: HttpJSONOptions): Promis
 		const kind = !text.trim()
 			? 'an empty body'
 			: head.startsWith('<!doctype') || head.startsWith('<html')
-				? 'an HTML page (likely a bot check or a redirect)'
-				: 'a non-JSON body';
+			? 'an HTML page (likely a bot check or a redirect)'
+			: 'a non-JSON body';
 		throw new PaperMirrorError('BAD_RESPONSE', `The service returned ${kind}.`, { httpStatus: status });
 	}
 }
@@ -334,7 +330,10 @@ export async function requestText(url: string, options: { timeoutMs: number; sig
 }
 
 /** Like requestText, but also reports where redirects actually landed. */
-export async function requestTextWithURL(url: string, options: { timeoutMs: number; signal?: AbortSignal; headers?: Record<string, string> }): Promise<{ text: string; finalURL: string }> {
+export async function requestTextWithURL(
+	url: string,
+	options: { timeoutMs: number; signal?: AbortSignal; headers?: Record<string, string> }
+): Promise<{ text: string; finalURL: string }> {
 	checkEndpointURL(url, false);
 	const { status, text, finalURL, retryAfterMs } = await send('GET', url, options.headers ?? {}, null, options.timeoutMs, options.signal);
 	if (status < 200 || status >= 300) {

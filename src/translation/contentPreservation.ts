@@ -27,14 +27,21 @@ import { stripStyleMarkers } from '../reader/styleRuns';
 
 export type ContentIssue = 'numbers-missing' | 'negation-lost';
 
-const SUPERSCRIPT: Record<string, string> = {
-	'⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9'
-};
+const SUPERSCRIPT: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' };
 
 /** Chinese spellings a faithful translation may use for a small integer. */
 const ZH_SMALL: Record<string, RegExp> = {
-	'0': /零/, '1': /[一单首壹]/, '2': /[二两双俩贰]/, '3': /[三叁]/, '4': /[四肆]/, '5': /[五伍]/,
-	'6': /[六陆]/, '7': /[七柒]/, '8': /[八捌]/, '9': /[九玖]/, '10': /[十拾]/
+	'0': /零/,
+	'1': /[一单首壹]/,
+	'2': /[二两双俩贰]/,
+	'3': /[三叁]/,
+	'4': /[四肆]/,
+	'5': /[五伍]/,
+	'6': /[六陆]/,
+	'7': /[七柒]/,
+	'8': /[八捌]/,
+	'9': /[九玖]/,
+	'10': /[十拾]/
 };
 
 const EN_NEGATION = /\b(?:not|never|neither|nor|without|cannot|none|no(?![.\d])|\w+n['’]t)\b/i;
@@ -46,9 +53,7 @@ const ZH_NEGATION = /[未不无没非否勿免]|缺乏|缺少|尚无|零|排除/
  */
 export function numbersIn(text: string, spaces = false): string[] {
 	const group = spaces ? /(\d)[,，\u0020\u00a0\u2009\u202f](?=\d{3}(?!\d))/g : /(\d)[,，](?=\d{3}(?!\d))/g;
-	const t = text.normalize('NFKC')
-		.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, d => SUPERSCRIPT[d]!)
-		.replace(group, '$1');
+	const t = text.normalize('NFKC').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, d => SUPERSCRIPT[d]!).replace(group, '$1');
 	return (t.match(/\d+(?:\.\d+)?/g) ?? []).map(n => n.replace(/^0+(?=\d)/, ''));
 }
 
@@ -58,7 +63,10 @@ function missingUnder(source: string, translation: string, zh: boolean, spaces: 
 	const missing: string[] = [];
 	for (const n of numbersIn(source, spaces)) {
 		const left = have.get(n) ?? 0;
-		if (left) { have.set(n, left - 1); continue; }
+		if (left) {
+			have.set(n, left - 1);
+			continue;
+		}
 		if (zh && ZH_SMALL[n]?.test(translation)) continue;
 		missing.push(n);
 	}
@@ -96,5 +104,8 @@ export function contentIssue(source: string, translation: string, targetLang: st
 export function keepsLiterals(originals: string[], translation: string): boolean {
 	const squash = (s: string): string => stripStyleMarkers(s).normalize('NFKC').replace(/\s+/g, '');
 	const t = squash(translation);
-	return originals.every(o => { const lit = squash(o); return !lit || t.includes(lit); });
+	return originals.every(o => {
+		const lit = squash(o);
+		return !lit || t.includes(lit);
+	});
 }

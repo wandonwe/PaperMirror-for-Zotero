@@ -1,4 +1,4 @@
-import {currentOfficialModel} from './providers/modelMigrations';
+import { currentOfficialModel } from './providers/modelMigrations';
 /**
  * Per-provider configuration profiles (spec 0.9.3 §A).
  *
@@ -66,8 +66,10 @@ export function parseProviderProfiles(raw: string | undefined | null): ProviderP
 			if (typeof v.apiPath === 'string') {
 				profile.apiPath = v.apiPath;
 			}
-			if (v.reasoning === 'minimal' || v.reasoning === 'low' || v.reasoning === 'medium' || v.reasoning === 'high' || v.reasoning === 'xhigh'
-				|| v.reasoning === 'disabled' || v.reasoning === 'auto') {
+			if (
+				v.reasoning === 'minimal' || v.reasoning === 'low' || v.reasoning === 'medium' || v.reasoning === 'high' || v.reasoning === 'xhigh'
+				|| v.reasoning === 'disabled' || v.reasoning === 'auto'
+			) {
 				profile.reasoning = v.reasoning;
 			}
 			if (typeof v.maxOutputTokens === 'number' && Number.isFinite(v.maxOutputTokens) && v.maxOutputTokens > 0) {
@@ -76,8 +78,8 @@ export function parseProviderProfiles(raw: string | undefined | null): ProviderP
 			if (typeof v.temperature === 'number' && Number.isFinite(v.temperature)) {
 				profile.temperature = v.temperature;
 			}
-            if(profile.model) profile.model=currentOfficialModel(id,profile.model,profile.apiBaseUrl,profile.apiPath);
-            if(profile.customModel) profile.customModel=currentOfficialModel(id,profile.customModel,profile.apiBaseUrl,profile.apiPath);
+			if (profile.model) profile.model = currentOfficialModel(id, profile.model, profile.apiBaseUrl, profile.apiPath);
+			if (profile.customModel) profile.customModel = currentOfficialModel(id, profile.customModel, profile.apiBaseUrl, profile.apiPath);
 			out[id] = profile;
 		}
 		return out;
@@ -98,10 +100,7 @@ export function profileFor(profiles: ProviderProfiles, providerId: string): Prov
 /** The engine-facing config for one provider: trimmed base URL + model. */
 export function effectiveProviderConfig(profiles: ProviderProfiles, providerId: string): { apiBaseURL: string; model: string } {
 	const profile = profileFor(profiles, providerId);
-	return {
-		apiBaseURL: (profile.apiBaseUrl ?? '').trim(),
-		model: (profile.model ?? '').trim()
-	};
+	return { apiBaseURL: (profile.apiBaseUrl ?? '').trim(), model: (profile.model ?? '').trim() };
 }
 
 export interface LegacyGlobals {

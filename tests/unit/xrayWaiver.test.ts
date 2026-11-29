@@ -25,11 +25,7 @@ const src = readFileSync('src/reader/zoteroReaderAdapter.ts', 'utf8');
 
 /** 去掉注释,免得断言命中说明文字而不是真代码。 */
 function code(text: string): string {
-	return text
-		.replace(/\/\*[\s\S]*?\*\//g, '')
-		.split('\n')
-		.map(l => l.replace(/\/\/.*$/, ''))
-		.join('\n');
+	return text.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n');
 }
 
 /** 取出某个导出函数的函数体(到下一个顶层 `export ` 为止)。 */
@@ -47,31 +43,27 @@ const OPERATOR_LIST_READERS = ['getImageRectsPdf', 'getPageEdgesPdf'];
 for (const fn of OPERATOR_LIST_READERS) {
 	test(`${fn}: 每一跳都穿 Xray (2.12.8)`, () => {
 		const body = bodyOf(fn);
-		assert.ok(body.includes('getOperatorList'),
-			`${fn} 应当是走 operator list 的取证函数 —— 若已改名请更新这份清单`);
+		assert.ok(body.includes('getOperatorList'), `${fn} 应当是走 operator list 的取证函数 —— 若已改名请更新这份清单`);
 
 		// (1) window 必须走 pdfWindow()(它内部 waive),不许直接摸 _iframeWindow。
-		assert.ok(body.includes('pdfWindow(reader)'),
-			`${fn} 必须用 pdfWindow(reader) 取 window(它内部已 waive)`);
-		assert.ok(!/_primaryView\?\.\_iframeWindow/.test(body),
-			`${fn} 不许直接访问 _iframeWindow —— 那条路没穿 Xray`);
+		assert.ok(body.includes('pdfWindow(reader)'), `${fn} 必须用 pdfWindow(reader) 取 window(它内部已 waive)`);
+		assert.ok(!/_primaryView\?\.\_iframeWindow/.test(body), `${fn} 不许直接访问 _iframeWindow —— 那条路没穿 Xray`);
 
 		// (2) PDFViewerApplication 与 pdfDocument 各自都要 waive。
-		assert.ok(/waive\(\s*waive\(\s*win\?\.PDFViewerApplication\s*\)\?\.pdfDocument\s*\)/.test(body),
-			`${fn} 的 PDFViewerApplication 与 pdfDocument 必须逐跳 waive`);
+		assert.ok(
+			/waive\(\s*waive\(\s*win\?\.PDFViewerApplication\s*\)\?\.pdfDocument\s*\)/.test(body),
+			`${fn} 的 PDFViewerApplication 与 pdfDocument 必须逐跳 waive`
+		);
 
 		// (3) getPage 的**返回对象**要 waive —— 这正是 2.12.4~2.12.7 栽的那一跳:
 		//     pdfDocument.getPage 看得见,它返回的 page 代理上的方法被挡住。
-		assert.ok(body.includes('got.page = waive(p)'),
-			`${fn} 必须 waive getPage() 的返回对象`);
+		assert.ok(body.includes('got.page = waive(p)'), `${fn} 必须 waive getPage() 的返回对象`);
 
 		// (4) getOperatorList 的返回对象同样要 waive(fnArray/argsArray 是它的属性)。
-		assert.ok(body.includes('got.ops = waive(o)'),
-			`${fn} 必须 waive getOperatorList() 的返回对象`);
+		assert.ok(body.includes('got.ops = waive(o)'), `${fn} 必须 waive getOperatorList() 的返回对象`);
 
 		// (5) OPS 表也在 content 侧。
-		assert.ok(/waive\(\s*waive\(win\)\?\.pdfjsLib\s*\)\?\.OPS/.test(body),
-			`${fn} 取 OPS 表也要逐跳 waive`);
+		assert.ok(/waive\(\s*waive\(win\)\?\.pdfjsLib\s*\)\?\.OPS/.test(body), `${fn} 取 OPS 表也要逐跳 waive`);
 	});
 }
 

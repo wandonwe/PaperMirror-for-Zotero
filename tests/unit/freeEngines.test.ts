@@ -126,15 +126,9 @@ test('the auto-filled default Base URL is not a real override', () => {
 });
 
 test('a genuine non-bing mirror IS an override', () => {
-	assert.equal(
-		resolveBingApiBase('https://bing-mirror.example.com', 'https://cn.bing.com'),
-		'https://bing-mirror.example.com'
-	);
+	assert.equal(resolveBingApiBase('https://bing-mirror.example.com', 'https://cn.bing.com'), 'https://bing-mirror.example.com');
 	// Trailing slashes are normalised either way.
-	assert.equal(
-		resolveBingApiBase('https://bing-mirror.example.com/', 'https://cn.bing.com'),
-		'https://bing-mirror.example.com'
-	);
+	assert.equal(resolveBingApiBase('https://bing-mirror.example.com/', 'https://cn.bing.com'), 'https://bing-mirror.example.com');
 });
 
 test('garbage in the Base URL fails CLOSED, not open (P3, 2.0.10)', () => {
@@ -185,13 +179,14 @@ test('runPool propagates the first failure', async () => {
 test('raceSignal: 一个调用者取消只影响自己,共享结果继续供别人使用', async () => {
 	const { raceSignal } = await import('../../src/translation/providers/bingFree');
 	let resolveShared!: (v: string) => void;
-	const shared = new Promise<string>(r => { resolveShared = r; });
+	const shared = new Promise<string>(r => {
+		resolveShared = r;
+	});
 	const ctrlA = new AbortController();
 	const waiterA = raceSignal(shared, ctrlA.signal);
 	const waiterB = raceSignal(shared, new AbortController().signal);
 	ctrlA.abort(); // 标签页 A 取消(关页/翻页)
-	await assert.rejects(waiterA, (e: unknown) =>
-		e instanceof PaperMirrorError && e.code === 'CANCELLED');
+	await assert.rejects(waiterA, (e: unknown) => e instanceof PaperMirrorError && e.code === 'CANCELLED');
 	resolveShared('session-token'); // 共享请求没有被 A 的取消打断
 	assert.equal(await waiterB, 'session-token', 'B 必须照常拿到共享结果');
 });
@@ -200,8 +195,7 @@ test('raceSignal: 预先已取消 → 立即 CANCELLED;无 signal → 原样透�
 	const { raceSignal } = await import('../../src/translation/providers/bingFree');
 	const aborted = new AbortController();
 	aborted.abort();
-	await assert.rejects(raceSignal(Promise.resolve('x'), aborted.signal), (e: unknown) =>
-		e instanceof PaperMirrorError && e.code === 'CANCELLED');
+	await assert.rejects(raceSignal(Promise.resolve('x'), aborted.signal), (e: unknown) => e instanceof PaperMirrorError && e.code === 'CANCELLED');
 	assert.equal(await raceSignal(Promise.resolve('y'), undefined), 'y');
 });
 
@@ -215,8 +209,7 @@ test('combineChannelError: 429 的 RATE_LIMITED + retryAfterMs 必须存活到�
 	assert.equal(combined.code, 'RATE_LIMITED', '洗成 BAD_RESPONSE 会让 lane 自适应限流失明');
 	assert.equal(combined.httpStatus, 429);
 	assert.equal(combined.retryable, true);
-	assert.equal((combined as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs, 7000,
-		'Retry-After 丢失会退回 400ms 盲重试,真实限流下继续锤打');
+	assert.equal((combined as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs, 7000, 'Retry-After 丢失会退回 400ms 盲重试,真实限流下继续锤打');
 	assert.match(combined.message, /Bing通道/);
 });
 
@@ -245,8 +238,7 @@ test('splitLongText: 星面数学字符不被劈成孤立代理 (encodeURICompon
 		const parts = splitLongText(math, maxLen);
 		assert.equal(parts.join(''), math, `maxLen=${maxLen}: 内容无损`);
 		for (const p of parts) {
-			assert.doesNotThrow(() => encodeURIComponent(p),
-				`maxLen=${maxLen}: 任何分片都不得含孤立代理 (URIError → 整页不可重试地失败)`);
+			assert.doesNotThrow(() => encodeURIComponent(p), `maxLen=${maxLen}: 任何分片都不得含孤立代理 (URIError → 整页不可重试地失败)`);
 		}
 	}
 	// 纯 ASCII 行为不变。
@@ -260,8 +252,11 @@ test('无 scheme 的自定义 Bing base fail-closed: 算覆盖、不静默出网
 	const { hasCustomBingBase } = await import('../../src/translation/providers/bingFree');
 	// 用户想收进内网代理但漏写 scheme —— 旧行为当「未覆盖」照旧出网微软。
 	assert.equal(hasCustomBingBase('myproxy.internal/bing'), true, '解析失败的非空 base 必须算自定义覆盖');
-	assert.equal(resolveBingApiBase('myproxy.internal/bing', 'https://www.bing.com'), 'myproxy.internal/bing',
-		'保留原样让 checkEndpointURL 报错给用户看,而不是回落官方源');
+	assert.equal(
+		resolveBingApiBase('myproxy.internal/bing', 'https://www.bing.com'),
+		'myproxy.internal/bing',
+		'保留原样让 checkEndpointURL 报错给用户看,而不是回落官方源'
+	);
 	// 既有语义不变: 空串与 bing.com 都不算覆盖。
 	assert.equal(hasCustomBingBase(''), false);
 	assert.equal(hasCustomBingBase('https://www.bing.com'), false);

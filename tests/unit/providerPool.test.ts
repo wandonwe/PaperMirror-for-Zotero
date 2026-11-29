@@ -2,7 +2,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildPool, MIN_SAMPLES, pickProviderForPage, pickWeightedProviderForPage, weightsFromThroughput, type ProviderThroughput, rankProvidersForPage, laneBandFor, poolLanePlan, prefetchWindowFor, normalizeGlobalMax, normalizePerfMode, customLaneRange, customBandFor } from '../../src/translation/providerPool';
+import {
+	buildPool,
+	MIN_SAMPLES,
+	pickProviderForPage,
+	pickWeightedProviderForPage,
+	weightsFromThroughput,
+	type ProviderThroughput,
+	rankProvidersForPage,
+	laneBandFor,
+	poolLanePlan,
+	prefetchWindowFor,
+	normalizeGlobalMax,
+	normalizePerfMode,
+	customLaneRange,
+	customBandFor
+} from '../../src/translation/providerPool';
 
 test('page→provider is deterministic and every provider gets some pages', () => {
 	const pool = ['openai', 'deepseek', 'moonshot'];
@@ -110,11 +125,14 @@ test('poolLanePlan: bands per provider + sum of initial caps', () => {
 	assert.deepEqual(plan.laneBands.openai, { min: 1, initial: 3, max: 6 });
 	assert.deepEqual(plan.laneBands['google-free'], { min: 1, initial: 1, max: 1 });
 	// Stable lowers the LLM lanes: 1 + 2 + 2 = 5.
-	assert.equal(poolLanePlan([
-		{ id: 'google-free', requiresApiKey: false, local: false },
-		{ id: 'openai', requiresApiKey: true, local: false },
-		{ id: 'gemini', requiresApiKey: true, local: false }
-	], 'stable').initialSum, 5);
+	assert.equal(
+		poolLanePlan([
+			{ id: 'google-free', requiresApiKey: false, local: false },
+			{ id: 'openai', requiresApiKey: true, local: false },
+			{ id: 'gemini', requiresApiKey: true, local: false }
+		], 'stable').initialSum,
+		5
+	);
 });
 
 test('prefetchWindowFor: per-mode windows (2.1.9 收窄)', () => {
@@ -166,10 +184,7 @@ test('customBandFor: clamps to the provider range; undefined → default', () =>
 });
 
 test('poolLanePlan(custom) uses the user values, free stays 1', () => {
-	const caps = [
-		{ id: 'openai', requiresApiKey: true, local: false },
-		{ id: 'bing-free', requiresApiKey: false, local: false }
-	];
+	const caps = [{ id: 'openai', requiresApiKey: true, local: false }, { id: 'bing-free', requiresApiKey: false, local: false }];
 	const plan = poolLanePlan(caps, 'custom', { openai: 5 });
 	assert.equal(plan.laneBands.openai!.initial, 5);
 	assert.equal(plan.laneBands['bing-free']!.initial, 1);
@@ -230,8 +245,7 @@ test('分布不显著偏离均匀 (2.11.2)', () => {
 	// 补雪崩前:30 页 χ² = 32.0(16/10/4/0/0),远超临界值。补之后约 1.7。
 	for (const pages of [30, 121]) {
 		const x = chiSquare(tally(POOL5, pages), pages);
-		assert.ok(x < 9.49,
-			`${pages} 页的 χ² = ${x.toFixed(1)},超过自由度 4 的 5% 临界值 9.49 —— 分布不均`);
+		assert.ok(x < 9.49, `${pages} 页的 χ² = ${x.toFixed(1)},超过自由度 4 的 5% 临界值 9.49 —— 分布不均`);
 	}
 });
 
@@ -240,13 +254,13 @@ test('相邻页尽量换家 —— 不许连着十几页压在同一家 (2.11.2)
 	// **连续 10 页全归 gemini**,而 gemini 实测 12–16 秒/页。
 	// "读着读着连着十几页每页等十几秒" —— 长文档变慢最初就是这么被报上来的。
 	const pages = 30;
-	assert.ok(runCount(POOL5, pages) >= pages * 0.6,
-		`30 页只有 ${runCount(POOL5, pages)} 段 —— 成片聚集会把最慢的引擎连着压在一段连续阅读上`);
+	assert.ok(runCount(POOL5, pages) >= pages * 0.6, `30 页只有 ${runCount(POOL5, pages)} 段 —— 成片聚集会把最慢的引擎连着压在一段连续阅读上`);
 	// 最长连续段也要有界。
 	let longest = 1, cur = 1;
 	for (let i = 1; i < 60; i++) {
 		if (pickProviderForPage(POOL5, i) === pickProviderForPage(POOL5, i - 1)) {
-			cur++; longest = Math.max(longest, cur);
+			cur++;
+			longest = Math.max(longest, cur);
 		}
 		else {
 			cur = 1;
@@ -257,11 +271,9 @@ test('相邻页尽量换家 —— 不许连着十几页压在同一家 (2.11.2)
 
 test('哈希仍是纯的、确定的 (2.11.2 守住既有性质)', () => {
 	for (let i = 0; i < 20; i++) {
-		assert.equal(pickProviderForPage(POOL5, i), pickProviderForPage(POOL5, i),
-			'同样输入必须同样输出');
+		assert.equal(pickProviderForPage(POOL5, i), pickProviderForPage(POOL5, i), '同样输入必须同样输出');
 		// 池内顺序不影响归属 —— 模块开头就写着"改顺序:零变化"。
-		assert.equal(pickProviderForPage(POOL5, i), pickProviderForPage([...POOL5].reverse(), i),
-			'归属只认 id 与页号,与池内位置无关');
+		assert.equal(pickProviderForPage(POOL5, i), pickProviderForPage([...POOL5].reverse(), i), '归属只认 id 与页号,与池内位置无关');
 	}
 });
 
@@ -269,11 +281,9 @@ test('末位字符的改动要扩散到全部 32 位 (2.11.2 盯根因)', () => 
 	const src = readFileSync(join(process.cwd(), 'src/translation/providerPool.ts'), 'utf8');
 	const fn = src.slice(src.indexOf('function hrwScore('), src.indexOf('\n}', src.indexOf('function hrwScore(')));
 	// FNV 循环之后必须还有混淆,否则相邻页只差一个 PRIME。
-	const afterLoop = fn.slice(fn.lastIndexOf('}') );
-	assert.ok(/h \^= h >>> \d+/.test(fn) && /Math\.imul\(h, 0x[0-9a-f]+\)/.test(afterLoop || fn),
-		'FNV 循环之后要有 移位-异或-乘法 的雪崩步骤');
-	assert.ok((fn.match(/h \^= h >>> /g) ?? []).length >= 3,
-		'至少三次移位异或 —— 少了扩散不充分');
+	const afterLoop = fn.slice(fn.lastIndexOf('}'));
+	assert.ok(/h \^= h >>> \d+/.test(fn) && /Math\.imul\(h, 0x[0-9a-f]+\)/.test(afterLoop || fn), 'FNV 循环之后要有 移位-异或-乘法 的雪崩步骤');
+	assert.ok((fn.match(/h \^= h >>> /g) ?? []).length >= 3, '至少三次移位异或 —— 少了扩散不充分');
 });
 
 // ---- 按实测速度加权分页 (2.12.0) ---------------------------------------------
@@ -303,11 +313,7 @@ test('只有一家有数据时不加权 —— "相对谁"无从谈起 (2.12.0)'
 });
 
 test('快的多分、慢的少分,但都不为零 (2.12.0)', () => {
-	const w = weightsFromThroughput({
-		'google-free': T(20, 6000),
-		openai: T(20, 500),
-		gemini: T(20, 200)
-	});
+	const w = weightsFromThroughput({ 'google-free': T(20, 6000), openai: T(20, 500), gemini: T(20, 200) });
 	assert.ok(w['google-free']! > w['openai']!, '快的权重更高');
 	assert.ok(w['openai']! > w['gemini']!, '慢的权重更低');
 	for (const [id, v] of Object.entries(w)) {
@@ -316,11 +322,7 @@ test('快的多分、慢的少分,但都不为零 (2.12.0)', () => {
 });
 
 test('权重有上下限,30 倍的吞吐差不会变成"悄悄移除" (2.12.0)', () => {
-	const w = weightsFromThroughput({
-		'google-free': T(20, 6000),
-		gemini: T(20, 200),
-		openai: T(20, 500)
-	});
+	const w = weightsFromThroughput({ 'google-free': T(20, 6000), gemini: T(20, 200), openai: T(20, 500) });
 	const ratio = Math.max(...Object.values(w)) / Math.min(...Object.values(w));
 	assert.ok(ratio <= 16, `权重跨度 ${ratio} 太大 —— 实测吞吐差 30 倍,不夹住就等于把 gemini 踢出去`);
 	assert.ok(Math.max(...Object.values(w)) <= 4);
@@ -330,11 +332,7 @@ test('权重有上下限,30 倍的吞吐差不会变成"悄悄移除" (2.12.0)',
 test('以中位数为基准,不被极端值拽走 (2.12.0)', () => {
 	// 用平均数的话,google-free 的 6000 会把均值拉到 2233,
 	// 于是 openai 和 gemini 双双落到下限、彼此分不出来 —— 那就白加权了。
-	const w = weightsFromThroughput({
-		'google-free': T(20, 6000),
-		openai: T(20, 500),
-		gemini: T(20, 200)
-	});
+	const w = weightsFromThroughput({ 'google-free': T(20, 6000), openai: T(20, 500), gemini: T(20, 200) });
 	assert.notEqual(w['openai'], w['gemini'], '两家 LLM 之间仍要分得出快慢');
 });
 
@@ -352,8 +350,7 @@ test('权重全相等时与不加权的 HRW 完全一致 (2.12.0 向后兼容)',
 	// 没有实测数据时的行为必须与 2.11.2 一模一样 —— 不是另起一套分流。
 	const equal = Object.fromEntries(POOL5.map(p => [p, 1]));
 	for (let i = 0; i < 60; i++) {
-		assert.equal(pickWeightedProviderForPage(POOL5, i, equal), pickProviderForPage(POOL5, i),
-			`第 ${i} 页:等权重的加权分页必须与 HRW 同解`);
+		assert.equal(pickWeightedProviderForPage(POOL5, i, equal), pickProviderForPage(POOL5, i), `第 ${i} 页:等权重的加权分页必须与 HRW 同解`);
 	}
 	// 空权重表同样退回等权重。
 	for (let i = 0; i < 20; i++) {
@@ -377,8 +374,7 @@ test('页数份额确实随权重走 (2.12.0)', () => {
 	// 1 - 1/(2w):2:1 → 0.75,4:1 → 0.875,两档都落在 0.05 之外。
 	for (const [wa, expected] of [[2, 2 / 3], [4, 0.8], [1, 0.5]] as const) {
 		const got = share(wa);
-		assert.ok(Math.abs(got - expected) < 0.05,
-			`权重 ${wa}:1 应给约 ${(expected * 100).toFixed(0)}%,实得 ${(got * 100).toFixed(1)}%`);
+		assert.ok(Math.abs(got - expected) < 0.05, `权重 ${wa}:1 应给约 ${(expected * 100).toFixed(0)}%,实得 ${(got * 100).toFixed(1)}%`);
 	}
 });
 
@@ -388,8 +384,7 @@ test('加权仍是纯的、确定的,且保住最小扰动 (2.12.0)', () => {
 	const after = ['openai', 'gemini', 'deepseek'];
 	let moved = 0, ontoNew = 0;
 	for (let i = 0; i < 200; i++) {
-		assert.equal(pickWeightedProviderForPage(before, i, w), pickWeightedProviderForPage(before, i, w),
-			'同样输入必须同样输出');
+		assert.equal(pickWeightedProviderForPage(before, i, w), pickWeightedProviderForPage(before, i, w), '同样输入必须同样输出');
 		const a = pickWeightedProviderForPage(before, i, w);
 		const b = pickWeightedProviderForPage(after, i, w);
 		if (a !== b) {
@@ -399,8 +394,7 @@ test('加权仍是纯的、确定的,且保住最小扰动 (2.12.0)', () => {
 			}
 		}
 	}
-	assert.equal(moved, ontoNew,
-		'加一家服务商时,变动的页只能是迁到新来的那家 —— 其余一页都不该动');
+	assert.equal(moved, ontoNew, '加一家服务商时,变动的页只能是迁到新来的那家 —— 其余一页都不该动');
 });
 
 // ---- 3.1.9: 并行池只收 LLM 引擎 ------------------------------------------------

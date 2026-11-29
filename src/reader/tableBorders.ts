@@ -51,7 +51,11 @@ export interface BorderGrid {
 	region: { left: number; top: number; width: number; height: number };
 }
 
-interface Line { pos: number; from: number; to: number }
+interface Line {
+	pos: number;
+	from: number;
+	to: number;
+}
 
 /** 方向判据: 端点在另一轴上的偏差不超过 tol,且自身长度超过 minLen。 */
 function classify(segments: Segment[], tol: number, minLen: number): { h: Line[]; v: Line[] } {
@@ -86,8 +90,8 @@ function mergeCollinear(lines: Line[], tol: number, joinGap: number): Line[] {
 	const buckets: Line[][] = [];
 	for (const l of byPos) {
 		const b = buckets[buckets.length - 1];
-		if (b && l.pos - b[b.length - 1]!.pos <= tol) { b.push(l); }
-		else { buckets.push([l]); }
+		if (b && l.pos - b[b.length - 1]!.pos <= tol) b.push(l);
+		else buckets.push([l]);
 	}
 	const out: Line[] = [];
 	for (const b of buckets) {
@@ -155,8 +159,8 @@ export function borderGrids(segments: Segment[], options: BorderGridOptions): Bo
 		const out: number[] = [];
 		for (const x of xs) {
 			const last = out[out.length - 1];
-			if (last !== undefined && x - last < minCell) { out[out.length - 1] = (last + x) / 2; }
-			else { out.push(x); }
+			if (last !== undefined && x - last < minCell) out[out.length - 1] = (last + x) / 2;
+			else out.push(x);
 		}
 		return out;
 	};
@@ -185,7 +189,7 @@ export function borderGrids(segments: Segment[], options: BorderGridOptions): Bo
 				posSum += sorted[j]!.pos;
 				j++;
 			}
-			if (sum >= need) { out.push(posSum / (j - i)); }
+			if (sum >= need) out.push(posSum / (j - i));
 			i = j;
 		}
 		return out;
@@ -194,12 +198,20 @@ export function borderGrids(segments: Segment[], options: BorderGridOptions): Bo
 	// alone join independent left/right tables and destroy coverage thresholds.
 	const lines = [...hs, ...vs];
 	const parents = lines.map((_, i) => i);
-	const root = (i: number): number => { while (parents[i] !== i) { parents[i] = parents[parents[i]!]!; i = parents[i]!; } return i; };
+	const root = (i: number): number => {
+		while (parents[i] !== i) {
+			parents[i] = parents[parents[i]!]!;
+			i = parents[i]!;
+		}
+		return i;
+	};
 	const joinGap = Math.max(tol * 2, minCell);
-	for (let hi = 0; hi < hs.length; hi++) for (let vi = 0; vi < vs.length; vi++) {
-		const h = hs[hi]!, v = vs[vi]!;
-		if (v.pos >= h.from - joinGap && v.pos <= h.to + joinGap && h.pos >= v.from - joinGap && h.pos <= v.to + joinGap) {
-			parents[root(hi)] = root(hs.length + vi);
+	for (let hi = 0; hi < hs.length; hi++) {
+		for (let vi = 0; vi < vs.length; vi++) {
+			const h = hs[hi]!, v = vs[vi]!;
+			if (v.pos >= h.from - joinGap && v.pos <= h.to + joinGap && h.pos >= v.from - joinGap && h.pos <= v.to + joinGap) {
+				parents[root(hi)] = root(hs.length + vi);
+			}
 		}
 	}
 	const components = new Map<number, { horizontal: Line[]; vertical: Line[] }>();
@@ -212,15 +224,15 @@ export function borderGrids(segments: Segment[], options: BorderGridOptions): Bo
 	for (const component of components.values()) {
 		const g = { lines: component.vertical };
 		const gh = component.horizontal;
-		if (g.lines.length < 3) { continue; }
-		if (gh.length < 3) { continue; }
+		if (g.lines.length < 3) continue;
+		if (gh.length < 3) continue;
 		const xMin = Math.min(...g.lines.map(l => l.pos), ...gh.map(l => l.from));
 		const xMax = Math.max(...g.lines.map(l => l.pos), ...gh.map(l => l.to));
 		const yMin = Math.min(...gh.map(l => l.pos), ...g.lines.map(l => l.from));
 		const yMax = Math.max(...gh.map(l => l.pos), ...g.lines.map(l => l.to));
 		const spanX = xMax - xMin;
 		const spanY = yMax - yMin;
-		if (spanX <= 0 || spanY <= 0) { continue; }
+		if (spanX <= 0 || spanY <= 0) continue;
 		// 围合判据: 列边界要纵向盖住 ≥60% 表高,行边界要横向盖住 ≥60% 表宽。
 		// 用**实际覆盖区间**,不把短线延长。
 		const cols = collapseThin(coverage(g.lines, spanY * 0.6));
@@ -245,7 +257,7 @@ export function borderGrids(segments: Segment[], options: BorderGridOptions): Bo
 		if (rightEdge !== undefined) cols.push(rightEdge);
 		// ≥2 列且 ≥2 行 = 各至少 3 条边界。以前只要 2 条线,于是一个单列的框
 		// (真机 p44 的 1×6)也成了"网格" —— 一个盒子不是需要分格归属的表。
-		if (cols.length < 3 || rowsUp.length < 3) { continue; }
+		if (cols.length < 3 || rowsUp.length < 3) continue;
 		// PDF 的 y 向上,页面坐标向下 —— 翻过来并重新升序。
 		const rows = rowsUp.map(y => options.pageHeight - y).sort((a, b) => a - b);
 		const left = cols[0]!;
@@ -268,10 +280,10 @@ export function borderGrids(segments: Segment[], options: BorderGridOptions): Bo
  */
 export function borderGrid(segments: Segment[], options: BorderGridOptions): BorderGrid | null {
 	const all = borderGrids(segments, options);
-	if (all.length === 0) { return null; }
+	if (all.length === 0) return null;
 	let best = all[0]!;
 	for (const g of all) {
-		if ((g.columns.length - 1) * (g.rows.length - 1) > (best.columns.length - 1) * (best.rows.length - 1)) { best = g; }
+		if ((g.columns.length - 1) * (g.rows.length - 1) > (best.columns.length - 1) * (best.rows.length - 1)) best = g;
 	}
 	return best;
 }
@@ -308,11 +320,26 @@ const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
 
 /** PDF.js 的操作符码(与 imageObstacles 同样内置一份默认值,窗口里有就用真的)。 */
 export const DEFAULT_PATH_OPS = {
-	save: 10, restore: 11, transform: 12,
-	moveTo: 13, lineTo: 14, curveTo: 15, closePath: 18, rectangle: 19,
+	save: 10,
+	restore: 11,
+	transform: 12,
+	moveTo: 13,
+	lineTo: 14,
+	curveTo: 15,
+	closePath: 18,
+	rectangle: 19,
 	// 收尾绘制码 (2.12.10):路径画不画、闭不闭合,全看它。
-	stroke: 20, closeStroke: 21, fill: 22, eoFill: 23, fillStroke: 24, eoFillStroke: 25,
-	closeFillStroke: 26, closeEOFillStroke: 27, endPath: 28, clip: 29, eoClip: 30,
+	stroke: 20,
+	closeStroke: 21,
+	fill: 22,
+	eoFill: 23,
+	fillStroke: 24,
+	eoFillStroke: 25,
+	closeFillStroke: 26,
+	closeEOFillStroke: 27,
+	endPath: 28,
+	clip: 29,
+	eoClip: 30,
 	constructPath: 91
 };
 
@@ -326,10 +353,12 @@ export const DEFAULT_PATH_OPS = {
  * - `S`:开放子路径就是开放的,不补。
  */
 function paintKind(paint: number, OP: typeof DEFAULT_PATH_OPS): 'none' | 'open' | 'closed' {
-	if (paint === OP.endPath) { return 'none'; }
-	if (paint === OP.stroke) { return 'open'; }
-	if (paint === OP.closeStroke || paint === OP.fill || paint === OP.eoFill || paint === OP.fillStroke
-		|| paint === OP.eoFillStroke || paint === OP.closeFillStroke || paint === OP.closeEOFillStroke) {
+	if (paint === OP.endPath) return 'none';
+	if (paint === OP.stroke) return 'open';
+	if (
+		paint === OP.closeStroke || paint === OP.fill || paint === OP.eoFill || paint === OP.fillStroke
+		|| paint === OP.eoFillStroke || paint === OP.closeFillStroke || paint === OP.closeEOFillStroke
+	) {
 		return 'closed';
 	}
 	// 不认识的收尾码:按"画、不补闭合边"处理 —— 少认一条边好过多编一条。
@@ -338,16 +367,26 @@ function paintKind(paint: number, OP: typeof DEFAULT_PATH_OPS): 'none' | 'open' 
 
 /** 三次贝塞尔的紧包围盒:端点 + 导数为零处的极值。与 pdf.js 的 minMax 同一个定义。 */
 function cubicExtent(
-	x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number,
+	x0: number,
+	y0: number,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
 	box: [number, number, number, number]
 ): void {
 	const take = (x: number, y: number): void => {
-		if (x < box[0]) { box[0] = x; } if (x > box[2]) { box[2] = x; }
-		if (y < box[1]) { box[1] = y; } if (y > box[3]) { box[3] = y; }
+		if (x < box[0]) box[0] = x;
+		if (x > box[2]) box[2] = x;
+		if (y < box[1]) box[1] = y;
+		if (y > box[3]) box[3] = y;
 	};
-	take(x0, y0); take(x3, y3);
+	take(x0, y0);
+	take(x3, y3);
 	const at = (t: number): void => {
-		if (t <= 0 || t >= 1) { return; }
+		if (t <= 0 || t >= 1) return;
 		const mt = 1 - t;
 		const x = mt * mt * mt * x0 + 3 * mt * mt * t * x1 + 3 * mt * t * t * x2 + t * t * t * x3;
 		const y = mt * mt * mt * y0 + 3 * mt * mt * t * y1 + 3 * mt * t * t * y2 + t * t * t * y3;
@@ -359,11 +398,11 @@ function cubicExtent(
 		const b = 2 * (p0 - 2 * p1 + p2);
 		const c = p1 - p0;
 		if (Math.abs(a) < 1e-12) {
-			if (Math.abs(b) >= 1e-12) { at(-c / b); }
+			if (Math.abs(b) >= 1e-12) at(-c / b);
 			continue;
 		}
 		const d = b * b - 4 * a * c;
-		if (d < 0) { continue; }
+		if (d < 0) continue;
 		const q = Math.sqrt(d);
 		at((-b + q) / (2 * a));
 		at((-b - q) / (2 * a));
@@ -372,9 +411,12 @@ function cubicExtent(
 
 function mul(m: Matrix, n: Matrix): Matrix {
 	return [
-		m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
-		m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
-		m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]
+		m[0] * n[0] + m[2] * n[1],
+		m[1] * n[0] + m[3] * n[1],
+		m[0] * n[2] + m[2] * n[3],
+		m[1] * n[2] + m[3] * n[3],
+		m[0] * n[4] + m[2] * n[5] + m[4],
+		m[1] * n[4] + m[3] * n[5] + m[5]
 	];
 }
 
@@ -448,10 +490,10 @@ function looksLikeConstructPath(args: unknown): args is [ArrayLike<number>, Arra
 
 /** 一个子操作吃几个坐标;未知返回 -1。 */
 function coordCost(sub: number, OP: typeof DEFAULT_PATH_OPS): number {
-	if (sub === OP.moveTo || sub === OP.lineTo) { return 2; }
-	if (sub === OP.curveTo) { return 6; }
-	if (sub === OP.rectangle) { return 4; }
-	if (sub === OP.closePath) { return 0; }
+	if (sub === OP.moveTo || sub === OP.lineTo) return 2;
+	if (sub === OP.curveTo) return 6;
+	if (sub === OP.rectangle) return 4;
+	if (sub === OP.closePath) return 0;
 	return -1;
 }
 
@@ -470,10 +512,10 @@ function coordCost(sub: number, OP: typeof DEFAULT_PATH_OPS): number {
 const DRAW_OPS = { moveTo: 0, lineTo: 1, curveTo: 2, quadraticCurveTo: 3, closePath: 4 } as const;
 
 function drawCost(sub: number): number {
-	if (sub === DRAW_OPS.moveTo || sub === DRAW_OPS.lineTo) { return 2; }
-	if (sub === DRAW_OPS.curveTo) { return 6; }
-	if (sub === DRAW_OPS.quadraticCurveTo) { return 4; }
-	if (sub === DRAW_OPS.closePath) { return 0; }
+	if (sub === DRAW_OPS.moveTo || sub === DRAW_OPS.lineTo) return 2;
+	if (sub === DRAW_OPS.curveTo) return 6;
+	if (sub === DRAW_OPS.quadraticCurveTo) return 4;
+	if (sub === DRAW_OPS.closePath) return 0;
 	return -1;
 }
 
@@ -490,12 +532,12 @@ function numericArrayLike(v: unknown): v is ArrayLike<number> {
  * 第二个参数是一组指令流,每条流把指令和坐标交错放在同一个数组里。
  */
 function looksLikeNewConstructPath(args: unknown): args is [number, ArrayLike<ArrayLike<number>>, ArrayLike<number>?] {
-	if (!Array.isArray(args) || args.length < 2) { return false; }
+	if (!Array.isArray(args) || args.length < 2) return false;
 	const [paint, streams] = args as [unknown, unknown];
-	if (typeof paint !== 'number') { return false; }
-	if (!streams || typeof streams !== 'object') { return false; }
+	if (typeof paint !== 'number') return false;
+	if (!streams || typeof streams !== 'object') return false;
 	const len = (streams as ArrayLike<unknown>).length;
-	if (typeof len !== 'number' || len < 1) { return false; }
+	if (typeof len !== 'number' || len < 1) return false;
 	return numericArrayLike((streams as ArrayLike<unknown>)[0]);
 }
 
@@ -520,17 +562,19 @@ function decodeNewPath(
 	out: Segment[]
 ): 'ok' | 'bad' | 'unpainted' {
 	const kind = paintKind(paint, OP);
-	if (kind === 'none') { return 'unpainted'; }
+	if (kind === 'none') return 'unpainted';
 	const pending: Segment[] = [];
 	const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
 	const take = (x: number, y: number): void => {
-		if (x < box[0]) { box[0] = x; } if (x > box[2]) { box[2] = x; }
-		if (y < box[1]) { box[1] = y; } if (y > box[3]) { box[3] = y; }
+		if (x < box[0]) box[0] = x;
+		if (x > box[2]) box[2] = x;
+		if (y < box[1]) box[1] = y;
+		if (y > box[3]) box[3] = y;
 	};
 	let seen = 0;
 	for (let si = 0; si < streams.length; si++) {
 		const s = streams[si];
-		if (!numericArrayLike(s)) { return 'bad'; }
+		if (!numericArrayLike(s)) return 'bad';
 		let k = 0;
 		let cur: [number, number] | null = null;
 		let start: [number, number] | null = null;
@@ -544,27 +588,33 @@ function decodeNewPath(
 		while (k < s.length) {
 			const sub = s[k]!;
 			const need = drawCost(sub);
-			if (need < 0 || k + 1 + need > s.length) { return 'bad'; }
+			if (need < 0 || k + 1 + need > s.length) return 'bad';
 			if (sub === DRAW_OPS.moveTo) {
 				// 新子路径开始:填充类绘制会把上一条开放子路径闭合。
-				if (kind === 'closed') { closeSub(); }
-				rawX = s[k + 1]!; rawY = s[k + 2]!;
-				take(rawX, rawY); seen++;
+				if (kind === 'closed') closeSub();
+				rawX = s[k + 1]!;
+				rawY = s[k + 2]!;
+				take(rawX, rawY);
+				seen++;
 				cur = apply(ctm, rawX, rawY);
 				start = cur;
 			}
 			else if (sub === DRAW_OPS.lineTo) {
-				rawX = s[k + 1]!; rawY = s[k + 2]!;
-				take(rawX, rawY); seen++;
+				rawX = s[k + 1]!;
+				rawY = s[k + 2]!;
+				take(rawX, rawY);
+				seen++;
 				const p = apply(ctm, rawX, rawY);
-				if (cur) { pending.push([cur[0], cur[1], p[0], p[1]]); }
+				if (cur) pending.push([cur[0], cur[1], p[0], p[1]]);
 				cur = p;
 			}
 			else if (sub === DRAW_OPS.curveTo) {
 				// 包围盒按曲线真实极值算 —— pdf.js 的 minMax 就是这么定义的,
 				// 不是控制点(2.12.9 在这里说错了,插图页 45% 的路径因此被误判)。
 				cubicExtent(rawX, rawY, s[k + 1]!, s[k + 2]!, s[k + 3]!, s[k + 4]!, s[k + 5]!, s[k + 6]!, box);
-				rawX = s[k + 5]!; rawY = s[k + 6]!; seen++;
+				rawX = s[k + 5]!;
+				rawY = s[k + 6]!;
+				seen++;
 				// 弧本身不产出线段(不许把弧的两端连成假直线),但当前点要**跟到弧的终点**:
 				// 圆角矩形的四条直边全在圆弧之后,置空就把圆角表格的边框整个丢了(2.12.9 的错)。
 				cur = apply(ctm, rawX, rawY);
@@ -572,11 +622,10 @@ function decodeNewPath(
 			else if (sub === DRAW_OPS.quadraticCurveTo) {
 				// 二次升三次:c1 = p0 + 2/3(q-p0),c2 = p3 + 2/3(q-p3)。
 				const qx = s[k + 1]!, qy = s[k + 2]!, ex = s[k + 3]!, ey = s[k + 4]!;
-				cubicExtent(rawX, rawY,
-					rawX + 2 / 3 * (qx - rawX), rawY + 2 / 3 * (qy - rawY),
-					ex + 2 / 3 * (qx - ex), ey + 2 / 3 * (qy - ey),
-					ex, ey, box);
-				rawX = ex; rawY = ey; seen++;
+				cubicExtent(rawX, rawY, rawX + 2 / 3 * (qx - rawX), rawY + 2 / 3 * (qy - rawY), ex + 2 / 3 * (qx - ex), ey + 2 / 3 * (qy - ey), ex, ey, box);
+				rawX = ex;
+				rawY = ey;
+				seen++;
 				cur = apply(ctm, rawX, rawY);
 			}
 			else if (sub === DRAW_OPS.closePath) {
@@ -588,17 +637,19 @@ function decodeNewPath(
 			}
 			k += 1 + need;
 		}
-		if (kind === 'closed') { closeSub(); }
+		if (kind === 'closed') closeSub();
 	}
 	// minMax 交叉验证。Float32 的值在两边完全一致,容差只是防浮点噪声。
 	if (minMax && minMax.length >= 4 && seen > 0) {
 		const tol = 0.01;
-		if (Math.abs(box[0] - minMax[0]!) > tol || Math.abs(box[1] - minMax[1]!) > tol
-			|| Math.abs(box[2] - minMax[2]!) > tol || Math.abs(box[3] - minMax[3]!) > tol) {
+		if (
+			Math.abs(box[0] - minMax[0]!) > tol || Math.abs(box[1] - minMax[1]!) > tol
+			|| Math.abs(box[2] - minMax[2]!) > tol || Math.abs(box[3] - minMax[3]!) > tol
+		) {
 			return 'bad';
 		}
 	}
-	for (const seg of pending) { out.push(seg); }
+	for (const seg of pending) out.push(seg);
 	return 'ok';
 }
 
@@ -642,11 +693,17 @@ export function segmentsFromOperatorList(
 		const stack: Matrix[] = [];
 		for (let i = 0; i < fnArray.length && out.length < limit; i++) {
 			const fn = fnArray[i]!;
-			if (fn === OP.save) { stack.push(ctm); continue; }
-			if (fn === OP.restore) { ctm = stack.pop() ?? IDENTITY; continue; }
+			if (fn === OP.save) {
+				stack.push(ctm);
+				continue;
+			}
+			if (fn === OP.restore) {
+				ctm = stack.pop() ?? IDENTITY;
+				continue;
+			}
 			if (fn === OP.transform) {
 				const a = argsArray[i] as number[] | undefined;
-				if (a && a.length >= 6 && typeof a[0] === 'number') { ctm = mul(ctm, a as unknown as Matrix); }
+				if (a && a.length >= 6 && typeof a[0] === 'number') ctm = mul(ctm, a as unknown as Matrix);
 				continue;
 			}
 			const isPath = fn === OP.constructPath;
@@ -655,15 +712,15 @@ export function segmentsFromOperatorList(
 			// 新编码优先判:它的第一个参数是数字,旧编码是数组,两者不会混淆。
 			if (looksLikeNewConstructPath(args)) {
 				if (stats) {
-					if (isPath) { stats.byCode++; }
-					else { stats.byShape++; }
+					if (isPath) stats.byCode++;
+					else stats.byShape++;
 					stats.newShape++;
 				}
 				const [paint, streams, minMax] = args;
 				const r = decodeNewPath(paint, streams, minMax, ctm, OP, out);
 				if (stats) {
-					if (r === 'bad') { stats.skipped++; }
-					else if (r === 'unpainted') { stats.unpainted++; }
+					if (r === 'bad') stats.skipped++;
+					else if (r === 'unpainted') stats.unpainted++;
 				}
 				continue;
 			}
@@ -671,12 +728,12 @@ export function segmentsFromOperatorList(
 			if (!looksLikeConstructPath(args)) {
 				// 码对上了、两种形状都不认识 —— 单独记一笔。2.12.8 就是缺了这一笔,
 				// 才把「参数形状变了」误读成「操作符码错了」。
-				if (isPath && stats) { stats.shapeUnknown++; }
+				if (isPath && stats) stats.shapeUnknown++;
 				continue;
 			}
 			if (stats) {
-				if (isPath) { stats.byCode++; }
-				else { stats.byShape++; }
+				if (isPath) stats.byCode++;
+				else stats.byShape++;
 			}
 			const [subOps, coords] = args;
 			// 先自证:按映射消耗坐标,必须刚好用完。
@@ -684,19 +741,22 @@ export function segmentsFromOperatorList(
 			let ok = true;
 			for (let s = 0; s < subOps.length; s++) {
 				const cost = coordCost(subOps[s]!, OP);
-				if (cost < 0) { ok = false; break; }
+				if (cost < 0) {
+					ok = false;
+					break;
+				}
 				need += cost;
 			}
 			if (!ok || need !== coords.length) {
-				if (stats) { stats.skipped++; }
+				if (stats) stats.skipped++;
 				continue;
 			}
 			// 旧编码的收尾绘制码是紧跟其后的操作符,中间可能夹着 clip / eoClip (2.12.10)。
 			let j = i + 1;
-			while (j < fnArray.length && (fnArray[j] === OP.clip || fnArray[j] === OP.eoClip)) { j++; }
+			while (j < fnArray.length && (fnArray[j] === OP.clip || fnArray[j] === OP.eoClip)) j++;
 			const kind = paintKind(j < fnArray.length ? fnArray[j]! : OP.stroke, OP);
 			if (kind === 'none') {
-				if (stats) { stats.unpainted++; }
+				if (stats) stats.unpainted++;
 				continue;
 			}
 			let k = 0;
@@ -710,17 +770,25 @@ export function segmentsFromOperatorList(
 			for (let s = 0; s < subOps.length; s++) {
 				const sub = subOps[s]!;
 				if (sub === OP.moveTo) {
-					if (kind === 'closed') { closeSub(); }
-					cur = apply(ctm, coords[k]!, coords[k + 1]!); k += 2;
+					if (kind === 'closed') closeSub();
+					cur = apply(ctm, coords[k]!, coords[k + 1]!);
+					k += 2;
 					start = cur;
 				}
 				else if (sub === OP.lineTo) {
-					const p = apply(ctm, coords[k]!, coords[k + 1]!); k += 2;
-					if (cur) { out.push([cur[0], cur[1], p[0], p[1]]); }
+					const p = apply(ctm, coords[k]!, coords[k + 1]!);
+					k += 2;
+					if (cur) out.push([cur[0], cur[1], p[0], p[1]]);
 					cur = p;
 				}
-				else if (sub === OP.curveTo) { cur = apply(ctm, coords[k + 4]!, coords[k + 5]!); k += 6; }
-				else if (sub === OP.closePath) { closeSub(); cur = start; }
+				else if (sub === OP.curveTo) {
+					cur = apply(ctm, coords[k + 4]!, coords[k + 5]!);
+					k += 6;
+				}
+				else if (sub === OP.closePath) {
+					closeSub();
+					cur = start;
+				}
 				else if (sub === OP.rectangle) {
 					const x = coords[k]!, y = coords[k + 1]!, w = coords[k + 2]!, h = coords[k + 3]!;
 					k += 4;
@@ -732,7 +800,7 @@ export function segmentsFromOperatorList(
 					cur = null;
 				}
 			}
-			if (kind === 'closed') { closeSub(); }
+			if (kind === 'closed') closeSub();
 		}
 	}
 	catch {
@@ -744,32 +812,46 @@ export function segmentsFromOperatorList(
 
 /** Merge only rectangular components; L-shaped gaps remain unmerged. */
 function gridSpans(xs: number[], ys: number[], hs: Line[], vs: Line[], tol: number): NonNullable<BorderGrid['spans']> {
- const nc=xs.length-1, nr=ys.length-1;
- const parent=Array.from({length:nc*nr},(_,i)=>i);
- const find=(i:number):number => parent[i]===i ? i : (parent[i]=find(parent[i]!));
- const join=(a:number,b:number):void=>{parent[find(a)]=find(b);};
- const has=(lines:Line[],pos:number,lo:number,hi:number):boolean => {
-  const intervals=lines.filter(l=>Math.abs(l.pos-pos)<=tol).map(l=>[Math.max(lo,l.from),Math.min(hi,l.to)])
-   .filter(p=>p[1]!>p[0]!).sort((a,b)=>a[0]!-b[0]!);
-  let end=lo, covered=0;
-  for(const [a,b] of intervals) { covered+=Math.max(0,b!-Math.max(end,a!));end=Math.max(end,b!); }
-  return covered>(hi-lo)*0.5;
- };
- for(let row=0;row<nr;row++) for(let col=0;col<nc;col++) {
-  const i=row*nc+col;
-  if(col+1<nc && !has(vs,xs[col+1]!,ys[row]!,ys[row+1]!)) join(i,i+1);
-  if(row+1<nr && !has(hs,ys[row+1]!,xs[col]!,xs[col+1]!)) join(i,i+nc);
- }
- const groups=new Map<number,number[]>();
- parent.forEach((_,i)=>{const key=find(i);const group=groups.get(key)??[];group.push(i);groups.set(key,group);});
- const spans:NonNullable<BorderGrid['spans']>=[];
- for(const group of groups.values()) {
-  if(group.length<2) continue;
-  const row=Math.min(...group.map(i=>Math.floor(i/nc))), col=Math.min(...group.map(i=>i%nc));
-  const rowSpan=Math.max(...group.map(i=>Math.floor(i/nc)))-row+1;
-  const colSpan=Math.max(...group.map(i=>i%nc))-col+1;
-  // Two-dimensional holes need richer evidence; do not collapse whole subtables.
-  if((rowSpan===1 || colSpan===1) && rowSpan*colSpan===group.length) spans.push({row,col,rowSpan,colSpan});
- }
- return spans;
+	const nc = xs.length - 1, nr = ys.length - 1;
+	const parent = Array.from({ length: nc * nr }, (_, i) => i);
+	const find = (i: number): number => parent[i] === i ? i : (parent[i] = find(parent[i]!));
+	const join = (a: number, b: number): void => {
+		parent[find(a)] = find(b);
+	};
+	const has = (lines: Line[], pos: number, lo: number, hi: number): boolean => {
+		const intervals = lines.filter(l => Math.abs(l.pos - pos) <= tol).map(l => [Math.max(lo, l.from), Math.min(hi, l.to)]).filter(p => p[1]! > p[0]!).sort((
+			a,
+			b
+		) => a[0]! - b[0]!);
+		let end = lo, covered = 0;
+		for (const [a, b] of intervals) {
+			covered += Math.max(0, b! - Math.max(end, a!));
+			end = Math.max(end, b!);
+		}
+		return covered > (hi - lo) * 0.5;
+	};
+	for (let row = 0; row < nr; row++) {
+		for (let col = 0; col < nc; col++) {
+			const i = row * nc + col;
+			if (col + 1 < nc && !has(vs, xs[col + 1]!, ys[row]!, ys[row + 1]!)) join(i, i + 1);
+			if (row + 1 < nr && !has(hs, ys[row + 1]!, xs[col]!, xs[col + 1]!)) join(i, i + nc);
+		}
+	}
+	const groups = new Map<number, number[]>();
+	parent.forEach((_, i) => {
+		const key = find(i);
+		const group = groups.get(key) ?? [];
+		group.push(i);
+		groups.set(key, group);
+	});
+	const spans: NonNullable<BorderGrid['spans']> = [];
+	for (const group of groups.values()) {
+		if (group.length < 2) continue;
+		const row = Math.min(...group.map(i => Math.floor(i / nc))), col = Math.min(...group.map(i => i % nc));
+		const rowSpan = Math.max(...group.map(i => Math.floor(i / nc))) - row + 1;
+		const colSpan = Math.max(...group.map(i => i % nc)) - col + 1;
+		// Two-dimensional holes need richer evidence; do not collapse whole subtables.
+		if ((rowSpan === 1 || colSpan === 1) && rowSpan * colSpan === group.length) spans.push({ row, col, rowSpan, colSpan });
+	}
+	return spans;
 }

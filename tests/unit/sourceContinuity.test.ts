@@ -8,11 +8,21 @@ function body(id: string, sourceText: string, overrides: Partial<SourceBlock> = 
 	const x = column === 1 ? 330 : 50;
 	const box = overrides.boundingBox ?? { x, y: 100, width: 250, height: 20 };
 	return {
-		id, sourceText, pageIndex, column, order: 0, type: 'paragraph', fontSize: 10,
+		id,
+		sourceText,
+		pageIndex,
+		column,
+		order: 0,
+		type: 'paragraph',
+		fontSize: 10,
 		boundingBox: box,
 		lineRectsPdf: [[box.x, 800 - box.y - box.height, box.x + box.width, 810 - box.y - box.height]],
-		sourceRegion: { id: `${id}-body`, kind: 'body-column', evidence: 'column-geometry',
-			boundsPdf: [box.x, 800 - box.y - box.height, box.x + box.width, 800 - box.y] },
+		sourceRegion: {
+			id: `${id}-body`,
+			kind: 'body-column',
+			evidence: 'column-geometry',
+			boundsPdf: [box.x, 800 - box.y - box.height, box.x + box.width, 800 - box.y]
+		},
 		...overrides
 	};
 }
@@ -34,7 +44,11 @@ test('Gori-like cross-column negation reaches a long isolated right-column parag
 	const left = body('left', 'Between January and June, all examinations were completed. All completed without complications (i.e. no failed', {
 		boundingBox: { x: 50, y: 710, width: 250, height: 30 }
 	});
-	const right = body('right', 'acquisitions or intolerance). Subjects had a median age of 62 years. ' + 'Subsequent independent findings were recorded. '.repeat(80), { column: 1 });
+	const right = body(
+		'right',
+		'acquisitions or intolerance). Subjects had a median age of 62 years. ' + 'Subsequent independent findings were recorded. '.repeat(80),
+		{ column: 1 }
+	);
 	const context = buildContinuityContexts([left, right]);
 	assert.deepEqual(context.get('right'), { before: 'All completed without complications (i.e. no failed', after: '' });
 	assert.equal(context.get('left')?.after, 'acquisitions or intolerance).');
@@ -43,12 +57,16 @@ test('Gori-like cross-column negation reaches a long isolated right-column parag
 
 test('Gori-like cross-page before/and-or clause is available in both page visit orders', () => {
 	const tail = body('tail', 'Earlier instructions are complete. Baseline pressure and heart rate are measured before rate-control agents', { pageIndex: 3 });
-	const head = body('head', 'and/or vasodilators are administered,¹¹ and patients are coached on breath-holding. The exam begins with a baseline scan.', { pageIndex: 4 });
+	const head = body('head', 'and/or vasodilators are administered,¹¹ and patients are coached on breath-holding. The exam begins with a baseline scan.', {
+		pageIndex: 4
+	});
 	assert.deepEqual(buildContinuityContexts([tail], { next: [head] }).get('tail'), {
-		before: '', after: 'and/or vasodilators are administered,¹¹ and patients are coached on breath-holding.'
+		before: '',
+		after: 'and/or vasodilators are administered,¹¹ and patients are coached on breath-holding.'
 	});
 	assert.deepEqual(buildContinuityContexts([head], { previous: [tail] }).get('head'), {
-		before: 'Baseline pressure and heart rate are measured before rate-control agents', after: ''
+		before: 'Baseline pressure and heart rate are measured before rate-control agents',
+		after: ''
 	});
 });
 
@@ -56,33 +74,68 @@ test('real Gori boundary excerpts and exported source rectangles preserve before
 	// Necessary excerpts/edge rectangles from the pre4 Gori corpus. Self-contained:
 	// no local user's PDF path, model service or Zotero application is required.
 	const p4 = body('p4-tail', 'Baseline blood pressure and heart rate are measured before rate-control agents', {
-		pageIndex: 3, column: 1, fontSize: 8.5,
+		pageIndex: 3,
+		column: 1,
+		fontSize: 8.5,
 		boundingBox: { x: 303.817, y: 578.668078, width: 248.97312087, height: 160.4951118 },
 		lineRectsPdf: [[303.817, 206.533022, 552.7391214700001, 215.03292199999999], [303.817, 54.53781019999999, 552.75612127, 63.03771019999999]],
-		sourceRegion: { id: 'p4-body', kind: 'body-column', evidence: 'column-geometry',
-			boundsPdf: [303.81515920000004, 30.53781019999999, 552.79012087, 281.59092200000003] }
+		sourceRegion: {
+			id: 'p4-body',
+			kind: 'body-column',
+			evidence: 'column-geometry',
+			boundsPdf: [303.81515920000004, 30.53781019999999, 552.79012087, 281.59092200000003]
+		}
 	});
 	const p5 = body('p5-head', 'and/or nitroglycerin are administered,¹¹ and patients are coached on breath-holding to optimize diagnostic quality.¹¹', {
-		pageIndex: 4, column: 0, fontSize: 8.5,
+		pageIndex: 4,
+		column: 0,
+		fontSize: 8.5,
 		boundingBox: { x: 42.5188062, y: 529.514676, width: 248.98311460999994, height: 209.58587860000003 },
 		lineRectsPdf: [[42.5196, 254.099022, 291.43667772, 264.186324], [42.5203, 54.60044539999999, 291.46792116999995, 63.100345399999995]],
-		sourceRegion: { id: 'p5-body', kind: 'body-column', evidence: 'column-geometry',
-			boundsPdf: [42.5188062, 30.60044539999999, 291.50192080999994, 264.186324] }
+		sourceRegion: {
+			id: 'p5-body',
+			kind: 'body-column',
+			evidence: 'column-geometry',
+			boundsPdf: [42.5188062, 30.60044539999999, 291.50192080999994, 264.186324]
+		}
 	});
-	const left = body('p6-left', 'Between January and June 2025, GPs invited 223 eligible individuals, and 172 were referred for PCCT. All 172 completed the examination without complications (i.e. no failed', {
-		pageIndex: 5, column: 0, fontSize: 9,
-		boundingBox: { x: 36.8503, y: 709.2952, width: 248.97240000000005, height: 29.976299999999995 },
-		lineRectsPdf: [[36.8503, 75.4058, 285.77320000000003, 84.4058], [36.85030000000003, 54.429500000000004, 285.7831000000001, 63.429500000000004]],
-		sourceRegion: { id: 'p6-left-body', kind: 'body-column', evidence: 'column-geometry',
-			boundsPdf: [36.85029999999997, 30.429500000000004, 285.83872069000006, 735.4169220000001] }
-	});
-	const right = body('p6-right', 'acquisitions or intolerance). Subjects undergoing PCCT had a median age of 62 years (interquartile range 54–68), and 56% were males.', {
-		pageIndex: 5, column: 1, fontSize: 9,
-		boundingBox: { x: 303.81639999999976, y: 58.23429999999996, width: 248.97240000000016, height: 681.0372000000001 },
-		lineRectsPdf: [[303.8164000000001, 726.4667000000001, 552.7492000000002, 735.4667000000001], [303.8164, 54.429500000000004, 552.7681000000002, 63.429500000000004]],
-		sourceRegion: { id: 'p6-right-body', kind: 'body-column', evidence: 'column-geometry',
-			boundsPdf: [303.81639999999976, 30.429500000000004, 552.7887999999999, 735.4667000000001] }
-	});
+	const left = body(
+		'p6-left',
+		'Between January and June 2025, GPs invited 223 eligible individuals, and 172 were referred for PCCT. All 172 completed the examination without complications (i.e. no failed',
+		{
+			pageIndex: 5,
+			column: 0,
+			fontSize: 9,
+			boundingBox: { x: 36.8503, y: 709.2952, width: 248.97240000000005, height: 29.976299999999995 },
+			lineRectsPdf: [[36.8503, 75.4058, 285.77320000000003, 84.4058], [36.85030000000003, 54.429500000000004, 285.7831000000001, 63.429500000000004]],
+			sourceRegion: {
+				id: 'p6-left-body',
+				kind: 'body-column',
+				evidence: 'column-geometry',
+				boundsPdf: [36.85029999999997, 30.429500000000004, 285.83872069000006, 735.4169220000001]
+			}
+		}
+	);
+	const right = body(
+		'p6-right',
+		'acquisitions or intolerance). Subjects undergoing PCCT had a median age of 62 years (interquartile range 54–68), and 56% were males.',
+		{
+			pageIndex: 5,
+			column: 1,
+			fontSize: 9,
+			boundingBox: { x: 303.81639999999976, y: 58.23429999999996, width: 248.97240000000016, height: 681.0372000000001 },
+			lineRectsPdf: [
+				[303.8164000000001, 726.4667000000001, 552.7492000000002, 735.4667000000001],
+				[303.8164, 54.429500000000004, 552.7681000000002, 63.429500000000004]
+			],
+			sourceRegion: {
+				id: 'p6-right-body',
+				kind: 'body-column',
+				evidence: 'column-geometry',
+				boundsPdf: [303.81639999999976, 30.429500000000004, 552.7887999999999, 735.4667000000001]
+			}
+		}
+	);
 	assert.equal(buildContinuityContexts([p4], { next: [p5] }).get(p4.id)?.after, p5.sourceText);
 	assert.equal(buildContinuityContexts([p5], { previous: [p4] }).get(p5.id)?.before, p4.sourceText);
 	const across = buildContinuityContexts([left, right]);
@@ -92,10 +145,15 @@ test('real Gori boundary excerpts and exported source rectangles preserve before
 
 test('page body boundaries ignore following table cells and preceding figure material', () => {
 	const tail = body('tail', 'The measurements were recorded before the agents', { pageIndex: 3 });
-	const cell = body('cell', 'A completely unrelated table-cell sentence.', { pageIndex: 3,
-		sourceRegion: { id: 'cell-region', kind: 'table-cell', evidence: 'table-model', boundsPdf: [50, 400, 500, 420] } });
-	const figure = body('figure', 'Figure 2 Acquisition protocol', { pageIndex: 4, type: 'heading',
-		sourceRegion: { id: 'figure-caption', kind: 'caption', evidence: 'label-aligned-lines', boundsPdf: [50, 650, 580, 700] } });
+	const cell = body('cell', 'A completely unrelated table-cell sentence.', {
+		pageIndex: 3,
+		sourceRegion: { id: 'cell-region', kind: 'table-cell', evidence: 'table-model', boundsPdf: [50, 400, 500, 420] }
+	});
+	const figure = body('figure', 'Figure 2 Acquisition protocol', {
+		pageIndex: 4,
+		type: 'heading',
+		sourceRegion: { id: 'figure-caption', kind: 'caption', evidence: 'label-aligned-lines', boundsPdf: [50, 650, 580, 700] }
+	});
 	const head = body('head', 'and/or vasodilators were administered.', { pageIndex: 4 });
 	const tailPage = [tail, cell], headPage = [figure, head];
 	assert.deepEqual(pageContinuityNeeds(tailPage), { previous: false, next: true });
@@ -192,8 +250,11 @@ test('an unavailable earlier page cannot supply a negative sentence start throug
 	const previous = body('p1', 'experienced failed acquisitions in', { pageIndex: 1 });
 	const current = body('p2', 'the independent cohort.', { pageIndex: 2 });
 	assert.equal(buildContinuityContexts([current], { previous: [previous] }).get('p2'), undefined);
-	assert.equal(buildContinuityContexts([current], { previous: [unavailable, previous] }).get('p2'), undefined,
-		'a caller cannot bypass the adjacent-page limit with a mixed-page neighbour array');
+	assert.equal(
+		buildContinuityContexts([current], { previous: [unavailable, previous] }).get('p2'),
+		undefined,
+		'a caller cannot bypass the adjacent-page limit with a mixed-page neighbour array'
+	);
 	const numeric = body('p1-number', '20 participants experienced failures in', { pageIndex: 1 });
 	assert.equal(buildContinuityContexts([current], { previous: [numeric] }).get('p2'), undefined);
 });
@@ -232,8 +293,11 @@ test('section headings block same-page and cross-page attachments', () => {
 
 test('page furniture headings are excluded from section-boundary evidence', () => {
 	const a = body('a', 'The measurement was performed before', { pageIndex: 2 });
-	const footer = body('footer', 'Journal title', { pageIndex: 2, type: 'title',
-		sourceRegion: { id: 'furniture', kind: 'page-furniture', evidence: 'page-margin', boundsPdf: [50, 10, 300, 20] } });
+	const footer = body('footer', 'Journal title', {
+		pageIndex: 2,
+		type: 'title',
+		sourceRegion: { id: 'furniture', kind: 'page-furniture', evidence: 'page-margin', boundsPdf: [50, 10, 300, 20] }
+	});
 	const next = body('next', 'another component was acquired.', { pageIndex: 3 });
 	assert.equal(buildContinuityContexts([a, footer], { next: [next] }).get('a')?.after, next.sourceText);
 });
@@ -241,8 +305,14 @@ test('page furniture headings are excluded from section-boundary evidence', () =
 test('references, table cells, image labels, preserved data and captions never acquire body context', () => {
 	const a = body('a', 'The measurement remained incomplete because');
 	const excluded: Partial<SourceBlock>[] = [
-		{ isReference: true }, { translationMode: 'preserve' }, { type: 'table' }, { type: 'caption' },
-		{ tableId: 'table-1' }, { tableRow: 0 }, { tableCol: 0 }, { imageTextRegionPdf: [0, 0, 100, 20] },
+		{ isReference: true },
+		{ translationMode: 'preserve' },
+		{ type: 'table' },
+		{ type: 'caption' },
+		{ tableId: 'table-1' },
+		{ tableRow: 0 },
+		{ tableCol: 0 },
+		{ imageTextRegionPdf: [0, 0, 100, 20] },
 		{ sourceRegion: { id: 'caption', kind: 'caption', evidence: 'label-aligned-lines', boundsPdf: [0, 0, 100, 20] } }
 	];
 	for (const flags of excluded) {
@@ -266,22 +336,19 @@ test('same-column gaps, overlap, differing fonts and widths conservatively rejec
 		below('b', 'the remaining component was missing.', 190),
 		below('b', 'the remaining component was missing.', 80),
 		below('b', 'the remaining component was missing.', 122, { fontSize: 6 }),
-		below('b', 'the remaining component was missing.', 122, {
-			boundingBox: { x: 50, y: 122, width: 100, height: 20 }, sourceRegion: undefined })
+		below('b', 'the remaining component was missing.', 122, { boundingBox: { x: 50, y: 122, width: 100, height: 20 }, sourceRegion: undefined })
 	];
 	for (const b of bad) assert.equal(buildContinuityContexts([a, b]).size, 0);
 });
 
 test('cross-column/page links require a filled last line and matching column width', () => {
-	const a = body('a', 'The measurement was performed before', {
-		lineRectsPdf: [[50, 680, 180, 690]] });
+	const a = body('a', 'The measurement was performed before', { lineRectsPdf: [[50, 680, 180, 690]] });
 	const right = body('right', 'another component was acquired.', { column: 1 });
 	const next = body('next', 'another component was acquired.', { pageIndex: 1 });
 	assert.equal(buildContinuityContexts([a, right]).size, 0);
 	assert.equal(buildContinuityContexts([a], { next: [next] }).size, 0);
 	assert.equal(pageContinuityNeeds([a]).next, false);
-	const narrow = body('narrow', next.sourceText, { pageIndex: 1,
-		boundingBox: { x: 50, y: 100, width: 130, height: 20 }, sourceRegion: undefined });
+	const narrow = body('narrow', next.sourceText, { pageIndex: 1, boundingBox: { x: 50, y: 100, width: 130, height: 20 }, sourceRegion: undefined });
 	assert.equal(buildContinuityContexts([body('full', a.sourceText)], { next: [narrow] }).size, 0);
 });
 
@@ -295,8 +362,12 @@ test('column wraps cannot run backward or skip a column', () => {
 
 test('absent, malformed and nonfinite geometry cannot establish continuation', () => {
 	const a = body('a', 'The measurement was performed before');
-	for (const flags of [{ boundingBox: undefined }, { lineRectsPdf: undefined },
-		{ lineRectsPdf: [[50, 680, NaN, 690]] }, { lineRectsPdf: [[50, 680, 50, 690]] }]) {
+	for (const flags of [
+		{ boundingBox: undefined },
+		{ lineRectsPdf: undefined },
+		{ lineRectsPdf: [[50, 680, NaN, 690]] },
+		{ lineRectsPdf: [[50, 680, 50, 690]] }
+	]) {
 		const b = below('b', 'another component was acquired.', 122, flags as Partial<SourceBlock>);
 		assert.equal(buildContinuityContexts([a, b]).size, 0);
 		assert.deepEqual(pageContinuityNeeds([b]), { previous: false, next: false });
@@ -368,5 +439,11 @@ test('a legend in smaller type does not claim the body paragraph below as its se
 	assert.equal(buildContinuityContexts([legend, text]).size, 0);
 	// The same geometry in one size is a continuation; only the size differs above.
 	const sameLegend = body('legend', 'The follow-up study showed more collateral vessels (arrowheads),', { fontSize: 8.5 });
-	assert.equal(buildContinuityContexts([sameLegend, text]).size > 0, buildContinuityContexts([body('a', 'The follow-up study showed more collateral vessels (arrowheads),'), below('b', 'bilateral disease was present in most patients.', 112)]).size > 0);
+	assert.equal(
+		buildContinuityContexts([sameLegend, text]).size > 0,
+		buildContinuityContexts([
+			body('a', 'The follow-up study showed more collateral vessels (arrowheads),'),
+			below('b', 'bilateral disease was present in most patients.', 112)
+		]).size > 0
+	);
 });

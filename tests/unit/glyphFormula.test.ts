@@ -17,13 +17,13 @@ function chars(text: string, opts: Partial<PdfChar> = {}): PdfChar[] {
 }
 
 test('isMathFontName: pdf2zh LaTeX/math font families, subset prefix stripped', () => {
-	assert.equal(isMathFontName('ABCDEF+CMMI10'), true);   // CM non-Roman
-	assert.equal(isMathFontName('CMR10'), false);          // CM Roman is body text
+	assert.equal(isMathFontName('ABCDEF+CMMI10'), true); // CM non-Roman
+	assert.equal(isMathFontName('CMR10'), false); // CM Roman is body text
 	assert.equal(isMathFontName('XYATIP10'), true);
 	assert.equal(isMathFontName('STIXMath-Regular'), true); // .*Math family
 	assert.equal(isMathFontName('TeX-cmex10'), true);
-	assert.equal(isMathFontName('DejaVuSansMono'), true);  // .*Mono
-	assert.equal(isMathFontName('Times-Italic'), true);    // .*Ital
+	assert.equal(isMathFontName('DejaVuSansMono'), true); // .*Mono
+	assert.equal(isMathFontName('Times-Italic'), true); // .*Ital
 	assert.equal(isMathFontName('Times-Roman'), false);
 	assert.equal(isMathFontName(undefined), false);
 });
@@ -64,12 +64,7 @@ test('subscripts join the formula at <0.79× the base size (角标)', () => {
 });
 
 test('bracket balance keeps the closing paren inside the formula (vbkt)', () => {
-	const seq: PdfChar[] = [
-		...chars('where '),
-		...chars('P(A|B', { fontName: 'CMMI10' }),
-		ch(')'),
-		...chars(' denotes probability today.')
-	];
+	const seq: PdfChar[] = [...chars('where '), ...chars('P(A|B', { fontName: 'CMMI10' }), ch(')'), ...chars(' denotes probability today.')];
 	const runs = detectGlyphFormulaRuns(seq, 10);
 	assert.equal(runs.length, 1);
 	assert.ok(runs[0]!.endsWith(')'), runs[0]);

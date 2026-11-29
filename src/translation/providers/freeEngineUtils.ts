@@ -13,21 +13,11 @@
 import { abbreviation } from '../sentenceBoundaries';
 
 export function escapeHTML(unsafe: string): string {
-	return unsafe
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
-		.replace(/'/g, '&#39;');
+	return unsafe.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 export function unescapeHTML(unsafe: string): string {
-	return unsafe
-		.replace(/&amp;/g, '&')
-		.replace(/&lt;/g, '<')
-		.replace(/&gt;/g, '>')
-		.replace(/&quot;/g, '"')
-		.replace(/&#39;/g, "'");
+	return unsafe.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 }
 
 // ---- Google tk hash ---------------------------------------------------------
@@ -158,8 +148,7 @@ export function cleanGoogleAnnotatedText(result: string): string {
  */
 export function joinTranslatedParts(parts: string[], targetLang: string): string {
 	const t = (targetLang ?? '').toLowerCase();
-	const cjk = t.startsWith('zh') || t.startsWith('ja') || t.startsWith('ko')
-		|| t.startsWith('jp') || t === 'kor' || t === 'jpn';
+	const cjk = t.startsWith('zh') || t.startsWith('ja') || t.startsWith('ko') || t.startsWith('jp') || t === 'kor' || t === 'jpn';
 	return parts.join(cjk ? '' : ' ');
 }
 
@@ -222,7 +211,10 @@ export function splitLongText(text: string, maxLen: number): string[] {
 	}
 	const sentences: string[] = [];
 	let start = 0;
-	for (const end of sentenceEnds(text)) { sentences.push(text.slice(start, end)); start = end; }
+	for (const end of sentenceEnds(text)) {
+		sentences.push(text.slice(start, end));
+		start = end;
+	}
 	if (start < text.length) sentences.push(text.slice(start));
 	const chunks: string[] = [];
 	let current = '';
@@ -289,34 +281,37 @@ export function parseBingTranslatorPage(html: string): BingSession | null {
 	if (!key || !parseInt(key, 10) || !rawToken || rawToken.length < 3) {
 		return null;
 	}
-	return {
-		ig: igMatch[1],
-		iid: iidMatch[1],
-		key: String(parseInt(key, 10)),
-		token: rawToken.replace(/^["']|["']$/g, '')
-	};
+	return { ig: igMatch[1], iid: iidMatch[1], key: String(parseInt(key, 10)), token: rawToken.replace(/^["']|["']$/g, '') };
 }
 
 /** Bing language-code mapping (auto → auto-detect, zh-CN → zh-Hans, …). */
 export function mapBingLang(code: string): string {
 	switch (code) {
-		case 'auto': return 'auto-detect';
-		case 'zh': case 'zh-CN': return 'zh-Hans';
-		case 'zh-TW': return 'zh-Hant';
-		case 'tl': return 'fil';
-		case 'no': return 'nb';
-		default: return code;
+		case 'auto':
+			return 'auto-detect';
+		case 'zh':
+		case 'zh-CN':
+			return 'zh-Hans';
+		case 'zh-TW':
+			return 'zh-Hant';
+		case 'tl':
+			return 'fil';
+		case 'no':
+			return 'nb';
+		default:
+			return code;
 	}
 }
 
 /** Google language-code mapping (zh → zh-CN). */
 export function mapGoogleLang(code: string): string {
 	switch (code) {
-		case 'zh': return 'zh-CN';
-		default: return code;
+		case 'zh':
+			return 'zh-CN';
+		default:
+			return code;
 	}
 }
-
 
 /**
  * Which origin the Bing ttranslatev3 call must target.
@@ -354,7 +349,6 @@ export function resolveBingApiBase(userBaseURL: string | undefined, sessionOrigi
 	return cleaned;
 }
 
-
 /**
  * Run `worker` over `items` with at most `concurrency` in flight, preserving
  * result order. The free engines' big latency cost is REQUEST COUNT × round
@@ -363,11 +357,7 @@ export function resolveBingApiBase(userBaseURL: string | undefined, sessionOrigi
  * bing.com page itself uses) collapses a page from ~20 sequential round trips
  * into ~5 waves. The first rejection aborts the pool.
  */
-export async function runPool<T, R>(
-	items: T[],
-	concurrency: number,
-	worker: (item: T, index: number) => Promise<R>
-): Promise<R[]> {
+export async function runPool<T, R>(items: T[], concurrency: number, worker: (item: T, index: number) => Promise<R>): Promise<R[]> {
 	const results = new Array<R>(items.length);
 	let next = 0;
 	let failed: unknown = null;

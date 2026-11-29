@@ -48,8 +48,7 @@ test('groupTasks: 打包后每组的真实送出长度不超预算', () => {
 test('groupTasks: 含换行的片段单独成组(分隔符必须无歧义)', () => {
 	const tasks = [T('short one'), T('has\nnewline'), T('another short'), T('also short')];
 	const groups = groupTasks(tasks);
-	assert.deepEqual(groups, [[0], [1], [2, 3]],
-		'含换行的片段一旦被并进组里,拆回来的条数就会多出来 —— 必须独占一组');
+	assert.deepEqual(groups, [[0], [1], [2, 3]], '含换行的片段一旦被并进组里,拆回来的条数就会多出来 —— 必须独占一组');
 	// 换行片段自己一组时,translateGroup 走 texts.length === 1 的直通路径,
 	// 原文里的换行原样送出,不经过 join/split。
 	assert.equal(groups[1]!.length, 1);

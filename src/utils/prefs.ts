@@ -5,8 +5,8 @@
 
 const NS = 'bilingualReader.';
 
-export type PrefKey
-	= 'provider'
+export type PrefKey =
+	'provider'
 	| 'apiBaseURL'
 	| 'model'
 	| 'providerProfiles'

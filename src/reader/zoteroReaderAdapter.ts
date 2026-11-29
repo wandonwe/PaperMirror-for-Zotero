@@ -233,111 +233,153 @@ function getPdfApplication(reader: ReaderLike): any {
 
 type SymbolRepairMap = { byFont: Map<string, Map<string, string>>; pageWide: Map<string, string>; repairedGlyphs: number };
 const symbolPages = new WeakMap<object, Map<number, Promise<SymbolRepairMap>>>();
-const emptySymbols = (): SymbolRepairMap => ({byFont: new Map(), pageWide: new Map(), repairedGlyphs: 0});
+const emptySymbols = (): SymbolRepairMap => ({ byFont: new Map(), pageWide: new Map(), repairedGlyphs: 0 });
 const symbolCandidate = hasSymbolCandidate;
 
 /** Inspect the original glyph, not a font's often incorrect Unicode or name.
  * A page-wide fallback is safe only when EVERY drawing of that Unicode has
  * verified, agreeing semantics. Mixed real currency/fractions stay font-bound. */
 async function pageSymbolRepairs(reader: ReaderLike, pageIndex: number): Promise<SymbolRepairMap> {
- let app: any;
- try {app = getPdfApplication(reader);} catch {return emptySymbols();}
- const doc = waive(app.pdfDocument) as object & {getPage?: (n: number) => Promise<unknown>; getData?: () => Promise<Uint8Array>};
- if (typeof doc?.getPage !== 'function' || typeof doc.getData !== 'function') return emptySymbols();
- let pages = symbolPages.get(doc);
- if (!pages) {pages = new Map(); symbolPages.set(doc, pages);}
- const cached = pages.get(pageIndex); if (cached) return cached;
- let complete = true;
- const pending = (async (): Promise<SymbolRepairMap> => {
-  const page = waive(await doc.getPage!(pageIndex + 1)) as any;
-  if (typeof page?.getOperatorList !== 'function') {complete = false; return emptySymbols();}
-  const list = waive(await operatorListOnce(page)) as any;
-  if (!Array.isArray(list?.fnArray) || !Array.isArray(list?.argsArray)) {complete = false; return emptySymbols();}
-  const ops = waive(waive(pdfWindow(reader))?.pdfjsLib)?.OPS as Record<string, number> | undefined;
-  const fonts = new Map<string, string>();
-  const used: {fontId: string; code: number; unicode: string}[] = [];
-  let drawingProofComplete = true, squareProofComplete = true;
-  const drawnByFont = new Map<string, number>();
-  let fontId = ''; const stack: string[] = [];
-  for (let i = 0; i < list.fnArray.length; i++) {
-   const fn = list.fnArray[i], args = waive(list.argsArray[i]) as any;
-   if (fn === (ops?.save ?? 10) || fn === (ops?.paintFormXObjectBegin ?? 74)) stack.push(fontId);
-   else if (fn === (ops?.restore ?? 11) || fn === (ops?.paintFormXObjectEnd ?? 75)) fontId = stack.pop() ?? '';
-   else if (fn === (ops?.setFont ?? 37)) fontId = typeof args?.[0] === 'string' ? args[0] : '';
-   else if (fn === (ops?.setGState ?? 9)) {
-    const states = args?.[0];
-    if (!Array.isArray(states)) fontId = '';
-    else for (const rawState of states) {
-     const state = waive(rawState) as any;
-     if (state?.[0] === 'Font') fontId = typeof state?.[1]?.[0] === 'string' ? state[1][0] : '';
-    }
-   }
-   else if ([ops?.showText ?? 44, ops?.showSpacedText ?? 45, ops?.nextLineShowText ?? 46, ops?.nextLineSetSpacingShowText ?? 47].includes(fn)) {
-    // Normalized PDF.js showText uses args[0]; the older spacing form keeps
-    // the glyph array last. Numbers in a TJ array are spacing, never glyphs.
-    const glyphs = args?.[args.length - 1];
-    if (!Array.isArray(glyphs)) {drawingProofComplete = false; continue;}
-    for (const raw of glyphs) {
-     const glyph = waive(raw) as any;
-     if (typeof glyph === 'number' && Number.isFinite(glyph)) continue;
-     if (!glyph || typeof glyph.unicode !== 'string') {drawingProofComplete = false; continue;}
-     if (/[$¼]/.test(glyph.unicode) && glyph.unicode !== '$' && glyph.unicode !== '¼') drawingProofComplete = false;
-     // A composite glyph containing n prevents a global letter repair, but
-     // cannot invalidate independent currency/fraction outline evidence.
-     if (glyph.unicode.includes('n') && glyph.unicode !== 'n') squareProofComplete = false;
-     drawnByFont.set(fontId, (drawnByFont.get(fontId) ?? 0) + 1);
-     if (glyph && (['$', '¼', 'n'].includes(glyph.unicode) || OPERATOR_SLOTS.has(glyph.unicode))) {
-      used.push({fontId, code: typeof glyph.originalCharCode === 'number' ? glyph.originalCharCode : NaN, unicode: glyph.unicode});
-     }
-    }
-   }
-  }
-  if (!drawingProofComplete) {complete = false; return emptySymbols();}
-  // 校验 r24: operator slots ("," "." "1" "2" "3") are checked only in fonts
-  // that draw a handful of glyphs on the page — a math font, not the body
-  // font whose every comma would be read from its outline (cost only: the
-  // outline still decides).
-  for (let i = used.length - 1; i >= 0; i--) {
-   if (OPERATOR_SLOTS.has(used[i]!.unicode) && (drawnByFont.get(used[i]!.fontId) ?? 0) > 60) used.splice(i, 1);
-  }
-  if (!used.length) return emptySymbols();
-  for (const id of new Set(used.map(g => g.fontId))) {
-   if (!id) {complete = false; continue;}
-   const font = waive(await resolvedPdfFont(waive(page.commonObjs), id)) as {name?: string} | undefined;
-   if (typeof font?.name === 'string' && font.name) fonts.set(id, font.name);
-   else complete = false;
-  }
-  const observations: SymbolGlyphObservation[] = used.map(g => ({fontName: fonts.get(g.fontId) ?? '', originalCharCode: g.code, unicode: g.unicode}));
-  const verified = await embeddedSymbolRepairs(doc, pageIndex, observations);
-  if (!squareProofComplete) for (const map of verified.values()) map.delete('n');
-  const byFont = new Map<string, Map<string, string>>();
-  for (const [id, name] of fonts) {
-   const map = verified.get(name); if (map) {byFont.set(id, map); byFont.set(name, map);}
-  }
-  const pageWide = new Map<string, string>();
-  for (const unicode of new Set(used.map(g => g.unicode))) {
-   // A page-wide "," → "<" would rewrite every body comma in a span without a font.
-   if (OPERATOR_SLOTS.has(unicode)) continue;
-   const targets = used.filter(g => g.unicode === unicode).map(g => byFont.get(g.fontId)?.get(unicode));
-   if (targets.length && targets.every(t => t !== undefined && t === targets[0])) pageWide.set(unicode, targets[0]!);
-  }
-  return {byFont, pageWide, repairedGlyphs: used.filter(g => byFont.get(g.fontId)?.has(g.unicode)).length};
- })();
- pages.set(pageIndex, pending);
- try {
-  const result = await pending; if (!complete) pages.delete(pageIndex); return result;
- } catch (e) {
-  pages.delete(pageIndex); logger.debug(MODULE, 'Embedded symbol evidence unavailable', e); return emptySymbols();
- }
+	let app: any;
+	try {
+		app = getPdfApplication(reader);
+	} catch {
+		return emptySymbols();
+	}
+	const doc = waive(app.pdfDocument) as object & { getPage?: (n: number) => Promise<unknown>; getData?: () => Promise<Uint8Array> };
+	if (typeof doc?.getPage !== 'function' || typeof doc.getData !== 'function') return emptySymbols();
+	let pages = symbolPages.get(doc);
+	if (!pages) {
+		pages = new Map();
+		symbolPages.set(doc, pages);
+	}
+	const cached = pages.get(pageIndex);
+	if (cached) return cached;
+	let complete = true;
+	const pending = (async (): Promise<SymbolRepairMap> => {
+		const page = waive(await doc.getPage!(pageIndex + 1)) as any;
+		if (typeof page?.getOperatorList !== 'function') {
+			complete = false;
+			return emptySymbols();
+		}
+		const list = waive(await operatorListOnce(page)) as any;
+		if (!Array.isArray(list?.fnArray) || !Array.isArray(list?.argsArray)) {
+			complete = false;
+			return emptySymbols();
+		}
+		const ops = waive(waive(pdfWindow(reader))?.pdfjsLib)?.OPS as Record<string, number> | undefined;
+		const fonts = new Map<string, string>();
+		const used: { fontId: string; code: number; unicode: string }[] = [];
+		let drawingProofComplete = true, squareProofComplete = true;
+		const drawnByFont = new Map<string, number>();
+		let fontId = '';
+		const stack: string[] = [];
+		for (let i = 0; i < list.fnArray.length; i++) {
+			const fn = list.fnArray[i], args = waive(list.argsArray[i]) as any;
+			if (fn === (ops?.save ?? 10) || fn === (ops?.paintFormXObjectBegin ?? 74)) stack.push(fontId);
+			else if (fn === (ops?.restore ?? 11) || fn === (ops?.paintFormXObjectEnd ?? 75)) fontId = stack.pop() ?? '';
+			else if (fn === (ops?.setFont ?? 37)) fontId = typeof args?.[0] === 'string' ? args[0] : '';
+			else if (fn === (ops?.setGState ?? 9)) {
+				const states = args?.[0];
+				if (!Array.isArray(states)) fontId = '';
+				else {
+					for (const rawState of states) {
+						const state = waive(rawState) as any;
+						if (state?.[0] === 'Font') fontId = typeof state?.[1]?.[0] === 'string' ? state[1][0] : '';
+					}
+				}
+			}
+			else if ([ops?.showText ?? 44, ops?.showSpacedText ?? 45, ops?.nextLineShowText ?? 46, ops?.nextLineSetSpacingShowText ?? 47].includes(fn)) {
+				// Normalized PDF.js showText uses args[0]; the older spacing form keeps
+				// the glyph array last. Numbers in a TJ array are spacing, never glyphs.
+				const glyphs = args?.[args.length - 1];
+				if (!Array.isArray(glyphs)) {
+					drawingProofComplete = false;
+					continue;
+				}
+				for (const raw of glyphs) {
+					const glyph = waive(raw) as any;
+					if (typeof glyph === 'number' && Number.isFinite(glyph)) continue;
+					if (!glyph || typeof glyph.unicode !== 'string') {
+						drawingProofComplete = false;
+						continue;
+					}
+					if (/[$¼]/.test(glyph.unicode) && glyph.unicode !== '$' && glyph.unicode !== '¼') drawingProofComplete = false;
+					// A composite glyph containing n prevents a global letter repair, but
+					// cannot invalidate independent currency/fraction outline evidence.
+					if (glyph.unicode.includes('n') && glyph.unicode !== 'n') squareProofComplete = false;
+					drawnByFont.set(fontId, (drawnByFont.get(fontId) ?? 0) + 1);
+					if (glyph && (['$', '¼', 'n'].includes(glyph.unicode) || OPERATOR_SLOTS.has(glyph.unicode))) {
+						used.push({ fontId, code: typeof glyph.originalCharCode === 'number' ? glyph.originalCharCode : NaN, unicode: glyph.unicode });
+					}
+				}
+			}
+		}
+		if (!drawingProofComplete) {
+			complete = false;
+			return emptySymbols();
+		}
+		// 校验 r24: operator slots ("," "." "1" "2" "3") are checked only in fonts
+		// that draw a handful of glyphs on the page — a math font, not the body
+		// font whose every comma would be read from its outline (cost only: the
+		// outline still decides).
+		for (let i = used.length - 1; i >= 0; i--) {
+			if (OPERATOR_SLOTS.has(used[i]!.unicode) && (drawnByFont.get(used[i]!.fontId) ?? 0) > 60) used.splice(i, 1);
+		}
+		if (!used.length) return emptySymbols();
+		for (const id of new Set(used.map(g => g.fontId))) {
+			if (!id) {
+				complete = false;
+				continue;
+			}
+			const font = waive(await resolvedPdfFont(waive(page.commonObjs), id)) as { name?: string } | undefined;
+			if (typeof font?.name === 'string' && font.name) fonts.set(id, font.name);
+			else complete = false;
+		}
+		const observations: SymbolGlyphObservation[] = used.map(g => ({ fontName: fonts.get(g.fontId) ?? '', originalCharCode: g.code, unicode: g.unicode }));
+		const verified = await embeddedSymbolRepairs(doc, pageIndex, observations);
+		if (!squareProofComplete) { for (const map of verified.values()) map.delete('n'); }
+		const byFont = new Map<string, Map<string, string>>();
+		for (const [id, name] of fonts) {
+			const map = verified.get(name);
+			if (map) {
+				byFont.set(id, map);
+				byFont.set(name, map);
+			}
+		}
+		const pageWide = new Map<string, string>();
+		for (const unicode of new Set(used.map(g => g.unicode))) {
+			// A page-wide "," → "<" would rewrite every body comma in a span without a font.
+			if (OPERATOR_SLOTS.has(unicode)) continue;
+			const targets = used.filter(g => g.unicode === unicode).map(g => byFont.get(g.fontId)?.get(unicode));
+			if (targets.length && targets.every(t => t !== undefined && t === targets[0])) pageWide.set(unicode, targets[0]!);
+		}
+		return { byFont, pageWide, repairedGlyphs: used.filter(g => byFont.get(g.fontId)?.has(g.unicode)).length };
+	})();
+	pages.set(pageIndex, pending);
+	try {
+		const result = await pending;
+		if (!complete) pages.delete(pageIndex);
+		return result;
+	} catch (e) {
+		pages.delete(pageIndex);
+		logger.debug(MODULE, 'Embedded symbol evidence unavailable', e);
+		return emptySymbols();
+	}
 }
 
 /** DOM spans often retain only a generic CSS font. In that case use only the
  * whole-page proof above; never guess a font from prose or rectangle overlap. */
 export async function repairTextLayerSymbols(reader: ReaderLike, pageIndex: number, page: TextLayerPage | null): Promise<TextLayerPage | null> {
- if (!page || !page.items.some(i => symbolCandidate(i.text))) return page;
- const maps = await pageSymbolRepairs(reader, pageIndex);
- return {...page, items: page.items.map(item => ({...item, text: repairSymbolText(item.text,
-  (item.fontName ? maps.byFont.get(item.fontName) : undefined) ?? maps.pageWide)}))};
+	if (!page || !page.items.some(i => symbolCandidate(i.text))) return page;
+	const maps = await pageSymbolRepairs(reader, pageIndex);
+	return {
+		...page,
+		items: page.items.map(item => ({
+			...item,
+			text: repairSymbolText(item.text, (item.fontName ? maps.byFont.get(item.fontName) : undefined) ?? maps.pageWide)
+		}))
+	};
 }
 
 export interface RawPageInfo {
@@ -371,8 +413,7 @@ export function probePageDataApi(reader: ReaderLike): PageDataApiState {
 	try {
 		// 2.9.9: 穿过 Xray 再看 —— 此前看的是 Xray 视角,它对普通 JS 对象的
 		// 自定义方法要么藏、要么调用时跨 compartment 出问题。
-		const app = waive(pdfWindow(reader)?.PDFViewerApplication) as
-			{ pdfDocument?: { getPageData?: unknown } } | undefined;
+		const app = waive(pdfWindow(reader)?.PDFViewerApplication) as { pdfDocument?: { getPageData?: unknown } } | undefined;
 		if (!app) {
 			return 'no-app';
 		}
@@ -438,10 +479,7 @@ export type TextContentApiState = 'available' | 'no-pdfdocument' | 'no-getpage' 
  */
 const DESCENDER_EM = 0.22;
 
-export function textContentItemRect(
-	transform: number[],
-	width: number
-): { rect: [number, number, number, number]; fontSize: number } | null {
+export function textContentItemRect(transform: number[], width: number): { rect: [number, number, number, number]; fontSize: number } | null {
 	const [a, b, c, d, e, f] = transform as [number, number, number, number, number, number];
 	if (![a, b, c, d, e, f, width].every(Number.isFinite)) {
 		return null;
@@ -461,10 +499,7 @@ export function textContentItemRect(
 	const oy = f - dy * drop;
 	const xs = [ox, ox + ux * width, ox + c, ox + ux * width + c];
 	const ys = [oy, oy + uy * width, oy + d, oy + uy * width + d];
-	return {
-		rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
-		fontSize: fontSize > 0 ? fontSize : undefined as unknown as number
-	};
+	return { rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], fontSize: fontSize > 0 ? fontSize : undefined as unknown as number };
 }
 
 /**
@@ -486,11 +521,7 @@ export function textContentItemRect(
  * `buildBlocksFromSpans → 阅读序 → 表格结构化 → 合并` 一行不改,
  * 37 个布局快照直接就是它的回归测试。
  */
-export async function getTextContentItems(
-	reader: ReaderLike,
-	pageIndex: number,
-	note?: (reason: string) => void
-): Promise<TextLayerPage | null> {
+export async function getTextContentItems(reader: ReaderLike, pageIndex: number, note?: (reason: string) => void): Promise<TextLayerPage | null> {
 	const say = (reason: string): null => {
 		note?.(reason);
 		return null;
@@ -500,16 +531,17 @@ export async function getTextContentItems(
 		// `PDFPageProxy` 又是一层。少穿一层,下一层的方法就"不存在"。
 		// 2.9.7 正是栽在这里:`getPage` 探针说 available,而 `getTextContent`
 		// 在 Xray 视角下不可见,于是整轮 textContentMs 只有 5 ms、一页没走通。
-		const doc = waive((waive(pdfWindow(reader)?.PDFViewerApplication) as
-			{ pdfDocument?: unknown } | undefined)?.pdfDocument) as
-			{ getPage?: (n: number) => Promise<unknown>; getData?: () => Promise<Uint8Array> } | undefined;
+		const doc = waive((waive(pdfWindow(reader)?.PDFViewerApplication) as { pdfDocument?: unknown } | undefined)?.pdfDocument) as {
+			getPage?: (n: number) => Promise<unknown>;
+			getData?: () => Promise<Uint8Array>;
+		} | undefined;
 		if (typeof doc?.getPage !== 'function') {
 			return say('no-getpage');
 		}
 		const page = waive(await doc.getPage(pageIndex + 1)) as {
 			getTextContent?: () => Promise<{ items?: unknown[] }>;
-            getOperatorList?: () => Promise<unknown>;
-            commonObjs?: {get:(id:string,callback?:(font:unknown)=>void)=>unknown};
+			getOperatorList?: () => Promise<unknown>;
+			commonObjs?: { get: (id: string, callback?: (font: unknown) => void) => unknown };
 			view?: number[];
 		};
 		if (typeof page?.getTextContent !== 'function') {
@@ -519,52 +551,81 @@ export async function getTextContentItems(
 		}
 		const content = waive(await page.getTextContent());
 		const raw = Array.isArray(content?.items) ? content.items : [];
-		const symbolMaps = raw.some(i => symbolCandidate(String((i as {str?: unknown}).str ?? '')))
-			? await pageSymbolRepairs(reader, pageIndex) : emptySymbols();
-		const fonts=new Map<string,{name:string; differences:Record<number,string>}>();
-        const fontRepair={controlRuns:0,resolvedFonts:0,encodingFonts:0,remainingRuns:0,error:'',symbolGlyphs:symbolMaps.repairedGlyphs,symbolFonts:new Set(symbolMaps.byFont.values()).size};
-        fontRepair.controlRuns=raw.filter(i=>/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(String((i as {str?:string}).str??''))).length;
-        if(raw.some(entry=>/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(String((entry as {str?:string}).str ?? '')))) {
-            try {
-                await operatorListOnce(page);
-                let encodings=new Map<string,Record<number,string>>();
-                try { encodings=await legacyFontEncodings(doc,pageIndex); } catch(e) { fontRepair.error='font-resources-unavailable'; logger.warn(MODULE,'PDF font resource fallback unavailable',e); }
-                fontRepair.encodingFonts=encodings.size;
-                const common=waive(page.commonObjs) as typeof page.commonObjs;
-                const attemptedFonts=new Set<string>();
-                for(const entry of raw.filter(i=>/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(String((i as {str?:string}).str ?? '')))) {
-                    const id=(entry as {fontName?:string}).fontName;if(!id||attemptedFonts.has(id))continue;attemptedFonts.add(id);
-                    let font: {name?:string;differences?:Record<number,string>}|undefined;
-                    try { font=waive(await resolvedPdfFont(common,id)) as typeof font; } catch { continue; }
-                    if(font?.name)fonts.set(id,{name:font.name,differences:{...encodings.get(font.name),...font.differences}});
-                }
-            } catch(e) {fontRepair.error='font-access-unavailable'; logger.warn(MODULE,'Legacy font decoding unavailable',e); }
-        }
-        // 5.1: which runs are bold, from the embedded fonts' PostScript names.
-        // Fonts are bound once the operator list is ready; failure = no weight
-        // evidence (the 5.0 behaviour), reported in fontRepair.weights.
-        const boldFonts=new Set<string>();
-        let weights:'none'|'ok'|'unavailable'='none';
-        try {
-            const ids=[...new Set(raw.map(i=>(i as {fontName?:string}).fontName).filter((x):x is string=>!!x))];
-            if(ids.length&&typeof page.getOperatorList==='function') {
-                await operatorListOnce(page);
-                const common=waive(page.commonObjs) as typeof page.commonObjs;
-                let resolved=0;
-                for(const id of ids) {
-                    const font=waive(await resolvedPdfFont(common,id)) as {name?:string}|undefined;
-                    if(typeof font?.name==='string'){resolved++;if(isBoldFontName(font.name))boldFonts.add(id);}
-                }
-                weights=resolved===ids.length?'ok':'unavailable';
-            }
-        } catch(e) { weights='unavailable'; logger.debug(MODULE,'Font weights unavailable',e); }
-        const items: TextLayerItem[] = [];
+		const symbolMaps = raw.some(i => symbolCandidate(String((i as { str?: unknown }).str ?? '')))
+			? await pageSymbolRepairs(reader, pageIndex) :
+			emptySymbols();
+		const fonts = new Map<string, { name: string; differences: Record<number, string> }>();
+		const fontRepair = {
+			controlRuns: 0,
+			resolvedFonts: 0,
+			encodingFonts: 0,
+			remainingRuns: 0,
+			error: '',
+			symbolGlyphs: symbolMaps.repairedGlyphs,
+			symbolFonts: new Set(symbolMaps.byFont.values()).size
+		};
+		fontRepair.controlRuns = raw.filter(i => /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(String((i as { str?: string }).str ?? ''))).length;
+		if (raw.some(entry => /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(String((entry as { str?: string }).str ?? '')))) {
+			try {
+				await operatorListOnce(page);
+				let encodings = new Map<string, Record<number, string>>();
+				try {
+					encodings = await legacyFontEncodings(doc, pageIndex);
+				} catch (e) {
+					fontRepair.error = 'font-resources-unavailable';
+					logger.warn(MODULE, 'PDF font resource fallback unavailable', e);
+				}
+				fontRepair.encodingFonts = encodings.size;
+				const common = waive(page.commonObjs) as typeof page.commonObjs;
+				const attemptedFonts = new Set<string>();
+				for (const entry of raw.filter(i => /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(String((i as { str?: string }).str ?? '')))) {
+					const id = (entry as { fontName?: string }).fontName;
+					if (!id || attemptedFonts.has(id)) continue;
+					attemptedFonts.add(id);
+					let font: { name?: string; differences?: Record<number, string> } | undefined;
+					try {
+						font = waive(await resolvedPdfFont(common, id)) as typeof font;
+					} catch {
+						continue;
+					}
+					if (font?.name) fonts.set(id, { name: font.name, differences: { ...encodings.get(font.name), ...font.differences } });
+				}
+			} catch (e) {
+				fontRepair.error = 'font-access-unavailable';
+				logger.warn(MODULE, 'Legacy font decoding unavailable', e);
+			}
+		}
+		// 5.1: which runs are bold, from the embedded fonts' PostScript names.
+		// Fonts are bound once the operator list is ready; failure = no weight
+		// evidence (the 5.0 behaviour), reported in fontRepair.weights.
+		const boldFonts = new Set<string>();
+		let weights: 'none' | 'ok' | 'unavailable' = 'none';
+		try {
+			const ids = [...new Set(raw.map(i => (i as { fontName?: string }).fontName).filter((x): x is string => !!x))];
+			if (ids.length && typeof page.getOperatorList === 'function') {
+				await operatorListOnce(page);
+				const common = waive(page.commonObjs) as typeof page.commonObjs;
+				let resolved = 0;
+				for (const id of ids) {
+					const font = waive(await resolvedPdfFont(common, id)) as { name?: string } | undefined;
+					if (typeof font?.name === 'string') {
+						resolved++;
+						if (isBoldFontName(font.name)) boldFonts.add(id);
+					}
+				}
+				weights = resolved === ids.length ? 'ok' : 'unavailable';
+			}
+		} catch (e) {
+			weights = 'unavailable';
+			logger.debug(MODULE, 'Font weights unavailable', e);
+		}
+		const items: TextLayerItem[] = [];
 		for (const entry of raw) {
-			const it = entry as { str?: unknown; transform?: unknown; width?: unknown; fontName?:string };
-			const font=it.fontName ? fonts.get(it.fontName) : undefined;
-            const value=typeof it.str === 'string' ? it.str : '';
-            const legacyText=font ? decodeLegacyText(value,font.name,font.differences) : value;
-            const text=repairSymbolText(legacyText,(it.fontName ? symbolMaps.byFont.get(it.fontName) : undefined) ?? new Map());
+			const it = entry as { str?: unknown; transform?: unknown; width?: unknown; fontName?: string };
+			const font = it.fontName ? fonts.get(it.fontName) : undefined;
+			const value = typeof it.str === 'string' ? it.str : '';
+			const legacyText = font ? decodeLegacyText(value, font.name, font.differences) : value;
+			const text = repairSymbolText(legacyText, (it.fontName ? symbolMaps.byFont.get(it.fontName) : undefined) ?? new Map());
 			if (!text.trim() || !Array.isArray(it.transform) || typeof it.width !== 'number') {
 				continue; // 空串与结构标记(marked content)不是字
 			}
@@ -572,19 +633,25 @@ export async function getTextContentItems(
 			if (!box) {
 				continue;
 			}
-			items.push({ text, rect: box.rect, ...(box.fontSize ? { fontSize: box.fontSize } : {}), ...(it.fontName && boldFonts.has(it.fontName) ? { bold: true } : {}) });
+			items.push({
+				text,
+				rect: box.rect,
+				...(box.fontSize ? { fontSize: box.fontSize } : {}),
+				...(it.fontName && boldFonts.has(it.fontName) ? { bold: true } : {})
+			});
 		}
-		(fontRepair as {weights?:string}).weights=weights;
+		(fontRepair as { weights?: string }).weights = weights;
 		if (!items.length) {
 			return say(raw.length ? 'all-filtered' : 'no-items');
 		}
-fontRepair.resolvedFonts=fonts.size;
-        fontRepair.remainingRuns=items.filter(i=>/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(i.text)).length;
-        if(fontRepair.remainingRuns)logger.warn(MODULE,'Unresolved PDF control runs',fontRepair);
+		fontRepair.resolvedFonts = fonts.size;
+		fontRepair.remainingRuns = items.filter(i => /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(i.text)).length;
+		if (fontRepair.remainingRuns) logger.warn(MODULE, 'Unresolved PDF control runs', fontRepair);
 		note?.('ok');
 		const view = Array.isArray(page.view) && page.view.length >= 4 ? page.view : null;
 		return {
-			items, fontRepair,
+			items,
+			fontRepair,
 			pageWidth: view ? Number(view[2]) - Number(view[0]) : 612,
 			pageHeight: view ? Number(view[3]) - Number(view[1]) : 792,
 			...(originOf(view) ? { origin: originOf(view) } : {})
@@ -603,8 +670,9 @@ fontRepair.resolvedFonts=fonts.size;
  */
 export async function getTextContentItemsLight(reader: ReaderLike, pageIndex: number): Promise<TextLayerPage | null> {
 	try {
-		const doc = waive((waive(pdfWindow(reader)?.PDFViewerApplication) as
-			{ pdfDocument?: unknown } | undefined)?.pdfDocument) as { getPage?: (n: number) => Promise<unknown> } | undefined;
+		const doc = waive((waive(pdfWindow(reader)?.PDFViewerApplication) as { pdfDocument?: unknown } | undefined)?.pdfDocument) as {
+			getPage?: (n: number) => Promise<unknown>;
+		} | undefined;
 		if (typeof doc?.getPage !== 'function') return null;
 		const page = waive(await doc.getPage(pageIndex + 1)) as { getTextContent?: () => Promise<{ items?: unknown[] }>; view?: number[] };
 		if (typeof page?.getTextContent !== 'function') return null;
@@ -617,7 +685,12 @@ export async function getTextContentItemsLight(reader: ReaderLike, pageIndex: nu
 			if (box) items.push({ text: it.str, rect: box.rect, ...(box.fontSize ? { fontSize: box.fontSize } : {}) });
 		}
 		const view = Array.isArray(page.view) && page.view.length >= 4 ? page.view : null;
-		return { items, pageWidth: view ? Number(view[2]) - Number(view[0]) : 612, pageHeight: view ? Number(view[3]) - Number(view[1]) : 792, ...(originOf(view) ? { origin: originOf(view) } : {}) };
+		return {
+			items,
+			pageWidth: view ? Number(view[2]) - Number(view[0]) : 612,
+			pageHeight: view ? Number(view[3]) - Number(view[1]) : 792,
+			...(originOf(view) ? { origin: originOf(view) } : {})
+		};
 	}
 	catch (e) {
 		logger.debug(MODULE, `getTextContentItemsLight(${pageIndex}) failed`, e);
@@ -627,8 +700,9 @@ export async function getTextContentItemsLight(reader: ReaderLike, pageIndex: nu
 
 export function probeTextContentApi(reader: ReaderLike): TextContentApiState {
 	try {
-		const doc = waive((waive(pdfWindow(reader)?.PDFViewerApplication) as
-			{ pdfDocument?: unknown } | undefined)?.pdfDocument) as { getPage?: unknown } | undefined;
+		const doc = waive((waive(pdfWindow(reader)?.PDFViewerApplication) as { pdfDocument?: unknown } | undefined)?.pdfDocument) as
+			| { getPage?: unknown }
+			| undefined;
 		if (!doc) {
 			return 'no-pdfdocument';
 		}
@@ -706,25 +780,21 @@ export async function getPageData(reader: ReaderLike, pageIndex: number): Promis
 			paragraphBreakAfter: !!c.paragraphBreakAfter
 		});
 	}
-	if (copied.some(c => symbolCandidate(c.c)) || Array.from({length}, (_, i) => String(chars[i]?.u ?? '')).some(symbolCandidate)) {
+	if (copied.some(c => symbolCandidate(c.c)) || Array.from({ length }, (_, i) => String(chars[i]?.u ?? '')).some(symbolCandidate)) {
 		const maps = await pageSymbolRepairs(reader, pageIndex);
 		let output = 0;
 		for (let i = 0; i < length; i++) {
-			const raw = chars[i]; if (!raw) continue;
+			const raw = chars[i];
+			if (!raw) continue;
 			const char = copied[output++]!;
 			const map = (char.fontName ? maps.byFont.get(char.fontName) : undefined) ?? maps.pageWide;
 			const unicode = typeof raw.u === 'string' ? raw.u : '';
 			// Zotero expands the same glyph to c:'1⁄4', u:'¼'. Its original
 			// Unicode identity may be used only when the glyph proof exists.
-			char.c = (unicode === '$' || unicode === '¼') && map.has(unicode)
-				? map.get(unicode)! : repairSymbolText(char.c, map);
+			char.c = (unicode === '$' || unicode === '¼') && map.has(unicode) ? map.get(unicode)! : repairSymbolText(char.c, map);
 		}
 	}
-	return {
-		pageData: { chars: copied, viewBox: pageData.viewBox, pageLabel: pageData.pageLabel },
-		pageWidth,
-		pageHeight
-	};
+	return { pageData: { chars: copied, viewBox: pageData.viewBox, pageLabel: pageData.pageLabel }, pageWidth, pageHeight };
 }
 
 export interface FullTextInfo {
@@ -749,11 +819,7 @@ export interface FullTextInfo {
 export async function getFullTextInfo(itemID: number): Promise<FullTextInfo> {
 	try {
 		const result = await Zotero.PDFWorker.getFullText(itemID, null, true);
-		return {
-			text: String(result?.text ?? ''),
-			extractedPages: Number(result?.extractedPages ?? 0),
-			totalPages: Number(result?.totalPages ?? 0)
-		};
+		return { text: String(result?.text ?? ''), extractedPages: Number(result?.extractedPages ?? 0), totalPages: Number(result?.totalPages ?? 0) };
 	}
 	catch (e) {
 		const message = e instanceof Error ? e.message : String(e);
@@ -818,10 +884,8 @@ export function getPageView(reader: ReaderLike, pageIndex: number): PageViewHand
 			return null;
 		}
 		const intrinsicRotation = getPageIntrinsicRotation(reader, pageIndex);
-		const rotation = pageQuarterTurn(typeof viewport.rotation === 'number'
-			? viewport.rotation - intrinsicRotation : viewer?.pagesRotation);
-		const viewportKey = [intrinsicRotation, ...[ [0, 0], [1, 0], [0, 1] ].flatMap(([x, y]) =>
-			viewport.convertToViewportPoint(x, y).map(Number))].join(',');
+		const rotation = pageQuarterTurn(typeof viewport.rotation === 'number' ? viewport.rotation - intrinsicRotation : viewer?.pagesRotation);
+		const viewportKey = [intrinsicRotation, ...[[0, 0], [1, 0], [0, 1]].flatMap(([x, y]) => viewport.convertToViewportPoint(x, y).map(Number))].join(',');
 		const viewportWidth = Number(viewport.width), viewportHeight = Number(viewport.height);
 		return {
 			div,
@@ -870,7 +934,9 @@ function operatorListOnce(page: { getOperatorList?: () => Promise<unknown> }): P
 		pending.catch(() => operatorLists.delete(page));
 		// Not held for the page's lifetime: an operator list can be megabytes, and
 		// pdf.js frees its own copy on page cleanup.
-		setTimeout(() => { if (operatorLists.get(page) === pending) operatorLists.delete(page); }, 30000);
+		setTimeout(() => {
+			if (operatorLists.get(page) === pending) operatorLists.delete(page);
+		}, 30000);
 	}
 	return pending;
 }
@@ -887,7 +953,16 @@ export interface TextLayerItem {
 }
 
 export interface TextLayerPage {
- fontRepair?:{controlRuns:number;resolvedFonts:number;encodingFonts:number;remainingRuns:number;error:string;symbolGlyphs?:number;symbolFonts?:number;weights?:string};
+	fontRepair?: {
+		controlRuns: number;
+		resolvedFonts: number;
+		encodingFonts: number;
+		remainingRuns: number;
+		error: string;
+		symbolGlyphs?: number;
+		symbolFonts?: number;
+		weights?: string;
+	};
 	items: TextLayerItem[];
 	pageWidth: number;
 	pageHeight: number;
@@ -997,12 +1072,7 @@ const RENDER_STATE_PAUSED = 2;
  *
  * 完整的 `timeoutMs` 只留给**已经开始长 span** 的页 —— 那时候等才有意义。
  */
-export async function waitForTextLayer(
-	reader: ReaderLike,
-	pageIndex: number,
-	timeoutMs = 2500,
-	coldMs = TEXT_LAYER_COLD_MS
-): Promise<boolean> {
+export async function waitForTextLayer(reader: ReaderLike, pageIndex: number, timeoutMs = 2500, coldMs = TEXT_LAYER_COLD_MS): Promise<boolean> {
 	const startedAt = Date.now();
 	const deadline = startedAt + timeoutMs;
 	// PDF.js **逐步**往文本层里塞 span。旧代码"有一个 span 就算渲染好了",于是
@@ -1103,15 +1173,11 @@ export function getTextLayerItems(reader: ReaderLike, pageIndex: number): TextLa
 			if (![ax, ay, bx, by].every(Number.isFinite)) {
 				continue;
 			}
-			const rect: [number, number, number, number] = [
-				Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)
-			];
+			const rect: [number, number, number, number] = [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
 			const declared = parseFloat(span.style.fontSize || '');
-			const fontSize = Number.isFinite(declared) && declared > 0
-				? declared / scale
-				: rect[3] - rect[1];
+			const fontSize = Number.isFinite(declared) && declared > 0 ? declared / scale : rect[3] - rect[1];
 			const fontName = span.dataset?.fontName;
-			items.push({ text, rect, fontSize, ...(fontName ? {fontName} : {}) });
+			items.push({ text, rect, fontSize, ...(fontName ? { fontName } : {}) });
 		}
 		if (!items.length) {
 			return null;
@@ -1158,9 +1224,14 @@ export function getPageBackground(reader: ReaderLike, pageIndex: number): [numbe
 		// Margin points: corners and edge midpoints, inset ~2% of the page.
 		const inset = Math.max(2, Math.floor(Math.min(w, h) * 0.02));
 		const points: [number, number][] = [
-			[inset, inset], [w - inset, inset], [inset, h - inset], [w - inset, h - inset],
-			[Math.floor(w / 2), inset], [Math.floor(w / 2), h - inset],
-			[inset, Math.floor(h / 2)], [w - inset, Math.floor(h / 2)]
+			[inset, inset],
+			[w - inset, inset],
+			[inset, h - inset],
+			[w - inset, h - inset],
+			[Math.floor(w / 2), inset],
+			[Math.floor(w / 2), h - inset],
+			[inset, Math.floor(h / 2)],
+			[w - inset, Math.floor(h / 2)]
 		];
 		const counts = new Map<string, number>();
 		for (const [x, y] of points) {
@@ -1275,7 +1346,9 @@ export function getPageRender(reader: ReaderLike, pageIndex: number): PageRender
  */
 export function getViewerInsetWidth(reader: ReaderLike): number {
 	try {
-		const frame = (reader._internalReader?._primaryView?._iframeWindow as (Window & { frameElement?: Element }) | undefined)?.frameElement as HTMLElement | null;
+		const frame = (reader._internalReader?._primaryView?._iframeWindow as (Window & { frameElement?: Element }) | undefined)?.frameElement as
+			| HTMLElement
+			| null;
 		const browser = getReaderBrowser(reader) as HTMLElement | null;
 		if (!frame || !browser) {
 			return 0;
@@ -1360,30 +1433,56 @@ export function getAllPageSizes(reader: ReaderLike): { width: number; height: nu
  * had (caller falls back to the luminance grid).
  */
 export interface ImageBackgroundDiagnostics {
- repeatedRefs: number; candidates: number; pending: number; missingRef: number;
- nonRepeated: number; sampled: number; excluded: number; errors: string[];
+	repeatedRefs: number;
+	candidates: number;
+	pending: number;
+	missingRef: number;
+	nonRepeated: number;
+	sampled: number;
+	excluded: number;
+	errors: string[];
 }
-const imageBackgroundDiagnostics=new WeakMap<object,Map<number,ImageBackgroundDiagnostics>>();
-export function getImageBackgroundDiagnostics(reader:ReaderLike,pageIndex:number):ImageBackgroundDiagnostics|undefined {
- return imageBackgroundDiagnostics.get(reader)?.get(pageIndex);
+const imageBackgroundDiagnostics = new WeakMap<object, Map<number, ImageBackgroundDiagnostics>>();
+export function getImageBackgroundDiagnostics(reader: ReaderLike, pageIndex: number): ImageBackgroundDiagnostics | undefined {
+	return imageBackgroundDiagnostics.get(reader)?.get(pageIndex);
 }
 /** Image decoding finishes independently from getOperatorList(). */
-export async function resolvedPdfImage(objects:any,id:string,timeoutMs=1000):Promise<unknown> {
- try {const ready=waive(objects?.get(id));if(ready)return ready;}catch{/* pending */}
- return new Promise(resolve=>{
-  const timer=setTimeout(()=>resolve(undefined),timeoutMs);
-  try{objects?.get(id,(value:unknown)=>{clearTimeout(timer);resolve(waive(value));});}
-  catch{clearTimeout(timer);resolve(undefined);}
- });
+export async function resolvedPdfImage(objects: any, id: string, timeoutMs = 1000): Promise<unknown> {
+	try {
+		const ready = waive(objects?.get(id));
+		if (ready) return ready;
+	} catch { /* pending */ }
+	return new Promise(resolve => {
+		const timer = setTimeout(() => resolve(undefined), timeoutMs);
+		try {
+			objects?.get(id, (value: unknown) => {
+				clearTimeout(timer);
+				resolve(waive(value));
+			});
+		}
+		catch {
+			clearTimeout(timer);
+			resolve(undefined);
+		}
+	});
 }
-export async function getImageRectsPdf(
-	reader: ReaderLike,
-	pageIndex: number
-): Promise<[number, number, number, number][] | null> {
-        const diagnostic:ImageBackgroundDiagnostics={repeatedRefs:0,candidates:0,pending:0,missingRef:0,nonRepeated:0,sampled:0,excluded:0,errors:[]};
-        let diagnostics=imageBackgroundDiagnostics.get(reader);
-        if(!diagnostics){diagnostics=new Map();imageBackgroundDiagnostics.set(reader,diagnostics);}
-        diagnostics.set(pageIndex,diagnostic);
+export async function getImageRectsPdf(reader: ReaderLike, pageIndex: number): Promise<[number, number, number, number][] | null> {
+	const diagnostic: ImageBackgroundDiagnostics = {
+		repeatedRefs: 0,
+		candidates: 0,
+		pending: 0,
+		missingRef: 0,
+		nonRepeated: 0,
+		sampled: 0,
+		excluded: 0,
+		errors: []
+	};
+	let diagnostics = imageBackgroundDiagnostics.get(reader);
+	if (!diagnostics) {
+		diagnostics = new Map();
+		imageBackgroundDiagnostics.set(reader, diagnostics);
+	}
+	diagnostics.set(pageIndex, diagnostic);
 
 	const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 	try {
@@ -1405,10 +1504,11 @@ export async function getImageRectsPdf(
 		}
 		const got: { page: any; ops: any; failed: boolean } = { page: null, ops: null, failed: false };
 		try {
-			pdfDocument.getPage(pageIndex + 1).then(
-				(p: unknown) => { got.page = waive(p); },
-				() => { got.failed = true; }
-			);
+			pdfDocument.getPage(pageIndex + 1).then((p: unknown) => {
+				got.page = waive(p);
+			}, () => {
+				got.failed = true;
+			});
 		}
 		catch {
 			return null;
@@ -1420,10 +1520,11 @@ export async function getImageRectsPdf(
 			return null;
 		}
 		try {
-			got.page.getOperatorList().then(
-				(o: unknown) => { got.ops = waive(o); },
-				() => { got.failed = true; }
-			);
+			got.page.getOperatorList().then((o: unknown) => {
+				got.ops = waive(o);
+			}, () => {
+				got.failed = true;
+			});
 		}
 		catch {
 			return null;
@@ -1435,41 +1536,63 @@ export async function getImageRectsPdf(
 			return null;
 		}
 		const winOps = waive(waive(win)?.pdfjsLib)?.OPS as Record<string, number> | undefined;
-        const ignored=new Set<number>();
-        try {
-         const repeated=await repeatedImageRefs(pdfDocument);
-         diagnostic.repeatedRefs=repeated.size;
-         let beforeText=true;
-         for(let i=0;i<got.ops.fnArray.length;i++) {
-          const fn=got.ops.fnArray[i];if(fn===(winOps?.beginText??31))beforeText=false;
-          if(!beforeText||fn!==(winOps?.paintImageXObject??85))continue;
-          const id=got.ops.argsArray[i]?.[0];if(typeof id!=='string')continue;
-          diagnostic.candidates++;
-          const image:any=await resolvedPdfImage(waive(id.startsWith('g_')?got.page.commonObjs:got.page.objs),id);
-          if(!image){diagnostic.pending++;continue;}
-          if(!image.ref){diagnostic.missingRef++;continue;}
-          if(!repeated.has(image.ref)){diagnostic.nonRepeated++;continue;}
-          try {
-          const rects=imageRectsFromOperatorList(got.ops.fnArray.slice(0,i+1),got.ops.argsArray,winOps??{});
-          const rect=rects[rects.length-1];if(!rect)continue;
-          let data=image.data,channels:3|4=image.kind===2?3:4;
-          if(image.bitmap) {
-           const canvas=win.document.createElement('canvas');canvas.width=200;canvas.height=Math.max(1,Math.round(200*image.height/image.width));
-           const context=canvas.getContext('2d');context.drawImage(image.bitmap,0,0,canvas.width,canvas.height);data=context.getImageData(0,0,canvas.width,canvas.height).data;channels=4;
-          }
-          if(data&&(image.kind===2||image.kind===3||image.bitmap)) {
-           diagnostic.sampled++;
-           if(isFaintPageBackground(data,channels,rect,true,true))ignored.add(i);
-          }
-          }catch(e){diagnostic.errors.push(String(e).slice(0,200));}
-         }
-         diagnostic.excluded=ignored.size;
-         if(ignored.size)logger.debug(MODULE,'Repeated faint background images excluded from obstacles',{page:pageIndex+1,count:ignored.size});
-        } catch(e) {diagnostic.errors.push(String(e).slice(0,200));logger.debug(MODULE,'Background image classification unavailable',e);}
-        return imageRectsFromOperatorList(got.ops.fnArray, got.ops.argsArray, winOps ?? {},12,ignored);
+		const ignored = new Set<number>();
+		try {
+			const repeated = await repeatedImageRefs(pdfDocument);
+			diagnostic.repeatedRefs = repeated.size;
+			let beforeText = true;
+			for (let i = 0; i < got.ops.fnArray.length; i++) {
+				const fn = got.ops.fnArray[i];
+				if (fn === (winOps?.beginText ?? 31)) beforeText = false;
+				if (!beforeText || fn !== (winOps?.paintImageXObject ?? 85)) continue;
+				const id = got.ops.argsArray[i]?.[0];
+				if (typeof id !== 'string') continue;
+				diagnostic.candidates++;
+				const image: any = await resolvedPdfImage(waive(id.startsWith('g_') ? got.page.commonObjs : got.page.objs), id);
+				if (!image) {
+					diagnostic.pending++;
+					continue;
+				}
+				if (!image.ref) {
+					diagnostic.missingRef++;
+					continue;
+				}
+				if (!repeated.has(image.ref)) {
+					diagnostic.nonRepeated++;
+					continue;
+				}
+				try {
+					const rects = imageRectsFromOperatorList(got.ops.fnArray.slice(0, i + 1), got.ops.argsArray, winOps ?? {});
+					const rect = rects[rects.length - 1];
+					if (!rect) continue;
+					let data = image.data, channels: 3 | 4 = image.kind === 2 ? 3 : 4;
+					if (image.bitmap) {
+						const canvas = win.document.createElement('canvas');
+						canvas.width = 200;
+						canvas.height = Math.max(1, Math.round(200 * image.height / image.width));
+						const context = canvas.getContext('2d');
+						context.drawImage(image.bitmap, 0, 0, canvas.width, canvas.height);
+						data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+						channels = 4;
+					}
+					if (data && (image.kind === 2 || image.kind === 3 || image.bitmap)) {
+						diagnostic.sampled++;
+						if (isFaintPageBackground(data, channels, rect, true, true)) ignored.add(i);
+					}
+				} catch (e) {
+					diagnostic.errors.push(String(e).slice(0, 200));
+				}
+			}
+			diagnostic.excluded = ignored.size;
+			if (ignored.size) logger.debug(MODULE, 'Repeated faint background images excluded from obstacles', { page: pageIndex + 1, count: ignored.size });
+		} catch (e) {
+			diagnostic.errors.push(String(e).slice(0, 200));
+			logger.debug(MODULE, 'Background image classification unavailable', e);
+		}
+		return imageRectsFromOperatorList(got.ops.fnArray, got.ops.argsArray, winOps ?? {}, 12, ignored);
 	}
 	catch (e) {
-		diagnostic.errors.push(String(e).slice(0,200));
+		diagnostic.errors.push(String(e).slice(0, 200));
 		logger.debug(MODULE, 'getImageRectsPdf failed', e);
 		return null;
 	}
@@ -1480,10 +1603,7 @@ export async function getImageRectsPdf(
  * "轮询标志位、绝不 await 内容域 promise"的纪律 —— 拿不到就返回 null,
  * 调用方退回纯文字几何(与 2.12.3 行为逐字节一致)。
  */
-export async function getPageEdgesPdf(
-	reader: ReaderLike,
-	pageIndex: number
-): Promise<[number, number, number, number][] | null> {
+export async function getPageEdgesPdf(reader: ReaderLike, pageIndex: number): Promise<[number, number, number, number][] | null> {
 	const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 	try {
 		// 2.12.8: **每一跳都要穿 Xray**。2.9.9 就学过这一课 —— 模块开头写着
@@ -1504,10 +1624,11 @@ export async function getPageEdgesPdf(
 		}
 		const got: { page: any; ops: any; failed: boolean } = { page: null, ops: null, failed: false };
 		try {
-			pdfDocument.getPage(pageIndex + 1).then(
-				(p: unknown) => { got.page = waive(p); },
-				() => { got.failed = true; }
-			);
+			pdfDocument.getPage(pageIndex + 1).then((p: unknown) => {
+				got.page = waive(p);
+			}, () => {
+				got.failed = true;
+			});
 		}
 		catch {
 			return null;
@@ -1519,10 +1640,11 @@ export async function getPageEdgesPdf(
 			return null;
 		}
 		try {
-			got.page.getOperatorList().then(
-				(o: unknown) => { got.ops = waive(o); },
-				() => { got.failed = true; }
-			);
+			got.page.getOperatorList().then((o: unknown) => {
+				got.ops = waive(o);
+			}, () => {
+				got.failed = true;
+			});
 		}
 		catch {
 			return null;
@@ -1537,9 +1659,7 @@ export async function getPageEdgesPdf(
 		// 2.12.7: 取证计数随线段一起交出去 —— 2.12.6 的遥测只告诉我"一条都没取到",
 		// 却说不出为什么。现在能分清"没有绘图指令"、"码认不出靠形状认出来了"、
 		// "子操作映射不平被跳过"这三种情形。
-		const stats: SegmentScanStats = {
-			ops: 0, byCode: 0, byShape: 0, skipped: 0, realOps: false, shapeUnknown: 0, newShape: 0, unpainted: 0
-		};
+		const stats: SegmentScanStats = { ops: 0, byCode: 0, byShape: 0, skipped: 0, realOps: false, shapeUnknown: 0, newShape: 0, unpainted: 0 };
 		const segs = segmentsFromOperatorList(got.ops.fnArray, got.ops.argsArray, winOps ?? {}, 20000, stats);
 		lastSegmentScan = stats;
 		return segs;
@@ -1550,12 +1670,7 @@ export async function getPageEdgesPdf(
 	}
 }
 
-export async function renderPageBitmap(
-	reader: ReaderLike,
-	pageIndex: number,
-	cssWidth: number,
-	oversample = 1.5
-): Promise<PageRender | null> {
+export async function renderPageBitmap(reader: ReaderLike, pageIndex: number, cssWidth: number, oversample = 1.5): Promise<PageRender | null> {
 	const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 	try {
 		const win = reader._internalReader?._primaryView?._iframeWindow;
@@ -1572,10 +1687,11 @@ export async function renderPageBitmap(
 		// flags, and POLL the flags with a deadline.
 		const got: { page: any; failed: boolean } = { page: null, failed: false };
 		try {
-			pdfDocument.getPage(pageIndex + 1).then(
-				(p: unknown) => { got.page = p; },
-				() => { got.failed = true; }
-			);
+			pdfDocument.getPage(pageIndex + 1).then((p: unknown) => {
+				got.page = p;
+			}, () => {
+				got.failed = true;
+			});
 		}
 		catch {
 			return null;
@@ -1620,10 +1736,11 @@ export async function renderPageBitmap(
 		try {
 			const task = page.render({ canvasContext: ctx, viewport: renderViewport }) as { promise: Promise<unknown>; cancel?: () => void };
 			renderTask = task;
-			task.promise.then(
-				() => { done.ok = true; },
-				() => { done.failed = true; }
-			);
+			task.promise.then(() => {
+				done.ok = true;
+			}, () => {
+				done.failed = true;
+			});
 		}
 		catch {
 			return null;
@@ -1765,11 +1882,7 @@ export const PDF_RENDER_EVENTS = ['pagerendered', 'textlayerrendered', 'scalecha
  */
 export const PDF_GEOMETRY_EVENTS = ['pagerendered', 'textlayerrendered', 'scalechanging', 'rotationchanging'];
 
-export function onPdfRenderEvents(
-	reader: ReaderLike,
-	handler: (pageIndex: number | null) => void,
-	eventNames: string[] = PDF_RENDER_EVENTS
-): () => void {
+export function onPdfRenderEvents(reader: ReaderLike, handler: (pageIndex: number | null) => void, eventNames: string[] = PDF_RENDER_EVENTS): () => void {
 	const events = eventNames;
 	let bus: { on?: (t: string, h: (e: unknown) => void) => void; off?: (t: string, h: (e: unknown) => void) => void } | null = null;
 	const wrapped = (event: unknown): void => {
@@ -1829,8 +1942,12 @@ export function removePdfStyle(reader: ReaderLike, id: string): void {
 
 /** Current text selection inside the PDF view, if any. */
 export function getOriginalSelectionDocument(reader: ReaderLike): Document | null {
-	try { return reader._internalReader?._primaryView?._iframeWindow?.document ?? null; }
-	catch { return null; }
+	try {
+		return reader._internalReader?._primaryView?._iframeWindow?.document ?? null;
+	}
+	catch {
+		return null;
+	}
 }
 
 /** Restrict automatic analysis to native PDF text, excluding search and plugin UI. */
@@ -1845,7 +1962,9 @@ export function getOriginalSelectedText(reader: ReaderLike): string {
 		if (!inTextLayer(selection.anchorNode) || !inTextLayer(selection.focusNode)) return '';
 		return selection.toString();
 	}
-	catch { return ''; }
+	catch {
+		return '';
+	}
 }
 
 export function getSelectedText(reader: ReaderLike): string {
@@ -1943,7 +2062,7 @@ export function watchTheme(reader: ReaderLike, onChange: (dark: boolean) => void
 	try {
 		const win = reader._iframeWindow;
 		if (!win || !('matchMedia' in win)) {
-			return () => { /* 无法订阅 */ };
+			return () => {/* 无法订阅 */};
 		}
 		const mql = (win as Window).matchMedia('(prefers-color-scheme: dark)');
 		const handler = (): void => {
@@ -1966,40 +2085,48 @@ export function watchTheme(reader: ReaderLike, onChange: (dark: boolean) => void
 	}
 	catch (e) {
 		logger.debug(MODULE, 'watchTheme unavailable', e);
-		return () => { /* 无法订阅 */ };
+		return () => {/* 无法订阅 */};
 	}
 }
 
 /** Exact inverse of getPageScrollFraction; no page-top navigation or smooth animation. */
 export function setPageScrollFraction(reader: ReaderLike, pageIndex: number, fraction: number): boolean {
- if (!Number.isFinite(fraction)) return false;
- try {
-  const viewer = reader._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer;
-  const container = viewer?.container as HTMLElement | undefined;
-  const page = viewer?.getPageView?.(pageIndex)?.div as HTMLElement | undefined;
-  if (!container || !page || !page.clientHeight) return false;
-  const top = container.scrollTop + page.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientTop;
-  const old = container.style.scrollBehavior;
-  container.style.scrollBehavior = 'auto';
-  try { container.scrollTop = Math.max(0, Math.min(top + fraction * page.clientHeight, container.scrollHeight - container.clientHeight)); }
-  finally { container.style.scrollBehavior = old; }
-  return true;
- } catch { return false; }
+	if (!Number.isFinite(fraction)) return false;
+	try {
+		const viewer = reader._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer;
+		const container = viewer?.container as HTMLElement | undefined;
+		const page = viewer?.getPageView?.(pageIndex)?.div as HTMLElement | undefined;
+		if (!container || !page || !page.clientHeight) return false;
+		const top = container.scrollTop + page.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientTop;
+		const old = container.style.scrollBehavior;
+		container.style.scrollBehavior = 'auto';
+		try {
+			container.scrollTop = Math.max(0, Math.min(top + fraction * page.clientHeight, container.scrollHeight - container.clientHeight));
+		}
+		finally {
+			container.style.scrollBehavior = old;
+		}
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 export function onPdfScrollIntent(reader: ReaderLike, handler: () => void): () => void {
- const container = reader._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer?.container as HTMLElement | undefined;
- return container ? onScrollIntent(container, handler) : () => {};
+	const container = reader._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer?.container as HTMLElement | undefined;
+	return container ? onScrollIntent(container, handler) : () => {};
 }
 
 /** Read the actual vertical page gap, including PDF.js borders/margins. */
 export function getPageGap(reader: ReaderLike, pageIndex: number): number | null {
- try {
-  const viewer=reader._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer;
-  const first=viewer?.getPageView?.(pageIndex)?.div as HTMLElement | undefined;
-  const next=viewer?.getPageView?.(pageIndex+1)?.div as HTMLElement | undefined;
-  if(!first || !next) return null;
-  const gap=next.getBoundingClientRect().top-first.getBoundingClientRect().top-first.clientHeight;
-  return Number.isFinite(gap) && gap>=0 && gap<200 ? gap : null;
- } catch { return null; }
+	try {
+		const viewer = reader._internalReader?._primaryView?._iframeWindow?.PDFViewerApplication?.pdfViewer;
+		const first = viewer?.getPageView?.(pageIndex)?.div as HTMLElement | undefined;
+		const next = viewer?.getPageView?.(pageIndex + 1)?.div as HTMLElement | undefined;
+		if (!first || !next) return null;
+		const gap = next.getBoundingClientRect().top - first.getBoundingClientRect().top - first.clientHeight;
+		return Number.isFinite(gap) && gap >= 0 && gap < 200 ? gap : null;
+	} catch {
+		return null;
+	}
 }
