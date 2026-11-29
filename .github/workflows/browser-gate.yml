@@ -16,6 +16,7 @@ on:
       - tests/browser/**
       - tests/fixtures/regression/**
       - scripts/browser-gate.mjs
+      - scripts/lib/gateVerdict.mjs
       - .github/workflows/browser-gate.yml
 
 jobs:
@@ -26,7 +27,9 @@ jobs:
         include:
           # Enforced: Firefox on macOS is the closest stand-in for Zotero on a Mac.
           # 417 shown blocks and no clipped pixel at 4.10.1; raise, never lower.
-          - { os: macos-latest, browser: firefox, args: '--min-committed 417 --max-clipped-pixels 0' }
+          # 5.2: also every scene at its own floor and every browser check passing;
+          # known exceptions, each with a reason and an expiry: tests/browser/gate/allowlist.json.
+          - { os: macos-latest, browser: firefox, args: '--min-committed 417 --max-clipped-pixels 0 --enforce-floors --enforce-suite' }
           - { os: macos-latest, browser: firefox, args: '--bleed 0.0625 --tie 0.05' }
           - { os: ubuntu-latest, browser: firefox, args: '' }
           - { os: ubuntu-latest, browser: chromium, args: '' }

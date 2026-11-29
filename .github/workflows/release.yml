@@ -24,7 +24,32 @@ permissions:
   contents: write
 
 jobs:
+  # 5.2 (audit #5): nothing is published unless the enforced browser gate passes
+  # on this exact commit — the same job and flags as browser-gate.yml.
+  gate:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright and Firefox
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps firefox
+      - name: Run the enforced gate
+        run: node scripts/browser-gate.mjs --browser firefox --dpr 2 --min-committed 417 --max-clipped-pixels 0 --enforce-floors --enforce-suite
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-browser-gate
+          path: output/browser-gate
+          if-no-files-found: warn
+
   release:
+    needs: gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

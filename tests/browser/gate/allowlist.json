@@ -1,1 +1,61 @@
-{ "entries": [] }
+{
+ "_doc": "Known browser-gate exceptions. Each entry: kind scene|check, exact name as printed by the gate, scope <browser>-<platform>, reason, expires YYYY-MM-DD. Expired entries fail the gate; entries that match nothing are reported. Never extend an expiry without new evidence.",
+ "entries": [
+  {
+   "kind": "scene",
+   "name": "f0:p35@1",
+   "scope": "firefox-darwin",
+   "reason": "Below its own floor at 5.0.0 and 5.1.0 too (same reading in runs 45075637326 and 45845520404); recorded when per-scene floors became enforced in 5.2. Fix the placement or re-baseline the floor with evidence before the expiry.",
+   "expires": "2027-01-31"
+  },
+  {
+   "kind": "scene",
+   "name": "f0:p35@0.75",
+   "scope": "firefox-darwin",
+   "reason": "Below its own floor at 5.0.0 and 5.1.0 too (same reading in runs 45075637326 and 45845520404); recorded when per-scene floors became enforced in 5.2. Fix the placement or re-baseline the floor with evidence before the expiry.",
+   "expires": "2027-01-31"
+  },
+  {
+   "kind": "scene",
+   "name": "f0:p35@1.0266666666666666",
+   "scope": "firefox-darwin",
+   "reason": "Below its own floor at 5.0.0 and 5.1.0 too (same reading in runs 45075637326 and 45845520404); recorded when per-scene floors became enforced in 5.2. Fix the placement or re-baseline the floor with evidence before the expiry.",
+   "expires": "2027-01-31"
+  },
+  {
+   "kind": "scene",
+   "name": "f5:p40@1",
+   "scope": "firefox-darwin",
+   "reason": "Below its own floor at 5.0.0 and 5.1.0 too (same reading in runs 45075637326 and 45845520404); recorded when per-scene floors became enforced in 5.2. Fix the placement or re-baseline the floor with evidence before the expiry.",
+   "expires": "2027-01-31"
+  },
+  {
+   "kind": "scene",
+   "name": "f5:p40@0.75",
+   "scope": "firefox-darwin",
+   "reason": "Below its own floor at 5.0.0 and 5.1.0 too (same reading in runs 45075637326 and 45845520404); recorded when per-scene floors became enforced in 5.2. Fix the placement or re-baseline the floor with evidence before the expiry.",
+   "expires": "2027-01-31"
+  },
+  {
+   "kind": "scene",
+   "name": "f5:p40@1.0266666666666666",
+   "scope": "firefox-darwin",
+   "reason": "Below its own floor at 5.0.0 and 5.1.0 too (same reading in runs 45075637326 and 45845520404); recorded when per-scene floors became enforced in 5.2. Fix the placement or re-baseline the floor with evidence before the expiry.",
+   "expires": "2027-01-31"
+  },
+  {
+   "kind": "check",
+   "name": "checkRealTranslations",
+   "scope": "firefox-darwin",
+   "reason": "Fails on the same p35 scenes as above (placement regressed versus its own floor); same history.",
+   "expires": "2027-01-31"
+  },
+  {
+   "kind": "check",
+   "name": "checkWatermarkBackground",
+   "scope": "firefox-darwin",
+   "reason": "Watermark replay leaves page-0-region-8/9 unfit on macOS Firefox; failing since 5.0.0 (release validation 5.1.0 lists it). Investigate before the expiry.",
+   "expires": "2027-01-31"
+  }
+ ]
+}
