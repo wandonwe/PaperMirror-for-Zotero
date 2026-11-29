@@ -137,7 +137,7 @@ async function translateBatch(
 
 export const googleFreeProvider: TranslationProvider = {
 	id: 'google-free',
-	displayName: 'Google 谷歌翻译',
+	displayName: 'Google Translate',
 	defaultBaseURL: BASE,
 	defaultModel: '',
 	requiresApiKey: false,

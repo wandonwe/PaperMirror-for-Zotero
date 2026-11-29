@@ -4,7 +4,7 @@ import { ReaderSession } from '../../src/reader/readerSession';
 import { PageLedger } from '../../src/reader/pageLedger';
 import { listProviders } from '../../src/translation/providers/registry';
 import { pageContentKey } from '../../src/export/pageArchive';
-import { ROTATED_TABLE_NOTE } from '../../src/ui/statusCapsule';
+import { rotatedTableNote } from '../../src/ui/statusCapsule';
 
 /**
  * Behaviour tests for the session's strict-placement retry wiring (5.2, audit
@@ -173,7 +173,7 @@ test('reportPlacement archives the page, marks it translated and reports partial
 	assert.equal(pushed.length, 1);
 	assert.equal(pushed[0]!.phase, 'partial');
 	assert.equal(pushed[0]!.kept, 1);
-	assert.equal(pushed[0]!.note, ROTATED_TABLE_NOTE);
+	assert.equal(pushed[0]!.note, rotatedTableNote());
 });
 
 test('reportPlacement keeps the books for a prefetched page but only annotates the current one', () => {

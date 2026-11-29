@@ -116,22 +116,22 @@
 			<label class="pm-title" data-l10n-id="papermirror-prefs-provider" control="papermirror-provider"/>
 			<menulist id="papermirror-provider" preference="extensions.zotero.bilingualReader.provider" native="true">
 				<menupopup>
-					<menuitem label="Microsoft 微软翻译(免费,无需 Key)" value="bing-free"/>
-					<menuitem label="Google 谷歌翻译(免费,无需 Key)" value="google-free"/>
-					<menuitem label="DeepSeek 深度求索" value="deepseek"/>
+					<menuitem data-l10n-id="papermirror-prefs-provider-bing" value="bing-free"/>
+					<menuitem data-l10n-id="papermirror-prefs-provider-google" value="google-free"/>
+					<menuitem data-l10n-id="papermirror-prefs-provider-deepseek" value="deepseek"/>
 					<menuitem label="Kimi (Moonshot AI)" value="moonshot"/>
-					<menuitem label="通义千问 Qwen(阿里云百炼)" value="qwen"/>
-					<menuitem label="智谱 GLM" value="zhipu"/>
+					<menuitem data-l10n-id="papermirror-prefs-provider-qwen" value="qwen"/>
+					<menuitem data-l10n-id="papermirror-prefs-provider-zhipu" value="zhipu"/>
 					<menuitem label="Anthropic Claude" value="anthropic"/>
 					<menuitem label="OpenAI" value="openai"/>
 					<menuitem label="Google Gemini" value="gemini"/>
 					<menuitem label="OpenRouter" value="openrouter"/>
-					<menuitem label="硅基流动 SiliconFlow" value="siliconflow"/>
+					<menuitem data-l10n-id="papermirror-prefs-provider-siliconflow" value="siliconflow"/>
 					<menuitem label="Groq" value="groq"/>
-					<menuitem label="Ollama(本地,无需 Key)" value="ollama"/>
-					<menuitem label="OpenAI-compatible API" value="openai-compatible"/>
+					<menuitem data-l10n-id="papermirror-prefs-provider-ollama" value="ollama"/>
+					<menuitem data-l10n-id="papermirror-prefs-provider-openai-compatible" value="openai-compatible"/>
 					<menuitem label="DeepL" value="deepl"/>
-					<menuitem label="Custom HTTP endpoint" value="custom"/>
+					<menuitem data-l10n-id="papermirror-prefs-provider-custom" value="custom"/>
 				</menupopup>
 			</menulist>
 		</hbox>
@@ -151,7 +151,7 @@
 		<html:div class="pm-field">
 			<html:div><html:input type="password" id="papermirror-apikey" autocomplete="off" spellcheck="false"/></html:div>
 		</html:div>
-		<html:div class="pm-desc">密钥保存在系统凭据库(Mozilla Login Manager),不写入任何配置文件,也绝不会随日志或导出泄露。免费引擎与 Ollama 无需填写。</html:div>
+		<html:div class="pm-desc" data-l10n-id="papermirror-prefs-apikey-desc"></html:div>
 		<!-- 密钥落库结果 (P2-18): 凭据库写入失败转明文回退时,在这里显式告知,绝不静默。 -->
 		<label id="papermirror-apikey-status" class="pm-result" value="" style="white-space: normal;"/>
 	</vbox>
@@ -168,16 +168,16 @@
 			</menulist>
 		</html:div>
 		<html:div id="papermirror-model-custom-row" class="pm-field" style="display: none;">
-			<html:div><html:input type="text" id="papermirror-model-custom" spellcheck="false" placeholder="输入自定义模型名称,例如 gpt-4o"/></html:div>
+			<html:div><html:input type="text" id="papermirror-model-custom" spellcheck="false" data-l10n-id="papermirror-prefs-model-custom-placeholder"/></html:div>
 		</html:div>
 		<html:div class="pm-desc"><html:span id="papermirror-model-note"></html:span></html:div>
 
 		<hbox class="pm-line" style="margin-top: 12px;">
 			<label class="pm-title" data-l10n-id="papermirror-prefs-baseurl" control="papermirror-baseurl"/>
-			<button id="papermirror-baseurl-restore" label="恢复默认地址"/>
+			<button id="papermirror-baseurl-restore" data-l10n-id="papermirror-prefs-baseurl-restore"/>
 		</hbox>
 		<html:div class="pm-field">
-			<html:div><html:input type="text" id="papermirror-baseurl" spellcheck="false" placeholder="留空使用官方地址 https://…"/></html:div>
+			<html:div><html:input type="text" id="papermirror-baseurl" spellcheck="false" data-l10n-id="papermirror-prefs-baseurl-placeholder"/></html:div>
 		</html:div>
 		<html:div class="pm-desc"><html:span id="papermirror-baseurl-default"></html:span> <html:span id="papermirror-baseurl-custom-note"></html:span></html:div>
 		<html:div class="pm-desc"><html:span id="papermirror-endpoint-note"></html:span></html:div>
@@ -186,13 +186,13 @@
 	<!-- ======================= 高级参数(每个服务商独立,选填) ======================= -->
 	<vbox class="pm-section" id="papermirror-advanced-section">
 		<hbox class="pm-line">
-			<label class="pm-title" value="高级参数(选填)"/>
+			<label class="pm-title" data-l10n-id="papermirror-prefs-advanced-params"/>
 		</hbox>
 		<hbox id="papermirror-reasoning-row" class="pm-line" style="justify-content: space-between; margin-top: 4px;">
-			<label value="推理强度" control="papermirror-reasoning"/>
+			<label data-l10n-id="papermirror-prefs-reasoning" control="papermirror-reasoning"/>
 			<menulist id="papermirror-reasoning" native="true">
 				<menupopup>
-					<menuitem label="默认设置" value=""/>
+					<menuitem data-l10n-id="papermirror-prefs-default-setting" value=""/>
 					<menuitem label="minimal" value="minimal"/>
 					<menuitem label="low" value="low"/>
 					<menuitem label="medium" value="medium"/>
@@ -203,29 +203,29 @@
 		</hbox>
 		<!-- Gemini 专用:深度思考开关(与 GPT 的推理档位不同) -->
 		<hbox id="papermirror-thinking-row" class="pm-line" style="justify-content: space-between; margin-top: 4px; display: none;">
-			<label value="深度思考" control="papermirror-thinking"/>
+			<label data-l10n-id="papermirror-prefs-thinking" control="papermirror-thinking"/>
 			<menulist id="papermirror-thinking" native="true">
 				<menupopup>
-					<menuitem label="默认设置" value=""/>
-					<menuitem label="禁用思考" value="disabled"/>
-					<menuitem label="自动思考" value="auto"/>
+					<menuitem data-l10n-id="papermirror-prefs-default-setting" value=""/>
+					<menuitem data-l10n-id="papermirror-prefs-thinking-disabled" value="disabled"/>
+					<menuitem data-l10n-id="papermirror-prefs-thinking-auto" value="auto"/>
 				</menupopup>
 			</menulist>
 		</hbox>
 		<html:div class="pm-desc"><html:span id="papermirror-reasoning-note"></html:span></html:div>
 
 		<hbox class="pm-line" style="justify-content: flex-start; margin-top: 8px;">
-			<label value="自定义 API Path"/>
+			<label data-l10n-id="papermirror-prefs-apipath"/>
 		</hbox>
 		<html:div class="pm-field">
-			<html:div><html:input type="text" id="papermirror-apipath" spellcheck="false" placeholder="留空使用默认路径,例如 /v1/chat/completions"/></html:div>
+			<html:div><html:input type="text" id="papermirror-apipath" spellcheck="false" data-l10n-id="papermirror-prefs-apipath-placeholder"/></html:div>
 		</html:div>
 
 		<hbox class="pm-line" style="justify-content: space-between; margin-top: 8px;">
-			<label value="最大输出 token 数" control="papermirror-maxtokens"/>
+			<label data-l10n-id="papermirror-prefs-maxtokens" control="papermirror-maxtokens"/>
 			<menulist id="papermirror-maxtokens" native="true">
 				<menupopup>
-					<menuitem label="默认(不限制)" value=""/>
+					<menuitem data-l10n-id="papermirror-prefs-maxtokens-default" value=""/>
 					<menuitem label="1024 tokens" value="1024"/>
 					<menuitem label="2048 tokens" value="2048"/>
 					<menuitem label="3072 tokens" value="3072"/>
@@ -235,10 +235,10 @@
 			</menulist>
 		</hbox>
 		<hbox class="pm-line" style="justify-content: space-between; margin-top: 8px;">
-			<label value="温度 temperature" control="papermirror-temperature"/>
+			<label data-l10n-id="papermirror-prefs-temperature" control="papermirror-temperature"/>
 			<html:input type="number" id="papermirror-temperature" min="0" max="2" step="0.1" style="width: 7em; text-align: right;"/>
 		</hbox>
-		<html:div class="pm-desc">按各服务商官方 API 适配。推理强度取值与官方一致(minimal/low/medium/high/xhigh,xhigh 仅部分 OpenAI 模型支持);温度默认 0(翻译更稳定,个别只接受默认温度的模型如报错可留空);批量翻译建议「最大输出 token」保持默认以免截断。</html:div>
+		<html:div class="pm-desc" data-l10n-id="papermirror-prefs-advanced-desc"></html:div>
 	</vbox>
 
 	<!-- ======================= 语言与请求 ======================= -->
@@ -248,7 +248,7 @@
 			<hbox align="center">
 				<menulist id="papermirror-source-lang" preference="extensions.zotero.bilingualReader.sourceLanguage" native="true">
 					<menupopup>
-						<menuitem label="自动检测" value="auto"/>
+						<menuitem data-l10n-id="papermirror-prefs-lang-auto-detect" value="auto"/>
 						<menuitem label="English" value="en"/>
 						<menuitem label="中文" value="zh"/>
 					</menupopup>
@@ -256,7 +256,7 @@
 				<label value="→"/>
 				<menulist id="papermirror-target-lang" preference="extensions.zotero.bilingualReader.targetLanguage" native="true">
 					<menupopup>
-						<menuitem label="自动(与源语言配对)" value="auto"/>
+						<menuitem data-l10n-id="papermirror-prefs-lang-auto-pair" value="auto"/>
 						<menuitem label="简体中文" value="zh-CN"/>
 						<menuitem label="繁體中文" value="zh-TW"/>
 						<menuitem label="English" value="en"/>
@@ -265,8 +265,8 @@
 			</hbox>
 		</hbox>
 		<!-- 隐藏首选项上界面 (2.3.3, item5 · WF-5): useContext -->
-		<checkbox id="papermirror-use-context" preference="extensions.zotero.bilingualReader.useContext" label="携带上下文翻译(把邻近段落作为上文一起发送,译文衔接更连贯)" native="true"/>
-		<html:div class="pm-desc" style="margin-top: 0;">关闭可少发一些文本(省流量/更私密);改动会使已缓存译文失效、逐步重译。</html:div>
+		<checkbox id="papermirror-use-context" preference="extensions.zotero.bilingualReader.useContext" data-l10n-id="papermirror-prefs-use-context" native="true"/>
+		<html:div class="pm-desc" style="margin-top: 0;" data-l10n-id="papermirror-prefs-use-context-desc"></html:div>
 		<hbox class="pm-line" style="margin-top: 9px;">
 			<label class="pm-title" data-l10n-id="papermirror-prefs-custom-prompt" control="papermirror-custom-prompt"/>
 		</hbox>
@@ -274,9 +274,9 @@
 			<html:div><html:textarea id="papermirror-custom-prompt" preference="extensions.zotero.bilingualReader.customPrompt" rows="3"></html:textarea></html:div>
 		</html:div>
 		<hbox class="pm-line" style="margin-top: 9px;">
-			<label class="pm-title" value="不译词列表(每行一个)" control="papermirror-no-translate"/>
+			<label class="pm-title" data-l10n-id="papermirror-prefs-no-translate" control="papermirror-no-translate"/>
 		</hbox>
-		<html:div class="pm-desc">这些词/短语在发送给翻译服务前会被占位符掩蔽、译后原样还原——比在提示词里"请不要翻译"可靠得多。适合产品名、算法名、专有缩写等必须逐字保留的内容。</html:div>
+		<html:div class="pm-desc" data-l10n-id="papermirror-prefs-no-translate-desc"></html:div>
 		<html:div class="pm-field">
 			<html:div><html:textarea id="papermirror-no-translate" preference="extensions.zotero.bilingualReader.noTranslateList" rows="3" placeholder="RetainNet&#10;LoRA&#10;Swin Transformer"></html:textarea></html:div>
 		</html:div>
@@ -285,29 +285,29 @@
 	<!-- ======================= 性能与并行 ======================= -->
 	<vbox class="pm-section">
 		<hbox class="pm-line">
-			<label class="pm-title" value="性能与并行"/>
+			<label class="pm-title" data-l10n-id="papermirror-prefs-performance"/>
 		</hbox>
 		<hbox class="pm-line" style="justify-content: flex-start; margin-top: 4px;">
-			<label value="性能模式"/>
+			<label data-l10n-id="papermirror-prefs-perfmode"/>
 		</hbox>
 		<radiogroup id="papermirror-perfmode" orient="horizontal" style="margin: 2px 0 2px 0;">
-			<radio value="stable" label="稳定"/>
-			<radio value="auto" label="自动(推荐)"/>
-			<radio value="high" label="高速"/>
-			<radio value="custom" label="自定义"/>
+			<radio value="stable" data-l10n-id="papermirror-prefs-perf-stable"/>
+			<radio value="auto" data-l10n-id="papermirror-prefs-perf-auto"/>
+			<radio value="high" data-l10n-id="papermirror-prefs-perf-high"/>
+			<radio value="custom" data-l10n-id="papermirror-prefs-perf-custom"/>
 		</radiogroup>
 		<label id="papermirror-perfmode-desc" class="pm-desc" style="margin-top: 0;" value=""/>
 		<hbox class="pm-line" style="justify-content: flex-start; margin-top: 8px;">
-			<label value="最大并行页面数(全局)" control="papermirror-concurrency" style="flex: 1;"/>
+			<label data-l10n-id="papermirror-prefs-concurrency" control="papermirror-concurrency" style="flex: 1;"/>
 			<html:input type="number" id="papermirror-concurrency" min="2" max="24" style="width: 4.5em; text-align: right;"/>
 		</hbox>
-		<label class="pm-desc" style="margin-top: 0;" value="限制所有服务商合计同时处理的页面数,范围2–24。至少保留一个当前页槽位;每个服务商仍独立限流。"/>
+		<label class="pm-desc" style="margin-top: 0;" data-l10n-id="papermirror-prefs-concurrency-desc"/>
 		<!-- 隐藏首选项上界面 (2.3.3, item5 · WF-5): timeoutMs(秒显示,毫秒存储) -->
 		<hbox class="pm-line" style="justify-content: flex-start; margin-top: 8px;">
-			<label value="单次请求超时(秒)" control="papermirror-timeout" style="flex: 1;"/>
+			<label data-l10n-id="papermirror-prefs-timeout" control="papermirror-timeout" style="flex: 1;"/>
 			<html:input type="number" id="papermirror-timeout" min="10" max="300" style="width: 4.5em; text-align: right;"/>
 		</hbox>
-		<label class="pm-desc" style="margin-top: 0;" value="慢模型/推理模型可调大;长段请求会按文本量在此基础上自动放宽。范围 10–300 秒,默认 60。"/>
+		<label class="pm-desc" style="margin-top: 0;" data-l10n-id="papermirror-prefs-timeout-desc"/>
 		<!-- 自定义模式:每个已启用服务商的最大并行页面数 -->
 		<html:div id="papermirror-custom-rows" class="pm-field" style="flex-direction: column; align-items: stretch; gap: 3px; margin-top: 6px; display: none;"></html:div>
 		<!-- 当前配置摘要卡 -->
@@ -318,68 +318,68 @@
 		</html:div>
 		<vbox id="papermirror-pool-section">
 			<hbox class="pm-line" style="margin-top: 8px;">
-				<label value="并行翻译服务商(与主服务商轮流分担页面,仅限 LLM 引擎)"/>
+				<label data-l10n-id="papermirror-prefs-pool"/>
 			</hbox>
 			<html:div id="papermirror-pool" class="pm-field" style="flex-direction: column; align-items: stretch; gap: 2px;"></html:div>
-			<html:div class="pm-desc">勾选后,文档的页面会在主服务商和勾选的服务商之间轮流分配,各自使用自己的密钥——吞吐量按家数相乘,且不触碰任何单家的限速。只有 LLM 类引擎可以并行:免费通道(微软 / Google)不吃提示词和字符预算,分到它的页面会被它的限流拖住,所以只能单独使用。注意:论文文本会被发送给每一家勾选的服务商;不同服务商的译文风格可能略有差异(术语表对所有家生效)。未配置密钥的服务商会被自动跳过。</html:div>
+			<html:div class="pm-desc" data-l10n-id="papermirror-prefs-pool-desc"></html:div>
 		</vbox>
 	</vbox>
 
 	<!-- ======================= 阅读 ======================= -->
 	<vbox class="pm-section">
 		<hbox class="pm-line">
-			<label class="pm-title" value="阅读界面"/>
+			<label class="pm-title" data-l10n-id="papermirror-prefs-reading"/>
 		</hbox>
 		<hbox class="pm-line" style="justify-content: flex-start; margin-top: 4px;">
-			<label value="默认阅读模式" control="papermirror-default-mode"/>
+			<label data-l10n-id="papermirror-prefs-default-mode" control="papermirror-default-mode"/>
 			<menulist id="papermirror-default-mode" preference="extensions.zotero.bilingualReader.viewMode" native="true">
 				<menupopup>
-					<menuitem label="左右对照(原文左、译文右)" value="split"/>
-					<menuitem label="覆盖翻译(译文覆盖在原PDF上)" value="overlay"/>
+					<menuitem data-l10n-id="papermirror-prefs-mode-split" value="split"/>
+					<menuitem data-l10n-id="papermirror-prefs-mode-overlay" value="overlay"/>
 				</menupopup>
 			</menulist>
 		</hbox>
-		<html:div class="pm-desc" style="margin-top: 2px;">点击工具栏翻译按钮时进入的模式;工具栏 ▾ 菜单可随时临时切换。</html:div>
-		<checkbox id="papermirror-peek-hover" preference="extensions.zotero.bilingualReader.overlayPeekHover" label="悬停看原文(覆盖模式下,鼠标停在译文段落上时显示该段原文)" native="true"/>
-		<checkbox id="papermirror-dim-original" label="原文淡化(覆盖模式下译文遮罩半透明,原文隐约可见)" native="true"/>
+		<html:div class="pm-desc" style="margin-top: 2px;" data-l10n-id="papermirror-prefs-default-mode-desc"></html:div>
+		<checkbox id="papermirror-peek-hover" preference="extensions.zotero.bilingualReader.overlayPeekHover" data-l10n-id="papermirror-prefs-peek-hover" native="true"/>
+		<checkbox id="papermirror-dim-original" data-l10n-id="papermirror-prefs-dim-original" native="true"/>
 		<!-- 隐藏首选项上界面 (2.3.3, 第四批 item5 · WF-5): overlayFitMode -->
 		<hbox class="pm-line" style="justify-content: flex-start; margin-top: 4px;">
-			<label value="覆盖模式排版" control="papermirror-overlay-fit"/>
+			<label data-l10n-id="papermirror-prefs-overlay-fit" control="papermirror-overlay-fit"/>
 			<menulist id="papermirror-overlay-fit" preference="extensions.zotero.bilingualReader.overlayFitMode" native="true">
 				<menupopup>
-					<menuitem label="允许扩边(默认;译文放不下时借用邻近空白)" value="expand"/>
-					<menuitem label="严格原框(译文只在原文矩形内,放不下缩字)" value="strict"/>
+					<menuitem data-l10n-id="papermirror-prefs-overlay-fit-expand" value="expand"/>
+					<menuitem data-l10n-id="papermirror-prefs-overlay-fit-strict" value="strict"/>
 				</menupopup>
 			</menulist>
 		</hbox>
-		<checkbox id="papermirror-translate-captions" preference="extensions.zotero.bilingualReader.translateCaptions" label="翻译图表标题" native="true"/>
-		<checkbox id="papermirror-auto-explain-selection" preference="extensions.zotero.bilingualReader.autoExplainSelection" label="选中原文后自动解析" native="true"/>
-		<html:div class="pm-desc">选区稳定后自动解析；关闭后仍可点击工具栏「解析」。需要配置大模型服务，可能产生 API 费用。</html:div>
-		<checkbox id="papermirror-translate-references" preference="extensions.zotero.bilingualReader.translateReferences" label="翻译参考文献部分" native="true"/>
+		<checkbox id="papermirror-translate-captions" preference="extensions.zotero.bilingualReader.translateCaptions" data-l10n-id="papermirror-prefs-translate-captions" native="true"/>
+		<checkbox id="papermirror-auto-explain-selection" preference="extensions.zotero.bilingualReader.autoExplainSelection" data-l10n-id="papermirror-prefs-auto-explain" native="true"/>
+		<html:div class="pm-desc" data-l10n-id="papermirror-prefs-auto-explain-desc"></html:div>
+		<checkbox id="papermirror-translate-references" preference="extensions.zotero.bilingualReader.translateReferences" data-l10n-id="papermirror-prefs-translate-references" native="true"/>
 		<hbox class="pm-line" style="justify-content: flex-start; margin-top: 4px;">
-			<label value="译文字号倍率" control="papermirror-font-factor"/>
+			<label data-l10n-id="papermirror-prefs-font-factor" control="papermirror-font-factor"/>
 			<menulist id="papermirror-font-factor" preference="extensions.zotero.bilingualReader.fontSizeFactor" native="true">
 				<menupopup>
 					<menuitem label="0.8×" value="0.8"/>
 					<menuitem label="0.9×" value="0.9"/>
-					<menuitem label="1×(默认)" value="1"/>
+					<menuitem data-l10n-id="papermirror-prefs-factor-default" value="1"/>
 					<menuitem label="1.1×" value="1.1"/>
 					<menuitem label="1.2×" value="1.2"/>
 					<menuitem label="1.3×" value="1.3"/>
 				</menupopup>
 			</menulist>
-			<label value="行距倍率" control="papermirror-line-factor" style="margin-left: 12px;"/>
+			<label data-l10n-id="papermirror-prefs-line-factor" control="papermirror-line-factor" style="margin-left: 12px;"/>
 			<menulist id="papermirror-line-factor" preference="extensions.zotero.bilingualReader.lineHeightFactor" native="true">
 				<menupopup>
 					<menuitem label="0.9×" value="0.9"/>
-					<menuitem label="1×(默认)" value="1"/>
+					<menuitem data-l10n-id="papermirror-prefs-factor-default" value="1"/>
 					<menuitem label="1.1×" value="1.1"/>
 					<menuitem label="1.2×" value="1.2"/>
 					<menuitem label="1.3×" value="1.3"/>
 				</menupopup>
 			</menulist>
 		</hbox>
-		<html:div class="pm-desc">译文偏大/偏挤时用这两个倍率整体微调;左右对照页完全生效,覆盖模式受原文框大小限制、只对缩小方向生效。同页正文段会统一到页面基准字号,不再大小发花。</html:div>
+		<html:div class="pm-desc" data-l10n-id="papermirror-prefs-factor-desc"></html:div>
 	</vbox>
 
 	<!-- ======================= 术语表 ======================= -->
@@ -411,7 +411,7 @@
 		</hbox>
 		<html:div class="pm-desc" data-l10n-id="papermirror-prefs-privacy-note"></html:div>
 		<!-- 5.2 (审核 F-4 / G2): 本地模式开关回到设置页(1caff63 删掉之后只能改 about:config)。 -->
-		<checkbox id="papermirror-local-only" preference="extensions.zotero.bilingualReader.localOnlyMode" label="仅本地模式(只向本机 localhost 发请求)" native="true"/>
+		<checkbox id="papermirror-local-only" preference="extensions.zotero.bilingualReader.localOnlyMode" data-l10n-id="papermirror-prefs-local-only" native="true"/>
 		<html:div class="pm-desc" data-l10n-id="papermirror-prefs-local-only-note"></html:div>
 	</vbox>
 
@@ -420,8 +420,8 @@
 		<hbox class="pm-line">
 			<label class="pm-title" data-l10n-id="papermirror-prefs-advanced"/>
 		</hbox>
-		<checkbox id="papermirror-debug-logging" preference="extensions.zotero.bilingualReader.debugLogging" label="开启调试日志(永不记录 API Key 或完整论文文本)" native="true"/>
-		<checkbox id="papermirror-allow-http" preference="extensions.zotero.bilingualReader.allowHTTPEndpoint" label="允许不安全的 HTTP 接口(不推荐)" native="true"/>
+		<checkbox id="papermirror-debug-logging" preference="extensions.zotero.bilingualReader.debugLogging" data-l10n-id="papermirror-prefs-debug-logging" native="true"/>
+		<checkbox id="papermirror-allow-http" preference="extensions.zotero.bilingualReader.allowHTTPEndpoint" data-l10n-id="papermirror-prefs-allow-http" native="true"/>
 		<html:div class="pm-desc" id="papermirror-version-note">PaperMirror for Zotero — AGPL-3.0</html:div>
 	</vbox>
 </vbox>

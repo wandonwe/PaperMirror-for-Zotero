@@ -96,7 +96,7 @@ async function open(entry, extraScript = '') {
 		platform: 'browser',
 		format: 'iife',
 		outfile: join(tmp, 'gate.js'),
-		loader: { '.css': 'text', '.svg': 'text' },
+		loader: { '.css': 'text', '.svg': 'text', '.ftl': 'text' },
 		logLevel: 'error'
 	});
 	const data = name => 'data:image/png;base64,' + readFileSync(join(root, 'tests/fixtures/regression', name)).toString('base64');

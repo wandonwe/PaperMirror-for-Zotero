@@ -41,6 +41,8 @@ import {
 } from '../translation/providers/modelCatalog';
 import { supportsReasoningControl } from '../translation/providers/advancedParams';
 import { sanitize } from '../security/logSanitizer';
+import { getString, initL10n } from '../utils/l10n';
+import { providerDisplayName } from '../translation/providers/providerName';
 
 interface ProviderInfo {
 	id: string;
@@ -118,6 +120,7 @@ interface PaperMirrorPublicAPI {
 	// ---- actual initialisation ---------------------------------------------
 
 	function init(root: HTMLElement): void {
+		initL10n();
 		const api = (): PaperMirrorPublicAPI | null => ((Zotero as unknown as Record<string, unknown>).PaperMirror as PaperMirrorPublicAPI) ?? null;
 
 		const byId = <T extends Element = HTMLElement>(id: string): T | null =>
@@ -162,10 +165,10 @@ interface PaperMirrorPublicAPI {
 		// ---- 性能与并行 -----------------------------------------------------
 		{
 			const MODE_DESC: Record<string, string> = {
-				stable: '降低并发和预取范围,减少限流、超时及额度消耗。',
-				auto: '根据响应速度和限流情况,自动调整每个服务商的并发。',
-				high: '提高并发和预取范围,适合额度充足的多个服务商。',
-				custom: '分别设置每个已启用服务商的最大并行页面数。'
+				stable: getString('papermirror-prefs-perf-desc-stable'),
+				auto: getString('papermirror-prefs-perf-desc-auto'),
+				high: getString('papermirror-prefs-perf-desc-high'),
+				custom: getString('papermirror-prefs-perf-desc-custom')
 			};
 			const readChecked = (): string[] => {
 				try {
@@ -205,7 +208,10 @@ interface PaperMirrorPublicAPI {
 				const primary = String(byId<HTMLElement & { value: string }>('papermirror-provider')?.value || getPref('provider') || 'bing-free');
 				return buildPool(primary, readChecked());
 			};
-			const nameOf = (id: string): string => (api()?.listProviders() ?? []).find(pv => pv.id === id)?.displayName ?? id;
+			const nameOf = (id: string): string => {
+				const pv = (api()?.listProviders() ?? []).find(p => p.id === id);
+				return pv ? providerDisplayName(pv) : id;
+			};
 
 			const descEl = byId<HTMLElement & { value: string }>('papermirror-perfmode-desc');
 			const previewHead = byId<HTMLElement>('papermirror-perf-preview');
@@ -224,7 +230,9 @@ interface PaperMirrorPublicAPI {
 				const plan = poolLanePlan(caps, mode, mode === 'custom' ? readCustom() : undefined);
 				const parallel = Math.min(globalMax, plan.initialSum);
 				if (previewHead) {
-					previewHead.textContent = `预计并行 ${parallel} 页 · 当前页优先${mode === 'auto' ? ' · 自动调节中' : ''}`;
+					previewHead.textContent = getString(mode === 'auto' ? 'papermirror-prefs-perf-preview-auto' : 'papermirror-prefs-perf-preview', {
+						parallel
+					});
 				}
 				if (chipsEl) {
 					const chips = ids.map((id) => {
@@ -239,7 +247,7 @@ interface PaperMirrorPublicAPI {
 					chipsEl.replaceChildren(...chips);
 				}
 				if (whyEl) {
-					whyEl.textContent = `全局上限 ${globalMax},服务商能力合计 ${plan.initialSum},因此实际并行上限为 ${parallel} 页。`;
+					whyEl.textContent = getString('papermirror-prefs-perf-why', { max: globalMax, sum: plan.initialSum, parallel });
 				}
 			};
 
@@ -257,7 +265,7 @@ interface PaperMirrorPublicAPI {
 				const rows: HTMLElement[] = [];
 				const heading = document.createElement('div');
 				heading.className = 'pm-desc';
-				heading.textContent = '单服务商最大并行页面数';
+				heading.textContent = getString('papermirror-prefs-perf-per-provider');
 				rows.push(heading);
 				for (const id of enabledIds()) {
 					const cap = capOf(id);
@@ -265,7 +273,7 @@ interface PaperMirrorPublicAPI {
 					const row = document.createElement('div');
 					row.className = 'pm-custom-row';
 					const label = document.createElement('span');
-					label.textContent = nameOf(id) + (range.locked ? '(锁定)' : '');
+					label.textContent = range.locked ? getString('papermirror-prefs-perf-locked', { name: nameOf(id) }) : nameOf(id);
 					const input = document.createElement('input');
 					input.type = 'number';
 					input.min = String(range.min);
@@ -284,7 +292,7 @@ interface PaperMirrorPublicAPI {
 					rows.push(row);
 				}
 				const restore = document.createElement('button');
-				restore.textContent = '恢复默认';
+				restore.textContent = getString('papermirror-prefs-restore-defaults');
 				restore.addEventListener('click', () => {
 					writeCustom({});
 					renderCustomRows();
@@ -378,7 +386,9 @@ interface PaperMirrorPublicAPI {
 						updateSummary();
 					});
 					const text = document.createElement('span');
-					text.textContent = usable ? provider.displayName : `${provider.displayName}(未配置密钥)`;
+					text.textContent = usable
+						? providerDisplayName(provider)
+						: getString('papermirror-prefs-provider-no-key', { name: providerDisplayName(provider) });
 					if (!usable) {
 						text.style.opacity = '.5';
 					}
@@ -535,7 +545,7 @@ interface PaperMirrorPublicAPI {
 					modelCustomRow.style.display = 'none';
 				}
 				if (modelNote) {
-					modelNote.textContent = '该服务商无需选择模型。';
+					modelNote.textContent = getString('papermirror-prefs-model-not-needed');
 				}
 				return;
 			}
@@ -550,7 +560,7 @@ interface PaperMirrorPublicAPI {
 				// 预览 → 旧版, then a separator and 自定义模型….
 				for (const group of MODEL_GROUP_ORDER) {
 					for (const m of catalog.filter(x => x.group === group)) {
-						popup.appendChild(makeMenuItem(m.id, m.label || m.id));
+						popup.appendChild(makeMenuItem(m.id, m.free ? getString('papermirror-model-free', { model: m.label || m.id }) : (m.label || m.id)));
 					}
 				}
 				// A saved model that is NOT in the catalog is never dropped — show
@@ -561,7 +571,7 @@ interface PaperMirrorPublicAPI {
 				if (catalog.length) {
 					popup.appendChild(makeSeparator());
 				}
-				popup.appendChild(makeMenuItem(CUSTOM_SENTINEL, '自定义模型…'));
+				popup.appendChild(makeMenuItem(CUSTOM_SENTINEL, getString('papermirror-prefs-model-custom-item')));
 
 				// Decide the selection.
 				if (!stored) {
@@ -582,12 +592,14 @@ interface PaperMirrorPublicAPI {
 				modelCustomInput.value = (profile.customModel ?? (showCustom ? stored : '')) || '';
 				// Provider-aware hint (Bob style): e.g. gemini-2.5-flash for Gemini.
 				const rec = recommendedModelFor(id);
-				modelCustomInput.placeholder = rec ? `e.g. ${rec}` : '输入自定义模型名称';
+				modelCustomInput.placeholder = rec
+					? getString('papermirror-prefs-model-custom-hint', { model: rec })
+					: getString('papermirror-prefs-model-custom-empty');
 			}
 			// Provenance note.
 			if (modelNote) {
 				const prov = catalogProvenance(id);
-				modelNote.textContent = prov ? `留空即用推荐模型。模型清单核对于 ${prov.checked},以各服务商官方文档为准。` : '请输入该服务商的模型名称。';
+				modelNote.textContent = prov ? getString('papermirror-prefs-model-note', { date: prov.checked }) : getString('papermirror-prefs-model-enter');
 			}
 		}
 
@@ -595,18 +607,18 @@ interface PaperMirrorPublicAPI {
 			const provider = currentProviderInfo();
 			const def = provider?.displayBaseURL || provider?.defaultBaseURL || '';
 			if (baseUrlInput) {
-				baseUrlInput.placeholder = def ? `留空使用官方地址 ${def}` : 'https://…';
+				baseUrlInput.placeholder = def ? getString('papermirror-prefs-baseurl-official', { url: def }) : 'https://…';
 			}
 			if (baseDefaultNote) {
-				baseDefaultNote.textContent = def ? `默认地址: ${def}` : '';
+				baseDefaultNote.textContent = def ? getString('papermirror-prefs-baseurl-default', { url: def }) : '';
 			}
 			const typed = (baseUrlInput?.value ?? '').trim();
 			if (baseCustomNote) {
-				baseCustomNote.textContent = typed && typed !== def ? '· 当前使用自定义地址' : '';
+				baseCustomNote.textContent = typed && typed !== def ? getString('papermirror-prefs-baseurl-custom-note') : '';
 			}
 			if (endpointNote) {
 				const url = api()?.describeEndpoint(currentProviderId(), typed, (apiPathInput?.value ?? '').trim()) ?? '';
-				endpointNote.textContent = url ? `实际请求地址: ${url}` : '';
+				endpointNote.textContent = url ? getString('papermirror-prefs-endpoint-note', { url }) : '';
 			}
 		};
 
@@ -636,8 +648,7 @@ interface PaperMirrorPublicAPI {
 					const r = profile.reasoning ?? '';
 					thinkingSelect.value = r === 'disabled' || r === 'minimal' ? 'disabled' : r === 'auto' ? 'auto' : '';
 					if (reasoningNote) {
-						reasoningNote.textContent =
-							'仅部分模型支持通过此设置控制深度思考能力的启用状态,主要用于同时支持思考模式和非思考模式的模型。翻译建议「禁用思考」(更快更省)。';
+						reasoningNote.textContent = getString('papermirror-prefs-thinking-note');
 					}
 				}
 				else if (reasoningSelect) {
@@ -645,8 +656,8 @@ interface PaperMirrorPublicAPI {
 					(reasoningSelect as unknown as HTMLElement & { disabled?: boolean }).disabled = !supported;
 					if (reasoningNote) {
 						reasoningNote.textContent = supported
-							? '控制模型的推理深度,仅部分模型支持。翻译建议 minimal(更快更省);默认设置即用服务商默认。'
-							: '该服务商暂不支持推理强度调节(留默认设置即可)。';
+							? getString('papermirror-prefs-reasoning-note')
+							: getString('papermirror-prefs-reasoning-unsupported');
 					}
 				}
 			}
@@ -818,14 +829,11 @@ interface PaperMirrorPublicAPI {
 				return; // 用户已切走: 不把上一家的落库提示打在这一家名下
 			}
 			if (result === 'plaintext') {
-				status.setAttribute(
-					'value',
-					'⚠ 系统凭据库不可用,密钥已明文保存在 Zotero 配置文件里(会随配置备份/同步一起外流)。解锁主密码或修复凭据库后重新保存即可转入安全存储。'
-				);
+				status.setAttribute('value', getString('papermirror-prefs-key-plaintext'));
 				status.setAttribute('data-state', 'fail');
 			}
 			else if (result === 'failed') {
-				status.setAttribute('value', '✗ 密钥保存失败,当前没有被存储 —— 请查看错误日志后重试。');
+				status.setAttribute('value', getString('papermirror-prefs-key-failed'));
 				status.setAttribute('data-state', 'fail');
 			}
 			else {
@@ -863,16 +871,16 @@ interface PaperMirrorPublicAPI {
 
 		const testResult = byId<HTMLElement & { value: string }>('papermirror-test-result');
 		const TEST_MESSAGES: Record<string, string> = {
-			NO_API_KEY: '未填写 API Key',
-			INVALID_API_KEY: 'API Key 无效或无权限',
-			INVALID_MODEL: '模型不存在、当前账户不可用(如免费档限制),或地址路径不正确',
-			RATE_LIMITED: '触发限流,请稍后再试',
-			QUOTA_EXCEEDED: '额度或余额不足',
-			TIMEOUT: '请求超时,请检查网络或稍后再试',
-			NETWORK: '网络错误或服务器错误',
-			HTTP_INSECURE: '接口不是 HTTPS(可在高级设置中允许)',
-			BAD_RESPONSE: '返回内容异常,地址或路径可能不正确',
-			UNKNOWN: '未知错误'
+			NO_API_KEY: getString('papermirror-prefs-test-no-api-key'),
+			INVALID_API_KEY: getString('papermirror-prefs-test-invalid-api-key'),
+			INVALID_MODEL: getString('papermirror-prefs-test-invalid-model'),
+			RATE_LIMITED: getString('papermirror-prefs-test-rate-limited'),
+			QUOTA_EXCEEDED: getString('papermirror-prefs-test-quota-exceeded'),
+			TIMEOUT: getString('papermirror-prefs-test-timeout'),
+			NETWORK: getString('papermirror-prefs-test-network'),
+			HTTP_INSECURE: getString('papermirror-prefs-test-http-insecure'),
+			BAD_RESPONSE: getString('papermirror-prefs-test-bad-response'),
+			UNKNOWN: getString('papermirror-prefs-test-unknown')
 		};
 		let testing = false;
 		const runTest = (): void => {
@@ -902,7 +910,7 @@ interface PaperMirrorPublicAPI {
 						temperature: tempRaw !== '' && Number.isFinite(tempNum) ? tempNum : undefined
 					});
 					if (!result) {
-						testResult.value = 'PaperMirror not running';
+						testResult.value = getString('papermirror-prefs-not-running');
 						testResult.setAttribute('data-state', 'fail');
 						return;
 					}
@@ -913,7 +921,7 @@ interface PaperMirrorPublicAPI {
 					else {
 						// Differentiated, friendly Chinese message. NEVER the key.
 						const code = result.message ?? 'UNKNOWN';
-						const friendly = TEST_MESSAGES[code] ?? `失败: ${code}`;
+						const friendly = TEST_MESSAGES[code] ?? getString('papermirror-prefs-test-failed', { code });
 						testResult.value = `✗ ${friendly}${result.httpStatus ? ' · HTTP ' + result.httpStatus : ''}`;
 						testResult.setAttribute('data-state', 'fail');
 					}
@@ -965,7 +973,7 @@ interface PaperMirrorPublicAPI {
 				const json = api()?.glossary.exportJSON() ?? '[]';
 				Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(json);
 				if (glossaryStatus) {
-					glossaryStatus.value = '✓ JSON → clipboard';
+					glossaryStatus.value = getString('papermirror-prefs-glossary-copied');
 					glossaryStatus.setAttribute('data-state', 'ok');
 				}
 			})
@@ -1024,11 +1032,8 @@ interface PaperMirrorPublicAPI {
 					return fallback;
 				}
 			};
-			const title = await text('papermirror-prefs-cache-clear-confirm-title', '清除全部翻译缓存');
-			const body = await text(
-				'papermirror-prefs-cache-clear-confirm',
-				`将删除所有文献的全部译文缓存${size ? `(${size})` : ''}。此操作不可撤销,之后打开的每一页都会重新请求翻译。确定继续?`
-			);
+			const title = await text('papermirror-prefs-cache-clear-confirm-title', getString('papermirror-prefs-cache-clear-confirm-title'));
+			const body = await text('papermirror-prefs-cache-clear-confirm', getString('papermirror-prefs-cache-clear-confirm', { size: size || '—' }));
 			return confirmDestructive(document.defaultView, title, body);
 		}
 		void refreshCacheSize();

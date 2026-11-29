@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ReaderSession } from '../../src/reader/readerSession';
 import { ExportStageError } from '../../src/export/diagnosticsJsonl';
+import { getString } from '../../src/utils/l10n';
 
 type G = Record<string, unknown>;
 const g = globalThis as G;
@@ -157,10 +158,10 @@ test('选保存位置: 取消即结束;对话框开过却没给路径不再追�
 	try {
 		const cancel = session({ createSavePicker: () => ({ show: async () => 'cancel', path: () => null }) });
 		assert.equal(await cancel.resolveSavePath('x.jsonl', 'corpus'), null);
-		assert.deepEqual(cancel.notices, ['已取消']);
+		assert.deepEqual(cancel.notices, [getString('papermirror-notice-cancelled')]);
 		const noPath = session({ createSavePicker: () => ({ show: async () => 'ok', path: () => null }) });
 		assert.equal(await noPath.resolveSavePath('x.jsonl', 'corpus'), null);
-		assert.deepEqual(noPath.notices, ['没有拿到保存位置,已取消']);
+		assert.deepEqual(noPath.notices, [getString('papermirror-notice-no-save-location')]);
 		assert.equal(confirms, 0, '对话框开出来过,就绝不再问"无法打开保存对话框"');
 	}
 	finally {
@@ -186,13 +187,13 @@ test('选保存位置: 对话框拉不起来时先问,不同意就不写;没有�
 		const s = session({ createSavePicker: () => null });
 		assert.equal(await s.resolveSavePath('x.jsonl', 'corpus'), null);
 		assert.equal(asked.length, 1);
-		assert.match(asked[0]!, /是否改为保存到 \/data/);
-		assert.deepEqual(s.notices, ['已取消'], '不同意就不写 —— 含全文的语料不能默默落到别处');
+		assert.equal(asked[0], getString('papermirror-confirm-no-save-dialog', { dir: '/data' }));
+		assert.deepEqual(s.notices, [getString('papermirror-notice-cancelled')], '不同意就不写 —— 含全文的语料不能默默落到别处');
 		(g.Zotero as G).DataDirectory = undefined;
 		const none = session({ createSavePicker: () => null });
 		assert.equal(await none.resolveSavePath('x.jsonl', 'corpus'), null);
 		assert.equal(asked.length, 1, '没有备用目录就不问');
-		assert.match(none.notices[0]!, /没有可用的备用目录/);
+		assert.equal(none.notices[0], getString('papermirror-notice-no-save-dialog'));
 	}
 	finally {
 		restore();
@@ -221,14 +222,18 @@ test('导出: 语料先过隐私确认,不同意就不准备数据;漏出的异�
 		});
 		await leaking.runExport('diagnostics');
 		assert.equal(leaking.notices.length, 1, '`void runExport()` 漏出去的异常会被静默吞掉 —— 必须变成提示');
-		assert.match(leaking.notices[0]!, /^导出失败\((?!未知阶段).+\)$/);
+		assert.equal(
+			leaking.notices[0],
+			getString('papermirror-notice-export-failed-stage', { stage: getString('papermirror-export-stage-pages') }),
+			'names the stage it failed in'
+		);
 		const unknown = session({
 			runExportInner: async () => {
 				throw new Error('boom');
 			}
 		});
 		await unknown.runExport('diagnostics');
-		assert.deepEqual(unknown.notices, ['导出失败(未知阶段)']);
+		assert.deepEqual(unknown.notices, [getString('papermirror-notice-export-failed-stage', { stage: getString('papermirror-export-stage-unknown') })]);
 	}
 	finally {
 		restore();
@@ -278,8 +283,9 @@ test('导出: 写到一半失败要报阶段、清掉半份文件,绝不提示�
 		await s.runExport('diagnostics');
 		assert.deepEqual(mem.removed, ['/out/diag.jsonl'], '半份文件被清掉');
 		const last = s.notices.at(-1)!;
-		assert.match(last, /^导出失败\(.+\)—— 未生成完整文件$/);
-		assert.ok(!s.notices.some(n => /已导出/.test(n)), '失败分支里不许出现成功字样');
+		const stages = ['prepare', 'summary', 'pages', 'finish'].map(k => getString(`papermirror-export-stage-${k}`));
+		assert.ok(stages.some(stage => last === getString('papermirror-notice-export-failed-incomplete', { stage })), `names a stage: ${last}`);
+		assert.ok(!s.notices.some(n => n.startsWith(getString('papermirror-notice-exported', { pages: 1 }))), '失败分支里不许出现成功字样');
 	}
 	finally {
 		restore();
@@ -292,11 +298,11 @@ test('导出: 成功后 reveal 不可用就把路径告诉用户 (2.8.8)', async
 	try {
 		const hidden = diagnosticsSession('/out/a.jsonl', false);
 		await hidden.runExport('diagnostics');
-		assert.match(hidden.notices.at(-1)!, /^已导出 1 页 —— \/out\/a\.jsonl$/);
+		assert.equal(hidden.notices.at(-1), `${getString('papermirror-notice-exported', { pages: 1 })} —— /out/a.jsonl`);
 		assert.ok(mem.files.get('/out/a.jsonl')?.includes('"kind":"manifest"'));
 		const shown = diagnosticsSession('/out/b.jsonl', true);
 		await shown.runExport('diagnostics');
-		assert.equal(shown.notices.at(-1), '已导出 1 页', '能在访达里显示就不重复路径');
+		assert.equal(shown.notices.at(-1), getString('papermirror-notice-exported', { pages: 1 }), '能在访达里显示就不重复路径');
 	}
 	finally {
 		restore();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sidewaysBodyChars, ROTATED_TABLE_MIN_CHARS, buildBlocksFromSpans, type SpanItem } from '../../src/reader/spanBlockBuilder';
-import { capsuleStateFor, idleProgressFor, ROTATED_TABLE_NOTE } from '../../src/ui/statusCapsule';
+import { capsuleStateFor, idleProgressFor, rotatedTableNote } from '../../src/ui/statusCapsule';
 
 /** A run printed sideways: its box is tall and narrow. */
 const sideways = (text: string, x: number, y: number): SpanItem => ({ text, rect: [x, y, x + 7.5, y + text.length * 3.8], fontSize: 7.5 });
@@ -30,13 +30,13 @@ test('5.0: the capsule says the rotated table stays in the source language', () 
 		segTranslated: 3,
 		segPlaced: 3,
 		kept: 0,
-		note: ROTATED_TABLE_NOTE
+		note: rotatedTableNote()
 	});
-	assert.equal(done.sub, ROTATED_TABLE_NOTE);
-	const idle = capsuleStateFor(idleProgressFor(16, 16, true, undefined, ROTATED_TABLE_NOTE));
-	assert.equal(idle.sub, ROTATED_TABLE_NOTE);
-	const partial = capsuleStateFor(idleProgressFor(10, 14, true, { placed: 20, kept: 2, segTotal: 22 }, ROTATED_TABLE_NOTE));
-	assert.match(partial.sub ?? '', /旋转排版的表格保留原文/);
+	assert.equal(done.sub, rotatedTableNote());
+	const idle = capsuleStateFor(idleProgressFor(16, 16, true, undefined, rotatedTableNote()));
+	assert.equal(idle.sub, rotatedTableNote());
+	const partial = capsuleStateFor(idleProgressFor(10, 14, true, { placed: 20, kept: 2, segTotal: 22 }, rotatedTableNote()));
+	assert.ok((partial.sub ?? '').includes(rotatedTableNote()));
 	// Pages without the note are unchanged.
 	assert.equal(capsuleStateFor(idleProgressFor(3, 14, true)).sub, undefined);
 });

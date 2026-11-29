@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createOpenAICompatibleProvider } from '../../src/translation/providers/openaiCompatible';
 import type { ProviderSettings, TranslationRequest } from '../../src/types/models';
+import { getString } from '../../src/utils/l10n';
 
 /**
  * 1.1.11: a non-reasoning model 400s on reasoning_effort. The adapter must strip
@@ -186,7 +187,8 @@ test('显式用户温度被拒 → 配置错误浮出, 不静默吞 (1.3.0)', as
 		});
 		await assert.rejects(
 			() => p.complete!('x', settings({ providerId: 'openrouter', temperature: 0, reasoning: undefined, model: 'or-explicit-temp-test' }), {}),
-			(err: Error) => /高级.*温度|温度.*高级/s.test(err.message),
+			(err: Error) =>
+				err.message.startsWith(getString('papermirror-error-temperature-rejected', { detail: '' }).slice(0, 40)) && /Advanced/.test(err.message),
 			'报错必须可操作: 指向高级设置里的温度'
 		);
 		assert.equal(http.bodies.length, 1, '显式温度不重试');

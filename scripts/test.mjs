@@ -28,7 +28,7 @@ async function main() {
 		format: 'esm',
 		platform: 'node',
 		target: 'node20',
-		loader: { '.css': 'text', '.svg': 'text' },
+		loader: { '.css': 'text', '.svg': 'text', '.ftl': 'text' },
 		outExtension: { '.js': '.mjs' },
 		external: ['node:*']
 	});

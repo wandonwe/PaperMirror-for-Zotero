@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { shortLangLabel } from '../../src/ui/barLabels';
+import { getString } from '../../src/utils/l10n';
 
 const read = (p: string): string => readFileSync(join(process.cwd(), p), 'utf8');
 const CSS = (): string => read('src/ui/styles/translationPane.css');
@@ -278,9 +279,9 @@ test('三个语言包与兜底表条目齐全 (2.10.0)', () => {
 			assert.ok(new RegExp(`^${k} = \\S`, 'm').test(ftl), `${loc} 缺 ${k}`);
 		}
 	}
-	const fallback = read('src/utils/l10n.ts');
+	// 5.2.1: the fallback table is the English locale itself (l10nConsistency521).
 	for (const k of keys) {
-		assert.ok(fallback.includes(`'${k}'`), `兜底表缺 ${k}`);
+		assert.notEqual(getString(k), k, `兜底缺 ${k}`);
 	}
 });
 

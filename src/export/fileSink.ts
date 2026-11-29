@@ -26,6 +26,7 @@
 
 import * as logger from '../utils/logger';
 import { ExportStageError, type JsonlSink } from './jsonlWriter';
+import { getString } from '../utils/l10n';
 
 declare const IOUtils: {
 	write(path: string, data: Uint8Array, options?: { mode?: string }): Promise<number>;
@@ -250,13 +251,13 @@ export function revealFile(path: string, reveal?: (p: string) => void): boolean 
 export function stageLabel(stage: string): string {
 	switch (stage) {
 		case 'prepare':
-			return '准备';
+			return getString('papermirror-export-stage-prepare');
 		case 'summary':
-			return '写入汇总';
+			return getString('papermirror-export-stage-summary');
 		case 'write-page':
-			return '写入页面数据';
+			return getString('papermirror-export-stage-pages');
 		case 'finalize':
-			return '收尾';
+			return getString('papermirror-export-stage-finish');
 		default:
 			return stage;
 	}

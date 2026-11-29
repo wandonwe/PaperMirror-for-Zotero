@@ -15,6 +15,7 @@
 import type { ProviderSettings } from '../../types/models';
 import { PaperMirrorError } from '../../types/models';
 import { gpt6MinimumEffort, gpt6Tier, isGlm53, isGptOss, isKimiK26, isKimiK3, openaiDefaultThinkingFloor } from './modelFamilies';
+import { getString } from '../../utils/l10n';
 
 /**
  * 'minimal'…'xhigh' are OpenAI-style effort levels; 'disabled'/'auto' are the
@@ -162,7 +163,7 @@ export function openaiChatExtras(settings: ProviderSettings, providerId: string)
 		// 温度由服务端固定: K3/K3.1 恒为 1.0;K2.6 思考时 1.0、不思考时 0.6。
 		const expected = isKimiK3(model) || level ? 1 : 0.6;
 		if (typeof settings.temperature === 'number' && settings.temperature !== expected) {
-			throw new PaperMirrorError('UNKNOWN', `当前 Kimi 模型温度固定为 ${expected}，请清除高级设置中的自定义温度。`);
+			throw new PaperMirrorError('UNKNOWN', getString('papermirror-error-kimi-temperature', { expected }));
 		}
 		delete out.temperature;
 		if (isKimiK3(model) && 'max_tokens' in out) {

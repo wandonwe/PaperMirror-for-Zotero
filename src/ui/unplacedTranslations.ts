@@ -1,18 +1,19 @@
 import { parseStyledSegments } from '../reader/styleRuns';
+import { getString } from '../utils/l10n';
 export interface UnplacedTranslation {
 	source: string;
 	translation: string;
 	reason: string;
 }
 export function unplacedReason(reason: string): string {
-	if (/image/.test(reason)) return '图片遮挡：原位置无法安全放置';
-	if (/table/.test(reason)) return '表格边界或结构限制';
-	if (/geometry|audit/.test(reason)) return '与其他页面元素冲突';
-	if (/both/.test(reason)) return '可用宽度和高度不足';
-	if (/width|horizontal/.test(reason)) return '可用宽度不足';
-	if (/height|vertical/.test(reason)) return '可用高度不足';
-	if (/shrink|compress|overflow|fit/.test(reason)) return '可用空间不足';
-	return '原位置无法安全放置';
+	if (/image/.test(reason)) return getString('papermirror-unplaced-image');
+	if (/table/.test(reason)) return getString('papermirror-unplaced-table');
+	if (/geometry|audit/.test(reason)) return getString('papermirror-unplaced-conflict');
+	if (/both/.test(reason)) return getString('papermirror-unplaced-both');
+	if (/width|horizontal/.test(reason)) return getString('papermirror-unplaced-width');
+	if (/height|vertical/.test(reason)) return getString('papermirror-unplaced-height');
+	if (/shrink|compress|overflow|fit/.test(reason)) return getString('papermirror-unplaced-space');
+	return getString('papermirror-unplaced-other');
 }
 /** Separate reader UI: never inserted into the printable PDF page. */
 export function showUnplacedTranslations(doc: Document, rows: UnplacedTranslation[], page: number): boolean {
@@ -22,12 +23,12 @@ export function showUnplacedTranslations(doc: Document, rows: UnplacedTranslatio
 	const panel = el('section');
 	panel.id = 'pm-unplaced-translations';
 	panel.setAttribute('role', 'dialog');
-	panel.setAttribute('aria-label', `第 ${page} 页未放置译文`);
+	panel.setAttribute('aria-label', getString('papermirror-unplaced-panel', { page }));
 	panel.style.cssText =
 		'position:fixed;z-index:2147483647;inset:10% 10% auto auto;width:min(640px,80vw);max-height:75vh;overflow:auto;padding:20px;background:Canvas;color:CanvasText;border:1px solid GrayText;border-radius:10px;box-shadow:0 8px 40px #0006;';
 	const focus = doc.activeElement as HTMLElement | null;
 	const close = el('button');
-	close.textContent = '关闭';
+	close.textContent = getString('papermirror-close');
 	close.style.cssText = 'float:right;position:sticky;top:0';
 	const dismiss = (): void => {
 		panel.remove();
@@ -42,7 +43,7 @@ export function showUnplacedTranslations(doc: Document, rows: UnplacedTranslatio
 		}
 	});
 	const title = el('h2');
-	title.textContent = `第 ${page} 页 · 完整译文`;
+	title.textContent = getString('papermirror-unplaced-title', { page });
 	panel.append(title);
 	for (const row of rows) {
 		const item = el('section'), why = el('p'), text = el('p'), source = el('details'), label = el('summary'), original = el('p');
@@ -54,7 +55,7 @@ export function showUnplacedTranslations(doc: Document, rows: UnplacedTranslatio
 			text.append(span);
 		}
 		text.style.cssText = 'white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere';
-		label.textContent = '查看对应原文';
+		label.textContent = getString('papermirror-unplaced-show-source');
 		original.textContent = row.source;
 		original.style.cssText = text.style.cssText;
 		source.append(label, original);
