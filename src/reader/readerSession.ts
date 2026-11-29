@@ -288,7 +288,7 @@ export class ReaderSession {
 		const self = this;
 		return {
 			get abandonedBlocks() { return self.abandonedBlocks; },
-			get archivePage() { return self.archivePage; },
+			get archivePage() { return self.archivePage.bind(self); },
 			get compressRounds() { return self.compressRounds; },
 			get destroyed() { return self.destroyed; },
 			get geometryAudits() { return self.geometryAudits; },
