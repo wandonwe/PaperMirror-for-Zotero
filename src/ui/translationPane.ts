@@ -1289,8 +1289,9 @@ export class TranslationPane {
 	 * 644px wide, English).
 	 */
 	static barOverflows(bar: HTMLElement): boolean {
-		if (bar.scrollWidth > bar.clientWidth + 1) return true;
-		const right = bar.getBoundingClientRect().right + .5;
+		// Rects only, 1px tolerance: scrollWidth / clientWidth round to whole
+		// pixels and disagreed with the rects by a pixel in Firefox.
+		const right = bar.getBoundingClientRect().right + 1;
 		for (const child of Array.from(bar.children)) {
 			if ((child as HTMLElement).getBoundingClientRect().right > right) return true;
 		}

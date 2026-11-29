@@ -67,7 +67,7 @@ export function checkToolbar(): void {
 				if (level > 0) {
 					bar.classList.remove(`pm-fit-${level}`);
 					const right = bar.getBoundingClientRect().right;
-					const clips = [...bar.querySelectorAll('button')].some(b => b.getBoundingClientRect().width && b.getBoundingClientRect().right > right + 1);
+					const clips = [...bar.children].some(c => c.getBoundingClientRect().width && c.getBoundingClientRect().right > right + 1);
 					bar.classList.add(`pm-fit-${level}`);
 					if (!clips) throw Error(`Toolbar collapsed to step ${level} at ${width} without needing it`);
 				}
