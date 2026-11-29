@@ -42,6 +42,7 @@ function brandIcon(doc: Document): FakeEl {
 	const self = Object.assign(Object.create(TranslationPane.prototype), {
 		doc,
 		strings: { title: 'PaperMirror' },
+		callbacks: {},
 		el: (tag: string, cls?: string) => {
 			const e = new FakeEl(tag);
 			if (cls) e.setAttribute('class', cls);

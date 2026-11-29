@@ -300,6 +300,16 @@ export interface PaneCallbacks {
 	 */
 	loadProviderChoices?(): Promise<{ id: string; displayName: string }[]>;
 	onOpenSettings(): void;
+	/**
+	 * 5.2.2: the brand icon opens the reading-mode menu (原文 / 覆盖翻译 /
+	 * 左右对照 + overlay options). In side-by-side the toolbar's own button is
+	 * hidden, so this is where the mode is changed. Optional: without these
+	 * the icon stays a plain mark.
+	 */
+	getViewMode?(): 'original' | 'overlay' | 'split';
+	onPickViewMode?(mode: 'original' | 'overlay' | 'split'): void;
+	onTogglePeekHover?(): void;
+	onToggleDimOriginal?(): void;
 	onClose(): void;
 	onSwapSides(): void;
 	onBlockClick(pageIndex: number, blockId: string): void;
@@ -686,9 +696,12 @@ export class TranslationPane {
 		this.closeBarMenu();
 		const menu = this.el('div', 'pm-bar-menu');
 		menu.setAttribute('data-pm-anchor', anchor.className);
-		for (const section of sections) {
+		sections.forEach((section, index) => {
 			if (section.title) {
 				menu.appendChild(this.el('div', 'pm-bar-menu-title', section.title));
+			}
+			else if (index > 0) {
+				menu.appendChild(this.el('div', 'pm-bar-menu-rule'));
 			}
 			for (const item of section.items) {
 				// div 而非 button (2.6.2): Zotero 阅读器文档里 HTML button 的内部
@@ -720,7 +733,7 @@ export class TranslationPane {
 				});
 				menu.appendChild(row);
 			}
-		}
+		});
 		const hostRect = this.host.getBoundingClientRect();
 		const anchorRect = anchor.getBoundingClientRect();
 		menu.style.top = `${anchorRect.bottom - hostRect.top + 4}px`;
@@ -920,12 +933,51 @@ export class TranslationPane {
 	 * the SVGs cannot be parsed.
 	 */
 	private makeBrandIcon(): HTMLElement {
-		const wrap = this.el('span', 'pm-brand');
-		wrap.setAttribute('title', this.strings.title);
+		const interactive = !!(this.callbacks.getViewMode && this.callbacks.onPickViewMode);
+		const wrap = this.el(interactive ? 'button' : 'span', interactive ? 'pm-brand pm-brand-button' : 'pm-brand');
+		const label = interactive ? getString('papermirror-mode-pick') : this.strings.title;
+		wrap.setAttribute('title', label);
+		wrap.setAttribute('aria-label', label);
 		const icons = createAppIcons(this.doc, `pm-brand-${++TranslationPane.brandIconSeq}`);
 		if (icons.length) { for (const icon of icons) wrap.appendChild(icon); }
 		else wrap.appendChild(createBrandMark(this.doc));
+		if (interactive) {
+			wrap.setAttribute('aria-haspopup', 'menu');
+			wrap.addEventListener('click', (event) => {
+				event.stopPropagation();
+				this.openModeMenu(wrap);
+			});
+		}
 		return wrap;
+	}
+
+	/** The reading-mode menu behind the brand icon — the same choices as the toolbar caret. */
+	private openModeMenu(anchor: HTMLElement): void {
+		const cb = this.callbacks;
+		const current = cb.getViewMode?.() ?? 'split';
+		const modes = (['original', 'overlay', 'split'] as const).map(mode => ({
+			label: getString(`papermirror-mode-${mode}`),
+			checked: mode === current,
+			onPick: () => cb.onPickViewMode?.(mode)
+		}));
+		const options: { label: string; hint?: string; checked: boolean; onPick(): void }[] = [];
+		if (cb.onTogglePeekHover) {
+			options.push({
+				label: getString('papermirror-peek-hover'),
+				hint: getString('papermirror-peek-hover-tip'),
+				checked: getPref<boolean>('overlayPeekHover', true),
+				onPick: () => cb.onTogglePeekHover?.()
+			});
+		}
+		if (cb.onToggleDimOriginal) {
+			options.push({
+				label: getString('papermirror-dim-original'),
+				hint: getString('papermirror-dim-original-tip'),
+				checked: getPref<string>('overlayDisplayMode', 'dim-original') === 'dim-original',
+				onPick: () => cb.onToggleDimOriginal?.()
+			});
+		}
+		this.openBarMenu(anchor, options.length ? [{ items: modes }, { items: options }] : [{ items: modes }]);
 	}
 	/** Keeps each pane's icon ids unique when two panes share a document. */
 	private static brandIconSeq = 0;

@@ -557,6 +557,20 @@ export class ReaderSession {
 			onSaveTerms: () => this.previewSaveLearnedTerms(), // 2.3.1 item3: 预览并保存到词汇表(不再只复制 TSV)
 			onExportPdf: () => void this.exportTranslatedPdf(), // 菜单栏「导出」(2.3.8 从「更多」搬回工具条)
 			onOpenSettings: () => this.openSettings(),
+			// 5.2.2: the pane's brand icon carries the reading-mode menu (the
+			// toolbar button is hidden in side-by-side, where it would repeat it).
+			getViewMode: () => this.viewMode,
+			onPickViewMode: mode => this.setViewMode(mode),
+			onTogglePeekHover: () => {
+				const next = !getPref<boolean>('overlayPeekHover', true);
+				setPref('overlayPeekHover', next);
+				this.setPeekOnHover(next);
+			},
+			onToggleDimOriginal: () => {
+				const next: OverlayDisplayMode = getPref<string>('overlayDisplayMode', 'dim-original') === 'dim-original' ? 'translation-only' : 'dim-original';
+				setPref('overlayDisplayMode', next);
+				this.setOverlayDisplayMode(next);
+			},
 			onToggleViewKind: kind => this.applyPaneViewKind(kind, { persist: true }),
 			onPickLanguages: (source, target) => this.applyLanguagePick(source, target),
 			onPickProvider: providerId => this.applyProviderPick(providerId),

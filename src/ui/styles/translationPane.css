@@ -1165,6 +1165,22 @@
 	display: block;
 }
 
+/* 5.2.2: the brand icon opens the reading-mode menu. */
+.pm-brand-button {
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	cursor: pointer;
+}
+.pm-brand-button:hover {
+	background: var(--pm-hover, rgba(127, 127, 127, .14));
+}
+.pm-brand-button:focus-visible {
+	outline: 2px solid var(--pm-accent, #0a73ff);
+	outline-offset: 1px;
+}
+
 /* App icon: one appearance per pane theme (5.2.2). */
 .pm-brand .pm-app-icon--dark,
 .pm-bilingual-pane[data-pm-theme="dark"] .pm-brand .pm-app-icon--light {
@@ -1652,6 +1668,12 @@
 	border-radius: 9px;
 	background: var(--pm-panel);
 	box-shadow: 0 10px 34px rgba(0, 0, 0, .30);
+}
+
+.pm-bar-menu-rule {
+	height: 1px;
+	margin: 4px 6px;
+	background: var(--pm-hairline, rgba(127, 127, 127, .25));
 }
 
 .pm-bar-menu-title {
