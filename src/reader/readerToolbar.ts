@@ -14,6 +14,7 @@
  *   translation complete and unabridged in a side pane.
  */
 
+import { createBrandMark } from '../ui/brandMark';
 import { getString } from '../utils/l10n';
 import { getPref, setPref } from '../utils/prefs';
 import * as logger from '../utils/logger';
@@ -74,7 +75,7 @@ const SWITCH_CSS = `
 .${BUTTON_CLASS}:hover {
 	background: var(--fill-quinary, rgba(0, 0, 0, .07));
 }
-/* The icon carries its own colours; pressed state is a ring + tint. */
+/* The glyph takes the text colour; pressed state is a ring + tint. */
 .${BUTTON_CLASS}[aria-pressed="true"] {
 	background: rgba(111, 108, 232, .16);
 	border-color: #6f6ce8;
@@ -247,42 +248,11 @@ export class ReaderToolbarController {
 	}
 
 	/**
-	 * The 对照翻译 icon — the plugin icon in miniature, in full colour:
-	 * a split card, light left half (original, dark bar) and purple-gradient
-	 * right half (translation, white bar + green live dot).
+	 * The 对照翻译 icon — the monochrome toolbar glyph (src/ui/brandMark.ts,
+	 * shared with the pane), in the toolbar's own text colour.
 	 */
 	private static appendCompareIcon(doc: Document, button: HTMLElement): void {
-		const SVG_NS = 'http://www.w3.org/2000/svg';
-		const el = (name: string, attrs: Record<string, string>): Element => {
-			const node = doc.createElementNS(SVG_NS, name);
-			for (const [k, v] of Object.entries(attrs)) {
-				node.setAttribute(k, v);
-			}
-			return node;
-		};
-		const svg = el('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }) as SVGElement;
-		const defs = el('defs', {});
-		const grad = el('linearGradient', { id: 'pm-cmp-grad', x1: '0', y1: '0', x2: '0', y2: '1' });
-		grad.appendChild(el('stop', { offset: '0', 'stop-color': '#96abf1' }));
-		grad.appendChild(el('stop', { offset: '1', 'stop-color': '#6f6ce8' }));
-		defs.appendChild(grad);
-		svg.appendChild(defs);
-		// Left sheet: the original
-		svg.appendChild(
-			el('path', { d: 'M8 2.4H3.9A1.9 1.9 0 0 0 2 4.3v7.4a1.9 1.9 0 0 0 1.9 1.9H8Z', fill: '#f7f8fa', stroke: 'rgba(0,0,0,.26)', 'stroke-width': '.6' })
-		);
-		// Right sheet: the translation
-		svg.appendChild(el('path', { d: 'M8 1.9h4.1A1.9 1.9 0 0 1 14 3.8v7.9a1.9 1.9 0 0 1-1.9 1.9H8Z', fill: 'url(#pm-cmp-grad)' }));
-		// Original: heading + two lines
-		svg.appendChild(el('rect', { x: '3.4', y: '4.25', width: '3', height: '1.13', rx: '.56', fill: '#1c1e24' }));
-		svg.appendChild(el('rect', { x: '3.4', y: '6.6', width: '3.4', height: '.88', rx: '.44', fill: '#9096a0' }));
-		svg.appendChild(el('rect', { x: '3.4', y: '8.5', width: '2.4', height: '.88', rx: '.44', fill: '#9096a0' }));
-		// Translation: live dot, heading, two lines
-		svg.appendChild(el('circle', { cx: '9.5', cy: '3.1', r: '.58', fill: '#37c871' }));
-		svg.appendChild(el('rect', { x: '9', y: '4.25', width: '3.2', height: '1.13', rx: '.56', fill: '#ffffff' }));
-		svg.appendChild(el('rect', { x: '9', y: '6.6', width: '3.6', height: '.88', rx: '.44', fill: 'rgba(255,255,255,.72)' }));
-		svg.appendChild(el('rect', { x: '9', y: '8.5', width: '2.7', height: '.88', rx: '.44', fill: 'rgba(255,255,255,.72)' }));
-		button.appendChild(svg);
+		button.appendChild(createBrandMark(doc));
 	}
 
 	/**
