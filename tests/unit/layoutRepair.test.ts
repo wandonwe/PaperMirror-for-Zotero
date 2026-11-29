@@ -64,7 +64,7 @@ test('table cells never expand and their masks stay inside the cell (structural 
 	const { join } = await import('node:path');
 	const src = readFileSync(join(process.cwd(), 'src/ui/strictPageReplacement.ts'), 'utf8')
 		.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
-	assert.match(src, /item\.node\.hasAttribute\('data-pm-cell'\) \? \{ right: 0, down: 0 \} : computeExpansionAllowance\(/,
+	assert.match(src, /item\.node\.hasAttribute\('data-pm-cell'\)\s*\?\s*\{ right: 0, down: 0 \}\s*:\s*computeExpansionAllowance\(/,
 		'单元格的扩边余量必须恒为 0 —— 跨格扩展是排版禁令');
 	assert.match(src, /const inset = block\.tableRectPdf \? Math\.min\(pxPerPoint, whole\.width \/ 4, whole\.height \/ 4\) : 0;/,
 		'格内遮罩要向内缩 inset,不能盖到格线');

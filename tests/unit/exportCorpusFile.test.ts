@@ -387,7 +387,7 @@ test('宿主接线: 内存里有原件就用原件,没有才重解析 (结构性
 	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
 	const start = src.indexOf('readPage: async (pageIndex: number): Promise<CorpusPageRecord>');
 	assert.ok(start > 0, '找不到语料的 readPage');
-	const body = src.slice(start, src.indexOf('pin: (pageIndex: number) => { this.exportPins.add(pageIndex); }', start));
+	const body = src.slice(start, src.indexOf('pin: (pageIndex: number) =>', start));
 
 	// 1. 最短路径优先: 没被淘汰的页,内存里那份就是翻译当时用的结构。
 	const live = body.indexOf('if (state && state.blocks.length) {');

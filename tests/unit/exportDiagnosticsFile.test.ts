@@ -293,8 +293,8 @@ test('会话汇总不重复整份页数据 (2.8.6 P1, 结构性回归闸)', () =
 	const body = src.slice(start, src.indexOf('private async copyDiagnostics('));
 	assert.ok(/const \{ pages: _pages, \.\.\.session \} = diag;/.test(body),
 		'summary 行必须剥掉 pages —— 否则整份文档的页数据出现两遍,文件大一倍且两处口径可能不一致');
-	assert.ok(/pin: \(pageIndex: number\) => \{ this\.exportPins\.add\(pageIndex\); \}/.test(body)
-		&& /unpin: \(pageIndex: number\) => \{ this\.exportPins\.delete\(pageIndex\); \}/.test(body),
+	assert.ok(/pin: \(pageIndex: number\) => \{\s*this\.exportPins\.add\(pageIndex\);\s*\}/.test(body)
+		&& /unpin: \(pageIndex: number\) => \{\s*this\.exportPins\.delete\(pageIndex\);\s*\}/.test(body),
 		'逐页短时保护必须接上');
 	assert.ok(/placementProbe.*\?\? 'not-sampled'/.test(body),
 		'探针没采样要如实说,不能冒充"这页没问题"');
