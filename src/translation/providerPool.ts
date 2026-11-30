@@ -23,6 +23,8 @@
  * 给出整条降序榜,`pickProviderForPage` 取榜首,熔断/手动轮换取第 N 名。
  */
 
+import { isFreeMachineTranslation, isPaidMachineTranslation } from './providers/providerTraits';
+
 /**
  * FNV-1a(32-bit)over `${id}#${page}`,**末尾补一次雪崩** (2.11.2)。
  *
@@ -218,10 +220,8 @@ export interface ProviderCapability {
 	local: boolean;
 }
 
-/** Free machine-translation engines: one page lane (they fan out internally). */
-const FREE_MT = new Set(['bing-free', 'google-free']);
-/** Traditional paid MT (not prompt-driven) — a modest fixed lane. */
-const PAID_MT = new Set(['deepl']);
+// Free machine-translation engines get one page lane (they fan out internally);
+// paid MT (not prompt-driven) a modest fixed lane. Which is which: providerTraits.
 
 /** 性能模式 — controls per-provider concurrency, prefetch reach and throttling. */
 export type PerfMode = 'stable' | 'auto' | 'high' | 'custom';
@@ -249,10 +249,10 @@ function providerType(cap: ProviderCapability): 'free' | 'paid-mt' | 'local' | '
 	if (cap.local) {
 		return 'local';
 	}
-	if (FREE_MT.has(cap.id)) {
+	if (isFreeMachineTranslation(cap.id)) {
 		return 'free';
 	}
-	if (PAID_MT.has(cap.id)) {
+	if (isPaidMachineTranslation(cap.id)) {
 		return 'paid-mt';
 	}
 	if (cap.requiresApiKey) {
@@ -378,7 +378,7 @@ export function normalizeGlobalMax(value: unknown): number {
 /** Primary first, extras after, duplicates removed, order stable. */
 /** 免费机器翻译通道(bing-free / google-free)—— 只能单引擎使用,不进并行池。 */
 export function isFreeMt(id: string): boolean {
-	return FREE_MT.has(id);
+	return isFreeMachineTranslation(id);
 }
 
 /**
@@ -420,7 +420,7 @@ function measured(stats: Record<string, ProviderThroughput>, id: string): number
 
 /** 可被改派的目标: 免费机翻引擎只在池里全是免费引擎时才算(质量不同,不能因为快就替用户换掉大模型)。 */
 function rerouteTargets(pool: string[]): string[] {
-	const llm = pool.filter(id => !FREE_MT.has(id));
+	const llm = pool.filter(id => !isFreeMachineTranslation(id));
 	return llm.length ? llm : pool;
 }
 

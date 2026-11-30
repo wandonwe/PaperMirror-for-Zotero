@@ -17,6 +17,7 @@
  * strongest/most-expensive model.
  */
 
+import { isMachineTranslationEngine } from './providerTraits';
 export type ModelGroup = 'recommended' | 'quality' | 'fast' | 'preview' | 'legacy';
 
 /** Display order and headers for the grouped picker. */
@@ -200,12 +201,10 @@ export const MODEL_CATALOG: Record<string, ProviderCatalogEntry> = {
 	}
 };
 
-/** Providers that translate without a model choice (fixed MT / no model param). */
-const NO_MODEL_PROVIDERS = new Set(['bing-free', 'google-free', 'deepl']);
-
 /** True when this provider exposes a model choice in settings. */
 export function providerNeedsModel(providerId: string): boolean {
-	return !NO_MODEL_PROVIDERS.has(providerId);
+	// Fixed machine-translation services take no model (providerTraits).
+	return !isMachineTranslationEngine(providerId);
 }
 
 /** The curated model list for a provider (empty when the user must type one). */

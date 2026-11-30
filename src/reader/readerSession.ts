@@ -106,6 +106,7 @@ import { IdentityWriteGate } from './identityWriteGate';
 import { blockContinuityIdentity, unitNamespace } from './cacheIdentity';
 import { providerDisplayName } from '../translation/providers/providerName';
 import { userFailureMessage } from '../translation/failureMessage';
+import { isMachineTranslationEngine } from '../translation/providers/providerTraits';
 
 const MODULE = 'readerSession';
 
@@ -1164,7 +1165,7 @@ export class ReaderSession {
 				hooks?.onProgress?.();
 			});
 		};
-		if (['bing-free', 'google-free', 'deepl'].includes(provider.id)) return translateRaw(request);
+		if (isMachineTranslationEngine(provider.id)) return translateRaw(request);
 		// Explicit settings scope the shared unit; dynamic learned terms must not
 		// split one sentence back into independent translations on adjacent pages.
 		// 5.2 (审核 D-03): the unit's identity is the provider that translates it, not every profile.
