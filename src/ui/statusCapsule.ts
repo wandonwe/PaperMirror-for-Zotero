@@ -45,6 +45,10 @@ export interface OverlayProgress {
 	retryable?: boolean;
 	/** 5.0: a page-level remark shown under the result (e.g. a rotated table kept original). */
 	note?: string;
+	/** 5.3: translating, but no request has completed for a while (STALL_NOTICE_MS). */
+	stalled?: boolean;
+	/** 5.3: the translation service's display name, for the stalled line. */
+	provider?: string;
 }
 
 /** 5.0: the remark for a page whose rotated table is kept in the source language. */
@@ -321,7 +325,11 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 				main: m.segTotal > 0
 					? getString('papermirror-capsule-translating', { pos: pagePos })
 					: getString('papermirror-capsule-reading', { pos: pagePos }),
-				sub: m.segTotal > 0 ? counts : getString('papermirror-capsule-reading-text'),
+				sub: m.stalled
+					? `${m.segTotal > 0 ? `${counts} · ` : ''}${getString('papermirror-capsule-slow', { provider: m.provider ?? '' })}`
+					: m.segTotal > 0
+					? counts
+					: getString('papermirror-capsule-reading-text'),
 				// ■ (stop), not a pause glyph — the backend cancels and restarts,
 				// there is no pause/resume.
 				action: { kind: 'cancel', label: '■', title: getString('papermirror-capsule-stop') }

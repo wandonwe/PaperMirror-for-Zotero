@@ -409,3 +409,6 @@ papermirror-model-free = { $model } (free)
 papermirror-prefs-glossary-copied = ✓ JSON copied to the clipboard
 papermirror-prefs-not-running = PaperMirror is not running
 papermirror-lang-short-auto = Auto
+papermirror-error-unresponsive = { $provider } is not responding. Retry, or pick another service from the engine menu.
+papermirror-error-unreachable = Could not reach { $provider }. Check your connection, then retry or pick another service.
+papermirror-capsule-slow = { $provider } is slow to respond — still waiting

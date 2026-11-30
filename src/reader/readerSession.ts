@@ -105,6 +105,7 @@ import { confirmDestructive } from '../utils/confirmDestructive';
 import { IdentityWriteGate } from './identityWriteGate';
 import { blockContinuityIdentity, unitNamespace } from './cacheIdentity';
 import { providerDisplayName } from '../translation/providers/providerName';
+import { userFailureMessage } from '../translation/failureMessage';
 
 const MODULE = 'readerSession';
 
@@ -1361,7 +1362,13 @@ export class ReaderSession {
 			switch (state.status) {
 				case 'translating':
 				case 'extracting':
-					this.pushOverlayProgress({ ...common, phase: 'translating', segPlaced: 0, kept: 0 });
+					this.pushOverlayProgress({
+						...common,
+						phase: 'translating',
+						segPlaced: 0,
+						kept: 0,
+						...(state.stalled ? { stalled: true, provider: this.currentProviderName() } : {})
+					});
 					break;
 				case 'done':
 					// Translation finished; placement runs next. Keep the ring at
@@ -1373,7 +1380,7 @@ export class ReaderSession {
 					this.pushOverlayProgress({
 						...common,
 						phase: 'failed',
-						message: state.error?.message ?? getString('papermirror-status-error'),
+						message: userFailureMessage(state.error, this.currentProviderName()) ?? state.error?.message ?? getString('papermirror-status-error'),
 						segPlaced: 0,
 						kept: 0
 					});
@@ -1390,6 +1397,16 @@ export class ReaderSession {
 	 * visible: the on-page capsule in 覆盖原文 mode, the pane capsule in 对照翻译
 	 * mode. The inactive surface's capsule is dismissed so only one ever shows.
 	 */
+	/** 5.3: the current translation service, as the interface names it. */
+	private currentProviderName(): string {
+		try {
+			return providerDisplayName(getProvider(getPref<string>('provider', 'bing-free')));
+		}
+		catch {
+			return getPref<string>('provider', 'bing-free');
+		}
+	}
+
 	/** Route a translation/export progress model into the task queue. */
 	private pushOverlayProgress(model: OverlayProgress): void {
 		this.setTask(model.task === 'export' ? 'export' : 'translation', model);

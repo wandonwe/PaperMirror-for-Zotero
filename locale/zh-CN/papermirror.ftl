@@ -410,3 +410,6 @@ papermirror-model-free = { $model }（免费）
 papermirror-prefs-glossary-copied = ✓ JSON 已复制到剪贴板
 papermirror-prefs-not-running = PaperMirror 未在运行
 papermirror-lang-short-auto = 自动
+papermirror-error-unresponsive = { $provider } 没有响应。可以重试，或在服务商菜单里换一个。
+papermirror-error-unreachable = 无法连接 { $provider }。请检查网络后重试，或换一个服务商。
+papermirror-capsule-slow = { $provider } 响应较慢，仍在等待
