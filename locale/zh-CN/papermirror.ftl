@@ -413,3 +413,5 @@ papermirror-lang-short-auto = 自动
 papermirror-error-unresponsive = { $provider } 没有响应。可以重试，或在服务商菜单里换一个。
 papermirror-error-unreachable = 无法连接 { $provider }。请检查网络后重试，或换一个服务商。
 papermirror-capsule-slow = { $provider } 响应较慢，仍在等待
+papermirror-kept-mark-unfit = 此段保留原文（{ $reason }）。完整译文见「完整文章流」。
+papermirror-kept-mark-failed = 此段没有译文：服务没有返回结果。可点圆环「重新翻译本页」再试。

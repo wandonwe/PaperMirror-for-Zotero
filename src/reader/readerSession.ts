@@ -1875,7 +1875,8 @@ export class ReaderSession {
 					pageIndex,
 					render,
 					imageRectsPdf: this.imageRects.get(pageIndex) ?? undefined,
-					noTranslate: readNoTranslateList()
+					noTranslate: readNoTranslateList(),
+					final: !partial
 				});
 			}
 			catch (e) {

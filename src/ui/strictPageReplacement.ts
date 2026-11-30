@@ -53,6 +53,7 @@ import { inkFor, localPaper, pixelBox, rectToPixels, samplePaper, type PixelBox 
 import { bodyAnchorPt, parseFactor } from './pageLayout';
 import { getPref } from '../utils/prefs';
 import { getString } from '../utils/l10n';
+import { unplacedReason } from './unplacedTranslations';
 
 const MODULE = 'strictPageReplacement';
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -400,6 +401,12 @@ export interface StrictPageInput {
 	imageRectsPdf?: [number, number, number, number][];
 	/** 2.7.8: 用户不译词表 —— 表格短格 glossary 不译证据 (与抽取期同源)。 */
 	noTranslate?: string[];
+	/**
+	 * 5.3: the page's translation is complete (not an incremental redraw). Only
+	 * then are kept-original paragraphs marked: mid-translation, a paragraph
+	 * without a translation yet is pending, not failed.
+	 */
+	final?: boolean;
 }
 
 export interface UnfitBlock {
@@ -620,6 +627,20 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	page.setAttribute('data-pm-page', String(input.pageIndex));
 	page.style.width = `${pageWidthPx}px`;
 	page.style.height = `${pageHeightPx}px`; // NEVER changes
+
+	// 5.3: persistent marks beside paragraphs that stay in the original (see keptMark).
+	const markLayer = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
+	markLayer.className = 'pm-repage-marks';
+	const marks = new Map<string, HTMLElement>();
+	const setKeptMark = (id: string, box: PixelBox | undefined, kind: KeptMarkKind | null, reason?: string): void => {
+		marks.get(id)?.remove();
+		marks.delete(id);
+		if (!kind || !input.final || !box || box.width <= 0 || box.height <= 0) return;
+		const mark = keptMark(doc, box, kind, reason);
+		mark.setAttribute('data-pm-mark-for', id);
+		markLayer.appendChild(mark);
+		marks.set(id, mark);
+	};
 
 	// ---- 1. the original page, 1:1 -----------------------------------------
 	const canvas = doc.createElementNS(HTML_NS, 'canvas') as HTMLCanvasElement;
@@ -854,6 +875,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		}
 		if (text === undefined || !text.trim()) {
 			untranslated++; // service never returned this block
+			setKeptMark(block.id, pxOf.get(block.id), 'failed');
 			continue;
 		}
 		// 回声 = 原文即译文 (3.1.6, CAD-RADS p20/p21 "P1/P2/P3/P4" 实证): 验收允许标识
@@ -1099,6 +1121,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	const textLayer = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 	textLayer.className = 'pm-repage-text';
 	page.appendChild(textLayer);
+	page.appendChild(markLayer); // 5.3: above the translations
 
 	/**
 	 * 样式化填充 (BabelDOC RichTextPlaceholder 思想, styleRuns.ts): 成对
@@ -1510,6 +1533,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		item.node.style.visibility = '';
 		item.node.removeAttribute('data-pm-unfit');
 		item.committed = true;
+		setKeptMark(item.id, undefined, null);
 	};
 
 	const budgetFor = (item: StrictItem): number => {
@@ -1915,6 +1939,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 					item.node.style.visibility = '';
 					item.node.removeAttribute('data-pm-unfit');
 					item.committed = true;
+					setKeptMark(item.id, undefined, null);
 					annexed++;
 					return true;
 				}
@@ -1945,6 +1970,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			}
 			item.node.style.visibility = 'hidden';
 			item.node.setAttribute('data-pm-unfit', 'true');
+			setKeptMark(item.id, item.originalBox, 'unfit', fitFailureLabel(item.abandonReason));
 		}
 	};
 
@@ -2057,6 +2083,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 					item.abandonReason = { stage: 'audit', overflow: item.lastOverflow };
 					item.node.style.visibility = 'hidden';
 					item.node.setAttribute('data-pm-unfit', 'true');
+					setKeptMark(item.id, item.originalBox, 'unfit', fitFailureLabel(item.abandonReason));
 					item.node.style.fontSize = `${item.fontPx.toFixed(2)}px`;
 					reverted++;
 				}
@@ -2397,6 +2424,40 @@ export function revertStrictBlocks(element: HTMLElement, ids: string[]): void {
  * 最近边截断(3px 边距);上限右 ≤0.6×原宽、下 ≤max(两行, 0.5×原高)。
  * Pure — unit-tested.
  */
+/**
+ * 5.3: why a paragraph is still in the original language.
+ * - `unfit`: translated, but the translation found no safe place in the
+ *   original position (retrying will not help; Article flow has it in full);
+ * - `failed`: the service returned nothing for it (re-translating the page can).
+ * Paragraphs kept by design (data cells, figure text, rotated tables) are not
+ * marked — they would cover tables and figures with marks.
+ */
+export type KeptMarkKind = 'unfit' | 'failed';
+
+/**
+ * 5.3 (审核 G4): a persistent, non-colour mark for a paragraph that stays in the
+ * original — a thin line just left of its box (solid: did not fit; dashed:
+ * not translated), naming the reason on hover and to screen readers. Before,
+ * such paragraphs only flashed for two seconds after「查看译文」.
+ */
+export function keptMark(doc: Document, box: PixelBox, kind: KeptMarkKind, reason?: string): HTMLElement {
+	const mark = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
+	mark.className = 'pm-kept-mark';
+	mark.setAttribute('data-pm-kept', kind);
+	const text = kind === 'unfit'
+		? getString('papermirror-kept-mark-unfit', { reason: unplacedReason(reason ?? '') })
+		: getString('papermirror-kept-mark-failed');
+	mark.title = text;
+	mark.setAttribute('role', 'note');
+	mark.setAttribute('aria-label', text);
+	mark.style.left = `${Math.max(0, box.left - KEPT_MARK_OFFSET)}px`;
+	mark.style.top = `${box.top}px`;
+	mark.style.height = `${box.height}px`;
+	return mark;
+}
+/** Distance from the paragraph's left edge to the mark's hit strip (px). */
+export const KEPT_MARK_OFFSET = 9;
+
 /**
  * 「查看保留原文」的可见定位指示 (2.0.5, 审核 P2-19)。
  *
