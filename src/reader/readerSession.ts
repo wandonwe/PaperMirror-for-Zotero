@@ -103,10 +103,19 @@ import { LruCache } from '../util/lru';
 import { watchAutoExplainSelection, type AutoExplanationWatcher } from './autoExplainSelection';
 import { confirmDestructive } from '../utils/confirmDestructive';
 import { IdentityWriteGate } from './identityWriteGate';
-import { blockContinuityIdentity, unitNamespace } from './cacheIdentity';
+import {
+	blockContinuityIdentity,
+	configIdentityOf,
+	pageCacheKeyParts,
+	segmentContextParts,
+	settingsIdentityHash,
+	unitNamespace,
+	type ConfigIdentity,
+	type IdentityInput
+} from './cacheIdentity';
+import { assertProviderEndpointAllowed, providerEndpointAllowed, sendTranslationRequest, type TranslateRaw } from './requestExit';
 import { providerDisplayName } from '../translation/providers/providerName';
 import { userFailureMessage } from '../translation/failureMessage';
-import { isMachineTranslationEngine } from '../translation/providers/providerTraits';
 
 const MODULE = 'readerSession';
 
@@ -1123,56 +1132,46 @@ export class ReaderSession {
 
 	/** Shared by page translation and manual/automatic deep analysis. */
 	private providerEndpointAllowed(settings: ProviderSettings, defaultBaseURL: string): boolean {
-		return !getPref<boolean>('localOnlyMode', false) || /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(endpointHost(settings, defaultBaseURL));
+		return providerEndpointAllowed(settings, defaultBaseURL, getPref<boolean>('localOnlyMode', false));
 	}
 
 	private assertProviderEndpointAllowed(settings: ProviderSettings, defaultBaseURL: string): void {
-		if (!this.providerEndpointAllowed(settings, defaultBaseURL)) {
-			throw new PaperMirrorError('HTTP_INSECURE', 'Local-only mode is enabled; configure a localhost endpoint.', { retryable: false });
-		}
+		assertProviderEndpointAllowed(settings, defaultBaseURL, getPref<boolean>('localOnlyMode', false));
 	}
 
-	private async translateRequest(request: TranslationRequest, signal: AbortSignal, hooks?: TranslateHooks): Promise<TranslationResponse> {
-		const chosen = hooks?.provider && this.pool.includes(hooks.provider)
-			? hooks.provider
-			: typeof request.pageIndex === 'number'
-			? this.providerForPage(request.pageIndex)
-			: getPref<string>('provider', 'bing-free');
-		const settings = await this.providerSettingsFor(chosen);
-		const provider = getProvider(settings.providerId);
-		if (provider.requiresApiKey && !settings.apiKey) {
-			throw new PaperMirrorError('NO_API_KEY', getString('papermirror-error-no-api-key'), { retryable: false });
-		}
-		this.assertProviderEndpointAllowed(settings, provider.defaultBaseURL);
-		// A sentence boundary is a translation unit, even when the display retains
-		// separate page/column blocks. MT services without structured part output
-		// keep their existing contract; language-model providers translate the parts
-		// together and the response is assembled back into the original block IDs.
-		// Scale the request timeout with the PAYLOAD: a fixed 60 s was fine for a
-		// one-block salvage but structurally too short for an 8000-char batch on a
-		// slow/thinking model (whose honest generation time is 70–200 s) — the old
-		// behavior was timeout → retry → same timeout → page dies "stuck". Rule:
-		// base + 12 ms per source char, capped at 120 s (the manager's idle
-		// watchdog is 150 s, so a full-length request can never trip it).
-		const translateRaw = (outgoing: TranslationRequest, activeSignal: AbortSignal = signal): Promise<TranslationResponse> => {
-			const payloadChars = outgoing.blocks.reduce((n, b) => n + b.text.length + (b.continuationUnit?.source.length ?? 0), 0);
-			const scaled = Math.min(120000, Math.max(settings.timeoutMs, 20000 + payloadChars * 12));
-			return provider.translate(
-				outgoing,
-				{ ...settings, timeoutMs: scaled },
-				{ signal: activeSignal, onAttempt: hooks?.onAttempt, onUsage: hooks?.onUsage, onParamHeal: hooks?.onParamHeal }
-			).finally(() => {
-				hooks?.onProgress?.();
-			});
-		};
-		if (isMachineTranslationEngine(provider.id)) return translateRaw(request);
+	/** 5.4: the request path itself lives in requestExit.ts; the session supplies its state. */
+	private translateRequest(request: TranslationRequest, signal: AbortSignal, hooks?: TranslateHooks): Promise<TranslationResponse> {
+		return sendTranslationRequest(
+			{
+				pool: () => this.pool,
+				providerForPage: pageIndex => this.providerForPage(pageIndex),
+				defaultProvider: () => getPref<string>('provider', 'bing-free'),
+				providerSettingsFor: id => this.providerSettingsFor(id),
+				localOnly: () => getPref<boolean>('localOnlyMode', false),
+				translateUnits: (req, translateRaw, sig, settings, h) => this.translateUnits(req, translateRaw, sig, settings, h)
+			},
+			request,
+			signal,
+			hooks
+		);
+	}
+
+	/** Language-model requests go through shared sentence units, stored under their own namespace. */
+	private translateUnits(
+		request: TranslationRequest,
+		translateRaw: TranslateRaw,
+		signal: AbortSignal,
+		settings: ProviderSettings,
+		hooks?: TranslateHooks
+	): Promise<TranslationResponse> {
 		// Explicit settings scope the shared unit; dynamic learned terms must not
 		// split one sentence back into independent translations on adjacent pages.
 		// 5.2 (审核 D-03): the unit's identity is the provider that translates it, not every profile.
+		const useContext = getPref<boolean>('useContext', true);
 		const namespace = unitNamespace(
 			this.configIdentity(),
-			getPref<boolean>('useContext', true),
-			{ providerId: settings.providerId, model: settings.model, settingsHash: this.settingsIdentityHash(settings) },
+			useContext,
+			{ providerId: settings.providerId, model: settings.model, settingsHash: settingsIdentityHash(settings, useContext) },
 			PROMPT_VERSION,
 			{ source: request.sourceLanguage, target: request.targetLanguage }
 		);
@@ -1214,49 +1213,21 @@ export class ReaderSession {
 		// (2.2.1, item1)—— 用池内其它服务商各自的键探测同一页是否已被译过。
 		const chosen = providerId ?? this.canonicalProviderForPage(pageIndex);
 		const settings = await this.providerSettingsFor(chosen);
-		const { source, target } = this.resolveLanguages(sourceSample ?? texts.join('\n').slice(0, 2000));
-		return {
-			attachmentKey: item.key,
-			fileHash: this.fileHash || 'nohash',
-			pageIndex,
-			sourceLanguage: source,
-			targetLanguage: target,
-			provider: settings.providerId,
-			model: settings.model,
-			// 代码常量,不读 promptVersion 首选项 (审核 P0): prefs.js 固定的 1
-			// 曾把代码里的 v2 永远压回 v1,提示词升级从未真正让缓存失效。
-			promptVersion: PROMPT_VERSION,
-			// 自定义提示词 / 术语表 / 不译词都是译文身份的一部分 (v3):
-			// 改了其中任何一个,旧译文都不该再命中。
-			...this.configIdentity(),
-			// 端点/高级参数/useContext 同为译文身份 (v5, 审核 P3)。
-			settingsHash: this.settingsIdentityHash(settings),
-			sourceTextHash: hashSourceTexts(texts)
-		};
+		const languages = this.resolveLanguages(sourceSample ?? texts.join('\n').slice(0, 2000));
+		// 5.4: assembled in cacheIdentity.ts.
+		return pageCacheKeyParts({ ...this.identityInput(item.key, settings), pageIndex, languages, texts });
 	}
 
-	/**
-	 * 会改变译文的**服务商配置**的折叠哈希 (v5, 审核 P3): 不同端点/代理后面
-	 * 可能是完全不同的模型,温度与推理强度直接改变输出,useContext 改变请求
-	 * 携带的上文 —— 任何一项变了,旧译文都不该再命中。页面键与段落 context 共用,
-	 * 读写必然一致。
-	 *
-	 * maxOutputTokens **不**计入 (2.1.7, 计划 API-1): 它只是输出的安全上限、不
-	 * 决定已完整译文的内容;而截断的译文本就被 isTruncatedTranslation 拦下、不
-	 * 入缓存。此前把它计入 → 用户为解决个别截断把上限 4k 调到 8k,会作废整篇
-	 * 页面+段落缓存全量重译一遍(数万 token 白烧)。移出后:调高上限只让个别
-	 * 曾截断的段重译,其余照旧命中;调低的极端情形至多个别长段重译。
-	 */
-	private settingsIdentityHash(
-		settings: { apiBaseURL?: string; apiPath?: string; reasoning?: string; maxOutputTokens?: number; temperature?: number }
-	): string {
-		return hashSourceTexts([
-			settings.apiBaseURL ?? '',
-			settings.apiPath ?? '',
-			settings.reasoning ?? '',
-			String(settings.temperature ?? ''),
-			String(getPref<boolean>('useContext', true))
-		]);
+	/** 5.4: what both the page key and the segment context are built from. */
+	private identityInput(attachmentKey: string, settings: ProviderSettings): IdentityInput {
+		return {
+			attachmentKey,
+			fileHash: this.fileHash,
+			settings,
+			config: this.configIdentity(),
+			useContext: getPref<boolean>('useContext', true),
+			promptVersion: PROMPT_VERSION
+		};
 	}
 
 	/** 5.2 (审核 D-03): only what changes a translation; see cacheIdentity.ts. */
@@ -1275,12 +1246,12 @@ export class ReaderSession {
 	 * 字段集合还不一致(段落有 glossaryHash、页面没有),既容易漂移,也让
 	 * 「改了术语表/不译词旧译文应失效」的意图被先命中的页面缓存整层短路。
 	 */
-	private configIdentity(): { customPromptHash: string; glossaryHash: string; noTranslateHash: string } {
-		return {
-			customPromptHash: hashSourceTexts([getPref<string>('customPrompt', '')]),
-			glossaryHash: hashSourceTexts([getPref<string>('glossaryGlobal', '[]')]),
-			noTranslateHash: hashSourceTexts([String(getPref<string>('noTranslateList', '') ?? '')])
-		};
+	private configIdentity(): ConfigIdentity {
+		return configIdentityOf({
+			customPrompt: getPref<string>('customPrompt', ''),
+			glossary: getPref<string>('glossaryGlobal', '[]'),
+			noTranslate: String(getPref<string>('noTranslateList', '') ?? '')
+		});
 	}
 
 	/** Context parts scoping the per-segment store (see cacheSchema). */
@@ -1291,15 +1262,7 @@ export class ReaderSession {
 		}
 		// 规范引擎 (P2-16): 段落 store 的读写 context 同样必须恒等。
 		const settings = await this.providerSettingsFor(this.canonicalProviderForPage(pageIndex));
-		return {
-			attachmentKey: item.key,
-			fileHash: this.fileHash || 'nohash',
-			provider: settings.providerId,
-			model: settings.model,
-			promptVersion: PROMPT_VERSION,
-			...this.configIdentity(),
-			settingsHash: this.settingsIdentityHash(settings)
-		};
+		return segmentContextParts(this.identityInput(item.key, settings));
 	}
 
 	private archivePage(state: PageTranslationState, placement = false): void {
