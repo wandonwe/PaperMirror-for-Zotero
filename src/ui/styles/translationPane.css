@@ -1659,7 +1659,10 @@
 .pm-bar-menu {
 	position: absolute;
 	z-index: 80;
-	min-width: 190px;
+	/* 5.2.3: as wide as the longest item, no wider — the fixed 190px minimum
+	   left a wide empty strip after short labels ("Overlay", "Copy diagnostics"). */
+	width: max-content;
+	min-width: 120px;
 	/* 2.6.1: 280→340px,最长的诊断项在常规窗格宽度下一行放得下;窄窗格里
 	   由 label 折行兜底。2.6.2: 上限再夹到宿主宽度内 —— 宽过窗格时左移
 	   兜底也救不回来,菜单永远整体可见。 */
@@ -1761,6 +1764,25 @@
  .pm-bar.pm-bar { padding: 0 2px; }
  .pm-bar .pm-chip-lang.pm-chip-lang { padding-left: 2px; padding-right: 2px; }
 }
+
+/* 5.2.3: measured fit (TranslationPane.fitBar). Same steps as the width
+   breakpoints above, applied only while the bar actually overflows — so long
+   English labels collapse even in a wide pane. */
+.pm-bar.pm-fit-1 .pm-chip-provider .pm-provider-name { display: none; }
+.pm-bar.pm-fit-2 .pm-chip-lang .pm-lang-full { display: none; }
+.pm-bar.pm-fit-2 .pm-chip-lang .pm-lang-short { display: inline-flex; align-items: center; gap: 4px; }
+.pm-bar.pm-fit-3 .pm-switch-label span:last-child { display: none; }
+.pm-bar.pm-fit-4 .pm-bar-action-view span,
+.pm-bar.pm-fit-4 .pm-bar-action-explain span,
+.pm-bar.pm-fit-4 .pm-bar-action-terms span { display: none; }
+.pm-bar.pm-fit-4 .pm-bar-action-view,
+.pm-bar.pm-fit-4 .pm-bar-action-explain,
+.pm-bar.pm-fit-4 .pm-bar-action-terms { padding: 0 6px; }
+.pm-bar.pm-fit-5 { gap: 0; padding: 0 2px; }
+.pm-bar.pm-fit-5 .pm-bar-sep { display: none; }
+.pm-bar.pm-fit-5 .pm-brand-button { margin-right: 0; }
+.pm-bar.pm-fit-5 .pm-chip-lang { padding-left: 2px; padding-right: 2px; font-size: 10px; }
+.pm-bar.pm-fit-5 .pm-chip-lang .pm-lang-short { gap: 2px; }
 
 /* Leave room for complete uppercase tags such as EN → ZH-CN. */
 @container pm-pane (max-width: 430px) {
