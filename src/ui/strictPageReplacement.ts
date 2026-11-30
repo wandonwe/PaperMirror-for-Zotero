@@ -610,6 +610,7 @@ function parseRgb(colour: string): [number, number, number] {
 }
 
 export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPageResult | null {
+	const buildStartedAt = now();
 	const render = input.render;
 	const { viewportWidth, viewportHeight, scale } = render;
 	if (viewportWidth <= 0 || viewportHeight <= 0) {
@@ -2095,12 +2096,17 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// ---- placement probe: localise a blank-where-text-should-be -------------
 	// Samples the base bitmap + mask under each block. Diagnostic only (guarded,
 	// geometry/booleans, never text). See probeStrictPlacement() for the 口径.
-	(page as HTMLElement & { pmProbe?: (samplePixels?: boolean) => StrictProbeRow[] }).pmProbe = (samplePixels = true): StrictProbeRow[] => {
+	// 5.4: `only` limits the probe to some blocks, so the session can run it in slices.
+	(page as HTMLElement & { pmProbe?: (samplePixels?: boolean, only?: ReadonlySet<string>) => StrictProbeRow[] }).pmProbe = (
+		samplePixels = true,
+		only?: ReadonlySet<string>
+	): StrictProbeRow[] => {
 		const [pr, pg, pb] = parseRgb(paper);
 		const w = ctx?.canvas.width ?? 1;
 		const h = ctx?.canvas.height ?? 1;
 		const rows: StrictProbeRow[] = [];
 		for (const item of items) {
+			if (only && !only.has(item.id)) continue;
 			const state: StrictProbeRow['state'] = item.committed ? 'committed' : item.abandoned ? 'abandoned' : 'pending';
 			let baseInk = false;
 			let maskOpaque = false;
@@ -2191,6 +2197,32 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// 与排版结果联表 —— "翻译成功但从未显示"不再报成 translated。
 	(page as HTMLElement & { pmAbandoned?: () => AbandonedBlock[] }).pmAbandoned =
 		(): AbandonedBlock[] => [...items.filter(i => i.abandoned).map(i => ({ id: i.id, reason: fitFailureLabel(i.abandonReason) })), ...skipped];
+
+	// 5.4: time each placement pass (numbers only) — which one blocks the main thread.
+	const passTimes: { pass: string; ms: number; n: number }[] = [{ pass: 'build', ms: Math.round(now() - buildStartedAt), n: items.length }];
+	const timed = (name: string): void => {
+		const host = page as unknown as Record<string, unknown>;
+		const fn = host[name] as ((...a: unknown[]) => unknown) | undefined;
+		if (typeof fn !== 'function') return;
+		host[name] = (...args: unknown[]): unknown => {
+			const t0 = now();
+			try {
+				return fn(...args);
+			}
+			finally {
+				if (passTimes.length < 64) {
+					passTimes.push({
+						pass: name.replace(/^pm/, ''),
+						ms: Math.round(now() - t0),
+						n: Array.isArray(args[0]) ? args[0].length : args[0] instanceof Map ? args[0].size : items.length
+					});
+				}
+			}
+		};
+	};
+	for (const name of ['pmSettleStrict', 'pmExpandFit', 'pmShrinkFit', 'pmRevert', 'pmApplyCompressed', 'pmGeometryAudit', 'pmProbe']) timed(name);
+	(page as HTMLElement & { pmPassTimes?: () => { pass: string; ms: number; n: number }[] }).pmPassTimes = () => passTimes.map(t => ({ ...t }));
+	(page as HTMLElement & { pmItemIds?: () => string[] }).pmItemIds = () => items.map(i => i.id);
 
 	logger.debug(MODULE, `page ${input.pageIndex + 1}: ${items.length} strict block(s), ${guard.regions.length} protected table(s)`);
 	return {
@@ -2285,9 +2317,15 @@ export function strictAbandonedBlocks(element: HTMLElement): AbandonedBlock[] | 
 	return fn ? fn() : null;
 }
 
-export function probeStrictPlacement(element: HTMLElement, samplePixels = true): StrictProbeRow[] | null {
-	const fn = (element as HTMLElement & { pmProbe?: (samplePixels?: boolean) => StrictProbeRow[] }).pmProbe;
-	return fn ? fn(samplePixels) : null;
+export function probeStrictPlacement(element: HTMLElement, samplePixels = true, only?: ReadonlySet<string>): StrictProbeRow[] | null {
+	const fn = (element as HTMLElement & { pmProbe?: (samplePixels?: boolean, only?: ReadonlySet<string>) => StrictProbeRow[] }).pmProbe;
+	return fn ? fn(samplePixels, only) : null;
+}
+
+/** 5.4: the strict page's item ids in placement order (for sliced probes). */
+export function strictItemIds(element: HTMLElement): string[] {
+	const fn = (element as HTMLElement & { pmItemIds?: () => string[] }).pmItemIds;
+	return fn ? fn() : [];
 }
 
 /**

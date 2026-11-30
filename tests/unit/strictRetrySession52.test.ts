@@ -20,6 +20,10 @@ const deferred = <T>() => {
 	});
 	return { promise, resolve };
 };
+/** 5.4: placement resolution runs in slices — let it finish before asserting. */
+const settled = async () => {
+	for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0));
+};
 const budgetProvider = listProviders().find(p => (p as { supportsCharBudget?: boolean }).supportsCharBudget)!.id;
 
 function fakePage(o: { expand?: (ids: string[]) => string[]; shrink?: (ids: string[]) => string[]; apply?: () => { id: string; maxChars: number }[] } = {}) {
@@ -51,6 +55,7 @@ function session(compress: (entries: { id: string }[]) => Promise<Map<string, st
 	const requests: string[][] = [];
 	Object.assign(s, {
 		destroyed: false,
+		placementRuns: new WeakMap(), // 5.4: per-element queue of sliced placement runs
 		ledger: new PageLedger(),
 		renderToken: new Map<number, number>(),
 		compressRounds: new Map<string, number>(),
@@ -74,13 +79,15 @@ test('a shrink-only render blocked by an in-flight compress still gets its final
 	const older = fakePage();
 	s.renderToken.set(0, 1);
 	s.resolveStrictUnfit(0, older.el, [{ id: 'x', maxChars: 10 }], 1);
+	await settled();
 	assert.deepEqual(requests, [['x']], 'the older render compresses');
 	const newer = fakePage({ shrink: () => [] }); // fits by shrinking: no compress needed
 	s.renderToken.set(0, 2);
 	s.resolveStrictUnfit(0, newer.el, [{ id: 'y', maxChars: 10 }], 2);
+	await settled();
 	assert.deepEqual(reports, [], 'nothing to report while the older compress is in flight');
 	pending.resolve(new Map());
-	await new Promise(r => setTimeout(r, 0));
+	await settled();
 	assert.deepEqual(reports, [newer.el], "the compress's finally reports placement for the blocked render");
 	assert.equal(requests.length, 1, 'no second compress');
 });
@@ -90,29 +97,32 @@ test('shrink is tried before compress, and only what shrinking cannot fit is sen
 	const page = fakePage({ shrink: ids => ids.filter(id => id === 'b') });
 	s.renderToken.set(3, 7);
 	s.resolveStrictUnfit(3, page.el, [{ id: 'a', maxChars: 10 }, { id: 'b', maxChars: 10 }], 7);
-	assert.deepEqual(page.log.slice(0, 2), ['expand:a,b', 'shrink:a,b']);
+	await settled();
+	// 5.4: one block per call (sliced), same order: expand both, then shrink both.
+	assert.deepEqual(page.log.slice(0, 4), ['expand:a', 'expand:b', 'shrink:a', 'shrink:b']);
 	assert.deepEqual(requests, [['b']], 'a fitted by shrinking keeps its full translation');
-	await new Promise(r => setTimeout(r, 0));
 	assert.ok(page.log.includes('apply:b'));
 	assert.deepEqual(reports, [page.el], 'final placement report after the compressed text fits');
 });
 
-test('a block that has used its compress rounds keeps the original instead of another request', () => {
+test('a block that has used its compress rounds keeps the original instead of another request', async () => {
 	const { s, requests, reports } = session(async () => new Map());
 	s.compressRounds.set('a', 2);
 	const page = fakePage();
 	s.renderToken.set(0, 1);
 	s.resolveStrictUnfit(0, page.el, [{ id: 'a', maxChars: 10 }], 1);
+	await settled();
 	assert.deepEqual(requests, []);
 	assert.ok(page.log.includes('revert:a'));
 	assert.deepEqual(reports, [page.el]);
 });
 
-test('a stale render does nothing', () => {
+test('a stale render does nothing', async () => {
 	const { s, requests, reports } = session(async () => new Map());
 	const page = fakePage();
 	s.renderToken.set(0, 2);
 	s.resolveStrictUnfit(0, page.el, [{ id: 'a', maxChars: 10 }], 1);
+	await settled();
 	assert.deepEqual([page.log, requests, reports], [[], [], []]);
 });
 
@@ -190,4 +200,31 @@ test('reportPlacement ignores a page whose content changed since it was laid out
 	s.reportPlacement(4, stale);
 	assert.deepEqual([pushed, archived], [[], []]);
 	assert.equal(s.translatedPages.size, 0);
+});
+
+// ---- 5.4: sliced placement passes -------------------------------------------
+
+test('a compress round that brought nothing back does not re-measure that block (5.4)', async () => {
+	// Round 1 sends a and b; the service shortens only b, which then fits.
+	const { s, requests } = session(async () => new Map([['b', 'short']]));
+	const page = fakePage();
+	s.renderToken.set(0, 1);
+	s.resolveStrictUnfit(0, page.el, [{ id: 'a', maxChars: 10 }, { id: 'b', maxChars: 10 }], 1);
+	await settled();
+	assert.deepEqual(requests[0], ['a', 'b']);
+	const measuredA = page.log.filter(l => l === 'expand:a' || l === 'shrink:a').length;
+	assert.equal(measuredA, 2, 'a: expanded and shrunk once, in round 1 only');
+	assert.deepEqual(requests[1], ['a'], 'a still gets its second compress round');
+});
+
+test('two placement runs on one page element never interleave (5.4)', async () => {
+	const { s } = session(async () => new Map());
+	s.compressRounds.set('a', 2);
+	s.compressRounds.set('b', 2);
+	const page = fakePage();
+	s.renderToken.set(0, 1);
+	s.resolveStrictUnfit(0, page.el, [{ id: 'a', maxChars: 10 }], 1);
+	s.resolveStrictUnfit(0, page.el, [{ id: 'b', maxChars: 10 }], 1);
+	await settled();
+	assert.deepEqual(page.log, ['expand:a', 'shrink:a', 'revert:a', 'expand:b', 'shrink:b', 'revert:b']);
 });

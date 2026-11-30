@@ -82,6 +82,7 @@ import {
 	strictPageStats,
 	placementTally,
 	auditStrictGeometry,
+	strictItemIds,
 	probeStrictPlacement,
 	strictAbandonedBlocks,
 	flashKeptIndicator,
@@ -116,6 +117,7 @@ import {
 import { assertProviderEndpointAllowed, providerEndpointAllowed, sendTranslationRequest, type TranslateRaw } from './requestExit';
 import { providerDisplayName } from '../translation/providers/providerName';
 import { userFailureMessage } from '../translation/failureMessage';
+import { sliceEach, yieldToWindow } from '../ui/timeSlice';
 
 const MODULE = 'readerSession';
 
@@ -343,6 +345,8 @@ export class ReaderSession {
 	private pageArchive = temporaryPageArchive();
 	private continuationUnits = new ContinuationUnitStore();
 	private placementKeys = this.ledger.view<string>('placementKeys');
+	/** 5.4: the queued placement run per strict page element (see resolveStrictUnfit). */
+	private readonly placementRuns = new WeakMap<HTMLElement, Promise<void>>();
 	private placementProbe = this.ledger.view<import('../ui/strictPageReplacement').StrictProbeRow[]>('placementProbe');
 	/** 放弃清单 (2.7.0, 审核 B-1): 页索引 → 放弃块 id + 原因枚举串,无文本。 */
 	private abandonedBlocks = this.ledger.view<import('../ui/strictPageReplacement').AbandonedBlock[]>('abandonedBlocks');
@@ -1992,25 +1996,61 @@ export class ReaderSession {
 	 * `token` ties every async step to the render that started it: a newer
 	 * render for this page makes this one bow out.
 	 */
-	private resolveStrictUnfit(pageIndex: number, element: HTMLElement, unfit: UnfitBlock[], token: number): void {
+	private resolveStrictUnfit(pageIndex: number, element: HTMLElement, unfit: UnfitBlock[], token: number, unchanged?: ReadonlySet<string>): void {
+		// 5.4: the expand and shrink passes run in time slices (one paragraph at a
+		// time, yielding about every 40 ms) instead of one long main-thread task;
+		// on device they took 100–800 ms each. Runs for one page element are
+		// queued so two never interleave on the same element.
+		const previous = this.placementRuns.get(element) ?? Promise.resolve();
+		const run = previous.then(() => this.resolveStrictUnfitSliced(pageIndex, element, unfit, token, unchanged)).catch((e) => {
+			logger.debug(MODULE, `placement resolve failed on page ${pageIndex + 1} (ignored)`, e);
+		});
+		this.placementRuns.set(element, run);
+	}
+
+	private async resolveStrictUnfitSliced(
+		pageIndex: number,
+		element: HTMLElement,
+		unfit: UnfitBlock[],
+		token: number,
+		unchanged?: ReadonlySet<string>
+	): Promise<void> {
 		const live = (): boolean => !this.destroyed && element.isConnected && this.renderToken.get(pageIndex) === token;
 		if (!live() || !unfit.length) {
 			return;
 		}
+		const slices = { live, yieldNow: () => yieldToWindow(element.ownerDocument?.defaultView) };
 		// (0) 无损空白扩边优先 (2.2.2, 计划 第三批 item3): 在缩写/缩字之前,先把靠
 		// 邻近安全空白就能放下的块无损救回 —— 不牺牲译文、不费一次 API。仍不适配
 		// 的块才进入后续的「压缩→缩字→保留原文」。扩边幂等(已提交块跳过),
 		// 递归回来时会对压缩后的更短文本再扩一次。
-		const stillAfterExpand = new Set(expandStrictBlocks(element, unfit.map(u => u.id)));
+		// 5.4: a block whose text did not change since its last attempt (its
+		// compress round brought nothing back) is not measured again: it already
+		// failed expansion and shrinking under the same constraints, and blocks
+		// committed since then only take space away.
+		const stillAfterExpand = new Set<string>();
+		if (
+			!await sliceEach(unfit, (u) => {
+				if (unchanged?.has(u.id)) stillAfterExpand.add(u.id);
+				else for (const id of expandStrictBlocks(element, [u.id])) stillAfterExpand.add(id);
+			}, slices)
+		) return;
 		const remaining = unfit.filter(u => stillAfterExpand.has(u.id));
 		if (!remaining.length) {
 			this.reportPlacement(pageIndex, element);
 			return;
 		}
+		const stillAfterShrink: string[] = [];
+		if (
+			!await sliceEach(remaining, (u) => {
+				if (unchanged?.has(u.id)) stillAfterShrink.push(u.id);
+				else stillAfterShrink.push(...shrinkStrictBlocks(element, [u.id]));
+			}, slices)
+		) return;
 		const budgetCapable = supportsCharBudget(getProvider(this.providerForPage(pageIndex)));
 		// 5.2: shrink first (keeps every word); compress only what shrinking cannot fit.
 		const plan = planStrictRetry(remaining, {
-			shrink: ids => shrinkStrictBlocks(element, ids),
+			shrink: () => stillAfterShrink, // measured above, in slices
 			roundsFor: id => this.compressRounds.get(id) ?? 0,
 			maxRounds: 2,
 			budgetCapable
@@ -2088,12 +2128,14 @@ export class ReaderSession {
 			const stillUnfit = applyCompressedStrict(element, accepted);
 			const noProgress = entries.filter(e => !accepted.has(e.id));
 			const next = [...stillUnfit, ...noProgress.filter(e => !stillUnfit.some(s => s.id === e.id))];
+			// 5.4: these came back with no new text — nothing to re-measure.
+			const unchanged = new Set(noProgress.filter(e => !stillUnfit.some(s => s.id === e.id)).map(e => e.id));
 			// 这处 delete 必须留在递归调用之前,不能只靠下面的 finally ——
 			// finally 在 then 体跑完之后才执行,而 resolveStrictUnfit 的入口
 			// 就查 compressPending,届时下一轮会被自己挡回。
 			this.ledger.releaseCompress(pageIndex, generation);
 			if (next.length) {
-				this.resolveStrictUnfit(pageIndex, element, next, token);
+				this.resolveStrictUnfit(pageIndex, element, next, token, unchanged);
 			}
 			else {
 				this.reportPlacement(pageIndex, element);
@@ -2251,12 +2293,34 @@ export class ReaderSession {
 		}
 		// Always archive lightweight placement measurements. Pixel sampling is
 		// still debug-only; bitmapSampled=false distinguishes omitted samples.
+		// 5.4: the pixel-sampling probe took 250–800 ms in one task on device; it
+		// now runs afterwards in slices and replaces the light probe when done.
 		try {
-			const probe = probeStrictPlacement(element, getPref<boolean>('debugLogging', false));
+			const probe = probeStrictPlacement(element, false);
 			if (probe) this.placementProbe.set(pageIndex, probe);
 		}
 		catch (e) {
 			logger.debug(MODULE, `placement probe failed on page ${pageIndex + 1} (ignored)`, e);
+		}
+		if (getPref<boolean>('debugLogging', false)) void this.samplePlacementPixels(pageIndex, element);
+	}
+
+	/** 5.4: the debug pixel probe, one block at a time; dropped if the page changed meanwhile. */
+	private async samplePlacementPixels(pageIndex: number, element: HTMLElement): Promise<void> {
+		const key = this.placementKeys.get(pageIndex);
+		const live = (): boolean => !this.destroyed && element.isConnected && this.placementKeys.get(pageIndex) === key;
+		const rows: import('../ui/strictPageReplacement').StrictProbeRow[] = [];
+		try {
+			const done = await sliceEach(strictItemIds(element), (id) => {
+				rows.push(...(probeStrictPlacement(element, true, new Set([id])) ?? []));
+			}, { live, yieldNow: () => yieldToWindow(element.ownerDocument?.defaultView) });
+			if (!done) return;
+			this.placementProbe.set(pageIndex, rows);
+			const state = this.manager?.getPageState(pageIndex);
+			if (state) this.archivePage(state, true);
+		}
+		catch (e) {
+			logger.debug(MODULE, `placement pixel probe failed on page ${pageIndex + 1} (ignored)`, e);
 		}
 	}
 
