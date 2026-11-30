@@ -1,4 +1,4 @@
-import type { SpanItem } from './spanBlockBuilder';
+import type { SpanItem } from './spanTypes';
 import type { SourceBlock } from '../types/models';
 type Rect = [number, number, number, number];
 /** A separate numbered badge and an indented, same-size title form two paint

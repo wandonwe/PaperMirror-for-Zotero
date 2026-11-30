@@ -238,7 +238,8 @@ test('诊断不再导出真实端点主机名 (2.8.6 P1)', () => {
 // 于是「等名额」与「等服务端」分不开。这一组字段就是来分开它们的。
 
 test('请求级时序只有数字与布尔,不含任何文本 (2.11.0)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
+	// 5.4: the page-state types live in pageState.ts.
+	const src = readFileSync(join(process.cwd(), 'src/translation/pageState.ts'), 'utf8');
 	const decl = src.slice(src.indexOf('export interface RequestTiming {'), src.indexOf('}', src.indexOf('export interface RequestTiming {')));
 	const fields = [...decl.matchAll(/^\t(\w+):\s*([\w[\]]+);/gm)].map(m => [m[1]!, m[2]!]);
 	assert.ok(fields.length >= 9, '字段应齐全');
@@ -285,7 +286,8 @@ test('门内等待与实际发送分开量 (2.11.0)', () => {
 
 test('时序进导出,且无请求时不写空数组 (2.11.0)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	assert.ok(/requestTimings\?: RequestTiming\[\];/.test(src), '要在 PageDiagnostics 上');
+	const types = readFileSync(join(process.cwd(), 'src/translation/pageState.ts'), 'utf8');
+	assert.ok(/requestTimings\?: RequestTiming\[\];/.test(types), '要在 PageDiagnostics 上');
 	assert.ok(
 		/\.\.\.\(metrics\.requestTimings\.length \? \{ requestTimings: metrics\.requestTimings \} : \{\}\)/.test(src),
 		'不进导出就等于没量;但没有请求的页不该塞一个空数组'

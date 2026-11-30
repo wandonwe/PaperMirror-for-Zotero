@@ -1,4 +1,4 @@
-import type { SpanLine, SpanItem } from './spanBlockBuilder';
+import type { SpanLine, SpanItem } from './spanTypes';
 import type { SourceBlock } from '../types/models';
 import { joinLines } from './paragraphHeuristics';
 

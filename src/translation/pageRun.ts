@@ -14,7 +14,7 @@
 import type { GlossaryRule, SourceBlock, TranslatedBlock, TranslationResponse } from '../types/models';
 import type { PlaceholderRegistry } from './placeholderRegistry';
 import type { PlannedChunk } from './segmenter';
-import type { PageTranslationState, RequestTiming } from './translationManager';
+import type { PageTranslationState, RequestTiming } from './pageState';
 import { looksTranslated, referenceRejectReason, translationRejectReason } from './translationValidation';
 import { technicalUnitDetail } from './technicalUnits';
 

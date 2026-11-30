@@ -15,7 +15,7 @@
  * 直接驱动 —— 这正是"模拟上一页迟迟不返回,切到新页,新页先开始"要验证的。
  */
 
-import type { PageRenderResult } from './translationPane';
+import type { PageRenderResult } from './paneTypes';
 
 /** 在飞任务允许留在窗口外的页数 —— 超过就取消。 */
 export const KEEP_PAGES = 1;
