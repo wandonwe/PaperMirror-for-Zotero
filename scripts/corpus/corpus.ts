@@ -10,6 +10,8 @@
  *    跨页上下文由 `contextFor` 提供 —— 与插件的取法保持一致。
  * 3. 每页的结构指纹写到 <out>/fp/<doc>.json;给了 --compare 就逐页与基线比对,
  *    打印哪些页的块变了、变成什么。
+ * 4. 5.5: 每页的文本守恒(哪些 span 没有块认领、哪些被多个块认领)和 IR 校验违例
+ *    写到 <out>/conservation/<doc>.json —— 只有 span 序号和计数,不含原文。
  *
  * 与插件的已知差异:没有图片障碍物和图例线段(要页面图像)。边框网格默认也不算;
  * 加 --edges 时按算子列表取线段、算网格(5.0 第 5 步:推荐表、带框表格),缓存在
@@ -25,11 +27,15 @@ import { isBoldFontName } from '../../src/reader/paragraphHeuristics';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from '../../src/reader/documentStyle';
 import { borderGrid, borderGrids, segmentsFromOperatorList, type BorderGrid, type Segment } from '../../src/reader/tableBorders';
 import { normalizeItems } from '../../src/reader/pageOrigin';
+import { auditConservation } from '../../src/reader/conservationAudit';
+import { validatePageIR } from '../../src/ir/documentIR';
 
 interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1; origins?: 1 }
 const EDGES = process.argv.includes('--edges');
 interface BlockPrint { id: string; mode: string; ref: boolean; text: string }
 interface PagePrint { page: number; blocks: BlockPrint[] }
+/** 5.5: per-page text conservation and IR violations (indices and counts only). */
+interface PageConservation { page: number; spans: number; unowned: number[]; multiplyOwned: number[]; unownedChars: number; ir: string[] }
 /** 5.5: per-page structure confidence and block geometry (no text) for review overlays. */
 interface PageConfidence {
 	page: number;
@@ -126,18 +132,26 @@ function contextFor(pageIndex: number, style: DocumentStyle, startedSoFar: boole
 	};
 }
 
-function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): PagePrint[] {
+function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): { prints: PagePrint[]; conservation: PageConservation[] } {
 	// 5.1: the plugin samples long documents; so does the corpus tool.
 	const sample = documentStyleSample(spans.pages.length);
 	const style = buildSampledDocumentStyle(sample, sample.map(i => spans.pages[i]!).map(p => (NO_ORIGIN ? p : { ...p, items: normalizeItems(p.items, p.origin) })), spans.pages.length);
 	const prints: PagePrint[] = [];
+	const conservation: PageConservation[] = [];
 	let started = false;
 	spans.pages.forEach((page, pageIndex) => {
 		const segs = spans.edges?.[pageIndex];
 		const grids: { grid?: BorderGrid | null; grids?: BorderGrid[] } = segs?.length
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) } : {};
+		// Copied first: the audit must see the spans as extracted, whatever the pipeline does to its input.
+		const extracted = page.items.map(i => ({ text: i.text, rect: [...i.rect] as [number, number, number, number] }));
 		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids });
 		started ||= result.referencesStarted;
+		conservation.push({
+			page: pageIndex + 1,
+			...auditConservation(extracted, result.blocks),
+			ir: validatePageIR({ pageIndex, blocks: result.blocks }).map(v => `${v.invariant}${v.blockId ? ':' + v.blockId : ''}`)
+		});
 		const c = result.confidence;
 		confidence.push({
 			page: pageIndex + 1,
@@ -167,7 +181,17 @@ function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): PagePrint
 			}))
 		});
 	});
-	return prints;
+	return { prints, conservation };
+}
+
+function conservationTotals(pages: readonly PageConservation[]): { spans: number; unowned: number; multiplyOwned: number; unownedChars: number; irPages: number } {
+	return {
+		spans: pages.reduce((n, p) => n + p.spans, 0),
+		unowned: pages.reduce((n, p) => n + p.unowned.length, 0),
+		multiplyOwned: pages.reduce((n, p) => n + p.multiplyOwned.length, 0),
+		unownedChars: pages.reduce((n, p) => n + p.unownedChars, 0),
+		irPages: pages.filter(p => p.ir.length).length
+	};
 }
 
 function label(b: BlockPrint): string {
@@ -199,11 +223,14 @@ async function main(): Promise<void> {
 	}
 	mkdirSync(join(outDir, 'spans'), { recursive: true });
 	mkdirSync(join(outDir, 'fp'), { recursive: true });
+	mkdirSync(join(outDir, 'conservation'), { recursive: true });
 	mkdirSync(join(outDir, 'confidence'), { recursive: true });
 	const levels: Record<string, number> = { high: 0, medium: 0, low: 0 };
 	const pdfs = readdirSync(pdfDir).filter(f => /\.pdf$/i.test(f) && (!only || f.replace(/\.pdf$/i, '') === only)).sort();
 	let changedPages = 0, totalPages = 0;
 	const summary: string[] = [];
+	const allConservation: PageConservation[] = [];
+	const baseConservation: PageConservation[] = [];
 	for (const file of pdfs) {
 		const spans = await readSpans(join(pdfDir, file), join(outDir, 'spans'));
 		if (EDGES) {
@@ -211,15 +238,21 @@ async function main(): Promise<void> {
 			spans.edges = await readEdges(join(pdfDir, file), join(outDir, 'edges'));
 		}
 		const confidence: PageConfidence[] = [];
-		const prints = printDoc(spans, confidence);
+		const { prints, conservation } = printDoc(spans, confidence);
+		allConservation.push(...conservation);
+		writeFileSync(join(outDir, 'conservation', `${spans.doc}.json`), JSON.stringify(conservation));
+		const ct = conservationTotals(conservation);
 		writeFileSync(join(outDir, 'confidence', `${spans.doc}.json`), JSON.stringify(confidence));
 		for (const c of confidence) levels[c.level] = (levels[c.level] ?? 0) + 1;
 		const sampleIdx = documentStyleSample(spans.pages.length);
 		const st = buildSampledDocumentStyle(sampleIdx, sampleIdx.map(i => spans.pages[i]!), spans.pages.length);
 		summary.push(`${spans.doc}: body ${st.bodyFontSize}pt, gutters [${st.columnGutters.join(',')}], indent ${st.paragraphIndent}pt, furniture ${st.furniture.length}, references ${st.referenceRanges.map(([a, b]) => `p${a + 1}–p${b + 1}`).join(', ') || 'none'} of ${st.pageCount}`);
+		summary.push(`${spans.doc}: ${ct.spans} spans, ${ct.unowned} unowned (${ct.unownedChars} chars), ${ct.multiplyOwned} multiply owned, ${ct.irPages} pages with IR violations`);
 		writeFileSync(join(outDir, 'fp', `${spans.doc}.json`), JSON.stringify(prints, null, 1));
 		totalPages += prints.length;
 		if (!compareDir) continue;
+		const baseConservationPath = join(compareDir, 'conservation', `${spans.doc}.json`);
+		if (existsSync(baseConservationPath)) baseConservation.push(...JSON.parse(readFileSync(baseConservationPath, 'utf8')) as PageConservation[]);
 		const basePath = join(compareDir, 'fp', `${spans.doc}.json`);
 		if (!existsSync(basePath)) { summary.push(`${spans.doc}: no baseline`); continue; }
 		const base = JSON.parse(readFileSync(basePath, 'utf8')) as PagePrint[];
@@ -235,6 +268,12 @@ async function main(): Promise<void> {
 		summary.push(`${spans.doc}: ${docChanged}/${prints.length} pages changed`);
 	}
 	console.log(`\n${pdfs.length} documents, ${totalPages} pages${compareDir ? `, ${changedPages} changed` : ''}`);
+	const t = conservationTotals(allConservation);
+	console.log(`conservation: ${t.spans} spans, ${t.unowned} unowned (${t.unownedChars} chars), ${t.multiplyOwned} multiply owned, ${t.irPages} pages with IR violations`);
+	if (baseConservation.length) {
+		const b = conservationTotals(baseConservation);
+		console.log(`  baseline:   ${b.spans} spans, ${b.unowned} unowned (${b.unownedChars} chars), ${b.multiplyOwned} multiply owned, ${b.irPages} pages with IR violations`);
+	}
 	console.log(`structure confidence: high ${levels.high}, medium ${levels.medium}, low ${levels.low}`);
 	for (const s of summary) console.log('  ' + s);
 }
