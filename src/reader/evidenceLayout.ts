@@ -3,6 +3,7 @@ import type { SpanPage, PageContext, PageStructure } from './pagePipeline';
 import { structureSpanPage } from './pagePipeline';
 import { collectGeometry, auditGeometry, type GeometryAudit } from './evidenceGeometry';
 import { proposeRawRoles, rawConsensus, type RawProposal, type RawConsensus } from './evidenceProposals';
+import { resolvePageSubjects, type Resolution } from './evidenceResolver';
 import { validatePageIR } from '../ir/documentIR';
 
 export type SubjectKind = BlockType | 'reference' | 'formula-run' | 'furniture' | 'figure' | 'table-cell' | 'legend';
@@ -19,6 +20,7 @@ export interface Subject {
 }
 export interface EvidenceReport {
   readonly geometry: GeometryAudit;
+  readonly resolutions: readonly Resolution[];
   readonly rawProposals: readonly RawProposal[];
   readonly rawConsensus: readonly RawConsensus[];
   readonly subjects: readonly Subject[];
@@ -89,8 +91,11 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
   const rawProposals = proposeRawRoles(geometry);
   const consensus = rawConsensus(geometry, rawProposals);
   const subjects = inspectSubjects(baseline.blocks, context.bodyFontSize, consensus);
+  const violations = validatePageIR({pageIndex: context.pageIndex, blocks: baseline.blocks});
+  const resolutions = resolvePageSubjects(baseline.blocks, subjects, geometry, violations);
   return { baseline, report: {
     subjects,
+    resolutions,
     geometry,
     rawProposals,
     rawConsensus: consensus,
@@ -99,6 +104,6 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
     baselineCharacters: baseline.blocks.reduce((n,b) => n + b.sourceText.length,0),
     changedCandidates: subjects.filter((s,i) => s.selected !== baselineKind(baseline.blocks[i]!)).length,
     ambiguousSubjects: subjects.filter(s => s.ambiguous).length,
-    violations: validatePageIR({pageIndex: context.pageIndex, blocks: baseline.blocks})
+    violations
   }};
 }

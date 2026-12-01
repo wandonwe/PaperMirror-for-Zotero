@@ -12,3 +12,6 @@ Acceptance before enabling decisions: zero unexpected content loss, no new IR vi
 
 ## Phase 3
 Raw-span roles are proposed before using legacy classifications, then linked by unique ink ownership and aggregated as a bounded vote. Margin and image-text signals are tentative and do not establish semantic truth. No actual block rewrite is enabled. The experiment workflow runs typecheck and tests on branch pushes; corpus and labeled evaluation remain required. Geometry matching currently scans all block line rectangles and must be profiled on dense pages.
+
+## Phase 4
+Conservative page-level arbitration produces accepted/deferred/protected/unchanged shadow decisions. Any IR violation blocks changes; ambiguous or contested ink ownership abstains. Protected source semantics cannot be overridden. Only heading/paragraph transitions with raw consensus are eligible. This is not a global optimization solver or a new rendered parser; accepted decisions are diagnostic and require labeled evaluation before application.
