@@ -72,3 +72,18 @@ test('real-page fixtures: no run is claimed by two blocks, every block has ids',
 		for (const b of r.blocks) for (const id of b.sourceSpanIds!) assert.ok(id >= 0 && id < page.items.length, `${f}: id in range`);
 	}
 });
+
+test('deliberate drops are recorded with their reason, and only once per run', () => {
+	const items = twoColumnPage();
+	// A manuscript stamp: one all-caps word at many times the body size.
+	items.push(item(150, 450, 400, 'MANUSCRIPT', 77));
+	const stamp = items.length - 1;
+	const r = structureSpanPage({ items, pageWidth: W, pageHeight: H }, ctx);
+	assert.deepEqual(r.drops.filter(d => d.sid === stamp), [{ sid: stamp, reason: 'watermark' }]);
+	assert.equal(new Set(r.drops.map(d => d.sid)).size, r.drops.length, 'one record per run');
+	const audit = auditSpanIds(items, r.blocks);
+	assert.ok(audit.unowned.includes(stamp), 'the stamp is in no block');
+	// Without an observer nothing is recorded and the blocks are the same.
+	const again = structureSpanPage({ items, pageWidth: W, pageHeight: H }, ctx);
+	assert.deepEqual(again.blocks.map(b => b.sourceText), r.blocks.map(b => b.sourceText));
+});

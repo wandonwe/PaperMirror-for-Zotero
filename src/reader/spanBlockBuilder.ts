@@ -88,7 +88,7 @@ import {
 
 // 5.4: span types live in spanTypes.ts (the extractor modules import them without importing this builder).
 import type { SpanItem, SpanLine } from './spanTypes';
-import { lineSpanIds, withSpanIds } from './spanProvenance';
+import { keptAfter, lineSpanIds, noteDropped, withSpanIds } from './spanProvenance';
 export type { SpanItem, SpanLine } from './spanTypes';
 
 // 字间空格标题 (2.7.2, 审核 C-2): jacc2020-p15 "R E F E R E N C E S" 排成字距体,
@@ -194,7 +194,7 @@ function sizeOf(items: SpanItem[]): number {
  * short punctuation, and table rows of missing-value dashes remain content. */
 export function removeDecorativeTextRules(items: SpanItem[]): SpanItem[] {
 	const rules = new Set(decorativeTextRows(items).flat());
-	return rules.size ? items.filter(i => !rules.has(i)) : items;
+	return rules.size ? keptAfter(items, items.filter(i => !rules.has(i)), 'decorative-rule') : items;
 }
 
 function decorativeTextRows(items: SpanItem[]): SpanItem[][] {
@@ -411,6 +411,7 @@ export function groupIntoRows(items: SpanItem[]): SpanItem[][] {
 		// get concatenated into it ("1307− 冠状动脉…"). A normal narrow glyph
 		// ("I", "1") is a single character and is kept.
 		if (isSidewaysRun(i)) {
+			noteDropped([i], 'sideways');
 			return false;
 		}
 		return true;
@@ -1404,9 +1405,9 @@ function dropWatermarkWords(items: SpanItem[]): SpanItem[] {
 }
 
 export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOptions): SpanBuildResult {
-	items = removeCollapsedTextCopies(items);
-	items = dropWatermarkWords(items);
-	items = dropRotatedTableRemnants(items, options.pageWidth || 612);
+	items = keptAfter(items, removeCollapsedTextCopies(items), 'collapsed-copy');
+	items = keptAfter(items, dropWatermarkWords(items), 'watermark');
+	items = keptAfter(items, dropRotatedTableRemnants(items, options.pageWidth || 612), 'rotated-table');
 	if (options.legendSegmentsPdf?.length) {
 		const legends = extractLegendItems(items, {
 			pageIndex: options.pageIndex,
@@ -1497,7 +1498,9 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			obstacles
 		)
 		: [];
-	const filteredItems = obstacles.length ? items.filter(i => !insideObstacle(i.rect, obstacles) || withinCaption(i.rect, captionRegions)) : items;
+	const filteredItems = obstacles.length
+		? keptAfter(items, items.filter(i => !insideObstacle(i.rect, obstacles) || withinCaption(i.rect, captionRegions)), 'inside-image')
+		: items;
 	if (!options.regionsAssigned) {
 		const owned = captionOwnership(groupIntoRows(filteredItems), options.pageIndex, pageWidth);
 		if (owned.length) {

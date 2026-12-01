@@ -43,3 +43,40 @@ export function mergedSpanIds(blocks: Iterable<Pick<SourceBlock, 'sourceSpanIds'
 export function withSpanIds(ids: number[] | undefined): { sourceSpanIds?: number[] } {
 	return ids?.length ? { sourceSpanIds: ids } : {};
 }
+
+/** Why a run was deliberately left out of every block. */
+export type DropReason = 'collapsed-copy' | 'watermark' | 'rotated-table' | 'sideways' | 'inside-image' | 'decorative-rule';
+
+export interface DropRecord {
+	sid: number;
+	reason: DropReason;
+}
+
+let dropObserver: ((record: DropRecord) => void) | null = null;
+
+/** Runs `build` while recording every deliberate drop (diagnostics; the build is unchanged). */
+export function observeDrops<T>(observe: (record: DropRecord) => void, build: () => T): T {
+	const previous = dropObserver;
+	dropObserver = observe;
+	try {
+		return build();
+	}
+	finally {
+		dropObserver = previous;
+	}
+}
+
+/** Notes the given runs as dropped for `reason`. */
+export function noteDropped(items: Iterable<WithSid>, reason: DropReason): void {
+	if (!dropObserver) return;
+	for (const item of items) if (item.sid !== undefined) dropObserver({ sid: item.sid, reason });
+}
+
+/** Returns `after`, noting every run of `before` it no longer contains as dropped for `reason`. */
+export function keptAfter<T extends WithSid>(before: readonly T[], after: T[], reason: DropReason): T[] {
+	if (dropObserver && after.length !== before.length) {
+		const kept = new Set(after);
+		noteDropped(before.filter(i => !kept.has(i)), reason);
+	}
+	return after;
+}

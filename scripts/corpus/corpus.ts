@@ -43,7 +43,7 @@ interface PageConservation {
 	unownedChars: number;
 	ir: string[];
 	/** TRACE P1.6: the same audit by span provenance. */
-	byId?: { unowned: number[]; multiplyOwned: number[]; blocksWithoutIds: number };
+	byId?: { unowned: number[]; multiplyOwned: number[]; blocksWithoutIds: number; dropped: Record<string, number>; unexplained: number[] };
 }
 /** 5.5: per-page structure confidence and block geometry (no text) for review overlays. */
 interface PageConfidence {
@@ -159,7 +159,15 @@ function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): { prints:
 		conservation.push({
 			page: pageIndex + 1,
 			...auditConservation(extracted, result.blocks),
-			byId: (({ unowned, multiplyOwned, blocksWithoutIds }) => ({ unowned, multiplyOwned, blocksWithoutIds }))(auditSpanIds(extracted, result.blocks)),
+			byId: (({ unowned, multiplyOwned, blocksWithoutIds }) => {
+				const reason = new Map(result.drops.map(d => [d.sid, d.reason]));
+				const dropped: Record<string, number> = {};
+				for (const i of unowned) {
+					const r = reason.get(i);
+					if (r) dropped[r] = (dropped[r] ?? 0) + 1;
+				}
+				return { unowned, multiplyOwned, blocksWithoutIds, dropped, unexplained: unowned.filter(i => !reason.has(i)) };
+			})(auditSpanIds(extracted, result.blocks)),
 			ir: validatePageIR({ pageIndex, blocks: result.blocks }).map(v => `${v.invariant}${v.blockId ? ':' + v.blockId : ''}`)
 		});
 		const c = result.confidence;
@@ -286,6 +294,13 @@ async function main(): Promise<void> {
 		blocksWithoutIds: a.blocksWithoutIds + (p.byId?.blocksWithoutIds ?? 0)
 	}), { unowned: 0, multiplyOwned: 0, blocksWithoutIds: 0 });
 	console.log(`  by span id: ${byId.unowned} unowned, ${byId.multiplyOwned} multiply owned, ${byId.blocksWithoutIds} blocks without ids`);
+	const reasons: Record<string, number> = {};
+	let unexplained = 0;
+	for (const p of allConservation) {
+		for (const [r, n] of Object.entries(p.byId?.dropped ?? {})) reasons[r] = (reasons[r] ?? 0) + n;
+		unexplained += p.byId?.unexplained.length ?? 0;
+	}
+	console.log(`  dropped with a reason: ${JSON.stringify(reasons)}; without a reason: ${unexplained}`);
 	if (baseConservation.length) {
 		const b = conservationTotals(baseConservation);
 		console.log(`  baseline:   ${b.spans} spans, ${b.unowned} unowned (${b.unownedChars} chars), ${b.multiplyOwned} multiply owned, ${b.irPages} pages with IR violations`);
