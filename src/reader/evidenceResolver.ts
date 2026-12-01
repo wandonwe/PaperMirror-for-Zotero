@@ -1,5 +1,5 @@
 import type { SourceBlock } from '../types/models';
-import type { Subject, SubjectKind } from './evidenceLayout';
+import type { Subject, SubjectKind } from './evidenceTypes';
 import type { GeometryAudit } from './evidenceGeometry';
 import type { IRViolation } from '../ir/documentIR';
 

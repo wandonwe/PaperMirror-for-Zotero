@@ -1,27 +1,19 @@
-import type { SourceBlock, BlockType } from '../types/models';
+import type { SourceBlock } from '../types/models';
 import type { SpanPage, PageContext, PageStructure } from './pagePipeline';
 import { structureSpanPage } from './pagePipeline';
 import { collectGeometry, auditGeometry, type GeometryAudit } from './evidenceGeometry';
 import { proposeRawRoles, rawConsensus, type RawProposal, type RawConsensus } from './evidenceProposals';
 import { resolvePageSubjects, type Resolution } from './evidenceResolver';
 import { buildPageScene, type PageScene } from './evidenceScene';
+import type { Subject, SubjectKind, Candidate } from './evidenceTypes';
+import { refineDeferred, type Refinement } from './evidenceRefinement';
 import { validatePageIR } from '../ir/documentIR';
 
-export type SubjectKind = BlockType | 'reference' | 'formula-run' | 'furniture' | 'figure' | 'table-cell' | 'legend';
-export interface Candidate {
-  readonly kind: SubjectKind;
-  readonly score: number; // heuristic evidence weight, NOT probability
-  readonly reasons: readonly string[];
-}
-export interface Subject {
-  readonly blockId: string;
-  readonly candidates: readonly Candidate[];
-  readonly selected: SubjectKind;
-  readonly ambiguous: boolean;
-}
+export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
 export interface EvidenceReport {
   readonly geometry: GeometryAudit;
   readonly scene: PageScene;
+  readonly refinements: readonly Refinement[];
   readonly resolutions: readonly Resolution[];
   readonly rawProposals: readonly RawProposal[];
   readonly rawConsensus: readonly RawConsensus[];
@@ -98,6 +90,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
   return { baseline, report: {
     subjects,
     resolutions,
+    refinements: refineDeferred(baseline.blocks, subjects, resolutions, geometry, context.bodyFontSize),
     scene: buildPageScene(baseline.blocks, context.obstacles ?? [], resolutions),
     geometry,
     rawProposals,

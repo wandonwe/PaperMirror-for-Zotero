@@ -18,3 +18,6 @@ Conservative page-level arbitration produces accepted/deferred/protected/unchang
 
 ## Phase 5
 Page-local scene graph links explicit table IDs, preceding headings within columns, and tentative figure-caption candidates to image obstacles. Ambiguous spatial ties abstain. Image obstacles are not complete figure detections. The graph is diagnostic only; it does not infer cross-page links or alter reading order. Existing corpus input omits image obstacles, so caption-link evaluation requires richer inputs or browser fixtures.
+
+## Phase 6
+Move shared subject types into a leaf module to remove the resolver/layout import cycle (CI found one failing cycle test in phase 4). Add diagnostic local spacing refinement for ambiguous heading proposals; it never upgrades arbitration or changes rendered blocks. No accuracy claim until labeled evaluation.
