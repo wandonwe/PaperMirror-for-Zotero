@@ -1,4 +1,5 @@
 import { finalizePageRegions } from './pageRegions';
+import type { StructureConfidence } from './structureConfidence';
 import { StructureCache } from './structureCache';
 /**
  * Per-page text extraction.
@@ -181,6 +182,21 @@ export interface ExtractPhases {
 	gridInside?: number;
 	/** 5.0: 旋转 90° 排版的正文字符数(旋转表格,保留原文)。 */
 	rotatedTextChars?: number;
+	/**
+	 * 5.5 结构置信度(影子模式,只进诊断;都是数字):等级 0 高 / 1 中 / 2 低;
+	 * 总分;各信号次数;可疑块数。见 structureConfidence.ts。
+	 */
+	structureLevel?: number;
+	structurePoints?: number;
+	structureConflictBreaks?: number;
+	structureBreaks?: number;
+	structureFragments?: number;
+	structureGiants?: number;
+	structureCrossGutter?: number;
+	structureOverImage?: number;
+	structureOddChars?: number;
+	structureNoStyle?: number;
+	structureSuspects?: number;
 	/**
 	 * 5.0 全篇样式(都是数字 —— 诊断文件不含原文的隐私闸要求每个字段都是 number):
 	 * 状态 0 未开始 / 1 计算中 / 2 就绪 / 3 失败 / 4 超时;耗时;正文字号;
@@ -833,6 +849,7 @@ export class TextExtractor implements PageParser {
 			referencesAlreadyStarted: this.referencesAlreadyStarted(pageIndex),
 			bodyFontSize: this.bodyFontSize,
 			knownGutters: this.documentStyle?.columnGutters ?? [],
+			styleReady: !!this.documentStyle,
 			...(this.documentStyle ?
 				{
 					referencesStartHere: this.documentStyle.referenceRanges.some(([a]) => a === pageIndex),
@@ -865,6 +882,7 @@ export class TextExtractor implements PageParser {
 		if (phases) {
 			phases.buildMs += Date.now() - buildStartedAt;
 		}
+		if (phases) Object.assign(phases, confidencePhases(result.confidence));
 		this.logGrouping(pageIndex, sourceBlockCount, result.blocks.length);
 		this.referencesStartedByPage.set(pageIndex, result.referencesStarted);
 		logger.info(MODULE, `Page ${pageIndex + 1}: extracted ${result.blocks.length} block(s) from ${sourceLabel}`);
@@ -1094,3 +1112,20 @@ export class TextExtractor implements PageParser {
 }
 
 export { medianFontSize };
+
+/** 5.5: the page's structure confidence as diagnostics numbers (no text, no ids). */
+export function confidencePhases(c: StructureConfidence): Partial<ExtractPhases> {
+	return {
+		structureLevel: c.level === 'high' ? 0 : c.level === 'medium' ? 1 : 2,
+		structurePoints: c.points,
+		structureConflictBreaks: c.stats.conflictBreaks,
+		structureBreaks: c.stats.breaks,
+		structureFragments: c.signals.fragment ?? 0,
+		structureGiants: c.signals.giant ?? 0,
+		structureCrossGutter: c.signals['cross-gutter'] ?? 0,
+		structureOverImage: c.signals['over-image'] ?? 0,
+		structureOddChars: c.stats.oddChars,
+		structureNoStyle: c.signals['no-style'] ?? 0,
+		structureSuspects: c.suspects.length
+	};
+}

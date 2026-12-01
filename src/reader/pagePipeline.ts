@@ -17,6 +17,8 @@ import { structureTableCells } from './tableStructure';
 import type { BorderGrid } from './tableBorders';
 import { hasOrigin, normalizeItems, shiftBlock, shiftGrid, shiftRect, type Origin } from './pageOrigin';
 
+import { observeBreakDecisions, type BreakDecision } from './paragraphHeuristics';
+import { assessPageStructure, type StructureConfidence } from './structureConfidence';
 type Rect = [number, number, number, number];
 
 export interface SpanPage {
@@ -42,6 +44,8 @@ export interface PageContext {
 	bodyFontSize: number;
 	/** 全篇样式给出的栏沟 x(没有则空)。 */
 	knownGutters?: number[];
+	/** 5.5: whether the document style was ready for this page (confidence only; never affects the blocks). */
+	styleReady?: boolean;
 	/** 全篇样式:本页是否开始一段参考文献(未知则不填)。 */
 	referencesStartHere?: boolean;
 	/** 全篇样式:实测的段首缩进(pt,0/不填 = 未知)。 */
@@ -62,6 +66,8 @@ export interface PageStructure {
 	sourceBlockCount: number;
 	/** 本页是否进入了参考文献。 */
 	referencesStarted: boolean;
+	/** 5.5: how sure the rules are about this page (shadow only — the blocks are unaffected). */
+	confidence: StructureConfidence;
 }
 
 export function structureSpanPage(page: SpanPage, context: PageContext): PageStructure {
@@ -81,6 +87,21 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 		return { ...result, blocks: result.blocks.map(b => shiftBlock(b, ox, oy)) };
 	}
 	const obstacles = context.obstacles ?? [];
+	const breaks: BreakDecision[] = [];
+	const built = observeBreakDecisions(d => breaks.push(d), () => structurePage(page, context, obstacles));
+	const confidence = assessPageStructure({
+		blocks: built.blocks,
+		breaks,
+		pageWidth: page.pageWidth,
+		bodyFontSize: context.bodyFontSize,
+		knownGutters: context.knownGutters,
+		styleReady: context.styleReady ?? context.knownGutters !== undefined,
+		imageRectsPdf: obstacles
+	});
+	return { ...built, confidence };
+}
+
+function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]): Omit<PageStructure, 'confidence'> {
 	const result = buildBlocksFromSpans(page.items, {
 		pageIndex: context.pageIndex,
 		pageHeight: page.pageHeight,
