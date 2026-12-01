@@ -44,6 +44,17 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		const roles:Record<string,number>={};
 		for(const s of regionSubjects)roles[s.role]=(roles[s.role]??0)+1;
 		console.log('EVIDENCE_REGION_SUBJECTS '+JSON.stringify({fixture:file,roles}));
+		const alignment=b.report.regionAlignment;
+		assert.equal(alignment.length,regions.length,file+': alignment coverage');
+		const status:Record<string,number>={};
+		const ownerRegions=new Map<string,number>();
+		for(const r of alignment){
+			assert.equal(r.atomCount,r.unowned+r.contested+r.owners.reduce((n,o)=>n+o.atoms,0),file+': alignment accounting');
+			status[r.status]=(status[r.status]??0)+1;
+			for(const o of r.owners)ownerRegions.set(o.blockId,(ownerRegions.get(o.blockId)??0)+1);
+			if(r.status!=='single-owner')console.log('EVIDENCE_REGION_ALIGNMENT_DETAIL '+JSON.stringify({fixture:file,...r,role:regionSubjects[r.regionIndex]?.role,bounds:regions[r.regionIndex]?.bounds}));
+		}
+		console.log('EVIDENCE_REGION_ALIGNMENT '+JSON.stringify({fixture:file,status,blocksInMultipleRegions:[...ownerRegions.values()].filter(n=>n>1).length}));
 		const byId = new Map(b.report.subjects.map(s => [s.blockId, s]));
 		const raw = new Map(b.report.rawConsensus.map(s => [s.blockId, s]));
 		const refinement = new Map(b.report.refinements.map(r => [r.blockId, r]));

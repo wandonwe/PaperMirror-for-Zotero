@@ -11,6 +11,7 @@ import { applyEvidenceOutput, type ExperimentalOutput } from './evidenceOutput';
 import { detectRawLines, type RawLineResult } from './evidenceLines';
 import { detectRawRegions, type RawRegion } from './evidenceRegions';
 import { classifyRawRegions, type RegionSubject } from './evidenceRegionSubjects';
+import { alignRawRegions, type RegionAlignment } from './evidenceRegionAlignment';
 import { validatePageIR } from '../ir/documentIR';
 
 export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
@@ -19,6 +20,7 @@ export interface EvidenceReport {
   readonly rawLines: RawLineResult;
   readonly rawRegions: readonly RawRegion[];
   readonly regionSubjects: readonly RegionSubject[];
+  readonly regionAlignment: readonly RegionAlignment[];
   readonly scene: PageScene;
   readonly refinements: readonly Refinement[];
   readonly resolutions: readonly Resolution[];
@@ -106,6 +108,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
     rawLines,
     rawRegions,
     regionSubjects,
+    regionAlignment: alignRawRegions(rawRegions, rawLines.lines, geometry),
     rawProposals,
     rawConsensus: consensus,
     sourceSpans: page.items.length,
