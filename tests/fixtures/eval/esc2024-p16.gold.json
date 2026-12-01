@@ -1,0 +1,428 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "esc2024",
+	"page": 16,
+	"extraction": {
+		"runs": 137,
+		"fingerprint": "fnv1a:137:8e8c4264"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b1",
+			"type": "caption",
+			"spans": [0, 1],
+			"translate": true
+		},
+		{
+			"id": "b2",
+			"type": "table",
+			"spans": [3, 4],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b3",
+			"type": "table",
+			"spans": [5, 6],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b4",
+			"type": "table",
+			"spans": [8, 9],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b5",
+			"type": "table",
+			"spans": [10, 11],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b6",
+			"type": "table",
+			"spans": [2],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b7",
+			"type": "table",
+			"spans": [12, 13, 14, 15, 16, 21],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b8",
+			"type": "table",
+			"spans": [28],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b9",
+			"type": "table",
+			"spans": [17, 18, 19, 20, 30, 31],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b10",
+			"type": "table",
+			"spans": [35],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b11",
+			"type": "table",
+			"spans": [42],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b12",
+			"type": "table",
+			"spans": [32, 33, 34, 44, 45, 46, 47, 55, 56, 64, 65],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b13",
+			"type": "table",
+			"spans": [68],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b14",
+			"type": "table",
+			"spans": [66, 67, 70],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b15",
+			"type": "table",
+			"spans": [73],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b16",
+			"type": "table",
+			"spans": [71, 72],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b17",
+			"type": "table",
+			"spans": [112],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b18",
+			"type": "table",
+			"spans": [7],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b19",
+			"type": "table",
+			"spans": [23, 24, 25, 26, 27],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b20",
+			"type": "table",
+			"spans": [37, 38, 39, 40, 41],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b21",
+			"type": "table",
+			"spans": [50, 51, 52, 59, 60, 61],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b22",
+			"type": "table",
+			"spans": [75, 76, 77, 78, 79],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b23",
+			"type": "table",
+			"spans": [89, 90, 91, 92, 93],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b24",
+			"type": "table",
+			"spans": [114, 115, 116, 117, 128, 129, 130],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b25",
+			"type": "table",
+			"spans": [82, 83, 84, 85, 86, 96, 97, 98, 99, 100, 101, 102, 103, 106, 107, 108, 109],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b26",
+			"type": "table",
+			"spans": [110, 111, 120, 121, 122, 123],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b27",
+			"type": "table",
+			"spans": [126],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b28",
+			"type": "table",
+			"spans": [131],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b29",
+			"type": "table",
+			"spans": [124, 125],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b30",
+			"type": "table",
+			"spans": [133],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b31",
+			"type": "table",
+			"spans": [22],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b32",
+			"type": "table",
+			"spans": [29],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b33",
+			"type": "table",
+			"spans": [36],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b34",
+			"type": "table",
+			"spans": [43],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b35",
+			"type": "table",
+			"spans": [48],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b36",
+			"type": "table",
+			"spans": [49],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b37",
+			"type": "table",
+			"spans": [53],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b38",
+			"type": "table",
+			"spans": [54],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b39",
+			"type": "table",
+			"spans": [57],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b40",
+			"type": "table",
+			"spans": [58],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b41",
+			"type": "table",
+			"spans": [62],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b42",
+			"type": "table",
+			"spans": [63],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b43",
+			"type": "table",
+			"spans": [69],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b44",
+			"type": "table",
+			"spans": [74],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b45",
+			"type": "table",
+			"spans": [80],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b46",
+			"type": "table",
+			"spans": [81],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b47",
+			"type": "table",
+			"spans": [87],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b48",
+			"type": "table",
+			"spans": [88],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b49",
+			"type": "table",
+			"spans": [94],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b50",
+			"type": "table",
+			"spans": [95],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b51",
+			"type": "table",
+			"spans": [104],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b52",
+			"type": "table",
+			"spans": [105],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b53",
+			"type": "table",
+			"spans": [113],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b54",
+			"type": "table",
+			"spans": [118],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b55",
+			"type": "table",
+			"spans": [119],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b56",
+			"type": "table",
+			"spans": [127],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b57",
+			"type": "table",
+			"spans": [132],
+			"translate": false,
+			"region": "t1"
+		}
+	],
+	"regions": [
+		{
+			"id": "t1",
+			"kind": "table",
+			"bbox": [42.9, 141.7, 551.8, 719.5]
+		}
+	],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [134, 135]
+		},
+		{
+			"reason": "boilerplate",
+			"spans": [136]
+		}
+	],
+	"note": "SPEC example: pre-label corrected by Claude to illustrate the format; not the annotator's gold."
+}
