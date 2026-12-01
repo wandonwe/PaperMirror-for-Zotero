@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compareEvidencePage } from '../../src/reader/evidenceLayout';
+import { structureSpanPage, type SpanPage } from '../../src/reader/pagePipeline';
+import { validatePageIR } from '../../src/ir/documentIR';
+
+const dir = join(process.cwd(), 'tests', 'fixtures', 'layout');
+const files = readdirSync(dir).filter(f => f.endsWith('.spans.json')).sort();
+const digest = (s: string) => createHash('sha256').update(s).digest('hex');
+
+test('evidence A/B on deduplicated historical PDF span fixtures', () => {
+	const seen = new Set<string>();
+	const rows: { fixture: string; blocks: number; candidates: number; accepted: number; applied: number; fallback: boolean; baselineViolations: number; experimentalViolations: number; baselineMs: number; evidenceMs: number; changed: readonly string[] }[] = [];
+	for (const file of files) {
+		const page = JSON.parse(readFileSync(join(dir, file), 'utf8')) as SpanPage;
+		const key = digest(JSON.stringify([page.pageWidth, page.pageHeight, page.origin, page.items]));
+		if (seen.has(key)) continue;
+		seen.add(key);
+		const context = { pageIndex: 0, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: 10 };
+		const input = JSON.stringify(page);
+		// Fresh equivalent inputs. Timing is exploratory (fixed execution order).
+		let t = performance.now();
+		const a = structureSpanPage(JSON.parse(input) as SpanPage, context);
+		const baselineMs = performance.now() - t;
+		t = performance.now();
+		const b = compareEvidencePage(JSON.parse(input) as SpanPage, context);
+		const evidenceMs = performance.now() - t;
+		assert.deepEqual(b.baseline, a, file + ': shadow baseline differs');
+		const output = b.experimental.output;
+		assert.equal(output.blocks.length, a.blocks.length, file);
+		assert.equal(output.referencesStarted, a.referencesStarted, file);
+		assert.equal(output.sourceBlockCount, a.sourceBlockCount, file);
+		for (let i = 0; i < a.blocks.length; i++) {
+			const old = a.blocks[i]!, next = output.blocks[i]!;
+			assert.deepEqual({...next, type: old.type}, old, file + ': non-type data changed');
+			assert.equal(old.type !== next.type, b.experimental.changedIds.includes(old.id), file);
+		}
+		const av = validatePageIR({pageIndex:0,blocks:a.blocks});
+		const bv = validatePageIR({pageIndex:0,blocks:output.blocks});
+		assert.deepEqual(bv,av,file + ': new IR violations');
+		rows.push({fixture:file,blocks:a.blocks.length,candidates:b.report.changedCandidates,
+			accepted:b.report.resolutions.filter(r=>r.status==='accepted').length,applied:b.experimental.changedIds.length,
+			fallback:b.experimental.fallback,baselineViolations:av.length,experimentalViolations:bv.length,
+			baselineMs,evidenceMs,changed:b.experimental.changedIds});
+	}
+	assert.ok(rows.length >= 20, 'expected substantial real-page fixture coverage');
+	for (const row of rows) console.log('EVIDENCE_AB_PAGE ' + JSON.stringify(row));
+	console.log('EVIDENCE_AB_TOTAL ' + JSON.stringify({
+		pages:rows.length, duplicateFixtures:files.length-rows.length,
+		blocks:rows.reduce((n,r)=>n+r.blocks,0), candidates:rows.reduce((n,r)=>n+r.candidates,0),
+		accepted:rows.reduce((n,r)=>n+r.accepted,0),applied:rows.reduce((n,r)=>n+r.applied,0),
+		changedPages:rows.filter(r=>r.applied>0).length,fallbackPages:rows.filter(r=>r.fallback).length,
+		baselineViolations:rows.reduce((n,r)=>n+r.baselineViolations,0),experimentalViolations:rows.reduce((n,r)=>n+r.experimentalViolations,0),
+		baselineMs:rows.reduce((n,r)=>n+r.baselineMs,0),evidenceMs:rows.reduce((n,r)=>n+r.evidenceMs,0)
+	}));
+});
