@@ -1,10 +1,10 @@
 import type { SourceBlock, BlockType } from '../types/models';
 import type { SpanPage, PageContext, PageStructure } from './pagePipeline';
 import { structureSpanPage } from './pagePipeline';
+import { collectGeometry, auditGeometry, type GeometryAudit } from './evidenceGeometry';
 import { validatePageIR } from '../ir/documentIR';
 
 export type SubjectKind = BlockType | 'reference' | 'formula-run' | 'furniture' | 'figure' | 'table-cell' | 'legend';
-type Rect = readonly [number, number, number, number];
 export interface Candidate {
   readonly kind: SubjectKind;
   readonly score: number; // heuristic evidence weight, NOT probability
@@ -17,6 +17,7 @@ export interface Subject {
   readonly ambiguous: boolean;
 }
 export interface EvidenceReport {
+  readonly geometry: GeometryAudit;
   readonly subjects: readonly Subject[];
   readonly sourceSpans: number;
   readonly sourceCharacters: number;
@@ -73,11 +74,13 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
   baseline: PageStructure; report: EvidenceReport;
 } {
   // Copy raw input before the legacy parser runs; preserve the caller's evidence.
+  const atoms = collectGeometry(page, context.bodyFontSize, context.obstacles);
   const raw = page.items.map(s => ({...s, rect: [...s.rect] as typeof s.rect}));
   const baseline = structureSpanPage({...page, items: raw}, context);
   const subjects = inspectSubjects(baseline.blocks, context.bodyFontSize);
   return { baseline, report: {
     subjects,
+    geometry: auditGeometry(atoms, baseline.blocks),
     sourceSpans: page.items.length,
     sourceCharacters: page.items.reduce((n,s) => n + s.text.length,0),
     baselineCharacters: baseline.blocks.reduce((n,b) => n + b.sourceText.length,0),
