@@ -3955,73 +3955,68 @@ export class ReaderSession {
 			return;
 		}
 		this.destroyed = true;
-		this.explanationRequest?.abort();
-		this.explanationRequest = null;
-		this.disposeAutoExplain?.();
-		this.disposeAutoExplain = null;
-		this.disposeOriginalDoubleClick?.();
-		this.disposeOriginalDoubleClick = null;
-		if (this.autoExplainPrefObserver !== null) {
+		// 5.3.0: one failing step must not skip the rest. A tab is closed
+		// BEFORE we hear about it, so the reader's documents are already dead
+		// and the first listener removal threw "can't access dead object":
+		// the pref observers, the poll interval, the manager, the pane and every
+		// page canvas after it were never released. Zotero's pref observer list
+		// then kept the whole session — and after an update, the old add-on —
+		// alive for good. Non-DOM resources go first; every step is guarded.
+		const step = (label: string, run: () => void): void => {
 			try {
-				unregisterPrefObserver(this.autoExplainPrefObserver);
-			} catch { /* best-effort */ }
-			this.autoExplainPrefObserver = null;
-		}
-		if (this.localOnlyPrefObserver !== null) {
-			try {
-				unregisterPrefObserver(this.localOnlyPrefObserver);
-			} catch { /* best-effort */ }
-			this.localOnlyPrefObserver = null;
-		}
-		if (this.pollTimer !== null) {
-			clearInterval(this.pollTimer);
-			this.pollTimer = null;
-		}
-		if (this.pageRefreshTimer !== null) {
-			clearTimeout(this.pageRefreshTimer);
-			this.pageRefreshTimer = null;
-		}
-		if (this.identityRestartTimer !== null) {
-			clearTimeout(this.identityRestartTimer);
-			this.identityRestartTimer = null;
-		}
-		for (const id of this.identityPrefObservers) {
-			try {
-				unregisterPrefObserver(id);
+				run();
 			}
-			catch { /* already gone */ }
+			catch (e) {
+				logger.debug(MODULE, `destroy: ${label} failed (ignored)`, e);
+			}
+		};
+		step('request', () => this.explanationRequest?.abort());
+		this.explanationRequest = null;
+		for (const id of [this.autoExplainPrefObserver, this.localOnlyPrefObserver, ...this.identityPrefObservers]) {
+			if (id !== null) step('pref observer', () => unregisterPrefObserver(id));
 		}
+		this.autoExplainPrefObserver = null;
+		this.localOnlyPrefObserver = null;
 		this.identityPrefObservers = [];
-		for (const timer of this.taskHideTimers.values()) {
-			clearTimeout(timer);
-		}
+		if (this.pollTimer !== null) clearInterval(this.pollTimer);
+		this.pollTimer = null;
+		if (this.pageRefreshTimer !== null) clearTimeout(this.pageRefreshTimer);
+		this.pageRefreshTimer = null;
+		if (this.identityRestartTimer !== null) clearTimeout(this.identityRestartTimer);
+		this.identityRestartTimer = null;
+		for (const timer of this.taskHideTimers.values()) clearTimeout(timer);
 		this.taskHideTimers.clear();
 		this.tasks.clear();
 		this.translatedPages.clear();
 		this.lastPartial = null;
+		step('manager', () => this.manager?.dispose());
+		this.manager = null;
+		step('archive', () => void this.pageArchive.close());
+		this.continuationUnits.clear();
 		// 5.0: every per-page record goes (elements held by deferred renders,
 		// render tokens, notices, image rects … — before, only some were cleared).
-		this.ledger.dispose();
-		this.baseBitmaps.clear(); // 释放缓存的底图 canvas
-		this.disposePdfScrollIntent?.();
+		step('ledger', () => this.ledger.dispose());
+		step('bitmaps', () => this.baseBitmaps.clear()); // 释放缓存的底图 canvas
+		// DOM listeners and views: the documents may be dead already.
+		step('auto-explain', () => this.disposeAutoExplain?.());
+		this.disposeAutoExplain = null;
+		step('double-click', () => this.disposeOriginalDoubleClick?.());
+		this.disposeOriginalDoubleClick = null;
+		step('scroll intent', () => this.disposePdfScrollIntent?.());
 		this.disposePdfScrollIntent = null;
-		this.disposePdfEvents?.();
+		step('pdf events', () => this.disposePdfEvents?.());
 		this.disposePdfEvents = null;
-		this.disposeTextLayerEvents?.();
+		step('text layer events', () => this.disposeTextLayerEvents?.());
 		this.disposeTextLayerEvents = null;
-		this.disposeTheme?.();
+		step('theme', () => this.disposeTheme?.());
 		this.disposeTheme = null;
-		this.disposeVisibility?.();
+		step('visibility', () => this.disposeVisibility?.());
 		this.disposeVisibility = null;
-		this.overlay?.destroy();
+		step('overlay', () => this.overlay?.destroy());
 		this.overlay = null;
-		this.manager?.dispose();
-		void this.pageArchive.close();
-		this.continuationUnits.clear();
-		this.manager = null;
-		this.pane?.destroy();
+		step('pane', () => this.pane?.destroy());
 		this.pane = null;
-		this.split?.destroy();
+		step('split', () => this.split?.destroy());
 		this.split = null;
 		logger.info(MODULE, `Session destroyed for tab ${this.reader.tabID}`);
 	}

@@ -26,7 +26,11 @@ async function startup({ id, version, rootURI }, reason) {
 	try {
 		// Load the bundle into this sandbox. The bundle assigns the plugin
 		// object to `PaperMirror` on the load target (this scope).
-		Services.scriptloader.loadSubScript(rootURI + 'content/index.js', this);
+		// ignoreCache (5.3.0): an update keeps the same xpi path, and the script
+		// cache could hand back the previous version's compiled bundle — the
+		// add-on then reported the new version while running old code. Zotero
+		// loads bootstrap.js itself the same way.
+		Services.scriptloader.loadSubScriptWithOptions(rootURI + 'content/index.js', { target: this, ignoreCache: true });
 		PaperMirror = this.PaperMirrorBundle;
 		if (!PaperMirror) {
 			throw new Error('content/index.js did not export PaperMirrorBundle');
@@ -72,6 +76,8 @@ async function shutdown(_data, reason) {
 	}
 	finally {
 		PaperMirror = null;
+		// Zotero reuses this sandbox on disable → enable: drop the old bundle's entry point.
+		try { delete this.PaperMirrorBundle; } catch (e) { /* ignore */ }
 	}
 }
 

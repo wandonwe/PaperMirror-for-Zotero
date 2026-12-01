@@ -25,6 +25,16 @@ import * as adapter from './zoteroReaderAdapter';
 import type { ReaderLike } from './zoteroReaderAdapter';
 
 const MODULE = 'readerToolbar';
+
+/** Destroy a session; a failure is logged, never thrown into a teardown loop or the tab notifier. */
+function destroyQuietly(session: { destroy(): void }): void {
+	try {
+		session.destroy();
+	}
+	catch (e) {
+		logger.warn(MODULE, 'session destroy failed', e);
+	}
+}
 const SWITCH_CLASS = 'pm-compare-wrap';
 const BUTTON_CLASS = 'pm-compare-btn';
 const CARET_CLASS = 'pm-compare-caret';
@@ -213,8 +223,10 @@ export class ReaderToolbarController {
 						for (const id of ids) {
 							const session = this.sessions.get(String(id));
 							if (session) {
-								session.destroy();
+								// 5.3.0: drop it from the map even if teardown throws, or the
+								// map itself keeps the closed tab's session alive.
 								this.sessions.delete(String(id));
+								destroyQuietly(session);
 							}
 							this.modes.delete(String(id));
 							// 清理口径与 disposeWindow 对齐 (2.0.10, 审核 P3):
@@ -747,7 +759,7 @@ export class ReaderToolbarController {
 	dispose(): void {
 		this.disposed = true;
 		for (const session of this.sessions.values()) {
-			session.destroy();
+			destroyQuietly(session); // one failure must not leave the other tabs' sessions alive
 		}
 		this.sessions.clear();
 		this.modes.clear();

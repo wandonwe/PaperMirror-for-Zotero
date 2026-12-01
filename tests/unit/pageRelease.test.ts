@@ -331,7 +331,7 @@ test('事件补回接线在 readerSession 里,且只认 textlayerrendered (结�
 			.test(src),
 		'必须单独订阅 textlayerrendered —— 上面那个订阅收全部渲染事件、分不出种类,' + '而 pagerendered(画布画完)早于文本层,拿它当信号会又一次落空'
 	);
-	assert.ok(/this\.disposeTextLayerEvents\?\.\(\);/.test(src), '订阅要能解绑,否则换文档就漏一个监听器');
+	assert.ok(/this\.disposeTextLayerEvents\?\.\(\)/.test(src), '订阅要能解绑,否则换文档就漏一个监听器');
 });
 
 // ---- 7. 2.9.3: 事件补回与导航取消别再打架 -------------------------------------
