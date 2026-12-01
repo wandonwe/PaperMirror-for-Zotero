@@ -14,6 +14,7 @@ import { classifyRawRegions, type RegionSubject } from './evidenceRegionSubjects
 import { alignRawRegions, type RegionAlignment } from './evidenceRegionAlignment';
 import { associateRawFigures, type FigureAssociation } from './evidenceFigureAssociation';
 import { orderRawRegions, type RawReadingOrder } from './evidenceReadingOrder';
+import { inferRawGutters, type GutterProposal } from './evidenceGutters';
 import { validatePageIR } from '../ir/documentIR';
 
 export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
@@ -25,6 +26,8 @@ export interface EvidenceReport {
   readonly regionAlignment: readonly RegionAlignment[];
   readonly figureAssociations: readonly FigureAssociation[];
   readonly rawReadingOrder: RawReadingOrder;
+  readonly inferredGutters: readonly GutterProposal[];
+  readonly inferredReadingOrder: RawReadingOrder;
   readonly scene: PageScene;
   readonly refinements: readonly Refinement[];
   readonly resolutions: readonly Resolution[];
@@ -95,6 +98,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
   const rawLines = detectRawLines(atoms, context.knownGutters?.map(x => x + (page.origin?.[0] ?? 0)));
   const rawRegions = detectRawRegions(rawLines.lines, context.knownGutters?.map(x => x + (page.origin?.[0] ?? 0)));
   const regionSubjects = classifyRawRegions(rawRegions, rawLines.lines, atoms, page.items.map(s=>s.text));
+  const inferredGutters = inferRawGutters(rawRegions, regionSubjects, page.pageWidth);
   const raw = page.items.map(s => ({...s, rect: [...s.rect] as typeof s.rect}));
   const baseline = structureSpanPage({...page, items: raw}, context);
   const geometry = auditGeometry(atoms, baseline.blocks);
@@ -112,6 +116,8 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
     rawLines,
     rawRegions,
     regionSubjects,
+    inferredGutters,
+    inferredReadingOrder: orderRawRegions(rawRegions, inferredGutters.map(g=>g.x)),
     rawReadingOrder: orderRawRegions(rawRegions, context.knownGutters?.map(x => x + (page.origin?.[0] ?? 0))),
     figureAssociations: associateRawFigures(rawRegions, rawLines.lines, regionSubjects, page.items.map(s=>s.text), context.obstacles ?? []),
     regionAlignment: alignRawRegions(rawRegions, rawLines.lines, geometry),
