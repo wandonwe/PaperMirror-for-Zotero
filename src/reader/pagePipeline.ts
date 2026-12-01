@@ -19,6 +19,7 @@ import { hasOrigin, normalizeItems, shiftBlock, shiftGrid, shiftRect, type Origi
 
 import { observeBreakDecisions, type BreakDecision } from './paragraphHeuristics';
 import { assessPageStructure, type StructureConfidence } from './structureConfidence';
+import { assignSpanIds } from './spanProvenance';
 type Rect = [number, number, number, number];
 
 export interface SpanPage {
@@ -71,6 +72,8 @@ export interface PageStructure {
 }
 
 export function structureSpanPage(page: SpanPage, context: PageContext): PageStructure {
+	// TRACE P1.6: every run carries its index, so blocks can say which runs they hold.
+	page = { ...page, items: assignSpanIds(page.items) };
 	const origin = page.origin;
 	if (hasOrigin(origin)) {
 		const [ox, oy] = origin;

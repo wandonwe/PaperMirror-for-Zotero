@@ -88,6 +88,7 @@ import {
 
 // 5.4: span types live in spanTypes.ts (the extractor modules import them without importing this builder).
 import type { SpanItem, SpanLine } from './spanTypes';
+import { lineSpanIds, withSpanIds } from './spanProvenance';
 export type { SpanItem, SpanLine } from './spanTypes';
 
 // 字间空格标题 (2.7.2, 审核 C-2): jacc2020-p15 "R E F E R E N C E S" 排成字距体,
@@ -1513,6 +1514,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 					type: 'caption',
 					sourceText: joinLines(lines.map(lineText)),
 					lineRectsPdf: lines.map(l => l.rect),
+					...withSpanIds(lineSpanIds(lines)),
 					fontSize: sizeOf(rows.flat()),
 					boundingBox: { x: rect[0], y: options.pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 					column: columnOf(rect, ownerBands, pageWidth),
@@ -2000,6 +2002,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			sourceText: p.text,
 			boundingBox: { x: p.rect[0], y: options.pageHeight - p.rect[3], width: p.rect[2] - p.rect[0], height: p.rect[3] - p.rect[1] },
 			lineRectsPdf: p.group.map(l => [...l.rect] as Rect),
+			...withSpanIds(lineSpanIds(p.group)),
 			...layoutBarriersFor(p.rect),
 			fontSize: p.fontSize,
 			column: stampColumn(p.rect, !!p.isTableLine),
