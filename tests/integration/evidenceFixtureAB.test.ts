@@ -7,6 +7,7 @@ import { compareEvidencePage } from '../../src/reader/evidenceLayout';
 import { structureSpanPage, type SpanPage } from '../../src/reader/pagePipeline';
 import { validatePageIR } from '../../src/ir/documentIR';
 
+const reviews=JSON.parse(readFileSync(join(process.cwd(),'tests','fixtures','evidence','region-review-v1.json'),'utf8')) as {examples:{fixture:string;atomIndices:number[];expected:string}[]};
 const dir = join(process.cwd(), 'tests', 'fixtures', 'layout');
 const files = readdirSync(dir).filter(f => f.endsWith('.spans.json')).sort();
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -41,6 +42,14 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		console.log('EVIDENCE_RAW_REGIONS '+JSON.stringify({fixture:file,regions:regions.length,multiLine:regions.filter(r=>r.lineIndices.length>1).length,lines:lines.lines.length}));
 		const regionSubjects=b.report.regionSubjects;
 		assert.deepEqual(regionSubjects.map(s=>s.regionIndex),regions.map((_,i)=>i),file+': region subject partition');
+		for(const review of reviews.examples.filter(x=>x.fixture===file)){
+			const anchors=new Set(review.atomIndices);
+			const matches=regions.map((r,i)=>({i,hits:r.lineIndices.flatMap(j=>lines.lines[j]!.atomIndices).filter(j=>anchors.has(j)).length})).filter(r=>r.hits>0);
+			assert.equal(matches.reduce((n,r)=>n+r.hits,0),anchors.size,file+': reviewed anchors covered');
+			const bad=matches.filter(r=>regionSubjects[r.i]?.role==='body-candidate');
+			console.log('EVIDENCE_TABLE_REVIEW '+JSON.stringify({fixture:file,anchors:anchors.size,matches:matches.map(r=>({...r,role:regionSubjects[r.i]?.role})),bad:bad.length}));
+			assert.equal(bad.length,0,file+': reviewed table labels must not become prose');
+		}
 		const roles:Record<string,number>={};
 		for(const s of regionSubjects)roles[s.role]=(roles[s.role]??0)+1;
 		console.log('EVIDENCE_REGION_SUBJECTS '+JSON.stringify({fixture:file,roles}));

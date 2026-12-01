@@ -1,7 +1,8 @@
 import type { GeometryAtom } from './evidenceGeometry';
 import type { RawLine } from './evidenceLines';
 import type { RawRegion } from './evidenceRegions';
-export type RegionRole = 'section-heading'|'author-metadata'|'caption-label'|'body-candidate'|'unknown';
+import { detectTableCues } from './evidenceTableCues';
+export type RegionRole = 'section-heading'|'author-metadata'|'caption-label'|'body-candidate'|'table-candidate'|'unknown';
 export interface RegionSubject {
  readonly regionIndex:number;
  readonly role:RegionRole;
@@ -14,6 +15,7 @@ const credentials=/(?:,\s*|\s+)(?:MD|M\.D\.|PhD|Ph\.D\.|MBBS|FRCR|MPH|MSc|DO)\s*
  * lines/regions, never legacy role or block boundaries. English-first.
  * Absence of a cue is not evidence of body text. */
 export function classifyRawRegions(regions:readonly RawRegion[],lines:readonly RawLine[],atoms:readonly GeometryAtom[],texts:readonly string[]):RegionSubject[]{
+ const tableRegions=new Set(detectTableCues(regions,lines,texts).map(c=>c.regionIndex));
  const byId=new Map(atoms.map(a=>[a.index,a]));
  return regions.map((region,regionIndex)=>{
   const ids=region.lineIndices.flatMap(i=>lines[i]?.atomIndices??[]);
@@ -26,6 +28,7 @@ export function classifyRawRegions(regions:readonly RawRegion[],lines:readonly R
   if(region.lineIndices.length<=2&&text.length<=90&&section.test(text))return emit('section-heading','exact-section-label');
   if(caption.test(text))return emit('caption-label','numbered-caption-prefix');
   if(region.lineIndices.length<=2&&text.length<=120&&credentials.test(text)&&/^[\p{L} .,'’\-]+$/u.test(text))return emit('author-metadata','name-like-credential-suffix');
+  if(tableRegions.has(regionIndex))return emit('table-candidate','repeated-numeric-row-neighbors');
   const words=text.split(/\s+/).filter(w=>/\p{L}/u.test(w)).length;
   if(region.lineIndices.length>=3&&text.length>=180&&words>=25&&/[.!?](?:\s|$)/.test(text)&&!lineText.some(s=>section.test(s)||caption.test(s))&&members.every(a=>!a!.signals.includes('large-font')&&!a!.signals.includes('bold')))return emit('body-candidate','multiline-prose-shape');
   return emit('unknown','insufficient-semantic-evidence');
