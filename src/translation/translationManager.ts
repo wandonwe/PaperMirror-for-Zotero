@@ -316,6 +316,9 @@ const FINAL_RECOVERY_MAX = 4;
  *  TOTAL-time watchdog killed pages whose every request succeeded). Must be ≥
  *  the max single-request timeout (readerSession scales it up to 120 s). */
 const PAGE_IDLE_MS = 150000;
+/** 5.3: after this long without a completed request the page is marked
+ *  `stalled` (the capsule says the service is slow, still waiting). */
+export const STALL_NOTICE_MS = 30000;
 /** Per-request transient-error retries (network/timeout/rate-limit), replacing
  *  the old whole-page scheduler retry. Small and local so one blip doesn't fail
  *  a chunk, without ever re-running extraction. */
@@ -361,6 +364,12 @@ export interface PageTranslationState {
 	 * ('repeated-failure'). 强制重译 clears the memory and tries again.
 	 */
 	keepOrigin?: Map<string, string>;
+	/**
+	 * 5.3: no request has completed for STALL_NOTICE_MS while this page is
+	 * translating. The capsule says the service is slow (still waiting) long
+	 * before the idle watchdog gives up at PAGE_IDLE_MS.
+	 */
+	stalled?: boolean;
 	/**
 	 * 5.0: 跨页整句降级为分栏翻译的段落(显示但不进缓存,下次打开重试整句)。
 	 * 挂在页状态上而不是单次运行上: 压缩重译、单段重译、续跑都要看到它。
@@ -2604,11 +2613,20 @@ export class TranslationManager {
 		let idleFired = false;
 		const heartbeat = (): void => {
 			lastBeat = Date.now();
+			if (state.stalled) {
+				state.stalled = false;
+				this.notify(state);
+			}
 		};
 		const idleTimer = setInterval(() => {
-			if (Date.now() - lastBeat > PAGE_IDLE_MS) {
+			const idle = Date.now() - lastBeat;
+			if (idle > PAGE_IDLE_MS) {
 				idleFired = true;
 				local.abort();
+			}
+			else if (idle > STALL_NOTICE_MS && !state.stalled && state.status === 'translating') {
+				state.stalled = true;
+				this.notify(state);
 			}
 		}, 5000);
 		try {
@@ -2627,6 +2645,7 @@ export class TranslationManager {
 		finally {
 			clearInterval(idleTimer);
 			signal.removeEventListener('abort', onParentAbort);
+			state.stalled = false;
 		}
 	}
 

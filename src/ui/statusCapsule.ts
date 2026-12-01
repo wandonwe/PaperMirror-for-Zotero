@@ -45,6 +45,10 @@ export interface OverlayProgress {
 	retryable?: boolean;
 	/** 5.0: a page-level remark shown under the result (e.g. a rotated table kept original). */
 	note?: string;
+	/** 5.3: translating, but no request has completed for a while (STALL_NOTICE_MS). */
+	stalled?: boolean;
+	/** 5.3: the translation service's display name, for the stalled line. */
+	provider?: string;
 }
 
 /** 5.0: the remark for a page whose rotated table is kept in the source language. */
@@ -122,6 +126,12 @@ export interface CapsuleState {
 	sub?: string;
 	action?: CapsuleAction;
 	autoHideMs?: number;
+	/**
+	 * 5.3: what a screen reader announces for this state (undefined = nothing).
+	 * Set by setProgress via capsuleSpeech; the capsule speaks only when it
+	 * changes, so per-chunk count updates never flood the reader.
+	 */
+	speech?: string;
 }
 
 export interface CapsuleCallbacks {
@@ -143,6 +153,19 @@ export interface CapsuleCallbacks {
 export const CAPSULE_CLASS = 'pm-status-capsule';
 
 export const CAPSULE_CSS = `
+/* 5.3: screen-reader-only live regions (never drawn). */
+.${CAPSULE_CLASS} .pm-sr-only {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	margin: -1px !important;
+	padding: 0 !important;
+	border: 0 !important;
+	overflow: hidden !important;
+	clip: rect(0 0 0 0) !important;
+	clip-path: inset(50%) !important;
+	white-space: nowrap !important;
+}
 .${CAPSULE_CLASS} {
 	/* Ring colour is SEMANTIC — it means a state, never a provider or a random
 	   per-page hue. Centralised as variables so every arc rule reads from here. */
@@ -321,7 +344,11 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 				main: m.segTotal > 0
 					? getString('papermirror-capsule-translating', { pos: pagePos })
 					: getString('papermirror-capsule-reading', { pos: pagePos }),
-				sub: m.segTotal > 0 ? counts : getString('papermirror-capsule-reading-text'),
+				sub: m.stalled
+					? `${m.segTotal > 0 ? `${counts} · ` : ''}${getString('papermirror-capsule-slow', { provider: m.provider ?? '' })}`
+					: m.segTotal > 0
+					? counts
+					: getString('papermirror-capsule-reading-text'),
 				// ■ (stop), not a pause glyph — the backend cancels and restarts,
 				// there is no pause/resume.
 				action: { kind: 'cancel', label: '■', title: getString('papermirror-capsule-stop') }
@@ -379,6 +406,22 @@ export function capsuleStateFor(m: OverlayProgress): CapsuleState {
 	}
 }
 
+/**
+ * 5.3: the announcement for a progress state. Stage and page changes, the
+ * slow-service notice and outcomes are spoken; running counts are not (they
+ * change every chunk), and neither is the resting ring.
+ */
+export function capsuleSpeech(m: OverlayProgress, state: CapsuleState): string | undefined {
+	if (m.phase === 'idle') return undefined;
+	if (m.task === 'export') {
+		return state.phase === 'translating' ? getString('papermirror-capsule-pdf-running') : state.main;
+	}
+	if (m.phase === 'translating' || m.phase === 'laying-out') {
+		return m.stalled ? `${state.main}. ${getString('papermirror-capsule-slow', { provider: m.provider ?? '' })}` : state.main;
+	}
+	return state.sub ? `${state.main}. ${state.sub}` : state.main;
+}
+
 /** Export task states (whole-PDF export runs through the same capsule). */
 function exportStateFor(m: OverlayProgress): CapsuleState {
 	const pct = m.segTotal > 0 ? Math.max(0, Math.min(1, m.segPlaced / m.segTotal)) : null;
@@ -420,6 +463,8 @@ export class StatusCapsule {
 	 * 现在持有自己的元素引用,查找不再越出宿主。
 	 */
 	private el: HTMLElement | null = null;
+	/** 5.3: the last announcement, so an unchanged state is not spoken again. */
+	private lastSpeech: string | undefined;
 
 	constructor(
 		private getHost: () => { doc: Document; container: HTMLElement } | null,
@@ -432,7 +477,8 @@ export class StatusCapsule {
 			this.hide();
 			return;
 		}
-		this.render(capsuleStateFor(model));
+		const state = capsuleStateFor(model);
+		this.render({ ...state, speech: capsuleSpeech(model, state) });
 	}
 
 	/** Re-paint the last state (after a host redraw that may have dropped it). */
@@ -444,6 +490,7 @@ export class StatusCapsule {
 
 	hide(): void {
 		this.last = null;
+		this.lastSpeech = undefined; // the same failure later is announced again
 		try {
 			this.el?.setAttribute('data-pm-hidden', 'true'); // P2-9: 只动自己的胶囊
 		}
@@ -526,6 +573,8 @@ export class StatusCapsule {
 					action.style.display = '';
 					action.textContent = state.action.label;
 					action.title = state.action.title ?? state.action.label;
+					// 5.3: "■" / "×" are glyphs; screen readers get the words.
+					action.setAttribute('aria-label', state.action.title ?? state.action.label);
 					action.onclick = (e) => {
 						e.preventDefault();
 						e.stopPropagation();
@@ -537,6 +586,7 @@ export class StatusCapsule {
 					action.onclick = null;
 				}
 			}
+			this.announce(el, state);
 			// Lifecycle (auto-hide of done/cancelled) is owned by the caller's
 			// task queue, not the capsule — so a finished task can't hide another
 			// task that is still running.
@@ -546,9 +596,37 @@ export class StatusCapsule {
 		}
 	}
 
+	/**
+	 * 5.3: speak through visually hidden live regions — polite for progress and
+	 * results, assertive for failures — and only when the announcement changes.
+	 */
+	private announce(el: HTMLElement, state: CapsuleState): void {
+		const speech = state.speech;
+		if (!speech || speech === this.lastSpeech) return;
+		this.lastSpeech = speech;
+		const urgent = state.phase === 'failed';
+		const target = el.querySelector(urgent ? '.pm-sr-alert' : '.pm-sr-status');
+		const other = el.querySelector(urgent ? '.pm-sr-status' : '.pm-sr-alert');
+		if (other) other.textContent = '';
+		if (target) target.textContent = speech;
+	}
+
 	private build(doc: Document): HTMLElement {
 		const el = doc.createElement('div');
 		el.className = CAPSULE_CLASS;
+		// 5.3: screen-reader announcements; not drawn.
+		const status = doc.createElement('span');
+		status.className = 'pm-sr-only pm-sr-status';
+		status.setAttribute('role', 'status');
+		status.setAttribute('aria-live', 'polite');
+		status.setAttribute('aria-atomic', 'true');
+		const alert = doc.createElement('span');
+		alert.className = 'pm-sr-only pm-sr-alert';
+		alert.setAttribute('role', 'alert');
+		alert.setAttribute('aria-live', 'assertive');
+		alert.setAttribute('aria-atomic', 'true');
+		el.appendChild(status);
+		el.appendChild(alert);
 
 		// --- ring layer: two real DOM hit zones stacked, no geometry guessing ---
 		const shell = doc.createElement('div');
@@ -556,6 +634,7 @@ export class StatusCapsule {
 		const svg = doc.createElementNS(SVG_NS, 'svg');
 		svg.setAttribute('class', 'pm-ring-progress');
 		svg.setAttribute('viewBox', '0 0 34 34');
+		svg.setAttribute('aria-hidden', 'true'); // decorative; the live regions speak
 		const track = doc.createElementNS(SVG_NS, 'circle');
 		track.setAttribute('class', 'pm-track');
 		track.setAttribute('cx', '17');
@@ -574,10 +653,13 @@ export class StatusCapsule {
 		refresh.className = 'pm-ring-refresh';
 		refresh.type = 'button';
 		refresh.title = getString('papermirror-capsule-retranslate-page');
+		// 5.3: its visible text is "42%" / "✓"; name it by what it does.
+		refresh.setAttribute('aria-label', getString('papermirror-capsule-retranslate-page'));
 		// The % text is an independent span so button text-layout quirks across
 		// platforms can never nudge it off the ring's geometric centre.
 		const label = doc.createElement('span');
 		label.className = 'pm-ring-label';
+		label.setAttribute('aria-hidden', 'true');
 		refresh.appendChild(label);
 		refresh.addEventListener('click', (e) => {
 			e.preventDefault();

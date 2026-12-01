@@ -886,6 +886,36 @@
 	inset: 0;
 }
 
+/* 5.3: marks beside paragraphs kept in the original. The layer never takes
+   the pointer; each mark is a 7px hover strip just left of its paragraph with
+   a 2px line in it — solid: did not fit, dashed: not translated. Shape, not
+   colour, carries the difference. */
+.pm-repage-marks {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+.pm-kept-mark {
+	position: absolute;
+	width: 7px;
+	pointer-events: auto;
+	cursor: help;
+}
+.pm-kept-mark::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 3px;
+	border-left: 2px solid rgba(110, 116, 125, .9);
+}
+.pm-kept-mark[data-pm-kept="failed"]::before {
+	border-left-style: dashed;
+}
+.pm-repage[data-pm-compare="true"] .pm-repage-marks {
+	opacity: 0;
+}
+
 .pm-repage-block {
 	position: absolute;
 	box-sizing: border-box;
