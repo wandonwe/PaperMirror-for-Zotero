@@ -100,7 +100,9 @@ test('destroy releases observers, timers, manager and views even when the docume
 		clearInterval(pollTimer); // in case the test fails, do not keep the process alive
 		assert.equal(polls(), before, 'the poll interval is stopped');
 		assert.deepEqual(log.filter(l => l.endsWith('fired')), [], 'pending timers cleared');
-		for (const step of ['manager', 'archive', 'ledger', 'bitmaps', 'overlay', 'pane', 'split', ...DOM_DISPOSERS]) assert.ok(log.includes(step), `${step} attempted`);
+		for (const step of ['manager', 'archive', 'ledger', 'bitmaps', 'overlay', 'pane', 'split', ...DOM_DISPOSERS]) {
+			assert.ok(log.includes(step), `${step} attempted`);
+		}
 		for (const name of DOM_DISPOSERS) assert.equal(instance[name], null, `${name} dropped`);
 		assert.equal(instance.manager, null);
 		assert.equal(instance.pane, null);
@@ -115,10 +117,7 @@ test('destroy releases observers, timers, manager and views even when the docume
 test('a closed tab leaves the session map even when its teardown throws, and shutdown destroys the rest', () => {
 	withZotero(() => {
 		let observer: { notify: (action: string, type: string, ids: string[]) => void } | null = null;
-		(globalThis as any).Zotero.Notifier = {
-			registerObserver: (o: typeof observer) => ((observer = o), 'obs-1'),
-			unregisterObserver: () => {}
-		};
+		(globalThis as any).Zotero.Notifier = { registerObserver: (o: typeof observer) => ((observer = o), 'obs-1'), unregisterObserver: () => {} };
 		(globalThis as any).Zotero.Reader = { registerEventListener: () => {}, _readers: [] };
 		const controller = new ReaderToolbarController('pm@test');
 		controller.init();
@@ -197,7 +196,9 @@ test('the pane drops its main-window listeners even when the reader document is 
 		assert.equal(added.size, 3, 'menu click + explanation pointerdown/keydown on the main document');
 		assert.doesNotThrow(() => pane.destroy());
 		assert.equal(added.size, 0, 'nothing left on the main window document');
-		for (const s of ['menu removed', 'pump', 'scroll intent', 'scroll', 'resize observer', 'bar observer', 'host cleared']) assert.ok(steps.includes(s), `${s} done`);
+		for (const s of ['menu removed', 'pump', 'scroll intent', 'scroll', 'resize observer', 'bar observer', 'host cleared']) {
+			assert.ok(steps.includes(s), `${s} done`);
+		}
 		assert.equal(pane.pages.size, 0);
 	});
 });
