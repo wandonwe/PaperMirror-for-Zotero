@@ -15,3 +15,6 @@ Raw-span roles are proposed before using legacy classifications, then linked by 
 
 ## Phase 4
 Conservative page-level arbitration produces accepted/deferred/protected/unchanged shadow decisions. Any IR violation blocks changes; ambiguous or contested ink ownership abstains. Protected source semantics cannot be overridden. Only heading/paragraph transitions with raw consensus are eligible. This is not a global optimization solver or a new rendered parser; accepted decisions are diagnostic and require labeled evaluation before application.
+
+## Phase 5
+Page-local scene graph links explicit table IDs, preceding headings within columns, and tentative figure-caption candidates to image obstacles. Ambiguous spatial ties abstain. Image obstacles are not complete figure detections. The graph is diagnostic only; it does not infer cross-page links or alter reading order. Existing corpus input omits image obstacles, so caption-link evaluation requires richer inputs or browser fixtures.

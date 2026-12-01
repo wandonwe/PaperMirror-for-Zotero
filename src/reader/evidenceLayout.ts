@@ -4,6 +4,7 @@ import { structureSpanPage } from './pagePipeline';
 import { collectGeometry, auditGeometry, type GeometryAudit } from './evidenceGeometry';
 import { proposeRawRoles, rawConsensus, type RawProposal, type RawConsensus } from './evidenceProposals';
 import { resolvePageSubjects, type Resolution } from './evidenceResolver';
+import { buildPageScene, type PageScene } from './evidenceScene';
 import { validatePageIR } from '../ir/documentIR';
 
 export type SubjectKind = BlockType | 'reference' | 'formula-run' | 'furniture' | 'figure' | 'table-cell' | 'legend';
@@ -20,6 +21,7 @@ export interface Subject {
 }
 export interface EvidenceReport {
   readonly geometry: GeometryAudit;
+  readonly scene: PageScene;
   readonly resolutions: readonly Resolution[];
   readonly rawProposals: readonly RawProposal[];
   readonly rawConsensus: readonly RawConsensus[];
@@ -96,6 +98,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
   return { baseline, report: {
     subjects,
     resolutions,
+    scene: buildPageScene(baseline.blocks, context.obstacles ?? [], resolutions),
     geometry,
     rawProposals,
     rawConsensus: consensus,
