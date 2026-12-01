@@ -30,13 +30,8 @@ export const YEAR = /(?<![\d.])(?:19|20)\d{2}(?!\d)/;
 
 /** One line or paragraph that starts like a numbered reference entry. */
 export function startsReferenceEntry(text: string): boolean {
-<<<<<<< Updated upstream
 	if (SUPERSCRIPT_ENTRY.test(text) || SUPERSCRIPT_ORG_ENTRY.test(text)) return true;
 	return ENTRY_START.test(text.trim().slice(0, 80));
-=======
-	if (SUPERSCRIPT_ENTRY.test(text)) return true;
-	return ENTRY_START.test(' ' + text.trim().slice(0, 80)) && /^\s*(?:\[\d{1,3}\]|\d{1,3}\.)/.test(text);
->>>>>>> Stashed changes
 }
 
 /**
@@ -67,16 +62,11 @@ export function isReferenceTailLine(text: string): boolean {
 	return /^\s*\d{1,4}[.,;:)]?\s*(?:doi\b|https?:|www\.|PMID\b)/i.test(text);
 }
 
-<<<<<<< Updated upstream
 /** 真机 4.99.16 (3084 p8): an organization as author — "³International Commission on Radiation Units…,". */
 const SUPERSCRIPT_ORG_ENTRY = /^\s*[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,3}\s*\p{Lu}[\p{L}'’\-]+(?:\s(?:(?:of|on|for|and|the|in)\s)*\p{Lu}[\p{L}'’\-]+){1,8}\s?,/u;
 const SUPERSCRIPT_ENTRY_GLOBAL = /(?:^|\s)[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,3}\s*(?:[A-Z]\.\s?){1,3}[A-Z][\p{L}'’\-]+/gu;
 // Raw page text has no line starts to anchor on: here the label keeps its period.
 const ENTRY_START_GLOBAL = new RegExp(String.raw`(?:^|\s)(?:\[\d{1,3}\]|\d{1,3}\.)\s+${SURNAME_PARTICLES}${SURNAME_INITIALS}`, 'gu');
-=======
-const SUPERSCRIPT_ENTRY_GLOBAL = /(?:^|\s)[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,3}\s*(?:[A-Z]\.\s?){1,3}[A-Z][\p{L}'’\-]+/gu;
-const ENTRY_START_GLOBAL = /(?:^|\s)(?:\[\d{1,3}\]|\d{1,3}\.)\s+(?:[A-Z]\.\s?){0,3}[A-Z][\p{L}'’\-]+(?:\s+[A-Z][\p{L}'’\-]+)?,?\s+(?:[A-Z]{1,3}\b|[A-Z]\.)/gu;
->>>>>>> Stashed changes
 
 /**
  * The same judgement on raw page text, before lines exist (word order within
@@ -102,7 +92,6 @@ export function looksLikeBibliographicFragment(text: string): boolean {
 	const lowerWords = (t.match(/\b[a-z]{4,}\b/g) ?? []).length;
 	return lowerWords <= 12;
 }
-<<<<<<< Updated upstream
 
 /**
  * 5.0 全篇样式用:不带编号的 Vancouver 条目开头 —— "Feigin VL, Brainin M, …"、
@@ -138,5 +127,3 @@ export function looksLikeIndexPage(lines: string[]): boolean {
 export function isIndexLocatorLine(text: string): boolean {
 	return INDEX_WRAP.test(text);
 }
-=======
->>>>>>> Stashed changes
