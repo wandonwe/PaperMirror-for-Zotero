@@ -53,6 +53,9 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		const roles:Record<string,number>={};
 		for(const s of regionSubjects)roles[s.role]=(roles[s.role]??0)+1;
 		console.log('EVIDENCE_REGION_SUBJECTS '+JSON.stringify({fixture:file,roles}));
+		const reading=b.report.rawReadingOrder;
+		assert.deepEqual([...reading.order].sort((a,b)=>a-b),regions.map((_,i)=>i),file+': reading order permutation');
+		console.log('EVIDENCE_READING_ORDER '+JSON.stringify({fixture:file,status:reading.status,reasons:reading.reasons,regions:reading.order.length}));
 		const figures=b.report.figureAssociations;
 		assert.equal(new Set(figures.map(f=>f.regionIndex)).size,figures.length,file+': unique figure caption associations');
 		assert.ok(figures.every(f=>f.status==='no-obstacle-evidence'),file+': fixture has no obstacle context');
