@@ -19,6 +19,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { compareEvidencePage } from '../../src/reader/evidenceLayout';
 import { structureSpanPage, type SpanPage } from '../../src/reader/pagePipeline';
 import { textContentItemRect } from '../../src/reader/zoteroReaderAdapter';
 import { isBoldFontName } from '../../src/reader/paragraphHeuristics';
@@ -126,7 +127,17 @@ function printDoc(spans: DocSpans): PagePrint[] {
 		const segs = spans.edges?.[pageIndex];
 		const grids: { grid?: BorderGrid | null; grids?: BorderGrid[] } = segs?.length
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) } : {};
-		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids });
+		const input = NO_ORIGIN ? { ...page, origin: undefined } : page;
+		const context = { ...contextFor(pageIndex, style, started), ...grids };
+		const t0 = performance.now();
+		const experiment = process.argv.includes('--evidence') ? compareEvidencePage(input, context) : undefined;
+		const result = experiment ? experiment.baseline : structureSpanPage(input, context);
+		if (experiment) {
+			const { subjects, violations, ...counts } = experiment.report;
+			console.log(JSON.stringify({ kind: 'evidence-shadow', doc: spans.doc, page: pageIndex + 1,
+				...counts, elapsedMs: performance.now() - t0, violations: violations.map(v => v.invariant),
+				disagreements: subjects.filter(s => s.ambiguous).map(s => ({id: s.blockId, candidates: s.candidates})) }));
+		}
 		started ||= result.referencesStarted;
 		prints.push({
 			page: pageIndex + 1,

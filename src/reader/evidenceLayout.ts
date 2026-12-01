@@ -1,0 +1,88 @@
+import type { SourceBlock, BlockType } from '../types/models';
+import type { SpanPage, PageContext, PageStructure } from './pagePipeline';
+import { structureSpanPage } from './pagePipeline';
+import { validatePageIR } from '../ir/documentIR';
+
+export type SubjectKind = BlockType | 'reference' | 'formula-run' | 'furniture' | 'figure' | 'table-cell' | 'legend';
+type Rect = readonly [number, number, number, number];
+export interface Candidate {
+  readonly kind: SubjectKind;
+  readonly score: number; // heuristic evidence weight, NOT probability
+  readonly reasons: readonly string[];
+}
+export interface Subject {
+  readonly blockId: string;
+  readonly candidates: readonly Candidate[];
+  readonly selected: SubjectKind;
+  readonly ambiguous: boolean;
+}
+export interface EvidenceReport {
+  readonly subjects: readonly Subject[];
+  readonly sourceSpans: number;
+  readonly sourceCharacters: number;
+  readonly baselineCharacters: number;
+  readonly changedCandidates: number;
+  readonly ambiguousSubjects: number;
+  readonly violations: ReturnType<typeof validatePageIR>;
+}
+function baselineKind(b: SourceBlock): SubjectKind {
+  if (b.isReference) return 'reference';
+  if (b.tableRow !== undefined && b.tableCol !== undefined) return 'table-cell';
+  if (b.sourceRegion?.kind === 'page-furniture') return 'furniture';
+  if (b.sourceRegion?.kind === 'legend-item') return 'legend';
+  return b.type;
+}
+function candidates(b: SourceBlock, bodySize: number): Candidate[] {
+  const votes = new Map<SubjectKind, { score: number; reasons: string[] }>();
+  const vote = (kind: SubjectKind, score: number, reason: string) => {
+    const v = votes.get(kind) ?? { score: 0, reasons: [] };
+    v.score += score; v.reasons.push(reason); votes.set(kind, v);
+  };
+  const base = baselineKind(b);
+  vote(base, 3, 'legacy-classification');
+  if (b.isReference) vote('reference', 8, 'reference-state');
+  if (b.tableRow !== undefined && b.tableCol !== undefined)
+    vote('table-cell', b.tableConfidence === 'strong' ? 8 : 5, 'table-model');
+  const region = b.sourceRegion?.kind;
+  if (region === 'caption') vote('caption', 5, 'caption-owner');
+  if (region === 'page-furniture') vote('furniture', 7, 'furniture-owner');
+  if (region === 'legend-item') vote('legend', 7, 'legend-owner');
+  if (region === 'body-column') vote('paragraph', 2, 'body-column');
+  if (region === 'list-entry') vote('list', 4, 'list-owner');
+  if (/^(?:fig(?:ure)?\.?|table)\s+\d+\s*[.:]/i.test(b.sourceText.trim()))
+    vote('caption', 3, 'numbered-caption-prefix');
+  if (bodySize > 0 && b.fontSize && b.fontSize >= bodySize * 1.3 && b.sourceText.length < 180)
+    vote('heading', 2, 'relative-font-size');
+  if (bodySize > 0 && b.fontSize && Math.abs(b.fontSize / bodySize - 1) <= .12)
+    vote('paragraph', 1, 'body-font-size');
+  // Inline formula runs are subordinate evidence, not a page-block classification.
+  return [...votes].map(([kind,v]) => ({kind, ...v}))
+    .sort((a,b) => b.score - a.score || Number(b.kind === base) - Number(a.kind === base)
+      || a.kind.localeCompare(b.kind));
+}
+export function inspectSubjects(blocks: readonly SourceBlock[], bodySize: number): Subject[] {
+  return blocks.map(b => {
+    const ranked = candidates(b, bodySize);
+    const first = ranked[0]!;
+    const second = ranked[1];
+    return { blockId: b.id, candidates: ranked, selected: first.kind,
+      ambiguous: first.score < 5 || (!!second && first.score - second.score < 3) };
+  });
+}
+export function compareEvidencePage(page: SpanPage, context: PageContext): {
+  baseline: PageStructure; report: EvidenceReport;
+} {
+  // Copy raw input before the legacy parser runs; preserve the caller's evidence.
+  const raw = page.items.map(s => ({...s, rect: [...s.rect] as typeof s.rect}));
+  const baseline = structureSpanPage({...page, items: raw}, context);
+  const subjects = inspectSubjects(baseline.blocks, context.bodyFontSize);
+  return { baseline, report: {
+    subjects,
+    sourceSpans: page.items.length,
+    sourceCharacters: page.items.reduce((n,s) => n + s.text.length,0),
+    baselineCharacters: baseline.blocks.reduce((n,b) => n + b.sourceText.length,0),
+    changedCandidates: subjects.filter((s,i) => s.selected !== baselineKind(baseline.blocks[i]!)).length,
+    ambiguousSubjects: subjects.filter(s => s.ambiguous).length,
+    violations: validatePageIR({pageIndex: context.pageIndex, blocks: baseline.blocks})
+  }};
+}

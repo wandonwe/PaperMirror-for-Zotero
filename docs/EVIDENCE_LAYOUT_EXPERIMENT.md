@@ -1,0 +1,11 @@
+# Evidence-driven layout experiment (phase 1)
+
+Base: 9a71ba75b9d33a002f6c0e04b81bfd253808f329. Shadow-only prototype, no changes to default parser, translation, rendering or cache.
+
+The existing DocumentIR validator is reused. PageLedger tracks lifecycle, not semantic ownership. semanticSpans handles glyph semantics and is not replaced.
+
+The prototype copies text-span input and scores candidates against existing block ownership. Scores are uncalibrated heuristic weights, not probabilities. It does not yet implement independent raw-span detection, full visual figures, global optimization, cross-page graph, OCR, or production arbitration. Character totals are diagnostic only: normalization and intentional exclusions prevent interpreting them as recall.
+
+Run npm test on the base and experiment. For corpus evaluation run the existing corpus tool with --evidence on the experiment, and compare the same PDFs with --compare against base output. Use --edges consistently. Review candidate disagreements against manually labeled pages; identical legacy outputs are a safety check, not evidence of higher accuracy. Corpus tool omits some actual reader visual evidence; true browser tests remain necessary. Do not commit private PDFs or text outputs.
+
+Acceptance before enabling decisions: zero unexpected content loss, no new IR violations, labeled per-class accuracy and reading-order improvements, and measured latency/memory on the same hardware. No release or main merge.
