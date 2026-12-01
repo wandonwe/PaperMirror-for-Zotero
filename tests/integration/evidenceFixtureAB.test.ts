@@ -36,6 +36,9 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		const indices = [...lines.lines.flatMap(l=>l.atomIndices),...lines.excluded].sort((x,y)=>x-y);
 		assert.deepEqual(indices,page.items.map((_,i)=>i),file+': raw atom partition');
 		console.log('EVIDENCE_RAW_LINES '+JSON.stringify({fixture:file,lines:lines.lines.length,excluded:lines.excluded.length,atoms:indices.length}));
+		const regions = b.report.rawRegions;
+		assert.deepEqual(regions.flatMap(r=>r.lineIndices).sort((a,b)=>a-b),lines.lines.map((_,i)=>i),file+': raw line partition');
+		console.log('EVIDENCE_RAW_REGIONS '+JSON.stringify({fixture:file,regions:regions.length,multiLine:regions.filter(r=>r.lineIndices.length>1).length,lines:lines.lines.length}));
 		const byId = new Map(b.report.subjects.map(s => [s.blockId, s]));
 		const raw = new Map(b.report.rawConsensus.map(s => [s.blockId, s]));
 		const refinement = new Map(b.report.refinements.map(r => [r.blockId, r]));

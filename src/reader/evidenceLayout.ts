@@ -9,12 +9,14 @@ import type { Subject, SubjectKind, Candidate } from './evidenceTypes';
 import { refineDeferred, type Refinement } from './evidenceRefinement';
 import { applyEvidenceOutput, type ExperimentalOutput } from './evidenceOutput';
 import { detectRawLines, type RawLineResult } from './evidenceLines';
+import { detectRawRegions, type RawRegion } from './evidenceRegions';
 import { validatePageIR } from '../ir/documentIR';
 
 export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
 export interface EvidenceReport {
   readonly geometry: GeometryAudit;
   readonly rawLines: RawLineResult;
+  readonly rawRegions: readonly RawRegion[];
   readonly scene: PageScene;
   readonly refinements: readonly Refinement[];
   readonly resolutions: readonly Resolution[];
@@ -83,6 +85,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
   // Copy raw input before the legacy parser runs; preserve the caller's evidence.
   const atoms = collectGeometry(page, context.bodyFontSize, context.obstacles);
   const rawLines = detectRawLines(atoms, context.knownGutters?.map(x => x + (page.origin?.[0] ?? 0)));
+  const rawRegions = detectRawRegions(rawLines.lines, context.knownGutters?.map(x => x + (page.origin?.[0] ?? 0)));
   const raw = page.items.map(s => ({...s, rect: [...s.rect] as typeof s.rect}));
   const baseline = structureSpanPage({...page, items: raw}, context);
   const geometry = auditGeometry(atoms, baseline.blocks);
@@ -98,6 +101,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
     scene: buildPageScene(baseline.blocks, context.obstacles ?? [], resolutions),
     geometry,
     rawLines,
+    rawRegions,
     rawProposals,
     rawConsensus: consensus,
     sourceSpans: page.items.length,
