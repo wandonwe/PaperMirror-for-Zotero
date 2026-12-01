@@ -121,6 +121,17 @@ import { sliceEach, yieldToWindow } from '../ui/timeSlice';
 
 const MODULE = 'readerSession';
 
+/** 5.4: a clock that exists in every sandbox the session runs in. */
+const nowMs = (): number => (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+
+/** 5.4: add a session step to the page's pass timings (numbers only; see pmPassTimes). */
+function recordPass(element: HTMLElement, pass: string, since: number, n = 0, ms = nowMs() - since, at?: number): void {
+	try {
+		(element as HTMLElement & { pmRecordPass?: (pass: string, ms: number, n: number, at?: number) => void }).pmRecordPass?.(pass, ms, n, at);
+	}
+	catch { /* diagnostics only */ }
+}
+
 /**
  * 页底图缓存的像素预算 (2.5.3)。16M 像素 ≈ 64MB @4B/px —— 比原来「4 条 ×
  * 最坏 3.2M px」的 ~50MB 略高,但换来的是回看命中率:窄栏/中等缩放下一张
@@ -295,6 +306,8 @@ export class ReaderSession {
 	 * 缩放下 7–10 张,内存上界反而比原来更可控。淘汰即把 canvas 尺寸清零,
 	 * 不等 GC。
 	 */
+	/** 5.4 diagnostics: the last uncached base render (wall time and end), recorded with the next page shown. */
+	private lastBitmapRender: { ms: number; at: number } | null = null;
 	private baseBitmaps = new LruCache<PageRender>(
 		BASE_BITMAP_PIXEL_BUDGET,
 		(_key, render) => releaseCanvas(render.canvas),
@@ -1869,7 +1882,14 @@ export class ReaderSession {
 				if (!current()) {
 					return false; // 取消后绝不提交 DOM
 				}
+				const shownAt = nowMs();
 				slot.replaceChildren(applyFit(built.element));
+				recordPass(built.element, 'show', shownAt);
+				if (this.lastBitmapRender) {
+					// Wall time of the pdf.js render (async; not one task) — to line stalls up with it.
+					recordPass(built.element, 'bitmap', 0, 0, this.lastBitmapRender.ms, this.lastBitmapRender.at);
+					this.lastBitmapRender = null;
+				}
 				const element = built.element;
 				// Measure-before-commit: fitting blocks are revealed only on the
 				// FINAL (fonts-settled) pass; unfit blocks stay showing the
@@ -1893,7 +1913,9 @@ export class ReaderSession {
 					}
 					this.resolveStrictUnfit(pageIndex, element, unfit, token);
 				});
+				const wiredAt = nowMs();
 				this.wireBlockInteractions(built.element, slot, state, pageIndex);
+				recordPass(built.element, 'wire', wiredAt);
 				return partial ? 'partial' : 'translated';
 			}
 		}
@@ -1921,7 +1943,9 @@ export class ReaderSession {
 			// Supersample within a fixed pixel budget: sharp text without letting a
 			// tall page allocate an enormous canvas.
 			const oversample = Math.max(1, Math.min(1.8, Math.sqrt(3_200_000 / Math.max(1, width * width * 1.4))));
+			const renderAt = nowMs();
 			render = await adapter.renderPageBitmap(this.reader, pageIndex, width, oversample);
+			this.lastBitmapRender = { ms: nowMs() - renderAt, at: Date.now() };
 			if (!current()) {
 				return 'stale';
 			}
@@ -2109,7 +2133,10 @@ export class ReaderSession {
 			this.compressRounds.set(id, (this.compressRounds.get(id) ?? 0) + 1);
 		}
 		const entries = remaining.filter(u => compressIds.includes(u.id));
-		void manager.compressBlocks(pageIndex, entries).then((accepted) => {
+		const compressAt = nowMs();
+		const compressing = manager.compressBlocks(pageIndex, entries);
+		recordPass(element, 'compressStart', compressAt, entries.length);
+		void compressing.then((accepted) => {
 			if (!live()) {
 				// 注意: compressPending 的清理在下面的 finally,不在这里 ——
 				// 这条早退路径此前不清理,而 catch 分支清理,那个不对称正是
@@ -2195,6 +2222,7 @@ export class ReaderSession {
 		this.placementKeys.set(pageIndex, pageContentKey(state.blocks, state.translations));
 		this.placementProbe.delete(pageIndex);
 
+		const reportAt = nowMs();
 		this.auditFinalGeometry(pageIndex, element);
 		const s = strictPageStats(element);
 		if (!s) {
@@ -2202,7 +2230,10 @@ export class ReaderSession {
 		}
 		this.placementStats.set(pageIndex, s); // P3 (2.0.10): 供诊断导出
 		this.collectPlacementDiagnostics(pageIndex, element);
+		recordPass(element, 'report', reportAt);
+		const archiveAt = nowMs();
 		this.archivePage(state, true);
+		recordPass(element, 'archive', archiveAt);
 		logger.info(
 			MODULE,
 			`page ${pageIndex + 1} placement: ${s.committed}/${s.replaceable} shown, `
@@ -2317,7 +2348,9 @@ export class ReaderSession {
 			if (!done) return;
 			this.placementProbe.set(pageIndex, rows);
 			const state = this.manager?.getPageState(pageIndex);
+			const archiveAt = nowMs();
 			if (state) this.archivePage(state, true);
+			recordPass(element, 'archive2', archiveAt);
 		}
 		catch (e) {
 			logger.debug(MODULE, `placement pixel probe failed on page ${pageIndex + 1} (ignored)`, e);

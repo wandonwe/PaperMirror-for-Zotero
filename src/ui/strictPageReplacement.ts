@@ -2199,7 +2199,9 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		(): AbandonedBlock[] => [...items.filter(i => i.abandoned).map(i => ({ id: i.id, reason: fitFailureLabel(i.abandonReason) })), ...skipped];
 
 	// 5.4: time each placement pass (numbers only) — which one blocks the main thread.
-	const passTimes: { pass: string; ms: number; n: number }[] = [{ pass: 'build', ms: Math.round(now() - buildStartedAt), n: items.length }];
+	// `at` is the wall clock when the pass ended, so a stall can be lined up with it.
+	const PASS_CAP = 160;
+	const passTimes: { pass: string; ms: number; n: number; at: number }[] = [{ pass: 'build', ms: Math.round(now() - buildStartedAt), n: items.length, at: Date.now() }];
 	const timed = (name: string): void => {
 		const host = page as unknown as Record<string, unknown>;
 		const fn = host[name] as ((...a: unknown[]) => unknown) | undefined;
@@ -2210,8 +2212,9 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				return fn(...args);
 			}
 			finally {
-				if (passTimes.length < 64) {
+				if (passTimes.length < PASS_CAP) {
 					passTimes.push({
+						at: Date.now(),
 						pass: name.replace(/^pm/, ''),
 						ms: Math.round(now() - t0),
 						n: Array.isArray(args[0]) ? args[0].length : args[0] instanceof Map ? args[0].size : items.length
@@ -2221,8 +2224,12 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		};
 	};
 	for (const name of ['pmSettleStrict', 'pmExpandFit', 'pmShrinkFit', 'pmRevert', 'pmApplyCompressed', 'pmGeometryAudit', 'pmProbe']) timed(name);
-	(page as HTMLElement & { pmPassTimes?: () => { pass: string; ms: number; n: number }[] }).pmPassTimes = () => passTimes.map(t => ({ ...t }));
+	(page as HTMLElement & { pmPassTimes?: () => { pass: string; ms: number; n: number; at: number }[] }).pmPassTimes = () => passTimes.map(t => ({ ...t }));
 	(page as HTMLElement & { pmItemIds?: () => string[] }).pmItemIds = () => items.map(i => i.id);
+	// 5.4: the session records its own steps around this page in the same list.
+	(page as HTMLElement & { pmRecordPass?: (pass: string, ms: number, n: number, at?: number) => void }).pmRecordPass = (pass, ms, n, at) => {
+		if (passTimes.length < PASS_CAP) passTimes.push({ pass, ms: Math.round(ms), n, at: at ?? Date.now() });
+	};
 
 	logger.debug(MODULE, `page ${input.pageIndex + 1}: ${items.length} strict block(s), ${guard.regions.length} protected table(s)`);
 	return {
