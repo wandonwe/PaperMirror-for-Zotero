@@ -19,6 +19,7 @@ import { inspectSpanningConflicts, type SpanningConflict } from './evidenceSpann
 import { refineWithGutters } from './evidenceGutterRefinement';
 import { auditGutterSupport, type GutterSupportAudit } from './evidenceGutterSupportAudit';
 import { localizeGutters, type LocalGutter } from './evidenceLocalGutters';
+import { detectReferenceStarts, type ReferenceStart } from './evidenceReferenceStarts';
 import { validatePageIR } from '../ir/documentIR';
 
 export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
@@ -32,6 +33,7 @@ export interface EvidenceReport {
   readonly rawReadingOrder: RawReadingOrder;
   readonly inferredGutters: readonly GutterProposal[];
   readonly localGutters: readonly LocalGutter[];
+  readonly referenceStarts: readonly ReferenceStart[];
   readonly gutterSupportAudit: readonly GutterSupportAudit[];
   readonly gutterRefinement?: ReturnType<typeof refineWithGutters>;
   readonly spanningConflicts: readonly SpanningConflict[];
@@ -125,6 +127,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
     rawRegions,
     regionSubjects,
     inferredGutters,
+    referenceStarts: detectReferenceStarts(rawLines.lines,page.items.map(s=>s.text)),
     localGutters: localizeGutters(inferredGutters,rawRegions,rawLines.lines,regionSubjects,page.pageWidth),
     gutterSupportAudit: auditGutterSupport(inferredGutters,rawLines.lines,page.items.map(s=>s.text)),
     ...(inferredGutters.length ? {gutterRefinement: refineWithGutters(atoms,rawLines,page.items.map(s=>s.text),inferredGutters.map(g=>g.x))} : {}),

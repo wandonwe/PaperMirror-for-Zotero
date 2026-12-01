@@ -59,6 +59,16 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		const inferred=b.report.inferredReadingOrder;
 		assert.deepEqual([...inferred.order].sort((a,b)=>a-b),regions.map((_,i)=>i),file+': inferred reading order permutation');
 		console.log('EVIDENCE_INFERRED_GUTTERS '+JSON.stringify({fixture:file,gutters:b.report.inferredGutters,status:inferred.status,reasons:inferred.reasons}));
+		const starts=b.report.referenceStarts;
+		assert.equal(new Set(starts.map(r=>r.lineIndex)).size,starts.length,file+': unique reference starts');
+		for(const r of starts)assert.ok(r.supportingLineIndices.length&&r.supportingLineIndices.every(i=>i!==r.lineIndex&&i>=0&&i<lines.lines.length),file+': reference start provenance');
+		console.log('EVIDENCE_REFERENCE_STARTS '+JSON.stringify({fixture:file,starts:starts.map(r=>({number:r.number,lineIndex:r.lineIndex,atomIndices:lines.lines[r.lineIndex]!.atomIndices}))}));
+		if(file==='jacc2020-p15.spans.json'){
+			const ids=new Set(starts.flatMap(r=>lines.lines[r.lineIndex]!.atomIndices));
+			const anchors=[238,249,258];
+			console.log('EVIDENCE_REFERENCE_REVIEW '+JSON.stringify({fixture:file,anchors:anchors.length,found:anchors.filter(i=>ids.has(i)).length}));
+			assert.ok(anchors.filter(i=>ids.has(i)).length>=2,file+': at least two reviewed reference starts');
+		}
 		const local=b.report.localGutters;
 		for(const g of local){
 			assert.ok(g.high-g.low>=12&&g.supportPairs.length>0,file+': local support');
