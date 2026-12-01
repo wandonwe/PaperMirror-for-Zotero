@@ -17,6 +17,10 @@
  * 加 --edges 时按算子列表取线段、算网格(5.0 第 5 步:推荐表、带框表格),缓存在
  * <out>/edges/。所以它比较的是**同一输入下两版代码的差异**,不是逐像素复刻真机。
  *
+ * 5. TRACE P1.7: --bench [--passes 5] [--seed 1] 只测速度:先冷跑一遍(每页第一次),
+ *    再预热一遍,然后按固定种子打乱全部页面的顺序跑若干遍,取每页各遍的中位数,按页面 run 数
+ *    分桶给出 p50/p90/p99/最大值,写到 <out>/bench.json。结构输出不比对。
+ *
  * 论文 PDF 有版权:语料目录和输出都放在仓库外,不提交。
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,7 +28,7 @@ import { join } from 'node:path';
 import { buildSampledDocumentStyle, documentStyleSample } from '../../src/reader/documentStyle';
 import { auditConservation, auditSpanIds } from '../../src/reader/conservationAudit';
 import { validatePageIR } from '../../src/ir/documentIR';
-import { readEdges, readSpans, structureDocument, type DocSpans } from './docPipeline';
+import { pageJobs, readEdges, readSpans, structureDocument, type DocSpans } from './docPipeline';
 
 const EDGES = process.argv.includes('--edges');
 interface BlockPrint { id: string; mode: string; ref: boolean; text: string }
@@ -137,8 +141,67 @@ function diffBlocks(a: BlockPrint[], b: BlockPrint[]): string[] {
 	return out;
 }
 
+/** TRACE P1.7: page timings, cold and warm, in a seeded random order. */
+async function bench(pdfDir: string, outDir: string, only: string | undefined): Promise<void> {
+	const passes = Number(arg('passes') ?? 5), seed = Number(arg('seed') ?? 1);
+	mkdirSync(join(outDir, 'spans'), { recursive: true });
+	mkdirSync(join(outDir, 'edges'), { recursive: true });
+	const pdfs = readdirSync(pdfDir).filter(f => /\.pdf$/i.test(f) && (!only || f.replace(/\.pdf$/i, '') === only)).sort();
+	const jobs: ReturnType<typeof pageJobs> = [];
+	for (const file of pdfs) {
+		const spans = await readSpans(join(pdfDir, file), join(outDir, 'spans'));
+		spans.edges = await readEdges(join(pdfDir, file), join(outDir, 'edges'));
+		jobs.push(...pageJobs(spans));
+	}
+	let s = seed >>> 0;
+	const random = () => {
+		s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0;
+		return s / 2 ** 32;
+	};
+	const shuffled = () => {
+		const a = [...jobs];
+		for (let i = a.length - 1; i > 0; i--) {
+			const j = Math.floor(random() * (i + 1));
+			[a[i], a[j]] = [a[j]!, a[i]!];
+		}
+		return a;
+	};
+	const q = (xs: number[], p: number) => {
+		const a = [...xs].sort((x, y) => x - y);
+		return a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))]! : 0;
+	};
+	const time = (list: typeof jobs) => new Map(list.map(j => {
+		const t = performance.now();
+		j.run();
+		return [j, performance.now() - t] as const;
+	}));
+	const coldTimes = time(shuffled());
+	const cold = jobs.map(j => ({ runs: j.runs, ms: coldTimes.get(j)! }));
+	time(shuffled());
+	// Each page's median over the warm passes: one slow pass (GC, a noisy neighbour) does not move the quantiles.
+	const timed = Array.from({ length: passes }, () => time(shuffled()));
+	const warm = jobs.map(j => ({ runs: j.runs, ms: q(timed.map(t => t.get(j)!), 0.5) }));
+	const stats = (xs: number[]) => ({ pages: xs.length, p50: +q(xs, 0.5).toFixed(2), p90: +q(xs, 0.9).toFixed(2), p99: +q(xs, 0.99).toFixed(2), max: +Math.max(0, ...xs).toFixed(2) });
+	const buckets: [string, (n: number) => boolean][] = [['<200 runs', n => n < 200], ['200–499', n => n >= 200 && n < 500], ['500–999', n => n >= 500 && n < 1000], ['≥1000', n => n >= 1000]];
+	const result = {
+		node: process.version,
+		pages: jobs.length,
+		passes,
+		seed,
+		cold: stats(cold.map(x => x.ms)),
+		warm: stats(warm.map(x => x.ms)),
+		buckets: Object.fromEntries(buckets.map(([name, f]) => [name, stats(warm.filter(x => f(x.runs)).map(x => x.ms))]))
+	};
+	writeFileSync(join(outDir, 'bench.json'), JSON.stringify(result, null, 1));
+	console.log(`${jobs.length} pages, ${passes} warm passes (per-page median), seed ${seed}, node ${process.version}`);
+	console.log(`  cold: p50 ${result.cold.p50} ms, p90 ${result.cold.p90}, p99 ${result.cold.p99}, max ${result.cold.max}`);
+	console.log(`  warm: p50 ${result.warm.p50} ms, p90 ${result.warm.p90}, p99 ${result.warm.p99}, max ${result.warm.max}`);
+	for (const [name, st] of Object.entries(result.buckets)) console.log(`  ${name.padEnd(10)} ${String(st.pages).padStart(5)} pages: p50 ${st.p50}, p90 ${st.p90}, p99 ${st.p99}, max ${st.max}`);
+}
+
 async function main(): Promise<void> {
 	const pdfDir = arg('pdfs'), outDir = arg('out'), compareDir = arg('compare'), only = arg('doc');
+	if (pdfDir && outDir && process.argv.includes('--bench')) return bench(pdfDir, outDir, only);
 	if (!pdfDir || !outDir) {
 		console.error('usage: node scripts/corpus/corpus.mjs --pdfs <dir> --out <dir> [--compare <dir>] [--doc <name>]');
 		process.exit(2);

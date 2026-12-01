@@ -120,3 +120,20 @@ export function structureDocument(spans: DocSpans, observe: (extracted: Extracte
 		observe(extracted, pageIndex, result);
 	});
 }
+
+/**
+ * TRACE P1.7: one job per page with the document-style context the plugin uses
+ * (order-independent), so a benchmark can run pages in any order.
+ */
+export function pageJobs(spans: DocSpans): { doc: string; pageIndex: number; runs: number; run: () => PageStructure }[] {
+	const sample = documentStyleSample(spans.pages.length);
+	const style = buildSampledDocumentStyle(sample, sample.map(i => spans.pages[i]!).map(p => ({ ...p, items: normalizeItems(p.items, p.origin) })), spans.pages.length);
+	return spans.pages.map((page, pageIndex) => {
+		const segs = spans.edges?.[pageIndex];
+		const grids: { grid?: BorderGrid | null; grids?: BorderGrid[] } = segs?.length
+			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) }
+			: {};
+		const context = { ...contextFor(pageIndex, style, false), ...grids };
+		return { doc: spans.doc, pageIndex, runs: page.items.length, run: () => structureSpanPage(page, context) };
+	});
+}
