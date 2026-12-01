@@ -59,6 +59,14 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		const inferred=b.report.inferredReadingOrder;
 		assert.deepEqual([...inferred.order].sort((a,b)=>a-b),regions.map((_,i)=>i),file+': inferred reading order permutation');
 		console.log('EVIDENCE_INFERRED_GUTTERS '+JSON.stringify({fixture:file,gutters:b.report.inferredGutters,status:inferred.status,reasons:inferred.reasons}));
+		const local=b.report.localGutters;
+		for(const g of local){
+			assert.ok(g.high-g.low>=12&&g.supportPairs.length>0,file+': local support');
+			assert.ok(b.report.inferredGutters.some(p=>p.x===g.x),file+': local gutter provenance');
+			assert.ok(!lines.lines.some(l=>l.bounds[0]<g.x&&g.x<l.bounds[2]&&l.bounds[1]<g.high&&l.bounds[3]>g.low),file+': local gutter crosses line');
+			for(const [i,j] of g.supportPairs)assert.ok(regionSubjects[i]?.role==='body-candidate'&&regionSubjects[j]?.role==='body-candidate',file+': prose provenance');
+		}
+		console.log('EVIDENCE_LOCAL_GUTTERS '+JSON.stringify({fixture:file,intervals:local,localHeight:local.reduce((n,g)=>n+g.high-g.low,0)}));
 		const conflicts=b.report.spanningConflicts;
 		for(const c of conflicts){
 			assert.ok(c.spanningRegion!==c.otherRegion&&c.verticalOverlap>0,file+': valid spanning conflict');
