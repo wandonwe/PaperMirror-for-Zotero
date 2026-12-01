@@ -1,4 +1,4 @@
-import { isFurnitureLine, type FurnitureLine } from './documentStyle';
+import { isFurnitureLine, type FurnitureLine } from './furniture';
 import {
 	isReferenceTailLine,
 	looksLikeBibliographicFragment,
@@ -86,20 +86,9 @@ import {
 	type Rect
 } from './paragraphHeuristics';
 
-/** One text run with its rect in PDF coordinates [x1, y1, x2, y2] (y up). */
-export interface SpanItem {
-	text: string;
-	rect: Rect;
-	fontSize?: number;
-	/** 5.1: set in a bold face (embedded font name). Absent = not known / not bold. */
-	bold?: boolean;
-}
-
-export interface SpanLine {
-	items: SpanItem[];
-	rect: Rect;
-	fontSize: number;
-}
+// 5.4: span types live in spanTypes.ts (the extractor modules import them without importing this builder).
+import type { SpanItem, SpanLine } from './spanTypes';
+export type { SpanItem, SpanLine } from './spanTypes';
 
 // 字间空格标题 (2.7.2, 审核 C-2): jacc2020-p15 "R E F E R E N C E S" 排成字距体,
 // 原正则不认,整段三栏参考文献被当正文切碎翻译。

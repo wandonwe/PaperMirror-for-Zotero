@@ -1,5 +1,5 @@
 import type { SourceRegion } from '../types/models';
-import type { SpanItem } from './spanBlockBuilder';
+import type { SpanItem } from './spanTypes';
 type Rect = [number, number, number, number];
 export interface OwnedCaption {
 	region: SourceRegion;

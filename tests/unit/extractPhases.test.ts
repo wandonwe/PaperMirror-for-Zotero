@@ -62,7 +62,7 @@ test('三条抽取路径各自计时,等待与建块分开 (结构性回归闸, 
 });
 
 test('分段计时只是毫秒数,不带任何文本 (隐私闸, 2.8.15)', () => {
-	const src = read('src/translation/translationManager.ts');
+	const src = read('src/translation/pageState.ts'); // 5.4: page-state types moved here
 	const decl = src.slice(src.indexOf('extractPhases?: {'), src.indexOf('}', src.indexOf('extractPhases?: {')));
 	assert.ok(
 		/^[^:]*(\s*\w+\??: number;)+/m.test(decl) && !/string/.test(decl),

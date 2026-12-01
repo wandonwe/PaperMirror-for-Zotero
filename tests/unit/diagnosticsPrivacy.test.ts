@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { TranslationManager, type TranslationDeps } from '../../src/translation/translationManager';
 import type { SourceBlock, TranslationRequest, TranslationResponse } from '../../src/types/models';
 import { getString } from '../../src/utils/l10n';
+import { sendTranslationRequest } from '../../src/reader/requestExit';
+import { getProvider } from '../../src/translation/providers/registry';
 
 /**
  * P0-2 (2.0.1): 硬性不变量 —— 诊断导出绝不含原文与译文。
@@ -132,12 +134,36 @@ test('尝试去向明细只含枚举键与数字,错误消息一律不进诊断 
 	manager.dispose();
 });
 
-test('readerSession 把三个计量钩子原样转给适配器 (结构性回归闸, 2.7.9)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');
-	const call = /provider\.translate\(\s*outgoing,[^;]*?\);/s.exec(src);
-	assert.ok(call, '找不到 provider.translate 调用');
-	for (const hook of ['onAttempt', 'onUsage', 'onParamHeal']) {
-		assert.ok(new RegExp(`${hook}: hooks\\?\\.${hook}`).test(call[0]), `${hook} 必须转给适配器 —— 漏一个,诊断里那一类尝试就永远是 0`);
+test('请求出口把三个计量钩子原样转给适配器 (2.7.9; 5.4 起为行为测试)', async () => {
+	// 5.4: the request path moved to requestExit.ts — drive it instead of reading source.
+	const provider = getProvider('deepl') as { translate: (...a: unknown[]) => Promise<unknown> };
+	const original = provider.translate;
+	let options: Record<string, unknown> = {};
+	provider.translate = async (_r: unknown, _s: unknown, o: unknown) => {
+		options = o as Record<string, unknown>;
+		return { translations: [] };
+	};
+	try {
+		const hooks = { onAttempt: () => {}, onUsage: () => {}, onParamHeal: () => {} };
+		await sendTranslationRequest(
+			{
+				pool: () => [],
+				providerForPage: () => 'deepl',
+				defaultProvider: () => 'deepl',
+				providerSettingsFor: async id => ({ providerId: id, model: '', apiKey: 'k', timeoutMs: 1000 }) as never,
+				localOnly: () => false,
+				translateUnits: async () => ({ translations: [] }) as never
+			},
+			{ blocks: [{ id: 'a', text: 'x' }], sourceLanguage: 'en', targetLanguage: 'zh-CN' } as never,
+			new AbortController().signal,
+			hooks
+		);
+		for (const hook of ['onAttempt', 'onUsage', 'onParamHeal'] as const) {
+			assert.equal(options[hook], hooks[hook], `${hook} 必须转给适配器 —— 漏一个,诊断里那一类尝试就永远是 0`);
+		}
+	}
+	finally {
+		provider.translate = original;
 	}
 });
 
@@ -238,7 +264,8 @@ test('诊断不再导出真实端点主机名 (2.8.6 P1)', () => {
 // 于是「等名额」与「等服务端」分不开。这一组字段就是来分开它们的。
 
 test('请求级时序只有数字与布尔,不含任何文本 (2.11.0)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
+	// 5.4: the page-state types live in pageState.ts.
+	const src = readFileSync(join(process.cwd(), 'src/translation/pageState.ts'), 'utf8');
 	const decl = src.slice(src.indexOf('export interface RequestTiming {'), src.indexOf('}', src.indexOf('export interface RequestTiming {')));
 	const fields = [...decl.matchAll(/^\t(\w+):\s*([\w[\]]+);/gm)].map(m => [m[1]!, m[2]!]);
 	assert.ok(fields.length >= 9, '字段应齐全');
@@ -285,7 +312,8 @@ test('门内等待与实际发送分开量 (2.11.0)', () => {
 
 test('时序进导出,且无请求时不写空数组 (2.11.0)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	assert.ok(/requestTimings\?: RequestTiming\[\];/.test(src), '要在 PageDiagnostics 上');
+	const types = readFileSync(join(process.cwd(), 'src/translation/pageState.ts'), 'utf8');
+	assert.ok(/requestTimings\?: RequestTiming\[\];/.test(types), '要在 PageDiagnostics 上');
 	assert.ok(
 		/\.\.\.\(metrics\.requestTimings\.length \? \{ requestTimings: metrics\.requestTimings \} : \{\}\)/.test(src),
 		'不进导出就等于没量;但没有请求的页不该塞一个空数组'

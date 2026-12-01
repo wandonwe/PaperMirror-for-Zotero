@@ -1,4 +1,4 @@
-import type { SpanItem } from './spanBlockBuilder';
+import type { SpanItem } from './spanTypes';
 /** Some publisher PDFs emit a collapsed copy of a multi-line heading before
  * its positioned glyphs. Remove only coincident groups whose every long run has
  * a nearby identical positioned copy. Repeated text elsewhere is legitimate. */

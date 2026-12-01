@@ -1,4 +1,4 @@
-import type { SpanItem } from './spanBlockBuilder';
+import type { SpanItem } from './spanTypes';
 import type { SourceBlock } from '../types/models';
 
 // Some legacy PDF math fonts expose minus/brackets/equality as control codes

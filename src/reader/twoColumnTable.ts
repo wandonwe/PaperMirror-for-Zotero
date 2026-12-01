@@ -1,5 +1,5 @@
 import type { SourceBlock } from '../types/models';
-import type { SpanItem } from './spanBlockBuilder';
+import type { SpanItem } from './spanTypes';
 import { joinLines } from './paragraphHeuristics';
 import { joinSemanticSpans } from './semanticSpans';
 

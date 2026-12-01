@@ -14,9 +14,10 @@
  */
 
 import type { ProviderProfiles } from './providerProfiles';
+import { MACHINE_TRANSLATION_ENGINES, isFreeMachineTranslation } from './providers/providerTraits';
 
 /** 无需任何设置即可翻译的引擎。 */
-export const ZERO_SETUP_PROVIDERS: ReadonlySet<string> = new Set(['bing-free', 'google-free']);
+export const ZERO_SETUP_PROVIDERS: ReadonlySet<string> = new Set(Object.keys(MACHINE_TRANSLATION_ENGINES).filter(isFreeMachineTranslation));
 
 /** 没有默认 Base URL、必须由用户填地址的端点类服务商。 */
 const ENDPOINT_PROVIDERS: ReadonlySet<string> = new Set(['openai-compatible', 'custom']);

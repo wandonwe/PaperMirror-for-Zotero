@@ -1,5 +1,5 @@
 import { auditTableOwnership } from './tableOwnership';
-import type { SpanItem } from './spanBlockBuilder';
+import type { SpanItem } from './spanTypes';
 import type { SourceBlock } from '../types/models';
 type Rect = [number, number, number, number];
 
