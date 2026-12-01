@@ -923,3 +923,17 @@ test('a label column whose entries continue under the text is not rejoined by th
 	);
 	assert.ok(lines.some(l => l.items.length === 1 && l.items[0]!.text === '13.'));
 });
+
+test('5.0 校验 3084: a raised label that precedes its line stays with that line, not the row above', () => {
+	// Row above ends a reference "… 12(4), 437–442 (1985)." in the right column;
+	// the next entry's raised "7" sits left of "S. Rathee" and overlaps a left-column row band.
+	const items: SpanItem[] = [
+		{ text: 'Left column body text that shares the page row band here.', rect: [50, 715, 290, 723], fontSize: 8 },
+		{ text: '437–442 (1985).', rect: [322.2, 721.7, 375.4, 729.7], fontSize: 8 },
+		{ text: '7', rect: [318.7, 715.1, 321.7, 721.1], fontSize: 6 },
+		{ text: 'S. Rathee, B. G. Fallone, and D. Robinson, “Modulation transfer func-', rect: [322.2, 712.2, 559.8, 720.2], fontSize: 8 }
+	];
+	const lines = groupIntoLines(items, 612, 792).map(l => l.items.map(i => i.text).join('|'));
+	assert.ok(lines.some(l => l.startsWith('7|S. Rathee')), lines.join(' / '));
+	assert.ok(lines.some(l => l === '437–442 (1985).'), lines.join(' / '));
+});

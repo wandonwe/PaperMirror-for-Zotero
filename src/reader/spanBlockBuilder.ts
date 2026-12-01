@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 import { isFurnitureLine, type FurnitureLine } from './furniture';
 import {
 	isReferenceTailLine,
@@ -14,6 +15,14 @@ import { removeCollapsedTextCopies } from './collapsedTextCopies';
 import { extractTwoColumnTables } from './twoColumnTable';
 import { joinSemanticSpans } from './semanticSpans';
 import { extractDescriptiveTables } from './descriptiveTable';
+=======
+import { looksLikeBibliographicFragment, looksLikeReferencePage, looksLikeReferenceText, startsReferenceEntry } from './referenceDetect';
+import {extractPanelTitles} from './panelTitles';
+import {removeCollapsedTextCopies} from './collapsedTextCopies';
+import {extractTwoColumnTables} from './twoColumnTable';
+import {joinSemanticSpans} from './semanticSpans';
+import {extractDescriptiveTables} from './descriptiveTable';
+>>>>>>> Stashed changes
 import { separateDisplayFormulas } from './displayFormula';
 import { captionOwnership } from './captionOwnership';
 import { semanticBoundary } from './semanticBoundary';
@@ -94,8 +103,12 @@ export type { SpanItem, SpanLine } from './spanTypes';
 // 字间空格标题 (2.7.2, 审核 C-2): jacc2020-p15 "R E F E R E N C E S" 排成字距体,
 // 原正则不认,整段三栏参考文献被当正文切碎翻译。
 /** A References heading anywhere in the raw page text, letter-spaced or not (5.0). */
+<<<<<<< Updated upstream
 const REFERENCES_HEADING_HINT =
 	/(?:^|\s)(?:R\s?E\s?F\s?E\s?R\s?E\s?N\s?C\s?E\s?S|References|Bibliography|Literature\s+Cited|参考文献|參考文獻|引用文献)(?=\s|$)/;
+=======
+const REFERENCES_HEADING_HINT = /(?:^|\s)(?:R\s?E\s?F\s?E\s?R\s?E\s?N\s?C\s?E\s?S|References|Bibliography|Literature\s+Cited|参考文献|參考文獻|引用文献)(?=\s|$)/;
+>>>>>>> Stashed changes
 const HAS_EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}/;
 const REFERENCES_HEADINGS = /^(r\s*e\s*f\s*e\s*r\s*e\s*n\s*c\s*e\s*s|bibliography|literature\s+cited|参考文献|參考文獻|引用文献)\s*$/i;
 
@@ -1032,6 +1045,7 @@ export function groupIntoParagraphs(
 			// 的小节标题都向下焊死(标题恰好接近满栏宽时,wrapped 守卫又拦掉
 			// 兜底的间距断段)。"Polyp detection rate and reader confidence"
 			// 就这样连标题带首段焊成一块,标题结构在译文页消失。
+<<<<<<< Updated upstream
 			fontJump: size > 0 && next.fontSize > 0 && Math.abs(next.fontSize - size) / Math.min(size, next.fontSize) >= FONT_JUMP_RATIO,
 			// 5.0 (校验 2877): one contact record per line — two consecutive
 			// lines that each carry an e-mail address are separate items.
@@ -1043,6 +1057,14 @@ export function groupIntoParagraphs(
 					/^\s*(?:\p{Lu}[\p{Ll}]+(?:\s\p{Lu}?[\p{Ll}]+){0,3}:\s|doi:\s?10\.)/u.test(lineText(next))),
 			// In a reference list, line length says nothing (an author line ends
 			// early, 3064 entry 16); only the start of the next entry does.
+=======
+			fontJump: size > 0 && next.fontSize > 0
+				&& Math.abs(next.fontSize - size) / Math.min(size, next.fontSize) >= FONT_JUMP_RATIO,
+			// 5.0 (校验 2877): one contact record per line — a line that carries
+			// an e-mail address ends its item (a wrapped line is still protected
+			// by shouldBreak's right-margin guard).
+			listStart: looksLikeListStart(lineText(next)) || HAS_EMAIL.test(lineText(line)),
+>>>>>>> Stashed changes
 			shortLine: medianLineWidth > 0
 				&& (line.rect[2] - line.rect[0]) < medianLineWidth * 0.7
 				&& !startsContinuation(lineText(next))
@@ -1574,6 +1596,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 	// and split entry 36 into nine cells. The page is a reference list when an
 	// earlier page started the references, or when its own lines say so.
 	const lineTexts = lines.map(lineText);
+<<<<<<< Updated upstream
 	// 5.0 全篇样式 (校验 r22): lines repeated at one spot across the document.
 	// A sidebar nav item "References" (3165, every page) is not this page's heading.
 	const furnitureSet = new Set(options.furniture?.length ? lines.filter((l, i) => isFurnitureLine(options.furniture, lineTexts[i]!, l.rect)) : []);
@@ -1603,6 +1626,13 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 	const tableLineIdx = referencePageKnown || indexPage || headedListPage
 		? new Set<number>()
 		: detectTableLineIndices(lines, options.pageHeight, Math.max(6, bodySize || 10), obstacles, options.panelAnchors);
+=======
+	const referenceHeadingHere = lineTexts.some(t => REFERENCES_HEADINGS.test(t.trim()));
+	// Line texts carry superscript labels ("⁷S. Rathee") that raw items do not ("7", "S. Rathee").
+	const referenceListByContent = !referenceHeadingHere && !REFERENCES_HEADING_HINT.test(pageRawText)
+		&& (referenceText || looksLikeReferenceText(lineTexts.join(' '))) && looksLikeReferencePage(lineTexts);
+	const tableLineIdx = referenceListByContent ? new Set<number>() : detectTableLineIndices(lines, options.pageHeight, Math.max(6, bodySize || 10), obstacles,options.panelAnchors);
+>>>>>>> Stashed changes
 	const proseLines = tableLineIdx.size ? lines.filter((_, i) => !tableLineIdx.has(i)) : lines;
 	// After isolating numbered panels, order prose using prose columns, not
 	// numeric table columns: a short paragraph tail must stay between its lines.
@@ -1993,11 +2023,18 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		// coalescer welded "9." … "14." into one 1413-character block. A block
 		// that itself starts like a numbered entry and carries a year is one.
 		const entryByContent = (!!referencesHeadingRect || referenceListByContent) && !p.isTableLine
+<<<<<<< Updated upstream
 			&& (startsReferenceEntry(p.text) && /\b(?:19|20)\d{2}\b/.test(p.text) || referenceListByContent && looksLikeBibliographicFragment(p.text));
 		const isRef = p.isTableLine ?
 			false
 			: entryByContent ?
 			true
+=======
+			&& (startsReferenceEntry(p.text) && /\b(?:19|20)\d{2}\b/.test(p.text)
+				|| referenceListByContent && looksLikeBibliographicFragment(p.text));
+		const isRef = p.isTableLine ? false
+			: entryByContent ? true
+>>>>>>> Stashed changes
 			: referencesHeadingRect && bandedStamp
 			? referenceByGeometry(p.rect, referencesHeadingRect, bandedStamp)
 			: referencesStarted;

@@ -187,3 +187,19 @@ test('the JSON schema and the validator agree on the vocabulary', async () => {
 		}
 	}
 });
+
+test('test–retest: an annotation scored against itself agrees fully; a changed one does not', async () => {
+	const { goldAsBlocks } = await import('../../src/eval/score');
+	const g = gold('esc2024-p16.gold.json');
+	const runs = runsOf(g);
+	const same = summarize([scorePage(g, runs, goldAsBlocks(g, runs))]);
+	assert.equal(same.blockF1, 1);
+	assert.equal(same.boundaryF1, 1);
+	assert.equal(same.typeMacroF1, 1);
+	assert.equal(same.tableRecall, 1);
+	const other = structuredClone(g);
+	other.blocks[2]!.spans.push(...other.blocks[3]!.spans);
+	other.blocks.splice(3, 1);
+	const differ = summarize([scorePage(g, runs, goldAsBlocks(other, runs))]);
+	assert.ok(differ.boundaryF1 < 1 && differ.blockF1 < 1);
+});

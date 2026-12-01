@@ -163,8 +163,11 @@ test('5.0 校验 3084: superscript-numbered references (Medical Physics) start e
 	assert.equal(startsReferenceEntry('¹²E. Samei, A. Badano, D. Chakraborty, K. Compton'), true);
 	assert.equal(startsReferenceEntry('²C. E. Metz and K. Doi, “Transfer function analysis'), true);
 	assert.equal(startsReferenceEntry('²In summary, the method described in this work'), false);
+<<<<<<< Updated upstream
 	assert.equal(startsReferenceEntry('³International Commision on Radiation Units and Measurements, “Prescribing'), true);
 	assert.equal(startsReferenceEntry('⁴American Association of Physicists in Medicine, “Report 233'), true);
+=======
+>>>>>>> Stashed changes
 	assert.equal(looksLikeListStart('⁸E. Samei, M. J. Flynn, and D. A. Reimann, “A method'), true);
 });
 
@@ -172,6 +175,7 @@ test('5.0: a reference tail torn from its start is still bibliographic; prose is
 	const { looksLikeBibliographicFragment } = await import('../../src/reader/referenceDetect');
 	assert.equal(looksLikeBibliographicFragment('CT head scanner,” Med. Phys. 4(2), 163–167 (1977).'), true);
 	assert.equal(looksLikeBibliographicFragment('Scand 1952;26(4):312–327.'), true);
+<<<<<<< Updated upstream
 	assert.equal(
 		looksLikeBibliographicFragment(
 			'In summary, the method described in this work provides a methodology for evaluating task-based resolution across various reconstruction algorithms, as reported in 2012.'
@@ -227,4 +231,7 @@ test('5.0 校验 2877: a contact record keeps the person name; old transliterate
 	);
 	// No contact record: nothing to check.
 	assert.equal(contactNamesChanged('The scanner was provided by Siemens Healthineers.', '扫描仪由西门子医疗提供。'), false);
+=======
+	assert.equal(looksLikeBibliographicFragment('In summary, the method described in this work provides a methodology for evaluating task-based resolution across various reconstruction algorithms, as reported in 2012.'), false);
+>>>>>>> Stashed changes
 });
