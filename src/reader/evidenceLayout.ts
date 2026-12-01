@@ -15,6 +15,7 @@ import { alignRawRegions, type RegionAlignment } from './evidenceRegionAlignment
 import { associateRawFigures, type FigureAssociation } from './evidenceFigureAssociation';
 import { orderRawRegions, type RawReadingOrder } from './evidenceReadingOrder';
 import { inferRawGutters, type GutterProposal } from './evidenceGutters';
+import { inspectSpanningConflicts, type SpanningConflict } from './evidenceSpanningConflicts';
 import { validatePageIR } from '../ir/documentIR';
 
 export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
@@ -27,6 +28,7 @@ export interface EvidenceReport {
   readonly figureAssociations: readonly FigureAssociation[];
   readonly rawReadingOrder: RawReadingOrder;
   readonly inferredGutters: readonly GutterProposal[];
+  readonly spanningConflicts: readonly SpanningConflict[];
   readonly inferredReadingOrder: RawReadingOrder;
   readonly scene: PageScene;
   readonly refinements: readonly Refinement[];
@@ -117,6 +119,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
     rawRegions,
     regionSubjects,
     inferredGutters,
+    spanningConflicts: inspectSpanningConflicts(rawRegions, rawLines.lines, regionSubjects, inferredGutters.map(g=>g.x)),
     inferredReadingOrder: orderRawRegions(rawRegions, inferredGutters.map(g=>g.x)),
     rawReadingOrder: orderRawRegions(rawRegions, context.knownGutters?.map(x => x + (page.origin?.[0] ?? 0))),
     figureAssociations: associateRawFigures(rawRegions, rawLines.lines, regionSubjects, page.items.map(s=>s.text), context.obstacles ?? []),

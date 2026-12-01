@@ -59,6 +59,13 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		const inferred=b.report.inferredReadingOrder;
 		assert.deepEqual([...inferred.order].sort((a,b)=>a-b),regions.map((_,i)=>i),file+': inferred reading order permutation');
 		console.log('EVIDENCE_INFERRED_GUTTERS '+JSON.stringify({fixture:file,gutters:b.report.inferredGutters,status:inferred.status,reasons:inferred.reasons}));
+		const conflicts=b.report.spanningConflicts;
+		for(const c of conflicts){
+			assert.ok(c.spanningRegion!==c.otherRegion&&c.verticalOverlap>0,file+': valid spanning conflict');
+			assert.ok(b.report.inferredGutters.some(g=>g.x===c.gutter),file+': conflict gutter exists');
+		}
+		if(inferred.reasons.includes('spanning-region-overlap'))assert.ok(conflicts.length>0,file+': explain spanning overlap');
+		console.log('EVIDENCE_SPANNING_CONFLICTS '+JSON.stringify({fixture:file,conflicts}));
 		const figures=b.report.figureAssociations;
 		assert.equal(new Set(figures.map(f=>f.regionIndex)).size,figures.length,file+': unique figure caption associations');
 		assert.ok(figures.every(f=>f.status==='no-obstacle-evidence'),file+': fixture has no obstacle context');
