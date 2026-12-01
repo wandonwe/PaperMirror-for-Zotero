@@ -16,6 +16,7 @@ import vm from 'node:vm';
 import { join } from 'node:path';
 import { ReaderSession } from '../../src/reader/readerSession';
 import { ReaderToolbarController } from '../../src/reader/readerToolbar';
+import { TranslationPane } from '../../src/ui/translationPane';
 
 const dead = () => {
 	throw new TypeError("can't access dead object");
@@ -160,4 +161,43 @@ test('bootstrap loads the bundle past the script cache and drops it on shutdown'
 	assert.equal(loads[0]!.options.target, scope);
 	await scope.shutdown.call(scope, {}, 4);
 	assert.equal('PaperMirrorBundle' in scope, false, 'the reused sandbox no longer points at the old bundle');
+});
+
+test('the pane drops its main-window listeners even when the reader document is dead', () => {
+	withZotero(() => {
+		// The main window's document outlives the tab: anything left on it keeps the session alive.
+		const mainDoc = new EventTarget();
+		const added = new Set<unknown>();
+		const realAdd = mainDoc.addEventListener.bind(mainDoc), realRemove = mainDoc.removeEventListener.bind(mainDoc);
+		mainDoc.addEventListener = ((type: string, fn: any, o?: any) => (added.add(fn), realAdd(type, fn, o))) as any;
+		mainDoc.removeEventListener = ((type: string, fn: any, o?: any) => (added.delete(fn), realRemove(type, fn, o))) as any;
+		const readerDoc = { addEventListener() {}, removeEventListener: dead };
+		const steps: string[] = [];
+		const pane = Object.assign(Object.create(TranslationPane.prototype), {
+			doc: mainDoc,
+			explanationDismissDocuments: [readerDoc],
+			explanationHost: { querySelector: () => null },
+			barMenu: { remove: () => steps.push('menu removed') },
+			barMenuDismiss: null,
+			scroll: { removeEventListener: () => steps.push('scroll') },
+			scrollHandler: () => {},
+			disposeScrollIntent: () => (steps.push('scroll intent'), dead()),
+			resizeTimer: null,
+			ensureTimer: null,
+			resizeObserver: { disconnect: () => steps.push('resize observer') },
+			barObserver: { disconnect: () => steps.push('bar observer') },
+			pump: { cancelAll: () => steps.push('pump') },
+			host: { replaceChildren: () => steps.push('host cleared') },
+			pages: new Map([[0, {}]]),
+			dismissExplanation() {}
+		});
+		pane.barMenuDismiss = () => {};
+		mainDoc.addEventListener('click', pane.barMenuDismiss, true);
+		pane.watchExplanationOutside({ contains: () => false });
+		assert.equal(added.size, 3, 'menu click + explanation pointerdown/keydown on the main document');
+		assert.doesNotThrow(() => pane.destroy());
+		assert.equal(added.size, 0, 'nothing left on the main window document');
+		for (const s of ['menu removed', 'pump', 'scroll intent', 'scroll', 'resize observer', 'bar observer', 'host cleared']) assert.ok(steps.includes(s), `${s} done`);
+		assert.equal(pane.pages.size, 0);
+	});
 });

@@ -1359,9 +1359,14 @@ export class TranslationPane {
 			doc.addEventListener('keydown', escape, { capture: true });
 		}
 		this.disposeExplanationOutside = () => {
+			// 5.3.0: the reader's document may be dead by now (tab closed); that
+			// must not keep the listeners on the main window's document attached.
 			for (const doc of docs) {
-				doc.removeEventListener('pointerdown', outside, { capture: true });
-				doc.removeEventListener('keydown', escape, { capture: true });
+				try {
+					doc.removeEventListener('pointerdown', outside, { capture: true });
+					doc.removeEventListener('keydown', escape, { capture: true });
+				}
+				catch { /* document already gone */ }
 			}
 		};
 	}
@@ -2309,29 +2314,36 @@ export class TranslationPane {
 	}
 
 	destroy(): void {
-		this.hideExplanation();
-		this.disposeScrollIntent?.();
-		this.disposeScrollIntent = null;
-		if (this.scrollHandler) {
-			this.scroll.removeEventListener('scroll', this.scrollHandler);
-			this.scrollHandler = null;
-		}
-		if (this.resizeTimer) {
-			clearTimeout(this.resizeTimer);
-			this.resizeTimer = null;
-		}
-		if (this.ensureTimer) {
-			clearTimeout(this.ensureTimer);
-			this.ensureTimer = null;
-		}
-		this.closeBarMenu();
-		this.resizeObserver?.disconnect();
-		this.barObserver?.disconnect();
-		this.resizeObserver = null;
+		// 5.3.0: every step runs even if an earlier one throws (a closed tab's
+		// documents are dead). The bar menu's click listener sits on the main
+		// window's document, which outlives the tab — it goes first.
+		const step = (run: () => void): void => {
+			try {
+				run();
+			}
+			catch (e) {
+				logger.debug(MODULE, 'pane destroy step failed (ignored)', e);
+			}
+		};
+		step(() => this.closeBarMenu());
+		if (this.resizeTimer) clearTimeout(this.resizeTimer);
+		this.resizeTimer = null;
+		if (this.ensureTimer) clearTimeout(this.ensureTimer);
+		this.ensureTimer = null;
 		// 面板销毁: 在飞的重建立刻取消,别让它在一个已经拆掉的槽上收尾。
-		this.pump.cancelAll();
+		step(() => this.pump.cancelAll());
+		step(() => this.hideExplanation());
+		this.disposeExplanationOutside = null;
+		step(() => this.disposeScrollIntent?.());
+		this.disposeScrollIntent = null;
+		const scrollHandler = this.scrollHandler;
+		if (scrollHandler) step(() => this.scroll.removeEventListener('scroll', scrollHandler));
+		this.scrollHandler = null;
+		step(() => this.resizeObserver?.disconnect());
+		step(() => this.barObserver?.disconnect());
+		this.resizeObserver = null;
 		this.pageRenderer = null;
-		this.host.replaceChildren();
+		step(() => this.host.replaceChildren());
 		this.pages.clear();
 		this.pageHost = null;
 	}
