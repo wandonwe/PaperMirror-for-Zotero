@@ -17,6 +17,7 @@ import { orderRawRegions, type RawReadingOrder } from './evidenceReadingOrder';
 import { inferRawGutters, type GutterProposal } from './evidenceGutters';
 import { inspectSpanningConflicts, type SpanningConflict } from './evidenceSpanningConflicts';
 import { refineWithGutters } from './evidenceGutterRefinement';
+import { auditGutterSupport, type GutterSupportAudit } from './evidenceGutterSupportAudit';
 import { validatePageIR } from '../ir/documentIR';
 
 export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
@@ -29,6 +30,7 @@ export interface EvidenceReport {
   readonly figureAssociations: readonly FigureAssociation[];
   readonly rawReadingOrder: RawReadingOrder;
   readonly inferredGutters: readonly GutterProposal[];
+  readonly gutterSupportAudit: readonly GutterSupportAudit[];
   readonly gutterRefinement?: ReturnType<typeof refineWithGutters>;
   readonly spanningConflicts: readonly SpanningConflict[];
   readonly inferredReadingOrder: RawReadingOrder;
@@ -121,6 +123,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
     rawRegions,
     regionSubjects,
     inferredGutters,
+    gutterSupportAudit: auditGutterSupport(inferredGutters,rawLines.lines,page.items.map(s=>s.text)),
     ...(inferredGutters.length ? {gutterRefinement: refineWithGutters(atoms,rawLines,page.items.map(s=>s.text),inferredGutters.map(g=>g.x))} : {}),
     spanningConflicts: inspectSpanningConflicts(rawRegions, rawLines.lines, regionSubjects, inferredGutters.map(g=>g.x)),
     inferredReadingOrder: orderRawRegions(rawRegions, inferredGutters.map(g=>g.x)),

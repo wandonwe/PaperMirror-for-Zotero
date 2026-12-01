@@ -66,6 +66,10 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		}
 		if(inferred.reasons.includes('spanning-region-overlap'))assert.ok(conflicts.length>0,file+': explain spanning overlap');
 		console.log('EVIDENCE_SPANNING_CONFLICTS '+JSON.stringify({fixture:file,conflicts}));
+		for(const a of b.report.gutterSupportAudit){
+			assert.equal(a.crossingLineCount,a.crossingReferenceLikeCount+a.crossingNumericCount+a.crossingCaptionCount+a.crossingOtherCount,file+': gutter cue accounting');
+			console.log('EVIDENCE_GUTTER_SUPPORT_AUDIT '+JSON.stringify({fixture:file,...a}));
+		}
 		const refined=b.report.gutterRefinement;
 		if(refined){
 			assert.deepEqual([...refined.refined.lines.flatMap(l=>l.atomIndices),...refined.refined.excluded].sort((a,b)=>a-b),indices,file+': refined atom partition');
