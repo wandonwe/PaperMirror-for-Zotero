@@ -21,3 +21,6 @@ Page-local scene graph links explicit table IDs, preceding headings within colum
 
 ## Phase 6
 Move shared subject types into a leaf module to remove the resolver/layout import cycle (CI found one failing cycle test in phase 4). Add diagnostic local spacing refinement for ambiguous heading proposals; it never upgrades arbitration or changes rendered blocks. No accuracy claim until labeled evaluation.
+
+## Phase 7: offline A/B output
+Run the same branch corpus twice, once with no evidence flags and once with --evidence-apply, using the same PDF directory and --edges settings, separate output directories, and --compare pointing to the first run. Both outputs now contain block types, and the comparator detects type changes when both fingerprints have them. Old fingerprints remain comparable for text/mode/reference only. The apply path permits only accepted heading/paragraph transitions, rechecks IR and protected fields, and falls back atomically on unsafe changes. No production reader integration; no accuracy or latency claims. The baseline is shared by both paths, not an independently implemented parser. Local refinement remains diagnostic.

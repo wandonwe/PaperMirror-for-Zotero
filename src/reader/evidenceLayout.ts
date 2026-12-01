@@ -7,6 +7,7 @@ import { resolvePageSubjects, type Resolution } from './evidenceResolver';
 import { buildPageScene, type PageScene } from './evidenceScene';
 import type { Subject, SubjectKind, Candidate } from './evidenceTypes';
 import { refineDeferred, type Refinement } from './evidenceRefinement';
+import { applyEvidenceOutput, type ExperimentalOutput } from './evidenceOutput';
 import { validatePageIR } from '../ir/documentIR';
 
 export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
@@ -75,7 +76,7 @@ export function inspectSubjects(blocks: readonly SourceBlock[], bodySize: number
   });
 }
 export function compareEvidencePage(page: SpanPage, context: PageContext): {
-  baseline: PageStructure; report: EvidenceReport;
+  baseline: PageStructure; report: EvidenceReport; experimental: ExperimentalOutput;
 } {
   // Copy raw input before the legacy parser runs; preserve the caller's evidence.
   const atoms = collectGeometry(page, context.bodyFontSize, context.obstacles);
@@ -87,7 +88,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
   const subjects = inspectSubjects(baseline.blocks, context.bodyFontSize, consensus);
   const violations = validatePageIR({pageIndex: context.pageIndex, blocks: baseline.blocks});
   const resolutions = resolvePageSubjects(baseline.blocks, subjects, geometry, violations);
-  return { baseline, report: {
+  return { baseline, experimental: applyEvidenceOutput(baseline, resolutions, context.pageIndex), report: {
     subjects,
     resolutions,
     refinements: refineDeferred(baseline.blocks, subjects, resolutions, geometry, context.bodyFontSize),

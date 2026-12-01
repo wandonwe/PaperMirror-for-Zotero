@@ -29,7 +29,7 @@ import { normalizeItems } from '../../src/reader/pageOrigin';
 
 interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1; origins?: 1 }
 const EDGES = process.argv.includes('--edges');
-interface BlockPrint { id: string; mode: string; ref: boolean; text: string }
+interface BlockPrint { type?: string; id: string; mode: string; ref: boolean; text: string }
 interface PagePrint { page: number; blocks: BlockPrint[] }
 
 function arg(name: string): string | undefined {
@@ -130,12 +130,15 @@ function printDoc(spans: DocSpans): PagePrint[] {
 		const input = NO_ORIGIN ? { ...page, origin: undefined } : page;
 		const context = { ...contextFor(pageIndex, style, started), ...grids };
 		const t0 = performance.now();
-		const experiment = process.argv.includes('--evidence') ? compareEvidencePage(input, context) : undefined;
-		const result = experiment ? experiment.baseline : structureSpanPage(input, context);
+		const apply = process.argv.includes('--evidence-apply');
+		const experiment = (apply || process.argv.includes('--evidence')) ? compareEvidencePage(input, context) : undefined;
+		const result = experiment ? (apply ? experiment.experimental.output : experiment.baseline) : structureSpanPage(input, context);
 		if (experiment) {
 			const { subjects, violations, geometry, rawProposals, rawConsensus, resolutions, scene, refinements, ...counts } = experiment.report;
-			console.log(JSON.stringify({ kind: 'evidence-shadow', doc: spans.doc, page: pageIndex + 1,
-				...counts, unownedSpans: geometry.unowned.length, multiplyOwnedSpans: geometry.multiplyOwned.length,
+			console.log(JSON.stringify({ kind: apply ? 'evidence-apply' : 'evidence-shadow', doc: spans.doc, page: pageIndex + 1,
+				...counts, appliedChanges: apply ? experiment.experimental.changedIds.length : 0,
+				experimentalFallback: experiment.experimental.fallback, fallbackReason: experiment.experimental.reason,
+				unownedSpans: geometry.unowned.length, multiplyOwnedSpans: geometry.multiplyOwned.length,
 				acceptedChanges: resolutions.filter(r => r.status === 'accepted').length,
 				deferredChanges: resolutions.filter(r => r.status === 'deferred').length,
 				protectedChanges: resolutions.filter(r => r.status === 'protected').length,
@@ -154,6 +157,7 @@ function printDoc(spans: DocSpans): PagePrint[] {
 			page: pageIndex + 1,
 			blocks: result.blocks.map(b => ({
 				id: b.id,
+				type: b.type,
 				mode: b.translationMode ?? 'translate',
 				ref: !!b.isReference,
 				text: b.sourceText.replace(/\s+/g, ' ').trim()
@@ -164,12 +168,13 @@ function printDoc(spans: DocSpans): PagePrint[] {
 }
 
 function label(b: BlockPrint): string {
-	return `${b.mode === 'preserve' ? 'P' : 'T'}${b.ref ? 'R' : ' '} ${JSON.stringify(b.text.length > 110 ? b.text.slice(0, 107) + '…' : b.text)}`;
+	return `${b.type ?? '?'} ${b.mode === 'preserve' ? 'P' : 'T'}${b.ref ? 'R' : ' '} ${JSON.stringify(b.text.length > 110 ? b.text.slice(0, 107) + '…' : b.text)}`;
 }
 
 /** 按文本做最长公共子序列,列出删除 / 新增的块。 */
 function diffBlocks(a: BlockPrint[], b: BlockPrint[]): string[] {
-	const key = (x: BlockPrint) => `${x.mode}|${x.ref}|${x.text}`;
+	const compareTypes = a.every(x => x.type !== undefined) && b.every(x => x.type !== undefined);
+	const key = (x: BlockPrint) => `${compareTypes ? x.type : ''}|${x.mode}|${x.ref}|${x.text}`;
 	const n = a.length, m = b.length;
 	const dp = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
 	for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
