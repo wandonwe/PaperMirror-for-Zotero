@@ -610,6 +610,7 @@ function parseRgb(colour: string): [number, number, number] {
 }
 
 export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPageResult | null {
+	const buildStartedAt = now();
 	const render = input.render;
 	const { viewportWidth, viewportHeight, scale } = render;
 	if (viewportWidth <= 0 || viewportHeight <= 0) {
@@ -2095,34 +2096,45 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// ---- placement probe: localise a blank-where-text-should-be -------------
 	// Samples the base bitmap + mask under each block. Diagnostic only (guarded,
 	// geometry/booleans, never text). See probeStrictPlacement() for the 口径.
-	(page as HTMLElement & { pmProbe?: (samplePixels?: boolean) => StrictProbeRow[] }).pmProbe = (samplePixels = true): StrictProbeRow[] => {
+	// 5.4: `only` limits the probe to some blocks, so the session can run it in slices.
+	(page as HTMLElement & { pmProbe?: (samplePixels?: boolean, only?: ReadonlySet<string>) => StrictProbeRow[] }).pmProbe = (
+		samplePixels = true,
+		only?: ReadonlySet<string>
+	): StrictProbeRow[] => {
 		const [pr, pg, pb] = parseRgb(paper);
 		const w = ctx?.canvas.width ?? 1;
 		const h = ctx?.canvas.height ?? 1;
 		const rows: StrictProbeRow[] = [];
 		for (const item of items) {
+			if (only && !only.has(item.id)) continue;
 			const state: StrictProbeRow['state'] = item.committed ? 'committed' : item.abandoned ? 'abandoned' : 'pending';
 			let baseInk = false;
 			let maskOpaque = false;
 			try {
+				// The same three points per line as always, but read with ONE
+				// getImageData per canvas over the block's sample area: each call
+				// costs ~0.3 ms whatever its size, and 1×1 reads (6 per line) made
+				// a 25-block page probe 200–350 ms on device (5.4).
+				const pts: [number, number][] = [];
 				for (const line of samplePixels ? lineBoxesFor.get(item.id) ?? [] : []) {
-					const pts: [number, number][] = [
-						[line.left + line.width * 0.5, line.top + line.height * 0.5],
-						[line.left + line.width * 0.2, line.top + line.height * 0.5],
-						[line.left + line.width * 0.8, line.top + line.height * 0.5]
-					];
-					for (const [px, py] of pts) {
-						const bx = Math.max(0, Math.min(w - 1, Math.round(px * BITMAP_SCALE)));
-						const by = Math.max(0, Math.min(h - 1, Math.round(py * BITMAP_SCALE)));
-						if (ctx) {
-							const d = ctx.getImageData(bx, by, 1, 1).data;
-							if (Math.abs((d[0] ?? 0) - pr) + Math.abs((d[1] ?? 0) - pg) + Math.abs((d[2] ?? 0) - pb) > 48) {
-								baseInk = true;
-							}
-						}
-						if (maskCtx && (maskCtx.getImageData(bx, by, 1, 1).data[3] ?? 0) > 12) {
-							maskOpaque = true;
-						}
+					for (const fx of [0.5, 0.2, 0.8]) {
+						pts.push([
+							Math.max(0, Math.min(w - 1, Math.round((line.left + line.width * fx) * BITMAP_SCALE))),
+							Math.max(0, Math.min(h - 1, Math.round((line.top + line.height * 0.5) * BITMAP_SCALE)))
+						]);
+					}
+				}
+				if (pts.length) {
+					const x0 = Math.min(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1]));
+					const rw = Math.max(...pts.map(p => p[0])) - x0 + 1, rh = Math.max(...pts.map(p => p[1])) - y0 + 1;
+					const at = (data: Uint8ClampedArray, [bx, by]: [number, number], c: number): number => data[((by - y0) * rw + (bx - x0)) * 4 + c] ?? 0;
+					if (ctx) {
+						const d = ctx.getImageData(x0, y0, rw, rh).data;
+						baseInk = pts.some(p => Math.abs(at(d, p, 0) - pr) + Math.abs(at(d, p, 1) - pg) + Math.abs(at(d, p, 2) - pb) > 48);
+					}
+					if (maskCtx) {
+						const m = maskCtx.getImageData(x0, y0, rw, rh).data;
+						maskOpaque = pts.some(p => at(m, p, 3) > 12);
 					}
 				}
 			}
@@ -2191,6 +2203,44 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// 与排版结果联表 —— "翻译成功但从未显示"不再报成 translated。
 	(page as HTMLElement & { pmAbandoned?: () => AbandonedBlock[] }).pmAbandoned =
 		(): AbandonedBlock[] => [...items.filter(i => i.abandoned).map(i => ({ id: i.id, reason: fitFailureLabel(i.abandonReason) })), ...skipped];
+
+	// 5.4: time each placement pass (numbers only) — which one blocks the main thread.
+	// `at` is the wall clock when the pass ended, so a stall can be lined up with it.
+	const PASS_CAP = 160;
+	const passTimes: { pass: string; ms: number; n: number; at: number }[] = [{
+		pass: 'build',
+		ms: Math.round(now() - buildStartedAt),
+		n: items.length,
+		at: Date.now()
+	}];
+	const timed = (name: string): void => {
+		const host = page as unknown as Record<string, unknown>;
+		const fn = host[name] as ((...a: unknown[]) => unknown) | undefined;
+		if (typeof fn !== 'function') return;
+		host[name] = (...args: unknown[]): unknown => {
+			const t0 = now();
+			try {
+				return fn(...args);
+			}
+			finally {
+				if (passTimes.length < PASS_CAP) {
+					passTimes.push({
+						at: Date.now(),
+						pass: name.replace(/^pm/, ''),
+						ms: Math.round(now() - t0),
+						n: Array.isArray(args[0]) ? args[0].length : args[0] instanceof Map ? args[0].size : items.length
+					});
+				}
+			}
+		};
+	};
+	for (const name of ['pmSettleStrict', 'pmExpandFit', 'pmShrinkFit', 'pmRevert', 'pmApplyCompressed', 'pmGeometryAudit', 'pmProbe']) timed(name);
+	(page as HTMLElement & { pmPassTimes?: () => { pass: string; ms: number; n: number; at: number }[] }).pmPassTimes = () => passTimes.map(t => ({ ...t }));
+	(page as HTMLElement & { pmItemIds?: () => string[] }).pmItemIds = () => items.map(i => i.id);
+	// 5.4: the session records its own steps around this page in the same list.
+	(page as HTMLElement & { pmRecordPass?: (pass: string, ms: number, n: number, at?: number) => void }).pmRecordPass = (pass, ms, n, at) => {
+		if (passTimes.length < PASS_CAP) passTimes.push({ pass, ms: Math.round(ms), n, at: at ?? Date.now() });
+	};
 
 	logger.debug(MODULE, `page ${input.pageIndex + 1}: ${items.length} strict block(s), ${guard.regions.length} protected table(s)`);
 	return {
@@ -2285,9 +2335,15 @@ export function strictAbandonedBlocks(element: HTMLElement): AbandonedBlock[] | 
 	return fn ? fn() : null;
 }
 
-export function probeStrictPlacement(element: HTMLElement, samplePixels = true): StrictProbeRow[] | null {
-	const fn = (element as HTMLElement & { pmProbe?: (samplePixels?: boolean) => StrictProbeRow[] }).pmProbe;
-	return fn ? fn(samplePixels) : null;
+export function probeStrictPlacement(element: HTMLElement, samplePixels = true, only?: ReadonlySet<string>): StrictProbeRow[] | null {
+	const fn = (element as HTMLElement & { pmProbe?: (samplePixels?: boolean, only?: ReadonlySet<string>) => StrictProbeRow[] }).pmProbe;
+	return fn ? fn(samplePixels, only) : null;
+}
+
+/** 5.4: the strict page's item ids in placement order (for sliced probes). */
+export function strictItemIds(element: HTMLElement): string[] {
+	const fn = (element as HTMLElement & { pmItemIds?: () => string[] }).pmItemIds;
+	return fn ? fn() : [];
 }
 
 /**
