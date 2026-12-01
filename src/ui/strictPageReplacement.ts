@@ -2207,7 +2207,12 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// 5.4: time each placement pass (numbers only) — which one blocks the main thread.
 	// `at` is the wall clock when the pass ended, so a stall can be lined up with it.
 	const PASS_CAP = 160;
-	const passTimes: { pass: string; ms: number; n: number; at: number }[] = [{ pass: 'build', ms: Math.round(now() - buildStartedAt), n: items.length, at: Date.now() }];
+	const passTimes: { pass: string; ms: number; n: number; at: number }[] = [{
+		pass: 'build',
+		ms: Math.round(now() - buildStartedAt),
+		n: items.length,
+		at: Date.now()
+	}];
 	const timed = (name: string): void => {
 		const host = page as unknown as Record<string, unknown>;
 		const fn = host[name] as ((...a: unknown[]) => unknown) | undefined;

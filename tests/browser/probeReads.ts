@@ -38,7 +38,7 @@ export function checkProbeReads(): void {
 		const proto = CanvasRenderingContext2D.prototype;
 		const original = proto.getImageData;
 		let reads = 0;
-		proto.getImageData = function (this: CanvasRenderingContext2D, ...a: Parameters<typeof original>) {
+		proto.getImageData = function(this: CanvasRenderingContext2D, ...a: Parameters<typeof original>) {
 			reads++;
 			return original.apply(this, a);
 		};
