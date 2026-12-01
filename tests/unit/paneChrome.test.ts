@@ -315,7 +315,7 @@ test('主题变化有订阅,且会被拆除 (2.10.0)', () => {
 	assert.ok(/addEventListener\('change'/.test(adapter.slice(adapter.indexOf('export function watchTheme('))));
 	const session = read('src/reader/readerSession.ts');
 	assert.ok(/this\.disposeTheme = adapter\.watchTheme\(/.test(session), '此前主题只在建窗格时读一次 —— 开着窗格切主题,窗格是唯一不变的那块');
-	assert.ok(/this\.disposeTheme\?\.\(\);/.test(session), '订阅必须在关闭时解掉,否则是泄漏');
+	assert.ok(/this\.disposeTheme\?\.\(\)/.test(session), '订阅必须在关闭时解掉,否则是泄漏');
 });
 
 // ---- 9. 文章流视图必须有入口、有出口、有内容 (3.0.2) -------------------------

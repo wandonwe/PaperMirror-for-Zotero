@@ -660,9 +660,15 @@ export class PdfOverlay {
 		if (this.destroyed) {
 			return;
 		}
-		this.teardownLayers();
 		this.destroyed = true;
 		this.enabled = false;
+		try {
+			this.teardownLayers();
+		}
+		catch (e) {
+			// 5.3.0: the reader's documents may be dead (tab closed); still drop our state.
+			logger.debug(MODULE, 'overlay teardown failed (ignored)', e);
+		}
 		this.pages.clear();
 	}
 }
