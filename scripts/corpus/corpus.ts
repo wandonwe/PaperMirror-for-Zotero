@@ -134,7 +134,7 @@ function printDoc(spans: DocSpans): PagePrint[] {
 		const experiment = (apply || process.argv.includes('--evidence')) ? compareEvidencePage(input, context) : undefined;
 		const result = experiment ? (apply ? experiment.experimental.output : experiment.baseline) : structureSpanPage(input, context);
 		if (experiment) {
-			const { subjects, violations, geometry, rawProposals, rawConsensus, resolutions, scene, refinements, ...counts } = experiment.report;
+			const { subjects, violations, geometry, rawProposals, rawConsensus, resolutions, scene, refinements, rawLines, ...counts } = experiment.report;
 			console.log(JSON.stringify({ kind: apply ? 'evidence-apply' : 'evidence-shadow', doc: spans.doc, page: pageIndex + 1,
 				...counts, appliedChanges: apply ? experiment.experimental.changedIds.length : 0,
 				experimentalFallback: experiment.experimental.fallback, fallbackReason: experiment.experimental.reason,
@@ -146,6 +146,7 @@ function printDoc(spans: DocSpans): PagePrint[] {
 				refinementSupported: refinements.filter(r => r.status === 'supported').length,
 				refinementContradicted: refinements.filter(r => r.status === 'contradicted').length,
 				refinementInsufficient: refinements.filter(r => r.status === 'insufficient').length,
+				rawLineCount: rawLines.lines.length, rawLineExcluded: rawLines.excluded.length,
 				sceneNodes: scene.nodes.length, sceneEdges: scene.edges.length,
 				ambiguousCaptions: scene.ambiguousCaptions.length,
 				relationCount: geometry.relations.length, rawProposalCount: rawProposals.length,

@@ -32,6 +32,10 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		const evidenceMs = performance.now() - t;
 		assert.deepEqual(b.baseline, a, file + ': shadow baseline differs');
 		const output = b.experimental.output;
+		const lines = b.report.rawLines;
+		const indices = [...lines.lines.flatMap(l=>l.atomIndices),...lines.excluded].sort((x,y)=>x-y);
+		assert.deepEqual(indices,page.items.map((_,i)=>i),file+': raw atom partition');
+		console.log('EVIDENCE_RAW_LINES '+JSON.stringify({fixture:file,lines:lines.lines.length,excluded:lines.excluded.length,atoms:indices.length}));
 		const byId = new Map(b.report.subjects.map(s => [s.blockId, s]));
 		const raw = new Map(b.report.rawConsensus.map(s => [s.blockId, s]));
 		const refinement = new Map(b.report.refinements.map(r => [r.blockId, r]));
