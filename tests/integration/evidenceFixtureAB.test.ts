@@ -13,6 +13,8 @@ const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 
 test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 	const seen = new Set<string>();
+	const rejectionCounts = new Map<string, number>();
+	let disagreements = 0;
 	const rows: { fixture: string; blocks: number; candidates: number; accepted: number; applied: number; fallback: boolean; baselineViolations: number; experimentalViolations: number; baselineMs: number; evidenceMs: number; changed: readonly string[] }[] = [];
 	for (const file of files) {
 		const page = JSON.parse(readFileSync(join(dir, file), 'utf8')) as SpanPage;
@@ -30,6 +32,23 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		const evidenceMs = performance.now() - t;
 		assert.deepEqual(b.baseline, a, file + ': shadow baseline differs');
 		const output = b.experimental.output;
+		const byId = new Map(b.report.subjects.map(s => [s.blockId, s]));
+		const raw = new Map(b.report.rawConsensus.map(s => [s.blockId, s]));
+		const refinement = new Map(b.report.refinements.map(r => [r.blockId, r]));
+		for (const r of b.report.resolutions) {
+			if (r.baseline === r.proposed) continue;
+			disagreements++;
+			const key = r.status + ':' + r.reasons.join(',');
+			rejectionCounts.set(key, (rejectionCounts.get(key) ?? 0) + 1);
+			const block = a.blocks.find(x => x.id === r.blockId)!;
+			console.log('EVIDENCE_AB_DISAGREEMENT ' + JSON.stringify({
+				fixture:file, blockId:r.blockId, index:block.readingIndex ?? block.order,
+				textHash:digest(block.sourceText), characters:block.sourceText.length,
+				lineRectsPdf:block.lineRectsPdf, column:block.column, fontSize:block.fontSize,
+				region:block.sourceRegion?.kind, resolution:r, subject:byId.get(r.blockId),
+				rawConsensus:raw.get(r.blockId), refinement:refinement.get(r.blockId)
+			}));
+		}
 		assert.equal(output.blocks.length, a.blocks.length, file);
 		assert.equal(output.referencesStarted, a.referencesStarted, file);
 		assert.equal(output.sourceBlockCount, a.sourceBlockCount, file);
@@ -46,6 +65,8 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 			fallback:b.experimental.fallback,baselineViolations:av.length,experimentalViolations:bv.length,
 			baselineMs,evidenceMs,changed:b.experimental.changedIds});
 	}
+	assert.equal(disagreements, rows.reduce((n,r)=>n+r.candidates,0), 'every disagreement has a trace');
+	console.log('EVIDENCE_AB_REJECTIONS ' + JSON.stringify(Object.fromEntries(rejectionCounts)));
 	assert.ok(rows.length >= 20, 'expected substantial real-page fixture coverage');
 	for (const row of rows) console.log('EVIDENCE_AB_PAGE ' + JSON.stringify(row));
 	console.log('EVIDENCE_AB_TOTAL ' + JSON.stringify({
