@@ -53,6 +53,10 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		const roles:Record<string,number>={};
 		for(const s of regionSubjects)roles[s.role]=(roles[s.role]??0)+1;
 		console.log('EVIDENCE_REGION_SUBJECTS '+JSON.stringify({fixture:file,roles}));
+		const figures=b.report.figureAssociations;
+		assert.equal(new Set(figures.map(f=>f.regionIndex)).size,figures.length,file+': unique figure caption associations');
+		assert.ok(figures.every(f=>f.status==='no-obstacle-evidence'),file+': fixture has no obstacle context');
+		console.log('EVIDENCE_FIGURE_ASSOCIATIONS '+JSON.stringify({fixture:file,captions:figures.length,linked:figures.filter(f=>f.status==='linked').length,missingEvidence:figures.filter(f=>f.status==='no-obstacle-evidence').length}));
 		const alignment=b.report.regionAlignment;
 		assert.equal(alignment.length,regions.length,file+': alignment coverage');
 		const status:Record<string,number>={};

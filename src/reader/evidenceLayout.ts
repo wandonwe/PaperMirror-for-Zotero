@@ -12,6 +12,7 @@ import { detectRawLines, type RawLineResult } from './evidenceLines';
 import { detectRawRegions, type RawRegion } from './evidenceRegions';
 import { classifyRawRegions, type RegionSubject } from './evidenceRegionSubjects';
 import { alignRawRegions, type RegionAlignment } from './evidenceRegionAlignment';
+import { associateRawFigures, type FigureAssociation } from './evidenceFigureAssociation';
 import { validatePageIR } from '../ir/documentIR';
 
 export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
@@ -21,6 +22,7 @@ export interface EvidenceReport {
   readonly rawRegions: readonly RawRegion[];
   readonly regionSubjects: readonly RegionSubject[];
   readonly regionAlignment: readonly RegionAlignment[];
+  readonly figureAssociations: readonly FigureAssociation[];
   readonly scene: PageScene;
   readonly refinements: readonly Refinement[];
   readonly resolutions: readonly Resolution[];
@@ -108,6 +110,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
     rawLines,
     rawRegions,
     regionSubjects,
+    figureAssociations: associateRawFigures(rawRegions, rawLines.lines, regionSubjects, page.items.map(s=>s.text), context.obstacles ?? []),
     regionAlignment: alignRawRegions(rawRegions, rawLines.lines, geometry),
     rawProposals,
     rawConsensus: consensus,
