@@ -2111,24 +2111,30 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			let baseInk = false;
 			let maskOpaque = false;
 			try {
+				// The same three points per line as always, but read with ONE
+				// getImageData per canvas over the block's sample area: each call
+				// costs ~0.3 ms whatever its size, and 1×1 reads (6 per line) made
+				// a 25-block page probe 200–350 ms on device (5.4).
+				const pts: [number, number][] = [];
 				for (const line of samplePixels ? lineBoxesFor.get(item.id) ?? [] : []) {
-					const pts: [number, number][] = [
-						[line.left + line.width * 0.5, line.top + line.height * 0.5],
-						[line.left + line.width * 0.2, line.top + line.height * 0.5],
-						[line.left + line.width * 0.8, line.top + line.height * 0.5]
-					];
-					for (const [px, py] of pts) {
-						const bx = Math.max(0, Math.min(w - 1, Math.round(px * BITMAP_SCALE)));
-						const by = Math.max(0, Math.min(h - 1, Math.round(py * BITMAP_SCALE)));
-						if (ctx) {
-							const d = ctx.getImageData(bx, by, 1, 1).data;
-							if (Math.abs((d[0] ?? 0) - pr) + Math.abs((d[1] ?? 0) - pg) + Math.abs((d[2] ?? 0) - pb) > 48) {
-								baseInk = true;
-							}
-						}
-						if (maskCtx && (maskCtx.getImageData(bx, by, 1, 1).data[3] ?? 0) > 12) {
-							maskOpaque = true;
-						}
+					for (const fx of [0.5, 0.2, 0.8]) {
+						pts.push([
+							Math.max(0, Math.min(w - 1, Math.round((line.left + line.width * fx) * BITMAP_SCALE))),
+							Math.max(0, Math.min(h - 1, Math.round((line.top + line.height * 0.5) * BITMAP_SCALE)))
+						]);
+					}
+				}
+				if (pts.length) {
+					const x0 = Math.min(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1]));
+					const rw = Math.max(...pts.map(p => p[0])) - x0 + 1, rh = Math.max(...pts.map(p => p[1])) - y0 + 1;
+					const at = (data: Uint8ClampedArray, [bx, by]: [number, number], c: number): number => data[((by - y0) * rw + (bx - x0)) * 4 + c] ?? 0;
+					if (ctx) {
+						const d = ctx.getImageData(x0, y0, rw, rh).data;
+						baseInk = pts.some(p => Math.abs(at(d, p, 0) - pr) + Math.abs(at(d, p, 1) - pg) + Math.abs(at(d, p, 2) - pb) > 48);
+					}
+					if (maskCtx) {
+						const m = maskCtx.getImageData(x0, y0, rw, rh).data;
+						maskOpaque = pts.some(p => at(m, p, 3) > 12);
 					}
 				}
 			}

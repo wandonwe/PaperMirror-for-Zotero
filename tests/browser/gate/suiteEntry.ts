@@ -18,6 +18,7 @@ import { checkRealTranslations } from '../realTranslations';
 import { checkRecommendationTables } from '../recommendationTables';
 import { checkAbbreviationTable } from '../abbreviationTable';
 import { checkKeptMarks } from '../keptMarks';
+import { checkPageContainment, checkProbeReads } from '../probeReads';
 import flowFixtures from '../../fixtures/regression/cadrads2022-flow-overlap.json';
 import { checkImageCaption } from '../imageCaption';
 import { checkScroll } from '../scrollSync';
@@ -52,6 +53,18 @@ async function run() {
 			R.push({ n: 'checkKeptMarks', ok: true });
 		} catch (e) {
 			R.push({ n: 'checkKeptMarks', ok: false, e: String(e).slice(0, 600) });
+		}
+		try {
+			checkProbeReads();
+			R.push({ n: 'checkProbeReads', ok: true });
+		} catch (e) {
+			R.push({ n: 'checkProbeReads', ok: false, e: String(e).slice(0, 600) });
+		}
+		try {
+			checkPageContainment();
+			R.push({ n: 'checkPageContainment', ok: true });
+		} catch (e) {
+			R.push({ n: 'checkPageContainment', ok: false, e: String(e).slice(0, 600) });
 		}
 		try {
 			checkBottomParagraphExpansion();
