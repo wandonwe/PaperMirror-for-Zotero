@@ -24,6 +24,8 @@
 
 **PaperMirror(文镜)** —— 文字之镜,原文与译文两相映照。在 Zotero 自带的 PDF 阅读器里直接对照阅读外文文献:一边是**原版 PDF**(排版、图表、公式原封不动),另一边是**按版面重排的整页译文**,大小与原文一致、逐段对齐。图表、表格、公式、分栏、页眉页脚等都从原页原样保留,只有正文被替换并重新排版,不会被硬塞进原文的换行里。
 
+**5.3.0**：保留原文的段落有标记；服务慢或无响应时说明原因；状态胶囊支持读屏；排版不再卡住界面；关闭的论文和旧版本不再留在内存里。
+
 **5.2.3**：译文面板标题栏按实际宽度收起，英文界面下不再溢出；菜单宽度贴合内容。
 
 **5.2.2**：译文面板左上角显示应用图标，点它切换阅读模式；左右对照时不再显示重复的工具栏按钮。
@@ -108,6 +110,8 @@ Read foreign‑language papers side by side inside Zotero's own PDF reader: the
 for paragraph. Figures, tables, equations, columns and running heads are kept
 from the rendered page exactly; only body text is replaced and re‑flowed, never
 crammed back into the original line breaks.
+
+**5.3.0**: paragraphs kept in the original are marked; a slow or unresponsive service is named; the status capsule speaks to screen readers; placement no longer freezes the interface; closed papers and old versions are released from memory.
 
 **5.2.3**: the pane bar collapses by measured width, so English labels no longer push it off the edge; menus fit their content.
 
