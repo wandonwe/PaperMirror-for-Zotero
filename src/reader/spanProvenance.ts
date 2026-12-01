@@ -45,7 +45,19 @@ export function withSpanIds(ids: number[] | undefined): { sourceSpanIds?: number
 }
 
 /** Why a run was deliberately left out of every block. */
-export type DropReason = 'collapsed-copy' | 'watermark' | 'rotated-table' | 'sideways' | 'inside-image' | 'decorative-rule';
+export type DropReason =
+	| 'collapsed-copy'
+	| 'watermark'
+	| 'rotated-table'
+	| 'sideways'
+	| 'inside-image'
+	| 'decorative-rule'
+	/** Publisher boilerplate (copyright, licence, "personal use only"). */
+	| 'boilerplate'
+	/** A one-character paragraph outside any table grid (a stray glyph). */
+	| 'fragment'
+	/** A table line on a reference page when references are excluded. */
+	| 'reference-excluded';
 
 export interface DropRecord {
 	sid: number;

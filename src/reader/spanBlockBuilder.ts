@@ -671,8 +671,10 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 		const at = l.items.findIndex(i => isPublisherBoilerplateLine(i.text));
 		const prefix = at > 0 ? l.items.slice(0, at) : [];
 		if (keepsProsePrefix(prefix)) {
+			noteDropped(l.items.slice(at), 'boilerplate');
 			return [{ items: prefix, rect: rectOf(prefix), fontSize: sizeOf(prefix) }];
 		}
+		noteDropped(l.items, 'boilerplate');
 		return [];
 	});
 
@@ -1424,7 +1426,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 	const ruleRows = decorativeTextRows(items);
 	const rules = new Set(ruleRows.flat());
 	if (rules.size) {
-		items = items.filter(i => !rules.has(i));
+		items = keptAfter(items, items.filter(i => !rules.has(i)), 'decorative-rule');
 		options = { ...options, textRuleRectsPdf: [...(options.textRuleRectsPdf ?? []), ...ruleRows.map(rectOf)] };
 	}
 	// A structured full-width abstract can outvote the two small columns below
@@ -1678,11 +1680,13 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			? (replacementFontSize(group.map(l => l.fontSize)) || repSize)
 			: repSize;
 		return { group, text, rect, column: columnOf(rect, bands, pageWidth), type, fontSize, gapAfter: undefined as number | undefined, isTableLine: false };
-	}).filter(p =>
-		p.text.length >= 2 ||
-		(p.text.length === 1 &&
-			gridList.some(g => columnOfX(g, (p.rect[0] + p.rect[2]) / 2) >= 0 && rowOfTop(g, options.pageHeight - (p.rect[1] + p.rect[3]) / 2) >= 0))
-	);
+	}).filter(p => {
+		const kept = p.text.length >= 2 ||
+			(p.text.length === 1 &&
+				gridList.some(g => columnOfX(g, (p.rect[0] + p.rect[2]) / 2) >= 0 && rowOfTop(g, options.pageHeight - (p.rect[1] + p.rect[3]) / 2) >= 0));
+		if (!kept) noteDropped(p.group.flatMap(l => l.items), 'fragment');
+		return kept;
+	});
 	// 5.1: a bold heading that wraps after a function word ("Diseases of the" /
 	// "Biliary Tract", 3165) arrives as two short lines; rejoin them.
 	for (let i = draft.length - 1; i > 0; i--) {
@@ -1934,6 +1938,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		// in the original layout, which errs conservative.
 		if (p.isTableLine) {
 			if (referencesStarted && !options.includeReferences) {
+				noteDropped(p.group.flatMap(l => l.items), 'reference-excluded');
 				continue;
 			}
 		}

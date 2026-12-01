@@ -87,3 +87,30 @@ test('deliberate drops are recorded with their reason, and only once per run', (
 	const again = structureSpanPage({ items, pageWidth: W, pageHeight: H }, ctx);
 	assert.deepEqual(again.blocks.map(b => b.sourceText), r.blocks.map(b => b.sourceText));
 });
+
+test('real-page fixtures: every run left out of all blocks has a recorded reason', () => {
+	const dir = join(process.cwd(), 'tests/fixtures/layout');
+	let unowned = 0;
+	for (const f of readdirSync(dir).filter(f => f.endsWith('.spans.json'))) {
+		const page = JSON.parse(readFileSync(join(dir, f), 'utf8')) as SpanPage;
+		const r = structureSpanPage({ items: page.items, pageWidth: page.pageWidth, pageHeight: page.pageHeight }, ctx);
+		const reasons = new Set(r.drops.map(d => d.sid));
+		const audit = auditSpanIds(page.items, r.blocks);
+		unowned += audit.unowned.length;
+		const silent = audit.unowned.filter(i => page.items[i]!.text.trim() && !reasons.has(i));
+		assert.deepEqual(silent, [], `${f}: unowned runs without a reason`);
+	}
+	assert.ok(unowned > 0, 'the fixtures do drop some runs');
+});
+
+test('a copyright line and a stray glyph are recorded as boilerplate and fragment', () => {
+	const items = twoColumnPage();
+	items.push(item(70, 290, 60, '© 2021 Elsevier Inc. All rights reserved.', 7));
+	const copyright = items.length - 1;
+	items.push(item(450, 455, 300, '∗'));
+	const glyph = items.length - 1;
+	const r = structureSpanPage({ items, pageWidth: W, pageHeight: H }, ctx);
+	const reasonOf = (sid: number) => r.drops.find(d => d.sid === sid)?.reason;
+	assert.equal(reasonOf(copyright), 'boilerplate');
+	assert.equal(reasonOf(glyph), 'fragment');
+});
