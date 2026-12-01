@@ -2,6 +2,7 @@ import type { SourceBlock, BlockType } from '../types/models';
 import type { SpanPage, PageContext, PageStructure } from './pagePipeline';
 import { structureSpanPage } from './pagePipeline';
 import { collectGeometry, auditGeometry, type GeometryAudit } from './evidenceGeometry';
+import { proposeRawRoles, rawConsensus, type RawProposal, type RawConsensus } from './evidenceProposals';
 import { validatePageIR } from '../ir/documentIR';
 
 export type SubjectKind = BlockType | 'reference' | 'formula-run' | 'furniture' | 'figure' | 'table-cell' | 'legend';
@@ -18,6 +19,8 @@ export interface Subject {
 }
 export interface EvidenceReport {
   readonly geometry: GeometryAudit;
+  readonly rawProposals: readonly RawProposal[];
+  readonly rawConsensus: readonly RawConsensus[];
   readonly subjects: readonly Subject[];
   readonly sourceSpans: number;
   readonly sourceCharacters: number;
@@ -33,7 +36,7 @@ function baselineKind(b: SourceBlock): SubjectKind {
   if (b.sourceRegion?.kind === 'legend-item') return 'legend';
   return b.type;
 }
-function candidates(b: SourceBlock, bodySize: number): Candidate[] {
+function candidates(b: SourceBlock, bodySize: number, raw?: RawConsensus): Candidate[] {
   const votes = new Map<SubjectKind, { score: number; reasons: string[] }>();
   const vote = (kind: SubjectKind, score: number, reason: string) => {
     const v = votes.get(kind) ?? { score: 0, reasons: [] };
@@ -56,14 +59,19 @@ function candidates(b: SourceBlock, bodySize: number): Candidate[] {
     vote('heading', 2, 'relative-font-size');
   if (bodySize > 0 && b.fontSize && Math.abs(b.fontSize / bodySize - 1) <= .12)
     vote('paragraph', 1, 'body-font-size');
+  // Correlated geometry/font signals are not independent votes. Keep raw
+  // consensus as one bounded contribution and never promote image text to a figure.
+  if (raw && raw.role !== 'unknown' && raw.role !== 'image-text' && raw.observed >= 8)
+    vote(raw.role, 3, 'raw-span-consensus');
   // Inline formula runs are subordinate evidence, not a page-block classification.
   return [...votes].map(([kind,v]) => ({kind, ...v}))
     .sort((a,b) => b.score - a.score || Number(b.kind === base) - Number(a.kind === base)
       || a.kind.localeCompare(b.kind));
 }
-export function inspectSubjects(blocks: readonly SourceBlock[], bodySize: number): Subject[] {
+export function inspectSubjects(blocks: readonly SourceBlock[], bodySize: number, consensus: readonly RawConsensus[] = []): Subject[] {
+  const byId = new Map(consensus.map(c => [c.blockId, c]));
   return blocks.map(b => {
-    const ranked = candidates(b, bodySize);
+    const ranked = candidates(b, bodySize, byId.get(b.id));
     const first = ranked[0]!;
     const second = ranked[1];
     return { blockId: b.id, candidates: ranked, selected: first.kind,
@@ -77,10 +85,15 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
   const atoms = collectGeometry(page, context.bodyFontSize, context.obstacles);
   const raw = page.items.map(s => ({...s, rect: [...s.rect] as typeof s.rect}));
   const baseline = structureSpanPage({...page, items: raw}, context);
-  const subjects = inspectSubjects(baseline.blocks, context.bodyFontSize);
+  const geometry = auditGeometry(atoms, baseline.blocks);
+  const rawProposals = proposeRawRoles(geometry);
+  const consensus = rawConsensus(geometry, rawProposals);
+  const subjects = inspectSubjects(baseline.blocks, context.bodyFontSize, consensus);
   return { baseline, report: {
     subjects,
-    geometry: auditGeometry(atoms, baseline.blocks),
+    geometry,
+    rawProposals,
+    rawConsensus: consensus,
     sourceSpans: page.items.length,
     sourceCharacters: page.items.reduce((n,s) => n + s.text.length,0),
     baselineCharacters: baseline.blocks.reduce((n,b) => n + b.sourceText.length,0),

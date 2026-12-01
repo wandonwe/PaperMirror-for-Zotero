@@ -11,6 +11,7 @@ export interface GeometryAtom {
 export interface GeometryAudit {
 	readonly atoms: readonly GeometryAtom[];
 	readonly unowned: readonly number[];
+	readonly ownership: readonly { index: number; blockIds: readonly string[] }[];
 	readonly multiplyOwned: readonly number[];
 	readonly relations: readonly { from: string; to: string; kind: 'precedes' | 'shares-region' }[];
 }
@@ -44,10 +45,12 @@ export function collectGeometry(page: SpanPage, bodySize: number, obstacles: rea
  * used; large region bounding boxes would falsely claim unrelated text. */
 export function auditGeometry(atoms: readonly GeometryAtom[], blocks: readonly SourceBlock[]): GeometryAudit {
 	const unowned: number[] = [], multiplyOwned: number[] = [];
+	const ownership: GeometryAudit['ownership'][number][] = [];
 	const ink = blocks.map(b => ({ id: b.id, lines: b.lineRectsPdf ?? [] }));
 	for (const a of atoms) {
 		if (!valid(a.rect) || !a.characters) continue;
 		const owners = new Set(ink.filter(b => b.lines.some(r => fraction(a.rect, r) >= .8)).map(b => b.id));
+		ownership.push({ index: a.index, blockIds: [...owners] });
 		if (owners.size === 0) unowned.push(a.index);
 		if (owners.size > 1) multiplyOwned.push(a.index);
 	}
@@ -63,5 +66,5 @@ export function auditGeometry(atoms: readonly GeometryAtom[], blocks: readonly S
 			else regionFirst.set(region, b.id);
 		}
 	}
-	return { atoms, unowned, multiplyOwned, relations };
+	return { atoms, unowned, multiplyOwned, relations, ownership };
 }

@@ -133,10 +133,11 @@ function printDoc(spans: DocSpans): PagePrint[] {
 		const experiment = process.argv.includes('--evidence') ? compareEvidencePage(input, context) : undefined;
 		const result = experiment ? experiment.baseline : structureSpanPage(input, context);
 		if (experiment) {
-			const { subjects, violations, geometry, ...counts } = experiment.report;
+			const { subjects, violations, geometry, rawProposals, rawConsensus, ...counts } = experiment.report;
 			console.log(JSON.stringify({ kind: 'evidence-shadow', doc: spans.doc, page: pageIndex + 1,
 				...counts, unownedSpans: geometry.unowned.length, multiplyOwnedSpans: geometry.multiplyOwned.length,
-				relationCount: geometry.relations.length, elapsedMs: performance.now() - t0, violations: violations.map(v => v.invariant),
+				relationCount: geometry.relations.length, rawProposalCount: rawProposals.length,
+				strongRawConsensus: rawConsensus.filter(c => c.role !== 'unknown').length, elapsedMs: performance.now() - t0, violations: violations.map(v => v.invariant),
 				disagreements: subjects.filter(s => s.ambiguous).map(s => ({id: s.blockId, candidates: s.candidates})) }));
 		}
 		started ||= result.referencesStarted;
