@@ -1257,6 +1257,27 @@ export function decideBreak(ctx: BreakContext): BreakDecision {
 	return { brk: score > 0, score, evidence };
 }
 
+/**
+ * 5.5 (structure confidence): an optional observer of every break decision,
+ * set only for the duration of one synchronous page build. It sees the
+ * decision; it never changes it.
+ */
+let breakObserver: ((decision: BreakDecision) => void) | null = null;
+
+/** Run `build` and hand every break decision made during it to `observe`. */
+export function observeBreakDecisions<T>(observe: (decision: BreakDecision) => void, build: () => T): T {
+	const previous = breakObserver;
+	breakObserver = observe;
+	try {
+		return build();
+	}
+	finally {
+		breakObserver = previous;
+	}
+}
+
 export function shouldBreak(ctx: BreakContext): boolean {
-	return decideBreak(ctx).brk;
+	const decision = decideBreak(ctx);
+	breakObserver?.(decision);
+	return decision.brk;
 }

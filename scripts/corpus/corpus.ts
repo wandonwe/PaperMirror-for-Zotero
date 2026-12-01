@@ -30,6 +30,16 @@ interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weight
 const EDGES = process.argv.includes('--edges');
 interface BlockPrint { id: string; mode: string; ref: boolean; text: string }
 interface PagePrint { page: number; blocks: BlockPrint[] }
+/** 5.5: per-page structure confidence and block geometry (no text) for review overlays. */
+interface PageConfidence {
+	page: number;
+	level: string;
+	points: number;
+	signals: Record<string, number>;
+	suspects: string[];
+	stats: Record<string, number>;
+	boxes: { id: string; type: string; mode: string; ref: boolean; box: [number, number, number, number]; chars: number; paras: number; newlines: number }[];
+}
 
 function arg(name: string): string | undefined {
 	const i = process.argv.indexOf(`--${name}`);
@@ -116,7 +126,7 @@ function contextFor(pageIndex: number, style: DocumentStyle, startedSoFar: boole
 	};
 }
 
-function printDoc(spans: DocSpans): PagePrint[] {
+function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): PagePrint[] {
 	// 5.1: the plugin samples long documents; so does the corpus tool.
 	const sample = documentStyleSample(spans.pages.length);
 	const style = buildSampledDocumentStyle(sample, sample.map(i => spans.pages[i]!).map(p => (NO_ORIGIN ? p : { ...p, items: normalizeItems(p.items, p.origin) })), spans.pages.length);
@@ -128,6 +138,25 @@ function printDoc(spans: DocSpans): PagePrint[] {
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) } : {};
 		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids });
 		started ||= result.referencesStarted;
+		const c = result.confidence;
+		confidence.push({
+			page: pageIndex + 1,
+			level: c.level,
+			points: c.points,
+			signals: c.signals as Record<string, number>,
+			suspects: c.suspects,
+			stats: c.stats,
+			boxes: result.blocks.filter(b => b.boundingBox).map(b => ({
+				id: b.id,
+				type: b.type,
+				mode: b.translationMode ?? 'translate',
+				ref: !!b.isReference,
+				box: [b.boundingBox!.x, b.boundingBox!.y, b.boundingBox!.width, b.boundingBox!.height],
+				chars: b.sourceText.length,
+				paras: b.sourceText.split(/\n\s*\n/).filter(x => x.trim()).length,
+				newlines: (b.sourceText.match(/\n/g) ?? []).length
+			}))
+		});
 		prints.push({
 			page: pageIndex + 1,
 			blocks: result.blocks.map(b => ({
@@ -170,6 +199,8 @@ async function main(): Promise<void> {
 	}
 	mkdirSync(join(outDir, 'spans'), { recursive: true });
 	mkdirSync(join(outDir, 'fp'), { recursive: true });
+	mkdirSync(join(outDir, 'confidence'), { recursive: true });
+	const levels: Record<string, number> = { high: 0, medium: 0, low: 0 };
 	const pdfs = readdirSync(pdfDir).filter(f => /\.pdf$/i.test(f) && (!only || f.replace(/\.pdf$/i, '') === only)).sort();
 	let changedPages = 0, totalPages = 0;
 	const summary: string[] = [];
@@ -179,7 +210,10 @@ async function main(): Promise<void> {
 			mkdirSync(join(outDir, 'edges'), { recursive: true });
 			spans.edges = await readEdges(join(pdfDir, file), join(outDir, 'edges'));
 		}
-		const prints = printDoc(spans);
+		const confidence: PageConfidence[] = [];
+		const prints = printDoc(spans, confidence);
+		writeFileSync(join(outDir, 'confidence', `${spans.doc}.json`), JSON.stringify(confidence));
+		for (const c of confidence) levels[c.level] = (levels[c.level] ?? 0) + 1;
 		const sampleIdx = documentStyleSample(spans.pages.length);
 		const st = buildSampledDocumentStyle(sampleIdx, sampleIdx.map(i => spans.pages[i]!), spans.pages.length);
 		summary.push(`${spans.doc}: body ${st.bodyFontSize}pt, gutters [${st.columnGutters.join(',')}], indent ${st.paragraphIndent}pt, furniture ${st.furniture.length}, references ${st.referenceRanges.map(([a, b]) => `p${a + 1}–p${b + 1}`).join(', ') || 'none'} of ${st.pageCount}`);
@@ -201,6 +235,7 @@ async function main(): Promise<void> {
 		summary.push(`${spans.doc}: ${docChanged}/${prints.length} pages changed`);
 	}
 	console.log(`\n${pdfs.length} documents, ${totalPages} pages${compareDir ? `, ${changedPages} changed` : ''}`);
+	console.log(`structure confidence: high ${levels.high}, medium ${levels.medium}, low ${levels.low}`);
 	for (const s of summary) console.log('  ' + s);
 }
 
