@@ -66,6 +66,13 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 		}
 		if(inferred.reasons.includes('spanning-region-overlap'))assert.ok(conflicts.length>0,file+': explain spanning overlap');
 		console.log('EVIDENCE_SPANNING_CONFLICTS '+JSON.stringify({fixture:file,conflicts}));
+		const refined=b.report.gutterRefinement;
+		if(refined){
+			assert.deepEqual([...refined.refined.lines.flatMap(l=>l.atomIndices),...refined.refined.excluded].sort((a,b)=>a-b),indices,file+': refined atom partition');
+			assert.deepEqual([...refined.reading.order].sort((a,b)=>a-b),refined.regions.map((_,i)=>i),file+': refined order permutation');
+			assert.deepEqual(refined.regions.flatMap(r=>r.lineIndices).sort((a,b)=>a-b),refined.refined.lines.map((_,i)=>i),file+': refined region partition');
+			console.log('EVIDENCE_GUTTER_REFINEMENT '+JSON.stringify({fixture:file,before:refined.beforeCrossingLines,after:refined.afterCrossingLines,crossingAtoms:refined.crossingAtoms.length,beforeConflicts:conflicts.length,afterConflicts:refined.conflicts.length,beforeStatus:inferred.status,afterStatus:refined.reading.status}));
+		}
 		const figures=b.report.figureAssociations;
 		assert.equal(new Set(figures.map(f=>f.regionIndex)).size,figures.length,file+': unique figure caption associations');
 		assert.ok(figures.every(f=>f.status==='no-obstacle-evidence'),file+': fixture has no obstacle context');
