@@ -54,8 +54,8 @@ function candidates(b: SourceBlock, bodySize: number, raw?: RawConsensus): Candi
     vote('caption', 3, 'numbered-caption-prefix');
   if (bodySize > 0 && b.fontSize && b.fontSize >= bodySize * 1.3 && b.sourceText.length < 180)
     vote('heading', 2, 'relative-font-size');
-  if (bodySize > 0 && b.fontSize && Math.abs(b.fontSize / bodySize - 1) <= .12)
-    vote('paragraph', 1, 'body-font-size');
+  // A body-sized font is compatible with headings. Do not count the same
+  // size signal twice or treat it as positive semantic paragraph evidence.
   // Correlated geometry/font signals are not independent votes. Keep raw
   // consensus as one bounded contribution and never promote image text to a figure.
   if (raw && raw.role !== 'unknown' && raw.role !== 'image-text' && raw.observed >= 8)

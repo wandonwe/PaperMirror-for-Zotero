@@ -14,7 +14,9 @@ export function proposeRawRoles(geometry: GeometryAudit): RawProposal[] {
 			if (has('inside-image-obstacle')) role = 'image-text';
 			else if (has('large-font') && has('bold')) role = 'heading';
 			else if (has('page-margin') && !has('large-font')) role = 'furniture';
-			else if (has('body-font')) role = 'paragraph';
+			else if (has('body-font') && !has('bold') && a.characters >= 80) role = 'paragraph';
+			// Short body-sized runs can be headings, labels, names or table text.
+			// Font size alone does not distinguish them; abstain rather than vote.
 		}
 		return { index: a.index, role, evidence: a.signals };
 	});
