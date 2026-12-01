@@ -21,7 +21,7 @@ The buckets below are exclusive and assigned in this order.
 
 | Bucket | Spans | Characters | Verdict |
 | --- | --- | --- | --- |
-| A. Rotated table pages: 2897 p15–16, 3386 p9–10 (table rotated on an upright page), 3145 p20–21 (page /Rotate 90) | 1,039 | 9,339 | **Defect.** The whole table is lost; 3145 p20 keeps 8 of 340 spans. |
+| A. Rotated table pages: 2897 p15–16, 3386 p9–10 (table rotated on an upright page), 3145 p20–21 (page /Rotate 90) | 1,039 | 9,339 | **Known limitation (since 5.0).** Sideways text is left out on purpose and the reader is told the table stays in the source language (`sidewaysBodyChars`, `ROTATED_TABLE_MIN_CHARS`). Not silent, but untranslated. |
 | B. Download watermarks and sidebars ("Downloaded from …", "Author Manuscript", "ACCEPTED MANUSCRIPT") | 467 + 58 | 24,673+ | Reasonable drop |
 | C. Page margin: page numbers, running heads | 153 | 1,465 | Reasonable drop |
 | D. Copyright and licence lines | 24 + 19 | 724+ | Reasonable drop |
@@ -29,7 +29,7 @@ The buckets below are exclusive and assigned in this order.
 | F. Text inside figures: axis labels, ticks, panel letters, plot dots drawn as text | 2,333 | 6,577 | Reasonable drop. One display-formula operator (3200 p224) is lost with them. |
 | G. Dot leaders (3281) | 4 | — | Reasonable drop |
 
-The only defect that matters is A: about 1,000 spans of tabular content across 6 pages in 3 documents. Before fixing it, check on the device whether the plugin loses these pages the same way, because the corpus tool's handling of page rotation is the plugin's (`textContentItemRect`) but the viewport may differ.
+A is the largest block of untranslated content: about 1,000 spans across 6 pages in 3 documents. It is deliberate since 5.0, and the reader is told about it, so it should be recorded as a reasoned drop rather than counted as a loss. Translating it means turning the sideways runs upright and parsing them as a table, which is a feature, not a bug fix.
 
 ## Multiply-owned spans
 
@@ -49,7 +49,7 @@ These are inconsistencies inside the IR, not lost text. Each needs a look at whi
 
 ## Next
 
-1. On the device, check rotated table pages 3145 p20 and 3386 p9.
-2. If they are lost there too, keep rotated text in the table builder (a regression test that fails on the old code, then a corpus diff).
+1. Record reasons for deliberate drops (furniture, watermarks, figure text, rotated tables) so that only unexplained drops count.
+2. Rotated tables: a local refiner that turns sideways runs upright and hands them to the table parser.
 3. Check the 3200 formula double ownership against the translation output.
 4. Make "unowned characters must not grow" a corpus gate once the reasonable drops are labelled at source.
