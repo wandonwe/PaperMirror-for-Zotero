@@ -2,6 +2,7 @@
  * TRACE P1.2 · structure evaluation against gold pages (docs/eval/SPEC.md).
  *
  *   node scripts/eval/eval.mjs --gold <dir> --pdfs <dir> --cache <dir> [--blind] [--report <file>]
+ *   node scripts/eval/eval.mjs --gold <dir> --agree <retest dir> --pdfs <dir> --cache <dir>
  *   node scripts/eval/eval.mjs --prelabel <doc>:<page>[,<page>…] --pdfs <dir> --cache <dir> --out <dir>
  *
  * Runs every document that has gold pages through the same pipeline as the
@@ -10,6 +11,9 @@
  * extracted runs are read from <cache>/spans and <cache>/edges (and written there
  * on a miss). With `--blind` only the totals are printed — no page, no document,
  * no per-page file — so a blind set can be scored without being looked at.
+ *
+ * `--agree` scores a re-annotation (test–retest) against the first one: the
+ * pages present in both directories, the retest standing in for the pipeline.
  *
  * `--prelabel` writes draft gold pages from the pipeline's output for the
  * annotator to correct (status "prelabel").
@@ -21,7 +25,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { readEdges, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
 import { validateGold, type GoldPage } from '../../src/eval/gold';
-import { scoreLinks, scorePage, summarize, type LinkScore, type PageScore } from '../../src/eval/score';
+import { goldAsBlocks, scoreLinks, scorePage, summarize, type LinkScore, type PageScore } from '../../src/eval/score';
 import { prelabelPage } from '../../src/eval/prelabel';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
@@ -118,6 +122,46 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 	if (report) writeFileSync(report, JSON.stringify(BLIND ? { blind: true, summary: s, invalid } : { summary: s, links, invalid, pages: scores }, null, 1));
 }
 
+async function agree(goldDir: string, retestDir: string, pdfDir: string, cache: string): Promise<void> {
+	const read = (dir: string) => new Map(readdirSync(dir).filter(f => f.endsWith('.gold.json')).map(f => [f, JSON.parse(readFileSync(join(dir, f), 'utf8')) as GoldPage]));
+	const first = read(goldDir), second = read(retestDir);
+	const both = [...second.keys()].filter(f => first.has(f) && second.get(f)!.status !== 'prelabel').sort();
+	const scores: PageScore[] = [];
+	const links: LinkScore = { tp: 0, fp: 0, fn: 0 };
+	const byDoc = new Map<string, string[]>();
+	for (const f of both) byDoc.set(first.get(f)!.doc, [...(byDoc.get(first.get(f)!.doc) ?? []), f]);
+	for (const [doc, files] of byDoc) {
+		const { extracted } = await runDoc(doc, pdfDir, cache);
+		const a: GoldPage[] = [], s: PageScore[] = [], predLinks: [string, string][] = [];
+		for (const f of files) {
+			const g = first.get(f)!, r = second.get(f)!;
+			const runs = extracted[g.page - 1]!;
+			if (validateGold(g, runs).length || validateGold(r, runs).length) {
+				console.log(`${doc} p${g.page}: invalid annotation, skipped`);
+				continue;
+			}
+			a.push(g);
+			s.push(scorePage(g, runs, goldAsBlocks(r, runs)));
+			for (const b of r.blocks) {
+				if (!b.continues) continue;
+				const m = /^(?:p(\d+):)?(\S+)$/.exec(b.continues)!;
+				predLinks.push([`p${m[1] ?? r.page}:${m[2]}`, `p${r.page}:${b.id}`]);
+			}
+		}
+		const l = scoreLinks(a, s, predLinks);
+		links.tp += l.tp;
+		links.fp += l.fp;
+		links.fn += l.fn;
+		scores.push(...s);
+	}
+	const sum = summarize(scores, links);
+	console.log(`test–retest agreement: ${sum.pages} pages`);
+	console.log(`  block F1 ${pct(sum.blockF1)}   boundary F1 ${pct(sum.boundaryF1)}   type macro-F1 ${pct(sum.typeMacroF1)}`);
+	console.log(`  reading order τ ${sum.kendallTau.toFixed(3)}   continuation link F1 ${pct(sum.linkF1)}   table mean IoU ${sum.tableMeanIoU.toFixed(3)}`);
+	const pass = sum.blockF1 >= 0.9 && sum.boundaryF1 >= 0.9;
+	console.log(pass ? '  ≥ 0.9 on block and boundary F1: the spec holds' : '  below 0.9: tighten the spec before annotating more (SPEC.md §6)');
+}
+
 async function main(): Promise<void> {
 	const pdfDir = arg('pdfs'), cache = arg('cache');
 	if (!pdfDir || !cache) {
@@ -131,6 +175,8 @@ async function main(): Promise<void> {
 		console.error('--gold <dir> or --prelabel <doc>:<pages>');
 		process.exit(2);
 	}
+	const retest = arg('agree');
+	if (retest) return agree(goldDir, retest, pdfDir, cache);
 	await evaluate(goldDir, pdfDir, cache);
 }
 

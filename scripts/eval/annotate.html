@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>结构标注</title>
+<style>
+	:root {
+		--bg: #f6f6f4; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #dcdcd8;
+		--accent: #2f6fde; --bad: #d23b3b; --ok: #2c8a4b; --ignore: #8a8a8a;
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif; }
+	header { position: sticky; top: 0; z-index: 5; display: flex; gap: 10px; align-items: center; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+	header .doc { font-weight: 600; min-width: 120px; }
+	header .pill { padding: 1px 8px; border-radius: 10px; background: #eee; color: var(--muted); }
+	header .pill.corrected, header .pill.reviewed { background: #e3f3e8; color: var(--ok); }
+	header .grow { flex: 1; }
+	button, select, input { font: inherit; }
+	button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+	button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+	main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: calc(100vh - 45px); }
+	#stageWrap { overflow: auto; padding: 16px; }
+	#stage { position: relative; margin: 0 auto; box-shadow: 0 1px 6px rgba(0,0,0,.15); background: #fff; }
+	#stage canvas { display: block; }
+	#overlay { position: absolute; inset: 0; cursor: crosshair; }
+	#overlay rect.run { stroke-width: 0.6; }
+	#overlay rect.run.unassigned { fill: rgba(210, 59, 59, .18); stroke: var(--bad); stroke-width: 1.4; stroke-dasharray: 3 2; }
+	#overlay rect.run.ignored { fill: rgba(120, 120, 120, .18); stroke: rgba(120, 120, 120, .6); }
+	#overlay rect.run.sel { stroke: #000; stroke-width: 2; }
+	#overlay rect.run.current { stroke-width: 1.6; }
+	#overlay rect.region { fill: none; stroke: #1f5fd0; stroke-width: 1.5; stroke-dasharray: 6 3; }
+	#overlay rect.drag { fill: rgba(47, 111, 222, .08); stroke: var(--accent); stroke-dasharray: 4 3; }
+	#overlay text.label { font: 600 10px -apple-system, sans-serif; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+	#overlay line.link { stroke: #b0369a; stroke-width: 1.5; marker-end: url(#arrow); }
+	aside { overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px 12px; }
+	aside h3 { margin: 14px 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+	.current { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; }
+	.blocks { list-style: none; margin: 0; padding: 0; }
+	.blocks li { display: grid; grid-template-columns: 34px 104px 1fr; gap: 6px; padding: 3px 6px; border-radius: 5px; cursor: pointer; align-items: baseline; }
+	.blocks li:hover { background: #f1f1ee; }
+	.blocks li.on { background: #e8effc; }
+	.blocks li .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+	.blocks li .t { color: var(--muted); }
+	.blocks li .x { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #444; }
+	.blocks li.notr .x { color: #999; font-style: italic; }
+	.errors { color: var(--bad); margin: 0; padding-left: 16px; }
+	.okmsg { color: var(--ok); }
+	.help { color: var(--muted); font-size: 12px; columns: 2; column-gap: 12px; }
+	.help div { break-inside: avoid; }
+	kbd { font: 11px ui-monospace, Menlo, monospace; background: #f0f0ec; border: 1px solid #d6d6d0; border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+	#menu { position: fixed; z-index: 10; display: none; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 6px; min-width: 180px; }
+	#menu div { padding: 3px 8px; border-radius: 4px; }
+	#menu div:hover { background: #eef3fd; cursor: pointer; }
+	#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 6px 14px; border-radius: 16px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+	#toast.show { opacity: .92; }
+	#tip { position: fixed; z-index: 9; pointer-events: none; background: rgba(20,20,20,.88); color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 12px; max-width: 420px; display: none; }
+</style>
+</head>
+<body>
+<header>
+	<button id="prev" title="上一页 (PageUp)">◀</button>
+	<span class="doc" id="where">…</span>
+	<button id="next" title="下一页 (PageDown)">▶</button>
+	<select id="jump"></select>
+	<span class="pill" id="status">—</span>
+	<span id="progress" class="pill"></span>
+	<span class="grow"></span>
+	<span id="timer" class="pill" title="本页用时">0:00</span>
+	<span id="dirty" class="pill">已保存</span>
+	<label>缩放 <select id="zoom"><option value="1.25">125%</option><option value="1.5" selected>150%</option><option value="2">200%</option></select></label>
+	<button id="save" title="保存 (⌘S)">保存</button>
+	<button id="done" class="primary" title="标为已校正并到下一页 (⇧Enter)">已校正 → 下一页</button>
+</header>
+<main>
+	<div id="stageWrap"><div id="stage"><canvas id="canvas"></canvas><svg id="overlay"></svg></div></div>
+	<aside>
+		<h3>当前块</h3>
+		<div class="current" id="current"></div>
+		<h3>检查</h3>
+		<div id="check"></div>
+		<h3>块(阅读顺序)</h3>
+		<ul class="blocks" id="blocks"></ul>
+		<h3>区域</h3>
+		<ul class="blocks" id="regions"></ul>
+		<h3>忽略</h3>
+		<div id="ignored"></div>
+		<h3>快捷键</h3>
+		<div class="help">
+			<div><kbd>点击</kbd> 选中 run 和它的块</div>
+			<div><kbd>⇧点击</kbd> 加选 / 取消</div>
+			<div><kbd>拖动</kbd> 框选 run(⇧ 追加)</div>
+			<div><kbd>⌥拖动</kbd> 画区域框</div>
+			<div><kbd>N</kbd> 选中 run 成新块(放在当前块后)</div>
+			<div><kbd>A</kbd> 选中 run 加入当前块</div>
+			<div><kbd>S</kbd> 在选中 run 处拆开当前块</div>
+			<div><kbd>M</kbd> 当前块与下一块合并</div>
+			<div><kbd>I</kbd> 选中 run 设为忽略(选原因)</div>
+			<div><kbd>T</kbd> 改当前块类型</div>
+			<div><kbd>X</kbd> 切换"翻译 / 保留原文"</div>
+			<div><kbd>C</kbd> 当前块接续…(再点被接续的块)</div>
+			<div><kbd>G</kbd> 当前块归入选中区域</div>
+			<div><kbd>[</kbd> <kbd>]</kbd> 当前块前移 / 后移</div>
+			<div><kbd>J</kbd> <kbd>K</kbd> 下一块 / 上一块</div>
+			<div><kbd>⌫</kbd> 解散当前块(run 变未分配)</div>
+			<div><kbd>⌘Z</kbd> 撤销</div>
+			<div><kbd>⌘S</kbd> 保存 · <kbd>⇧Enter</kbd> 已校正</div>
+			<div><kbd>Esc</kbd> 取消选择 / 菜单</div>
+			<div>红色虚线 = 未分配的 run</div>
+		</div>
+	</aside>
+</main>
+<div id="menu"></div>
+<div id="toast"></div>
+<div id="tip"></div>
+<script type="module">
+import * as pdfjs from '/pdfjs/pdf.mjs';
+pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.mjs';
+
+const TYPES = [['title', '论文标题'], ['heading', '节标题'], ['paragraph', '段落'], ['list', '列表项'], ['caption', '图表题注'], ['table', '表格单元格'], ['formula', '行间公式'], ['reference', '参考文献'], ['other', '其他']];
+const REASONS = [['furniture', '页眉页脚页码'], ['figure-text', '图内文字'], ['watermark', '水印'], ['boilerplate', '版权声明'], ['rotated-table', '旋转表格'], ['stray', '散字符']];
+const KINDS = [['table', '表格'], ['figure', '图'], ['formula', '公式']];
+const TYPE_LABEL = Object.fromEntries(TYPES);
+const $ = id => document.getElementById(id);
+const svgNS = 'http://www.w3.org/2000/svg';
+
+let queue = [], at = 0, data = null, gold = null, pdfDoc = null, pdfName = '', viewport = null;
+let sel = new Set(), cur = -1, selRegion = -1, history = [], dirty = false, pendingContinue = false;
+let seconds = 0, lastTick = Date.now();
+
+// Golden-angle hues, kept away from red (red marks unassigned runs).
+const hue = i => {
+	const h = (200 + i * 137.508) % 360;
+	return h < 20 || h > 335 ? (h + 40) % 360 : h;
+};
+const color = i => `hsl(${hue(i)} 70% 42%)`;
+const fill = i => `hsla(${hue(i)}, 75%, 50%, .22)`;
+
+function toast(msg) {
+	const t = $('toast');
+	t.textContent = msg;
+	t.classList.add('show');
+	clearTimeout(toast.h);
+	toast.h = setTimeout(() => t.classList.remove('show'), 1600);
+}
+function tick() {
+	const now = Date.now();
+	seconds += Math.min(60, (now - lastTick) / 1000);
+	lastTick = now;
+}
+setInterval(() => {
+	if (document.hasFocus() && Date.now() - lastTick < 60000) tick();
+	const s = Math.round(seconds);
+	$('timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}, 1000);
+addEventListener('mousemove', () => { if (Date.now() - lastTick > 60000) lastTick = Date.now(); });
+
+// ---- ownership helpers -------------------------------------------------
+function owners() {
+	const block = new Map(), ignore = new Map();
+	gold.blocks.forEach((b, i) => b.spans.forEach(s => block.set(s, i)));
+	gold.ignore.forEach(e => e.spans.forEach(s => ignore.set(s, e.reason)));
+	return { block, ignore };
+}
+function snapshot() {
+	history.push(JSON.stringify(gold));
+	if (history.length > 200) history.shift();
+	dirty = true;
+}
+function take(sids) {
+	const set = new Set(sids);
+	for (const b of gold.blocks) b.spans = b.spans.filter(s => !set.has(s));
+	for (const e of gold.ignore) e.spans = e.spans.filter(s => !set.has(s));
+	gold.ignore = gold.ignore.filter(e => e.spans.length);
+	const gone = new Set(gold.blocks.filter(b => !b.spans.length).map(b => b.id));
+	removeBlocks(gone);
+}
+function removeBlocks(ids) {
+	if (!ids.size) return;
+	const curId = gold.blocks[cur]?.id;
+	gold.blocks = gold.blocks.filter(b => !ids.has(b.id));
+	for (const b of gold.blocks) if (b.continues && ids.has(b.continues)) delete b.continues;
+	cur = Math.min(Math.max(0, gold.blocks.findIndex(b => b.id === curId)), gold.blocks.length - 1);
+}
+function newId() {
+	const used = new Set(gold.blocks.map(b => b.id));
+	let n = gold.blocks.length + 1;
+	while (used.has(`b${n}`)) n++;
+	return `b${n}`;
+}
+const sorted = a => [...a].sort((x, y) => x - y);
+const textOf = b => sorted(b.spans).map(s => data.runs[s]?.text ?? '').join(' ').replace(/\s+/g, ' ').trim();
+
+// ---- operations -----------------------------------------------------------
+const ops = {
+	newBlock() {
+		if (!sel.size) return toast('先选中 run');
+		snapshot();
+		const base = gold.blocks[cur];
+		const spans = sorted(sel);
+		take(spans);
+		const b = { id: newId(), type: base?.type ?? 'paragraph', spans, translate: base?.translate ?? true };
+		if (base?.region && base.type === 'table') b.region = base.region;
+		const pos = gold.blocks.indexOf(base);
+		gold.blocks.splice(pos >= 0 ? pos + 1 : gold.blocks.length, 0, b);
+		cur = gold.blocks.indexOf(b);
+		sel.clear();
+	},
+	addToCurrent() {
+		const b = gold.blocks[cur];
+		if (!b || !sel.size) return toast('先选中 run 和当前块');
+		snapshot();
+		const id = b.id;
+		take([...sel]);
+		const target = gold.blocks.find(x => x.id === id);
+		if (target) {
+			target.spans = sorted([...target.spans, ...sel]);
+			cur = gold.blocks.indexOf(target);
+		}
+		else {
+			gold.blocks.push({ id, type: b.type, spans: sorted(sel), translate: b.translate });
+			cur = gold.blocks.length - 1;
+		}
+		sel.clear();
+	},
+	split() {
+		const b = gold.blocks[cur];
+		if (!b || !sel.size) return toast('选中新块开头的 run');
+		const pivot = Math.min(...[...sel].filter(s => b.spans.includes(s)));
+		if (!Number.isFinite(pivot)) return toast('选中的 run 不在当前块里');
+		const tail = b.spans.filter(s => s >= pivot);
+		if (tail.length === b.spans.length) return toast('拆分点不能是块的第一个 run');
+		snapshot();
+		b.spans = b.spans.filter(s => s < pivot);
+		const nb = { id: newId(), type: b.type, spans: tail, translate: b.translate, ...(b.region ? { region: b.region } : {}) };
+		gold.blocks.splice(cur + 1, 0, nb);
+		cur = cur + 1;
+		sel.clear();
+	},
+	merge() {
+		const b = gold.blocks[cur], n = gold.blocks[cur + 1];
+		if (!b || !n) return;
+		snapshot();
+		b.spans = sorted([...b.spans, ...n.spans]);
+		for (const x of gold.blocks) if (x.continues === n.id) x.continues = b.id;
+		gold.blocks.splice(cur + 1, 1);
+		if (b.continues === b.id) delete b.continues;
+	},
+	ignore(reason) {
+		if (!sel.size) return toast('先选中 run');
+		snapshot();
+		take([...sel]);
+		const e = gold.ignore.find(x => x.reason === reason);
+		if (e) e.spans = sorted([...e.spans, ...sel]);
+		else gold.ignore.push({ reason, spans: sorted(sel) });
+		sel.clear();
+	},
+	setType(type) {
+		const b = gold.blocks[cur];
+		if (!b) return;
+		snapshot();
+		b.type = type;
+		if (type === 'formula') b.translate = false;
+	},
+	toggleTranslate() {
+		const b = gold.blocks[cur];
+		if (!b) return;
+		snapshot();
+		b.translate = !b.translate;
+	},
+	move(d) {
+		const j = cur + d;
+		if (cur < 0 || j < 0 || j >= gold.blocks.length) return;
+		snapshot();
+		[gold.blocks[cur], gold.blocks[j]] = [gold.blocks[j], gold.blocks[cur]];
+		cur = j;
+	},
+	dissolve() {
+		const b = gold.blocks[cur];
+		if (!b) return;
+		snapshot();
+		removeBlocks(new Set([b.id]));
+	},
+	region() {
+		const b = gold.blocks[cur], r = gold.regions[selRegion];
+		if (!b || !r) return toast('先在右侧"区域"里选一个区域');
+		snapshot();
+		if (b.region === r.id) delete b.region;
+		else b.region = r.id;
+	},
+	addRegion(kind, bbox) {
+		snapshot();
+		const used = new Set(gold.regions.map(r => r.id));
+		const prefix = { table: 't', figure: 'f', formula: 'e' }[kind];
+		let n = 1;
+		while (used.has(`${prefix}${n}`)) n++;
+		gold.regions.push({ id: `${prefix}${n}`, kind, bbox: bbox.map(v => Math.round(v * 10) / 10) });
+		selRegion = gold.regions.length - 1;
+	},
+	deleteRegion(i) {
+		const r = gold.regions[i];
+		if (!r) return;
+		snapshot();
+		gold.regions.splice(i, 1);
+		for (const b of gold.blocks) if (b.region === r.id) delete b.region;
+		selRegion = -1;
+	},
+	setContinues(value) {
+		const b = gold.blocks[cur];
+		if (!b) return;
+		snapshot();
+		if (value) b.continues = value;
+		else delete b.continues;
+	},
+	undo() {
+		const prev = history.pop();
+		if (!prev) return toast('没有可撤销的');
+		gold = JSON.parse(prev);
+		cur = Math.min(cur, gold.blocks.length - 1);
+		dirty = true;
+	}
+};
+
+// ---- menu ------------------------------------------------------------------
+let menuPick = null;
+function menu(title, items, pick, x = innerWidth / 2 - 90, y = innerHeight / 3) {
+	const m = $('menu');
+	m.innerHTML = `<b style="display:block;padding:2px 8px 6px;color:#666">${title}</b>` +
+		items.map(([k, label], i) => `<div data-k="${k}"><kbd>${i + 1}</kbd> ${label} <span style="color:#999">${k}</span></div>`).join('');
+	m.style.left = `${x}px`;
+	m.style.top = `${y}px`;
+	m.style.display = 'block';
+	menuPick = k => {
+		closeMenu();
+		pick(k);
+		render();
+	};
+	m.onclick = e => {
+		const d = e.target.closest('[data-k]');
+		if (d) menuPick(d.dataset.k);
+	};
+	menu.items = items;
+}
+function closeMenu() {
+	$('menu').style.display = 'none';
+	menuPick = null;
+}
+
+// ---- rendering -----------------------------------------------------------
+function toView(r) {
+	const [a, b, c, d] = viewport.convertToViewportRectangle(r);
+	return [Math.min(a, c), Math.min(b, d), Math.abs(c - a), Math.abs(d - b)];
+}
+function fromView(x1, y1, x2, y2) {
+	const [p, q] = viewport.convertToPdfPoint(x1, y1), [s, t] = viewport.convertToPdfPoint(x2, y2);
+	return [Math.min(p, s), Math.min(q, t), Math.max(p, s), Math.max(q, t)];
+}
+
+function render() {
+	if (!gold) return;
+	const { block, ignore } = owners();
+	const svg = $('overlay');
+	svg.innerHTML = '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b0369a"/></marker></defs>';
+	const frag = document.createDocumentFragment();
+	for (const r of gold.regions) {
+		const [x, y, w, h] = toView(r.bbox);
+		const el = document.createElementNS(svgNS, 'rect');
+		Object.entries({ x, y, width: w, height: h, class: 'region' }).forEach(([k, v]) => el.setAttribute(k, v));
+		if (gold.regions.indexOf(r) === selRegion) el.setAttribute('stroke-width', '3');
+		frag.append(el);
+		const t = document.createElementNS(svgNS, 'text');
+		Object.entries({ x: x + 2, y: y - 3, class: 'label', fill: '#1f5fd0' }).forEach(([k, v]) => t.setAttribute(k, v));
+		t.textContent = `${r.id} ${r.kind}`;
+		frag.append(t);
+	}
+	for (const run of data.runs) {
+		if (!run.text.trim()) continue;
+		const [x, y, w, h] = toView(run.rect);
+		const el = document.createElementNS(svgNS, 'rect');
+		const bi = block.get(run.sid);
+		let cls = 'run';
+		if (bi !== undefined) {
+			el.setAttribute('fill', fill(bi));
+			el.setAttribute('stroke', color(bi));
+			if (bi === cur) cls += ' current';
+		}
+		else if (ignore.has(run.sid)) cls += ' ignored';
+		else cls += ' unassigned';
+		if (sel.has(run.sid)) cls += ' sel';
+		Object.entries({ x, y, width: Math.max(w, 1.5), height: Math.max(h, 1.5), class: cls, 'data-sid': run.sid }).forEach(([k, v]) => el.setAttribute(k, v));
+		frag.append(el);
+	}
+	// Block labels at the first run, and continuation arrows on this page.
+	const first = b => toView(data.runs[Math.min(...b.spans)].rect);
+	const last = b => toView(data.runs[Math.max(...b.spans)].rect);
+	gold.blocks.forEach((b, i) => {
+		const [x, y] = first(b);
+		const t = document.createElementNS(svgNS, 'text');
+		Object.entries({ x: x - 2, y: y - 2, class: 'label', fill: color(i), 'text-anchor': 'end' }).forEach(([k, v]) => t.setAttribute(k, v));
+		t.textContent = `${i + 1}${b.translate ? '' : '·原'}`;
+		frag.append(t);
+		if (b.continues && !b.continues.includes(':')) {
+			const from = gold.blocks.find(x2 => x2.id === b.continues);
+			if (from) {
+				const [ax, ay, aw, ah] = last(from), [bx, by] = first(b);
+				const l = document.createElementNS(svgNS, 'line');
+				Object.entries({ x1: ax + aw, y1: ay + ah / 2, x2: bx, y2: by + 4, class: 'link' }).forEach(([k, v]) => l.setAttribute(k, v));
+				frag.append(l);
+			}
+		}
+	});
+	svg.append(frag);
+
+	// Side panel.
+	const b = gold.blocks[cur];
+	$('current').innerHTML = b
+		? `<span>编号</span><b>${b.id} · 第 ${cur + 1} 块 · ${b.spans.length} run</b>
+			<span>类型</span><select id="ctype">${TYPES.map(([k, l]) => `<option value="${k}" ${k === b.type ? 'selected' : ''}>${l} (${k})</option>`).join('')}</select>
+			<span>翻译</span><label><input type="checkbox" id="ctr" ${b.translate ? 'checked' : ''}> 应翻译</label>
+			<span>接续</span><input id="ccont" placeholder="如 b3 或 p12:b7" value="${b.continues ?? ''}">
+			<span>区域</span><select id="creg"><option value="">—</option>${gold.regions.map(r => `<option ${r.id === b.region ? 'selected' : ''}>${r.id}</option>`).join('')}</select>`
+		: '<span></span><span style="color:#888">点击页面上的 run 选中一个块</span>';
+	if (b) {
+		$('ctype').onchange = e => { ops.setType(e.target.value); render(); };
+		$('ctr').onchange = () => { ops.toggleTranslate(); render(); };
+		$('ccont').onchange = e => { ops.setContinues(e.target.value.trim()); render(); };
+		$('creg').onchange = e => { snapshot(); if (e.target.value) b.region = e.target.value; else delete b.region; render(); };
+	}
+	$('blocks').innerHTML = gold.blocks.map((x, i) =>
+		`<li data-i="${i}" class="${i === cur ? 'on' : ''} ${x.translate ? '' : 'notr'}"><span><span class="sw" style="background:${color(i)}"></span>${i + 1}</span><span class="t">${TYPE_LABEL[x.type] ?? x.type}${x.continues ? ' ↩' : ''}${x.region ? ' ▦' : ''}</span><span class="x">${escapeHtml(textOf(x).slice(0, 80))}</span></li>`
+	).join('');
+	$('blocks').onclick = e => {
+		const li = e.target.closest('li');
+		if (!li) return;
+		cur = Number(li.dataset.i);
+		sel.clear();
+		render();
+		scrollToBlock();
+	};
+	$('regions').innerHTML = gold.regions.map((r, i) =>
+		`<li data-i="${i}" class="${i === selRegion ? 'on' : ''}"><span>${r.id}</span><span class="t">${KINDS.find(k => k[0] === r.kind)?.[1]}</span><span class="x">${gold.blocks.filter(x => x.region === r.id).length} 块 <a href="#" data-del="${i}">删除</a></span></li>`
+	).join('') || '<li style="display:block;color:#999">⌥ 拖动画一个区域框</li>';
+	$('regions').onclick = e => {
+		if (e.target.dataset.del) { e.preventDefault(); ops.deleteRegion(Number(e.target.dataset.del)); return render(); }
+		const li = e.target.closest('li[data-i]');
+		if (li) { selRegion = Number(li.dataset.i); render(); }
+	};
+	$('ignored').innerHTML = gold.ignore.map(e => `${REASONS.find(r => r[0] === e.reason)?.[1] ?? e.reason}:${e.spans.length}`).join(' · ') || '—';
+	const unassigned = data.runs.filter(r => r.text.trim() && !block.has(r.sid) && !ignore.has(r.sid)).length;
+	const problems = localCheck();
+	$('check').innerHTML = (unassigned ? `<p class="errors" style="padding:0">${unassigned} 个 run 未分配(红色虚线)</p>` : '') +
+		(problems.length ? `<ul class="errors">${problems.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul>` : (unassigned ? '' : '<span class="okmsg">✓ 完整</span>'));
+	$('status').textContent = { prelabel: '预标注', corrected: '已校正', reviewed: '已复核' }[gold.status] ?? gold.status;
+	$('status').className = `pill ${gold.status}`;
+	$('dirty').textContent = dirty ? '未保存' : '已保存';
+}
+function localCheck() {
+	const out = [];
+	const ids = new Set(gold.blocks.map(b => b.id));
+	for (const b of gold.blocks) {
+		if (b.continues) {
+			const m = /^(?:p(\d+):)?(\S+)$/.exec(b.continues);
+			if (!m) out.push(`${b.id}: 接续格式不对`);
+			else if (!m[1] && (!ids.has(m[2]) || m[2] === b.id)) out.push(`${b.id}: 接续的块 ${b.continues} 不存在`);
+			else if (m[1] && Number(m[1]) >= gold.page) out.push(`${b.id}: 只能接续前面的页`);
+		}
+		if (b.region && !gold.regions.some(r => r.id === b.region)) out.push(`${b.id}: 区域 ${b.region} 不存在`);
+	}
+	return out.concat(serverErrors.filter(e => !/visible runs in no block/.test(e)));
+}
+let serverErrors = [];
+const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function scrollToBlock() {
+	const b = gold.blocks[cur];
+	if (!b) return;
+	const [, y] = toView(data.runs[Math.min(...b.spans)].rect);
+	const wrap = $('stageWrap');
+	if (y < wrap.scrollTop || y > wrap.scrollTop + wrap.clientHeight - 60) wrap.scrollTo({ top: y - 120, behavior: 'smooth' });
+}
+
+// ---- mouse -------------------------------------------------------------------
+let drag = null;
+function runAt(x, y) {
+	let best = null, area = Infinity;
+	for (const run of data.runs) {
+		if (!run.text.trim()) continue;
+		const [rx, ry, w, h] = toView(run.rect);
+		if (x >= rx - 1 && x <= rx + w + 1 && y >= ry - 1 && y <= ry + h + 1 && w * h < area) [best, area] = [run, w * h];
+	}
+	return best;
+}
+const overlay = $('overlay');
+const pos = e => {
+	const r = overlay.getBoundingClientRect();
+	return [e.clientX - r.left, e.clientY - r.top];
+};
+overlay.addEventListener('mousedown', e => {
+	if (!gold) return;
+	const [x, y] = pos(e);
+	drag = { x, y, alt: e.altKey, shift: e.shiftKey, el: null };
+});
+overlay.addEventListener('mousemove', e => {
+	if (!gold) return;
+	const [x, y] = pos(e);
+	const run = runAt(x, y);
+	const tip = $('tip');
+	if (run && !drag) {
+		const { block } = owners();
+		const bi = block.get(run.sid);
+		tip.textContent = `#${run.sid}${bi !== undefined ? ` · 块 ${bi + 1}` : ''} · ${run.text.slice(0, 80)}`;
+		tip.style.left = `${e.clientX + 12}px`;
+		tip.style.top = `${e.clientY + 12}px`;
+		tip.style.display = 'block';
+	}
+	else tip.style.display = 'none';
+	if (!drag) return;
+	if (!drag.el && Math.hypot(x - drag.x, y - drag.y) > 4) {
+		drag.el = document.createElementNS(svgNS, 'rect');
+		drag.el.setAttribute('class', 'drag');
+		overlay.append(drag.el);
+	}
+	if (drag.el) {
+		Object.entries({ x: Math.min(x, drag.x), y: Math.min(y, drag.y), width: Math.abs(x - drag.x), height: Math.abs(y - drag.y) }).forEach(([k, v]) => drag.el.setAttribute(k, v));
+	}
+});
+addEventListener('mouseup', e => {
+	if (!drag) return;
+	const d = drag;
+	drag = null;
+	const [x, y] = pos(e);
+	if (d.el) {
+		d.el.remove();
+		const [x1, x2] = [Math.min(x, d.x), Math.max(x, d.x)], [y1, y2] = [Math.min(y, d.y), Math.max(y, d.y)];
+		if (d.alt) {
+			const bbox = fromView(x1, y1, x2, y2);
+			menu('区域类型', KINDS, k => ops.addRegion(k, bbox), e.clientX, e.clientY);
+			return;
+		}
+		if (!d.shift) sel.clear();
+		for (const run of data.runs) {
+			if (!run.text.trim()) continue;
+			const [rx, ry, w, h] = toView(run.rect);
+			const cx = rx + w / 2, cy = ry + h / 2;
+			if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2) sel.add(run.sid);
+		}
+		tick();
+		return render();
+	}
+	const run = runAt(x, y);
+	tick();
+	if (!run) {
+		sel.clear();
+		return render();
+	}
+	const { block } = owners();
+	if (pendingContinue) {
+		pendingContinue = false;
+		const bi = block.get(run.sid);
+		if (bi === undefined || bi === cur) toast('点的不是另一个块');
+		else ops.setContinues(gold.blocks[bi].id);
+		return render();
+	}
+	if (d.shift) {
+		if (sel.has(run.sid)) sel.delete(run.sid);
+		else sel.add(run.sid);
+	}
+	else {
+		sel = new Set([run.sid]);
+		const bi = block.get(run.sid);
+		if (bi !== undefined) cur = bi;
+	}
+	render();
+});
+
+// ---- keys ------------------------------------------------------------------
+addEventListener('keydown', e => {
+	if (!gold) return;
+	if (e.target.matches('input, select, textarea')) {
+		if (e.key === 'Escape') e.target.blur();
+		return;
+	}
+	const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
+	if (menuPick) {
+		if (k === 'escape') return closeMenu();
+		const n = Number(k);
+		if (n >= 1 && n <= menu.items.length) {
+			e.preventDefault();
+			menuPick(menu.items[n - 1][0]);
+		}
+		return;
+	}
+	tick();
+	if (mod && k === 's') { e.preventDefault(); return save(); }
+	if (mod && k === 'z') { e.preventDefault(); ops.undo(); return render(); }
+	if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); return finish(); }
+	if (e.key === 'PageDown') { e.preventDefault(); return go(at + 1); }
+	if (e.key === 'PageUp') { e.preventDefault(); return go(at - 1); }
+	if (mod || e.altKey) return;
+	const act = {
+		n: () => ops.newBlock(),
+		a: () => ops.addToCurrent(),
+		s: () => ops.split(),
+		m: () => ops.merge(),
+		x: () => ops.toggleTranslate(),
+		g: () => ops.region(),
+		'[': () => ops.move(-1),
+		']': () => ops.move(1),
+		j: () => { cur = Math.min(cur + 1, gold.blocks.length - 1); sel.clear(); scrollToBlock(); },
+		k: () => { cur = Math.max(cur - 1, 0); sel.clear(); scrollToBlock(); },
+		backspace: () => ops.dissolve(),
+		delete: () => ops.dissolve(),
+		escape: () => { sel.clear(); pendingContinue = false; },
+		i: () => (sel.size ? menu('忽略原因', REASONS, r => ops.ignore(r)) : toast('先选中 run')),
+		t: () => (gold.blocks[cur] ? menu('块类型', TYPES, t => ops.setType(t)) : null),
+		c: () => {
+			if (!gold.blocks[cur]) return;
+			pendingContinue = true;
+			toast('点击被接续的块;跨页请在右侧输入 p页码:块号;Esc 取消');
+		}
+	}[k];
+	if (act) {
+		e.preventDefault();
+		act();
+		render();
+	}
+});
+
+// ---- load / save / navigation -----------------------------------------
+async function save(status) {
+	if (!gold) return;
+	tick();
+	if (status) gold.status = status;
+	const res = await fetch(`/api/page?doc=${encodeURIComponent(data.doc)}&page=${data.page}`, { method: 'PUT', body: JSON.stringify({ gold, seconds }) });
+	const out = await res.json();
+	if (!res.ok) return toast(`保存失败:${out.error}`);
+	serverErrors = out.errors;
+	seconds = 0;
+	dirty = false;
+	queue[at].status = gold.status;
+	fillJump();
+	render();
+	toast(out.errors.length ? `已保存,但有 ${out.errors.length} 个问题` : '已保存');
+	return out.errors;
+}
+async function finish() {
+	const errors = await save('corrected');
+	if (errors && errors.length) return toast('还有问题没解决,已保存但未跳页');
+	go(at + 1);
+}
+async function go(i) {
+	if (i < 0 || i >= queue.length) return toast(i < 0 ? '已经是第一页' : '已经是最后一页');
+	if (dirty && gold) await save();
+	at = i;
+	try { sessionStorage.setItem('annotate.at', String(at)); } catch {}
+	await load();
+}
+let loading = 0;
+async function load() {
+	const q = queue[at];
+	const ticket = ++loading;
+	$('where').textContent = `${q.doc} · 第 ${q.page} 页 · 加载中…`;
+	$('jump').value = String(at);
+	document.body.style.cursor = 'progress';
+	$('stage').style.opacity = '.35';
+	gold = null;
+	const res = await fetch(`/api/page?doc=${encodeURIComponent(q.doc)}&page=${q.page}`);
+	const next = await res.json();
+	if (ticket !== loading) return;
+	document.body.style.cursor = '';
+	$('stage').style.opacity = '';
+	if (!res.ok) {
+		$('where').textContent = `${q.doc} · 第 ${q.page} 页`;
+		return toast(next.error);
+	}
+	$('where').textContent = `${q.doc} · 第 ${q.page} 页`;
+	data = next;
+	gold = data.gold;
+	serverErrors = data.errors;
+	history = [];
+	dirty = false;
+	sel.clear();
+	cur = gold.blocks.length ? 0 : -1;
+	selRegion = -1;
+	seconds = 0;
+	lastTick = Date.now();
+	if (pdfName !== q.doc) {
+		pdfName = '';
+		pdfDoc = await pdfjs.getDocument(`/pdf?doc=${encodeURIComponent(q.doc)}`).promise;
+		pdfName = q.doc;
+	}
+	await draw();
+}
+async function draw() {
+	const page = await pdfDoc.getPage(data.page);
+	viewport = page.getViewport({ scale: Number($('zoom').value) });
+	const canvas = $('canvas'), dpr = devicePixelRatio || 1;
+	canvas.width = viewport.width * dpr;
+	canvas.height = viewport.height * dpr;
+	canvas.style.width = `${viewport.width}px`;
+	canvas.style.height = `${viewport.height}px`;
+	$('stage').style.width = `${viewport.width}px`;
+	$('overlay').setAttribute('width', viewport.width);
+	$('overlay').setAttribute('height', viewport.height);
+	await page.render({ canvasContext: canvas.getContext('2d'), viewport, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined }).promise;
+	render();
+}
+function fillJump() {
+	const label = s => ({ new: '○', prelabel: '○', corrected: '●', reviewed: '◆' })[s] ?? '○';
+	$('jump').innerHTML = queue.map((q, i) => `<option value="${i}">${label(q.status)} ${q.doc} p${q.page}</option>`).join('');
+	$('jump').value = String(at);
+	const done = queue.filter(q => q.status === 'corrected' || q.status === 'reviewed').length;
+	$('progress').textContent = `${done} / ${queue.length} 已校正`;
+}
+$('prev').onclick = () => go(at - 1);
+$('next').onclick = () => go(at + 1);
+$('jump').onchange = e => go(Number(e.target.value));
+$('save').onclick = () => save();
+$('done').onclick = () => finish();
+$('zoom').onchange = () => draw();
+addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+
+const q = await (await fetch('/api/queue')).json();
+queue = q.items;
+if (q.retest) document.title = '结构标注 · 重测';
+if (!queue.length) {
+	$('where').textContent = '队列为空';
+}
+else {
+	let remembered = null;
+	try { remembered = sessionStorage.getItem('annotate.at'); } catch {}
+	at = remembered !== null
+		? Math.min(queue.length - 1, Number(remembered) || 0)
+		: Math.max(0, queue.findIndex(x => x.status === 'new' || x.status === 'prelabel'));
+	fillJump();
+	await load();
+}
+</script>
+</body>
+</html>

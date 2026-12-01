@@ -115,8 +115,13 @@
 
 ## 5. 命令
 
+`--pdfs` 是 PDF 所在目录;`--cache` 是语料工具的输出目录(`spans/`、`edges/`),评测和语料对比跑的是同一份管线(`scripts/corpus/docPipeline.ts`,含表格边框网格)。
+
 ```
-# 预标注:用插件当前的输出生成草稿(已存在的文件不会覆盖)
+# 标注工具(本机网页,只监听 127.0.0.1),然后打开 http://127.0.0.1:4317
+node scripts/eval/annotate.mjs --pdfs <PDF目录> --cache <语料输出目录> --gold <标注目录> --manifest docs/eval/sample-v1.json --set dev
+
+# 预标注:用插件当前的输出生成草稿(已存在的文件不会覆盖;标注工具遇到没有文件的页也会自动预标注)
 node scripts/eval/eval.mjs --prelabel 3200:640,641 --pdfs <PDF目录> --cache <语料输出目录> --out <标注目录>
 
 # 打分(开发集):逐页明细 + 汇总
@@ -124,9 +129,13 @@ node scripts/eval/eval.mjs --gold <标注目录> --pdfs <PDF目录> --cache <语
 
 # 打分(盲测集):只打印汇总,不出逐页、逐篇信息
 node scripts/eval/eval.mjs --gold <盲测目录> --pdfs <PDF目录> --cache <语料输出目录> --blind
+
+# 重测一致性:抽 10% 已校正页,从预标注重新开始,存到另一个目录;再比较两次标注
+node scripts/eval/annotate.mjs --pdfs <PDF目录> --cache <语料输出目录> --gold <标注目录> --retest <重测目录>
+node scripts/eval/eval.mjs --gold <标注目录> --agree <重测目录> --pdfs <PDF目录> --cache <语料输出目录>
 ```
 
-`--cache` 用语料工具的输出目录(`spans/`、`edges/`),和语料对比跑的是同一份管线(`scripts/corpus/docPipeline.ts`,含表格边框网格)。
+标注工具把页面画出来,每个 run 按所属块着色(红色虚线 = 未分配,灰色 = 忽略),块左上角是阅读顺序号,"·原"表示保留原文,紫色箭头是接续。右侧列出块、区域和检查结果,快捷键在右下。每页用时记在 `<标注目录>/annotation-log.jsonl`(只有编号、页码、秒数),用来核对"每页 < 15 分钟"。
 
 ## 6. 标注流程(一人标注)
 

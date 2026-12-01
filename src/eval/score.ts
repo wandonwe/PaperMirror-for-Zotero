@@ -276,3 +276,27 @@ export function summarize(scores: readonly PageScore[], links: LinkScore = { tp:
 		noiseChars: sum(s => s.conservation.noiseChars)
 	};
 }
+
+/**
+ * A gold page in the pipeline's block shape, so two annotations of the same
+ * page can be scored against each other (test–retest agreement).
+ */
+export function goldAsBlocks(g: GoldPage, runs: readonly { rect: readonly number[] }[]): SourceBlock[] {
+	const tables = new Map(g.regions.filter(r => r.kind === 'table').map(r => [r.id, r]));
+	return g.blocks.map((b, i) => {
+		const base: SourceBlock = {
+			id: `p${g.page}:${b.id}`,
+			pageIndex: g.page - 1,
+			order: i,
+			type: b.type === 'title' || b.type === 'heading' || b.type === 'paragraph' || b.type === 'list' || b.type === 'caption' ? b.type : 'unknown',
+			sourceText: '',
+			sourceSpanIds: [...b.spans],
+			lineRectsPdf: b.region && tables.has(b.region) ? [tables.get(b.region)!.bbox] : b.spans.map(s => [...(runs[s]?.rect ?? [0, 0, 0, 0])] as Rect)
+		};
+		if (b.type === 'reference') base.isReference = true;
+		if (b.type === 'table') base.tableId = b.region ?? `untabled-${b.id}`;
+		if (b.type === 'formula') Object.assign(base, { translationMode: 'preserve', preserveReason: 'display-formula' });
+		else if (!b.translate) Object.assign(base, { translationMode: 'preserve', preserveReason: 'gold' });
+		return base;
+	});
+}
