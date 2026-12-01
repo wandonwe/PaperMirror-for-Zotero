@@ -20,6 +20,7 @@ import { refineWithGutters } from './evidenceGutterRefinement';
 import { auditGutterSupport, type GutterSupportAudit } from './evidenceGutterSupportAudit';
 import { localizeGutters, type LocalGutter } from './evidenceLocalGutters';
 import { detectReferenceStarts, type ReferenceStart } from './evidenceReferenceStarts';
+import { groupReferenceEntries, type ReferenceEntryCandidate } from './evidenceReferenceEntries';
 import { validatePageIR } from '../ir/documentIR';
 
 export type { Subject, SubjectKind, Candidate } from './evidenceTypes';
@@ -34,6 +35,7 @@ export interface EvidenceReport {
   readonly inferredGutters: readonly GutterProposal[];
   readonly localGutters: readonly LocalGutter[];
   readonly referenceStarts: readonly ReferenceStart[];
+  readonly referenceEntries: readonly ReferenceEntryCandidate[];
   readonly gutterSupportAudit: readonly GutterSupportAudit[];
   readonly gutterRefinement?: ReturnType<typeof refineWithGutters>;
   readonly spanningConflicts: readonly SpanningConflict[];
@@ -108,6 +110,7 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
   const rawLines = detectRawLines(atoms, context.knownGutters?.map(x => x + (page.origin?.[0] ?? 0)));
   const rawRegions = detectRawRegions(rawLines.lines, context.knownGutters?.map(x => x + (page.origin?.[0] ?? 0)));
   const regionSubjects = classifyRawRegions(rawRegions, rawLines.lines, atoms, page.items.map(s=>s.text));
+  const referenceStarts = detectReferenceStarts(rawLines.lines,page.items.map(s=>s.text));
   const inferredGutters = inferRawGutters(rawRegions, regionSubjects, page.pageWidth);
   const raw = page.items.map(s => ({...s, rect: [...s.rect] as typeof s.rect}));
   const baseline = structureSpanPage({...page, items: raw}, context);
@@ -127,7 +130,8 @@ export function compareEvidencePage(page: SpanPage, context: PageContext): {
     rawRegions,
     regionSubjects,
     inferredGutters,
-    referenceStarts: detectReferenceStarts(rawLines.lines,page.items.map(s=>s.text)),
+    referenceStarts,
+    referenceEntries: groupReferenceEntries(rawLines.lines,referenceStarts,page.items.map(s=>s.text)),
     localGutters: localizeGutters(inferredGutters,rawRegions,rawLines.lines,regionSubjects,page.pageWidth),
     gutterSupportAudit: auditGutterSupport(inferredGutters,rawLines.lines,page.items.map(s=>s.text)),
     ...(inferredGutters.length ? {gutterRefinement: refineWithGutters(atoms,rawLines,page.items.map(s=>s.text),inferredGutters.map(g=>g.x))} : {}),

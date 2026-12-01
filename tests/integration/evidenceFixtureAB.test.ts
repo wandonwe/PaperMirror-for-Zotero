@@ -69,6 +69,21 @@ test('evidence A/B on deduplicated historical PDF span fixtures', () => {
 			console.log('EVIDENCE_REFERENCE_REVIEW '+JSON.stringify({fixture:file,anchors:anchors.length,found:anchors.filter(i=>ids.has(i)).length}));
 			assert.ok(anchors.filter(i=>ids.has(i)).length>=2,file+': at least two reviewed reference starts');
 		}
+		const entries=b.report.referenceEntries;
+		const owned=entries.flatMap(e=>e.lineIndices);
+		assert.equal(new Set(owned).size,owned.length,file+': unique reference line ownership');
+		for(const e of entries){
+			assert.equal(e.lineIndices[0],e.startLineIndex,file+': entry anchor');
+			assert.ok(!e.lineIndices.includes(e.nextStartLineIndex),file+': next entry excluded');
+		}
+		console.log('EVIDENCE_REFERENCE_ENTRIES '+JSON.stringify({fixture:file,entries:entries.map(e=>({number:e.number,atomIndices:e.lineIndices.flatMap(i=>lines.lines[i]!.atomIndices)}))}));
+		if(file==='jacc2020-p15.spans.json'){
+			for(const [number,lo,hi] of [[8,237,247],[9,248,256]] as const){
+				const e=entries.find(e=>e.number===number);
+				assert.ok(e,file+': reviewed entry '+number);
+				assert.deepEqual(e.lineIndices.flatMap(i=>lines.lines[i]!.atomIndices).sort((a,b)=>a-b),Array.from({length:hi-lo+1},(_,i)=>lo+i),file+': reviewed entry atom ownership');
+			}
+		}
 		const local=b.report.localGutters;
 		for(const g of local){
 			assert.ok(g.high-g.low>=12&&g.supportPairs.length>0,file+': local support');
