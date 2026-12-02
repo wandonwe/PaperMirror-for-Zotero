@@ -44,7 +44,7 @@
 
 ### 2.2 区域(`regions`)
 
-`{ id, kind, bbox }`。`kind` 取 `table` / `figure` / `formula`;`bbox` 是 PDF 坐标 `[x1, y1, x2, y2]`,原点在左下。表格框包住全部单元格(含表头,不含表题和表注)。
+`{ id, kind, bbox }`。`kind` 取 `table` / `figure` / `formula`;`bbox` 是 PDF 坐标 `[x1, y1, x2, y2]`,原点在左下。表格框包住全部单元格(含表头,不含表题和表注)。图框只包住图片本身(含面板字母),不含图题和图注。图框和公式框目前不计分,可以不画;表格框计分,必须画。
 
 ### 2.3 忽略(`ignore`)
 
