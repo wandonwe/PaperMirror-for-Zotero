@@ -31,6 +31,7 @@ import { validatePageIR } from '../../src/ir/documentIR';
 import { pageJobs, readEdges, readSpans, structureDocument, type DocSpans } from './docPipeline';
 import { registerRefiner } from '../../src/reader/refine/registry';
 import { nullRefiner } from '../../src/reader/refine/nullRefiner';
+import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
 
 const EDGES = process.argv.includes('--edges');
 /** `paras`: source paragraphs kept apart inside the block ("\n\n"), when more than one — the text alone is whitespace-folded. */
@@ -39,7 +40,10 @@ interface PagePrint { page: number; blocks: BlockPrint[] }
 /** TRACE P3: --refine shadow|on runs the built-in refiners (C4: the null refiner). */
 const REFINE = (['shadow', 'on'] as const).find(m => process.argv.includes('--refine') && process.argv[process.argv.indexOf('--refine') + 1] === m);
 const refineTally = new Map<string, number>();
-if (REFINE) registerRefiner(nullRefiner, { enabled: true });
+if (REFINE) {
+	registerRefiner(nullRefiner, { enabled: true });
+	registerRefiner(tableSpillRefiner, { enabled: process.argv.includes('--enable-table-spill') });
+}
 const paragraphCount = (text: string): number => text.split(/\n\s*\n/).filter(x => x.trim()).length;
 /** 5.5: per-page text conservation and IR violations (indices and counts only). */
 interface PageConservation {

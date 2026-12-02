@@ -43,7 +43,8 @@ export function applyProposal(input: RefineInput, proposal: RefineProposal): Sou
 	return input.blocks.every(b => b.readingIndex !== undefined) ? result.map((b, i) => (b.readingIndex === i ? b : { ...b, readingIndex: i })) : result;
 }
 
-const letters = (t: string): string => [...t.replace(/\s+/g, '')].sort().join('');
+// Hyphens are left out: rejoining a word broken at a line end drops one, and that is not new text.
+const letters = (t: string): string => [...t.replace(/[\s\-\u00ad]+/g, '')].sort().join('');
 
 export function checkProposal(input: RefineInput, proposal: RefineProposal): string[] {
 	const v: string[] = [];
