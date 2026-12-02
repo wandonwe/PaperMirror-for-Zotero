@@ -56,7 +56,7 @@
 | `figure-text` | 图内的纯数字和符号:坐标轴刻度、面板字母(A、B…)、n = 95 这类数值 |
 | `watermark` | 下载水印、"Author Manuscript" 戳 |
 | `boilerplate` | 版权、许可声明 |
-| `rotated-table` | 旋转表格(5.0 起的已知限制) |
+| `rotated-table` | 不再使用(2026-12-02 起旋转表格按单元格标,见 §3.1) |
 | `stray` | 无意义的散字符(点线、装饰符) |
 
 ## 3. 判定规则
@@ -70,7 +70,7 @@
 3. 标题、图题、表题、脚注、作者信息、摘要各自成块。摘要分小节(Background / Methods…)时,每个小节一块。
    - **行内小标题**(加粗或大写的小标题后面同一行紧接正文,如"METHODS Inspiratory…""CT scanning and calcium analysis. Subjects…")和后面的正文算**一块**,类型 `paragraph`。只有小标题**单独占一行**时才单独成块,类型 `heading`。
 4. 列表每一项一块。参考文献每一条一块。
-5. 表格**每个单元格一块**,`type: table`,`region` 指向表格。跨行的单元格算一块。表题(Table 1. …)和表注(Values are …、*The period …)不是单元格:类型 `caption`,不归入表格区域。表内阅读顺序按行:从上到下,每行从左到右;表头的多行文字(如"Derivation Cohort"和下一行"(n = 1,834)")是同一个单元格。纯数字单元格 `translate: false`。
+5. 表格**每个单元格一块**,`type: table`,`region` 指向表格。跨行的单元格算一块。**旋转表格**(横放在页面上,或整页旋转)也按单元格标,和正立表格一样;工具的 ⇧S、⇧G 会自动按转正后的行列拆分、排序。表题(Table 1. …)和表注(Values are …、*The period …)不是单元格:类型 `caption`,不归入表格区域。表内阅读顺序按行:从上到下,每行从左到右;表头的多行文字(如"Derivation Cohort"和下一行"(n = 1,834)")是同一个单元格。纯数字单元格 `translate: false`。
 6. 行间公式(单独占行)一块,`type: formula`,`translate: false`。行内公式属于所在段落。
 7. **图内标注要翻译**:图里的文字标注(示意图的引线标注、图内小标题、坐标轴标题、图例文字、疾病名等)每条一块,类型 `figure-label`,`translate: true`;一条标注折成几行也算一块。图内的纯数字和符号(刻度、面板字母、P 值、n 值)放进 `ignore`(`figure-text`)。图内标注的顺序按位置排(从上到下,同一行从左到右,工具里 ⇧G 或 ⇧R 一键完成),不必细究。
 

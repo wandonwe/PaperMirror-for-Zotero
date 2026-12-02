@@ -203,6 +203,29 @@ function newId() {
 	return `b${n}`;
 }
 const sorted = a => [...a].sort((x, y) => x - y);
+/**
+ * Rectangle accessor for a set of runs, turned upright when the text is
+ * sideways (a rotated table): most runs taller than wide. The direction comes
+ * from the extraction order of runs in one column (y rising = text reads
+ * upwards). Only the geometry is rotated, so rows and cells come out as read.
+ */
+function frame(sids) {
+	const rect = x => data.runs[x].rect;
+	const live = sids.filter(x => data.runs[x]?.text.trim().length > 1);
+	const tall = live.filter(x => rect(x)[3] - rect(x)[1] > 1.5 * (rect(x)[2] - rect(x)[0]));
+	if (live.length < 3 || tall.length < 0.6 * live.length) return rect;
+	const order = sorted(tall);
+	let up = 0, down = 0;
+	for (let i = 1; i < order.length; i++) {
+		const a = rect(order[i - 1]), b = rect(order[i]), w = a[2] - a[0];
+		if (Math.abs((a[0] + a[2]) / 2 - (b[0] + b[2]) / 2) > 0.5 * w) continue;
+		if (b[1] > a[1]) up++;
+		else down++;
+	}
+	return up >= down
+		? x => { const [x1, y1, x2, y2] = rect(x); return [y1, -x2, y2, -x1]; }
+		: x => { const [x1, y1, x2, y2] = rect(x); return [-y2, x1, -y1, x2]; };
+}
 /** Blocks an attribute change applies to: every block holding a selected run, else the current block. */
 function targets() {
 	if (sel.size) {
@@ -483,7 +506,7 @@ const ops = {
 		const live = sids.filter(x => data.runs[x]?.text.trim());
 		if (!live.length) return toast('先框选表格的单元格(不含表题、表注),或选中那个块');
 		snapshot();
-		const R = x => data.runs[x].rect;
+		const R = frame(live);
 		const h = x => Math.max(1, R(x)[3] - R(x)[1]);
 		const mid = x => (R(x)[1] + R(x)[3]) / 2;
 		// Lines: runs whose vertical centres are within half a run height.
@@ -536,9 +559,10 @@ const ops = {
 	},
 	/** Puts `blocks` in row order (top to bottom, each row left to right) where the first of them stood. */
 	rowOrder(blocks) {
-		const top = b => Math.max(...b.spans.map(s => data.runs[s].rect[3]));
-		const left = b => Math.min(...b.spans.map(s => data.runs[s].rect[0]));
-		const height = b => Math.min(...b.spans.map(s => data.runs[s].rect[3] - data.runs[s].rect[1]));
+		const R = frame(blocks.flatMap(b => b.spans));
+		const top = b => Math.max(...b.spans.map(s => R(s)[3]));
+		const left = b => Math.min(...b.spans.map(s => R(s)[0]));
+		const height = b => Math.min(...b.spans.map(s => R(s)[3] - R(s)[1]));
 		// Rows: blocks whose top edges lie within half a line of the row's first block.
 		const rows = [];
 		for (const c of [...blocks].sort((a, b) => top(b) - top(a))) {
