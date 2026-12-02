@@ -70,7 +70,7 @@
 3. 标题、图题、表题、脚注、作者信息、摘要各自成块。摘要分小节(Background / Methods…)时,每个小节一块。
    - **行内小标题**(加粗或大写的小标题后面同一行紧接正文,如"METHODS Inspiratory…""CT scanning and calcium analysis. Subjects…")和后面的正文算**一块**,类型 `paragraph`。只有小标题**单独占一行**时才单独成块,类型 `heading`。
 4. 列表每一项一块。参考文献每一条一块。
-5. 表格**每个单元格一块**,`type: table`,`region` 指向表格。跨行的单元格算一块。
+5. 表格**每个单元格一块**,`type: table`,`region` 指向表格。跨行的单元格算一块。表题(Table 1. …)和表注(Values are …、*The period …)不是单元格:类型 `caption`,不归入表格区域。表内阅读顺序按行:从上到下,每行从左到右;表头的多行文字(如"Derivation Cohort"和下一行"(n = 1,834)")是同一个单元格。纯数字单元格 `translate: false`。
 6. 行间公式(单独占行)一块,`type: formula`,`translate: false`。行内公式属于所在段落。
 7. 图内文字放进 `ignore`(`figure-text`),不建块。
 

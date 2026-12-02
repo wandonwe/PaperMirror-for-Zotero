@@ -101,6 +101,7 @@
 			<div><kbd>X</kbd> 切换"翻译 / 保留原文"</div>
 			<div><kbd>C</kbd> 当前块接续…(再点被接续的块)</div>
 			<div><kbd>G</kbd> 当前块归入选中区域</div>
+			<div><kbd>⇧G</kbd> 整理表格:区域内的块全部设为单元格并按行排序</div>
 			<div><kbd>[</kbd> <kbd>]</kbd> 当前块前移 / 后移</div>
 			<div><kbd>J</kbd> <kbd>K</kbd> 下一块 / 上一块</div>
 			<div><kbd>⌫</kbd> 解散当前块(run 变未分配)</div>
@@ -291,6 +292,47 @@ const ops = {
 		snapshot();
 		if (b.region === r.id) delete b.region;
 		else b.region = r.id;
+	},
+	/**
+	 * Every block lying inside the selected table region becomes a cell of it:
+	 * type table, region set, translate off for cells without words, ordered row
+	 * by row (top to bottom, left to right) where the first of them stood.
+	 */
+	tidyTable() {
+		const r = gold.regions[selRegion] ?? gold.regions.find(x => x.id === gold.blocks[cur]?.region);
+		if (!r || r.kind !== 'table') return toast('先在右侧"区域"里选一个表格区域');
+		const [x1, y1, x2, y2] = r.bbox;
+		const inside = s => {
+			const q = data.runs[s].rect, cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
+			return cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2;
+		};
+		const cells = gold.blocks.filter(b => b.spans.every(inside));
+		if (!cells.length) return toast('区域里没有块');
+		snapshot();
+		const top = b => Math.max(...b.spans.map(s => data.runs[s].rect[3]));
+		const left = b => Math.min(...b.spans.map(s => data.runs[s].rect[0]));
+		const height = b => Math.min(...b.spans.map(s => data.runs[s].rect[3] - data.runs[s].rect[1]));
+		// Rows: cells whose top edges lie within half a line of the row's first cell.
+		const byTop = [...cells].sort((a, b) => top(b) - top(a));
+		const rows = [];
+		for (const c of byTop) {
+			const row = rows.find(rw => Math.abs(top(rw[0]) - top(c)) <= 0.5 * Math.max(height(rw[0]), height(c)));
+			if (row) row.push(c);
+			else rows.push([c]);
+		}
+		const ordered = rows.flatMap(rw => rw.sort((a, b) => left(a) - left(b)));
+		for (const c of ordered) {
+			c.type = 'table';
+			c.region = r.id;
+			c.translate = /[A-Za-z\u4e00-\u9fff]{2,}/.test(textOf(c));
+		}
+		const at = Math.min(...cells.map(c => gold.blocks.indexOf(c)));
+		const set = new Set(cells);
+		const rest = gold.blocks.filter(b => !set.has(b));
+		const before = gold.blocks.slice(0, at).filter(b => !set.has(b)).length;
+		gold.blocks = [...rest.slice(0, before), ...ordered, ...rest.slice(before)];
+		cur = before;
+		toast(`${ordered.length} 个单元格,${rows.length} 行;已按行排序`);
 	},
 	addRegion(kind, bbox) {
 		snapshot();
@@ -608,7 +650,7 @@ addEventListener('keydown', e => {
 		s: () => ops.split(),
 		m: () => ops.merge(),
 		x: () => ops.toggleTranslate(),
-		g: () => ops.region(),
+		g: () => (e.shiftKey ? ops.tidyTable() : ops.region()),
 		'[': () => ops.move(-1),
 		']': () => ops.move(1),
 		j: () => { cur = Math.min(cur + 1, gold.blocks.length - 1); sel.clear(); scrollToBlock(); },
