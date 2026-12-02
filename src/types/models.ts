@@ -120,6 +120,11 @@ export interface SourceBlock {
 	tableConfidence?: 'strong' | 'tentative';
 	/** Structural conversion was rejected; original content was retained. */
 	tableStructureIssue?: string;
+	/**
+	 * TRACE B1: a short label inside a figure image (a callout, an axis title).
+	 * Translated as a phrase; placed only where the image is plain paper around it.
+	 */
+	figureLabel?: true;
 	/** Extracted caption inside a composite image; renderer must verify a text-only background. */
 	imageTextRegionPdf?: [number, number, number, number];
 	/** Safe whitespace assigned from neighbouring inferred cells, not a drawn border. */

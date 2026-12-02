@@ -33,6 +33,7 @@ import { registerRefiner } from '../../src/reader/refine/registry';
 import { nullRefiner } from '../../src/reader/refine/nullRefiner';
 import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
 import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
+import { figureLabelRefiner } from '../../src/reader/refine/figureLabels';
 
 const EDGES = process.argv.includes('--edges');
 /** TRACE B1: image rectangles as obstacles, as the plugin has them (cached in <out>/images/). */
@@ -47,6 +48,7 @@ if (REFINE) {
 	registerRefiner(nullRefiner, { enabled: true });
 	registerRefiner(tableSpillRefiner, { enabled: process.argv.includes('--enable-table-spill') });
 	registerRefiner(rotatedTableRefiner, { enabled: process.argv.includes('--enable-rotated-table') });
+	registerRefiner(figureLabelRefiner, { enabled: process.argv.includes('--enable-figure-labels') });
 }
 const paragraphCount = (text: string): number => text.split(/\n\s*\n/).filter(x => x.trim()).length;
 /** 5.5: per-page text conservation and IR violations (indices and counts only). */

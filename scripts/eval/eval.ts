@@ -32,6 +32,7 @@ import type { PageStructure } from '../../src/reader/pagePipeline';
 import { registerRefiner } from '../../src/reader/refine/registry';
 import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
 import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
+import { figureLabelRefiner } from '../../src/reader/refine/figureLabels';
 
 function arg(name: string): string | undefined {
 	const i = process.argv.indexOf(`--${name}`);
@@ -43,6 +44,7 @@ const REFINE = (['shadow', 'on'] as const).find(m => process.argv.includes('--re
 if (REFINE) {
 	registerRefiner(tableSpillRefiner, { enabled: process.argv.includes('--enable-table-spill') });
 	registerRefiner(rotatedTableRefiner, { enabled: process.argv.includes('--enable-rotated-table') });
+	registerRefiner(figureLabelRefiner, { enabled: process.argv.includes('--enable-figure-labels') });
 }
 
 async function runDoc(doc: string, pdfDir: string, cache: string): Promise<{ extracted: Extracted[]; results: PageStructure[] }> {

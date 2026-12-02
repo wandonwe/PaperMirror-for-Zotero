@@ -38,6 +38,7 @@ export function runWeight(run: Run | undefined): number {
 export function predictedType(b: SourceBlock): GoldType {
 	if (b.preserveReason === 'display-formula') return 'formula';
 	if (b.isReference) return 'reference';
+	if (b.figureLabel) return 'figure-label';
 	if (b.tableId !== undefined || b.tableRow !== undefined || b.tableCol !== undefined || b.sourceRegion?.kind === 'table-cell') return 'table';
 	if (b.type === 'table') return 'caption';
 	if (b.type === 'unknown') return 'other';

@@ -5,11 +5,12 @@
  * refiner ids) turns chosen ones on for that acceptance run.
  */
 import { clearRefiners, registerRefiner } from './registry';
+import { figureLabelRefiner } from './figureLabels';
 import { rotatedTableRefiner } from './rotatedTable';
 import { tableSpillRefiner } from './tableSpill';
 import type { RefineMode, Refiner } from './types';
 
-export const BUILTIN_REFINERS: readonly Refiner[] = [tableSpillRefiner, rotatedTableRefiner];
+export const BUILTIN_REFINERS: readonly Refiner[] = [tableSpillRefiner, rotatedTableRefiner, figureLabelRefiner];
 
 /** "rotated-table, table-spill" → the known ids, in order; unknown ids are left out. */
 export function parseRefinerList(value: unknown): string[] {

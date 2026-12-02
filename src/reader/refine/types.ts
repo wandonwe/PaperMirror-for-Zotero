@@ -38,6 +38,11 @@ export interface RefineProposal {
 	scope: number[];
 	/** The replacement, in reading order; it goes where the first replaced block stood. */
 	blocks: SourceBlock[];
+	/**
+	 * When nothing is replaced (runs no block held): the page block the new
+	 * blocks go before. Absent or unknown: after the page's own blocks.
+	 */
+	before?: string;
 	note?: string;
 }
 
