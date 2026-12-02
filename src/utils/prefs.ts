@@ -43,7 +43,8 @@ export type PrefKey =
 	| 'glossaryGlobal'
 	| 'apiKeyFallback'
 	| 'parallelProviders'
-	| 'layoutMigration';
+	| 'layoutMigration'
+	| 'refiners';
 
 export function getPref<T = unknown>(key: PrefKey, fallback?: T): T {
 	try {

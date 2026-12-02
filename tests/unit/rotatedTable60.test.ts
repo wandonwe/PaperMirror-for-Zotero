@@ -144,3 +144,16 @@ test('the overlay sets turned text the way the source runs', () => {
 	assert.equal(inkTurn(90, 90), 0);
 	assert.equal(inkTurn(270, 270), 0);
 });
+
+test('the plugin turns refiners on only by name; none by default', async () => {
+	const { configureRefiners, parseRefinerList } = await import('../../src/reader/refine/builtin');
+	const { enabledRefinerSignature, clearRefiners } = await import('../../src/reader/refine/registry');
+	assert.deepEqual(parseRefinerList(''), []);
+	assert.deepEqual(parseRefinerList(undefined), []);
+	assert.deepEqual(parseRefinerList(' rotated-table, nonsense ,rotated-table'), ['rotated-table']);
+	assert.equal(configureRefiners([]), 'off');
+	assert.equal(enabledRefinerSignature(), '');
+	assert.equal(configureRefiners(['rotated-table']), 'on');
+	assert.equal(enabledRefinerSignature(), 'rotated-table@1');
+	clearRefiners();
+});
