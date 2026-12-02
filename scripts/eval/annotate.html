@@ -99,7 +99,8 @@
 			<div><kbd>F</kbd> 图内标注:框选图里的字,有词的成"图内标注"(要翻译),数字符号设为图内文字</div>
 			<div><kbd>H</kbd> 设为页眉页脚(选中的 run,没选则当前块)</div>
 			<div><kbd>I</kbd> 设为不算内容(选原因:页眉页脚、图内文字、水印…)</div>
-			<div><kbd>T</kbd> 改当前块类型</div>
+			<div><kbd>T</kbd> 改类型(选中多块时一起改)</div>
+			<div><kbd>⌘A</kbd> 全选本页 · 列表里 <kbd>⇧点击</kbd> 选一段、<kbd>⌘点击</kbd> 加选块</div>
 			<div><kbd>X</kbd> 切换"翻译 / 保留原文"</div>
 			<div><kbd>C</kbd> 当前块接续…(再点被接续的块)</div>
 			<div><kbd>G</kbd> 当前块归入选中区域</div>
@@ -200,6 +201,14 @@ function newId() {
 	return `b${n}`;
 }
 const sorted = a => [...a].sort((x, y) => x - y);
+/** Blocks an attribute change applies to: every block holding a selected run, else the current block. */
+function targets() {
+	if (sel.size) {
+		const out = gold.blocks.filter(b => b.spans.some(x => sel.has(x)));
+		if (out.length) return out;
+	}
+	return gold.blocks[cur] ? [gold.blocks[cur]] : [];
+}
 // The continuation is stored by block id; the annotator sees and types positions ("第 N 块"),
 // which change when blocks are reordered while the ids do not.
 const otherPages = new Map();
@@ -314,17 +323,22 @@ const ops = {
 		sel.clear();
 	},
 	setType(type) {
-		const b = gold.blocks[cur];
-		if (!b) return;
+		const list = targets();
+		if (!list.length) return;
 		snapshot();
-		b.type = type;
-		if (type === 'formula') b.translate = false;
+		for (const b of list) {
+			b.type = type;
+			if (type === 'formula') b.translate = false;
+		}
+		if (list.length > 1) toast(`${list.length} 块改为 ${TYPE_LABEL[type] ?? type}`);
 	},
 	toggleTranslate() {
-		const b = gold.blocks[cur];
-		if (!b) return;
+		const list = targets();
+		if (!list.length) return;
 		snapshot();
-		b.translate = !b.translate;
+		const value = !list[0].translate;
+		for (const b of list) b.translate = value;
+		if (list.length > 1) toast(`${list.length} 块设为${value ? '应翻译' : '保留原文'}`);
 	},
 	move(d) {
 		const j = cur + d;
@@ -349,11 +363,15 @@ const ops = {
 		removeBlocks(new Set([b.id]));
 	},
 	region() {
-		const b = gold.blocks[cur], r = gold.regions[selRegion];
-		if (!b || !r) return toast('先在右侧"区域"里选一个区域');
+		const list = targets(), r = gold.regions[selRegion];
+		if (!list.length || !r) return toast('先在右侧"区域"里选一个区域');
 		snapshot();
-		if (b.region === r.id) delete b.region;
-		else b.region = r.id;
+		const clear = list[0].region === r.id;
+		for (const b of list) {
+			if (clear) delete b.region;
+			else b.region = r.id;
+		}
+		if (list.length > 1) toast(`${list.length} 块${clear ? '移出' : '归入'} ${r.id}`);
 	},
 	/**
 	 * Every block lying inside the selected table region becomes a cell of it:
@@ -660,7 +678,7 @@ function render() {
 	// Side panel.
 	const b = gold.blocks[cur];
 	$('current').innerHTML = b
-		? `<span>序号</span><b>第 ${cur + 1} 块 <span style="color:#999;font-weight:400">· ${b.spans.length} run · ${b.id}</span></b>
+		? `<span>序号</span><b>第 ${cur + 1} 块 <span style="color:#999;font-weight:400">· ${b.spans.length} run · ${b.id}</span>${(() => { const n = sel.size ? targets().length : 1; return n > 1 ? ` <span style="color:#2f6fde">· 已选 ${n} 块,T / X / G 一起改</span>` : ''; })()}</b>
 			<span>类型</span><select id="ctype">${TYPES.map(([k, l]) => `<option value="${k}" ${k === b.type ? 'selected' : ''}>${l} (${k})</option>`).join('')}</select>
 			<span>翻译</span><label><input type="checkbox" id="ctr" ${b.translate ? 'checked' : ''}> 应翻译</label>
 			<span>接续</span><input id="ccont" placeholder="接着哪一块:填序号如 7,跨页如 p12:3" value="${continuesLabel(b.continues)}">
@@ -678,10 +696,19 @@ function render() {
 			}
 			render();
 		};
-		$('creg').onchange = e => { snapshot(); if (e.target.value) b.region = e.target.value; else delete b.region; render(); };
+		$('creg').onchange = e => {
+			snapshot();
+			for (const x of targets()) {
+				if (e.target.value) x.region = e.target.value;
+				else delete x.region;
+			}
+			render();
+		};
 	}
+	const multi = new Set(sel.size ? targets() : []);
+	if (multi.size < 2) multi.clear();
 	$('blocks').innerHTML = gold.blocks.map((x, i) =>
-		`<li draggable="true" data-i="${i}" class="${i === cur ? 'on' : ''} ${x.translate ? '' : 'notr'}"><span><span class="sw" style="background:${color(i)}"></span>${i + 1}</span><span class="t">${TYPE_LABEL[x.type] ?? x.type}${x.continues ? ' ↩' : ''}${x.region ? ' ▦' : ''}</span><span class="x">${escapeHtml(textOf(x).slice(0, 80))}</span></li>`
+		`<li draggable="true" data-i="${i}" class="${i === cur || multi.has(x) ? 'on' : ''} ${x.translate ? '' : 'notr'}"><span><span class="sw" style="background:${color(i)}"></span>${i + 1}</span><span class="t">${TYPE_LABEL[x.type] ?? x.type}${x.continues ? ' ↩' : ''}${x.region ? ' ▦' : ''}</span><span class="x">${escapeHtml(textOf(x).slice(0, 80))}</span></li>`
 	).join('');
 	let dragFrom = -1;
 	$('blocks').ondragstart = e => {
@@ -703,10 +730,26 @@ function render() {
 	$('blocks').onclick = e => {
 		const li = e.target.closest('li');
 		if (!li) return;
-		cur = Number(li.dataset.i);
-		sel.clear();
+		const i = Number(li.dataset.i);
+		if (e.shiftKey && cur >= 0) {
+			// ⇧-click: every block from the current one to this one.
+			if (!sel.size) gold.blocks[cur].spans.forEach(x => sel.add(x));
+			const [a, z] = [Math.min(cur, i), Math.max(cur, i)];
+			for (let j = a; j <= z; j++) gold.blocks[j].spans.forEach(x => sel.add(x));
+		}
+		else if (e.metaKey || e.ctrlKey) {
+			// ⌘-click: add or remove this block.
+			if (!sel.size && cur >= 0) gold.blocks[cur].spans.forEach(x => sel.add(x));
+			const spans = gold.blocks[i].spans;
+			if (spans.every(x => sel.has(x))) spans.forEach(x => sel.delete(x));
+			else spans.forEach(x => sel.add(x));
+		}
+		else {
+			cur = i;
+			sel.clear();
+			scrollToBlock();
+		}
 		render();
-		scrollToBlock();
 	};
 	$('regions').innerHTML = gold.regions.map((r, i) =>
 		`<li data-i="${i}" class="${i === selRegion ? 'on' : ''}"><span>${r.id}</span><span class="t">${KINDS.find(k => k[0] === r.kind)?.[1]}</span><span class="x">${gold.blocks.filter(x => x.region === r.id).length} 块 <a href="#" data-del="${i}">删除</a></span></li>`
@@ -885,6 +928,12 @@ addEventListener('keydown', e => {
 	tick();
 	if (mod && k === 's') { e.preventDefault(); return save(); }
 	if (mod && k === 'z') { e.preventDefault(); ops.undo(); return render(); }
+	if (mod && k === 'a') {
+		e.preventDefault();
+		sel = new Set(data.runs.filter(r => r.text.trim()).map(r => r.sid));
+		toast('已全选本页;T / X 改所有块,Esc 取消');
+		return render();
+	}
 	if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); return finish(); }
 	if (e.key === 'PageDown') { e.preventDefault(); return go(at + 1); }
 	if (e.key === 'PageUp') { e.preventDefault(); return go(at - 1); }
