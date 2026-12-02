@@ -10,6 +10,7 @@ import { isBoldFontName } from '../../src/reader/paragraphHeuristics';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from '../../src/reader/documentStyle';
 import { borderGrid, borderGrids, segmentsFromOperatorList, type BorderGrid, type Segment } from '../../src/reader/tableBorders';
 import { normalizeItems } from '../../src/reader/pageOrigin';
+import type { RefineMode } from '../../src/reader/refine/types';
 
 export interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1; origins?: 1 }
 
@@ -104,7 +105,7 @@ function contextFor(pageIndex: number, style: DocumentStyle, startedSoFar: boole
  * page's input runs (as extracted) next to its result.
  */
 export type Extracted = { text: string; rect: [number, number, number, number] }[];
-export function structureDocument(spans: DocSpans, observe: (extracted: Extracted, pageIndex: number, result: PageStructure) => void): void {
+export function structureDocument(spans: DocSpans, observe: (extracted: Extracted, pageIndex: number, result: PageStructure) => void, options: { refine?: RefineMode } = {}): void {
 	// 5.1: the plugin samples long documents; so does the corpus tool.
 	const sample = documentStyleSample(spans.pages.length);
 	const style = buildSampledDocumentStyle(sample, sample.map(i => spans.pages[i]!).map(p => (NO_ORIGIN ? p : { ...p, items: normalizeItems(p.items, p.origin) })), spans.pages.length);
@@ -115,7 +116,7 @@ export function structureDocument(spans: DocSpans, observe: (extracted: Extracte
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) } : {};
 		// Copied first: callers must see the runs as extracted, whatever the pipeline does to its input.
 		const extracted = page.items.map(i => ({ text: i.text, rect: [...i.rect] as [number, number, number, number] }));
-		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids });
+		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids, ...(options.refine ? { refine: options.refine } : {}) });
 		started ||= result.referencesStarted;
 		observe(extracted, pageIndex, result);
 	});

@@ -1,6 +1,7 @@
 import { finalizePageRegions } from './pageRegions';
 import type { StructureConfidence } from './structureConfidence';
 import { StructureCache } from './structureCache';
+import { enabledRefinerSignature } from './refine/registry';
 /**
  * Per-page text extraction.
  *
@@ -222,7 +223,10 @@ export class TextExtractor implements PageParser {
 	private structureCache = new StructureCache();
 	private extracting = new Map<string, Promise<SourceBlock[]>>();
 	private structureKey(pageIndex: number): string {
-		return JSON.stringify(['structure-4.5.0', pageIndex, this.currentExtractInputs(pageIndex)]);
+		// TRACE P3 (C5): enabling or upgrading a refiner changes the structure, so its
+		// id and version are part of the key. Translations are keyed by source text,
+		// so only pages whose text the refiner changed are translated again.
+		return JSON.stringify(['structure-4.5.0', enabledRefinerSignature(), pageIndex, this.currentExtractInputs(pageIndex)]);
 	}
 
 	private reader: ReaderLike;
