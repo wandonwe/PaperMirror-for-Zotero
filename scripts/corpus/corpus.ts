@@ -31,8 +31,10 @@ import { validatePageIR } from '../../src/ir/documentIR';
 import { pageJobs, readEdges, readSpans, structureDocument, type DocSpans } from './docPipeline';
 
 const EDGES = process.argv.includes('--edges');
-interface BlockPrint { id: string; mode: string; ref: boolean; text: string }
+/** `paras`: source paragraphs kept apart inside the block ("\n\n"), when more than one — the text alone is whitespace-folded. */
+interface BlockPrint { id: string; mode: string; ref: boolean; text: string; paras?: number }
 interface PagePrint { page: number; blocks: BlockPrint[] }
+const paragraphCount = (text: string): number => text.split(/\n\s*\n/).filter(x => x.trim()).length;
 /** 5.5: per-page text conservation and IR violations (indices and counts only). */
 interface PageConservation {
 	page: number;
@@ -103,7 +105,8 @@ function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): { prints:
 				id: b.id,
 				mode: b.translationMode ?? 'translate',
 				ref: !!b.isReference,
-				text: b.sourceText.replace(/\s+/g, ' ').trim()
+				text: b.sourceText.replace(/\s+/g, ' ').trim(),
+				...(paragraphCount(b.sourceText) > 1 ? { paras: paragraphCount(b.sourceText) } : {})
 			}))
 		});
 	});
@@ -126,7 +129,7 @@ function label(b: BlockPrint): string {
 
 /** 按文本做最长公共子序列,列出删除 / 新增的块。 */
 function diffBlocks(a: BlockPrint[], b: BlockPrint[]): string[] {
-	const key = (x: BlockPrint) => `${x.mode}|${x.ref}|${x.text}`;
+	const key = (x: BlockPrint) => `${x.mode}|${x.ref}|${x.paras ?? 1}|${x.text}`;
 	const n = a.length, m = b.length;
 	const dp = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
 	for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)

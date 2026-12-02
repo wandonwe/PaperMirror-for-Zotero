@@ -8,7 +8,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 11,
-		"payloadChars": 5094,
+		"payloadChars": 5095,
 		"dupBlocks": 0
 	},
 	"Aquino_-_2023_-_Myocardial_Characterization_with_Extracellular_Volume_Mapping_with_a_First-Generation_Photon-countin-p2": {
@@ -20,7 +20,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 14,
-		"payloadChars": 4999,
+		"payloadChars": 5000,
 		"dupBlocks": 0
 	},
 	"aquino2023-p1": {
@@ -32,7 +32,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 11,
-		"payloadChars": 5094,
+		"payloadChars": 5095,
 		"dupBlocks": 0
 	},
 	"aquino2023-p2": {
@@ -44,7 +44,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 14,
-		"payloadChars": 4999,
+		"payloadChars": 5000,
 		"dupBlocks": 0
 	},
 	"booz2019-p1": {
@@ -56,7 +56,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 8,
-		"payloadChars": 5330,
+		"payloadChars": 5334,
 		"dupBlocks": 0
 	},
 	"chen2023-p1": {
@@ -68,7 +68,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 10,
-		"payloadChars": 5780,
+		"payloadChars": 5781,
 		"dupBlocks": 0
 	},
 	"chen2023-p10": {
@@ -104,7 +104,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 15,
-		"payloadChars": 5806,
+		"payloadChars": 5807,
 		"dupBlocks": 0
 	},
 	"chen2023-p3": {
@@ -116,7 +116,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 6,
-		"payloadChars": 3162,
+		"payloadChars": 3163,
 		"dupBlocks": 0
 	},
 	"chen2023-p4": {
@@ -152,7 +152,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 5,
-		"payloadChars": 3499,
+		"payloadChars": 3500,
 		"dupBlocks": 0
 	},
 	"chen2023-p7": {
@@ -176,7 +176,7 @@
 		"fastChunks": 2,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 24,
-		"payloadChars": 4210,
+		"payloadChars": 4211,
 		"dupBlocks": 0
 	},
 	"chen2023-p9": {
@@ -188,7 +188,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 3,
-		"payloadChars": 3594,
+		"payloadChars": 3596,
 		"dupBlocks": 0
 	},
 	"esc2024-p16": {
@@ -212,7 +212,7 @@
 		"fastChunks": 1,
 		"slowChunks": 1,
 		"maxBlocksPerChunk": 5,
-		"payloadChars": 5736,
+		"payloadChars": 5741,
 		"dupBlocks": 0
 	},
 	"fletcher2024-p7": {
@@ -224,7 +224,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 7,
-		"payloadChars": 4043,
+		"payloadChars": 4044,
 		"dupBlocks": 0
 	},
 	"goenka2016-p1": {
@@ -260,7 +260,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 10,
-		"payloadChars": 5709,
+		"payloadChars": 5713,
 		"dupBlocks": 0
 	},
 	"horst2024-p1": {
@@ -272,7 +272,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 7,
-		"payloadChars": 5623,
+		"payloadChars": 5626,
 		"dupBlocks": 0
 	},
 	"horst2024-p11": {
@@ -284,7 +284,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 3,
-		"payloadChars": 2535,
+		"payloadChars": 2536,
 		"dupBlocks": 0
 	},
 	"horst2024-p5": {
@@ -332,7 +332,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 16,
-		"payloadChars": 2981,
+		"payloadChars": 2982,
 		"dupBlocks": 0
 	},
 	"nejm-defuse3-p7": {
@@ -380,7 +380,7 @@
 		"fastChunks": 2,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 15,
-		"payloadChars": 5053,
+		"payloadChars": 5054,
 		"dupBlocks": 0
 	},
 	"radiology2023-p3": {
@@ -392,7 +392,7 @@
 		"fastChunks": 3,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 40,
-		"payloadChars": 4125,
+		"payloadChars": 4126,
 		"dupBlocks": 10
 	},
 	"radiology2026-p10": {
@@ -428,7 +428,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 8,
-		"payloadChars": 4245,
+		"payloadChars": 4246,
 		"dupBlocks": 0
 	},
 	"sample-twocol-p1": {
@@ -464,7 +464,7 @@
 		"fastChunks": 2,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 31,
-		"payloadChars": 3342,
+		"payloadChars": 3344,
 		"dupBlocks": 0
 	},
 	"wu2026-p4": {
@@ -476,7 +476,7 @@
 		"fastChunks": 1,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 13,
-		"payloadChars": 4814,
+		"payloadChars": 4815,
 		"dupBlocks": 0
 	},
 	"wu2026-p5": {

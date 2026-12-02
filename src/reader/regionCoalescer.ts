@@ -136,6 +136,22 @@ export function canMerge(a: SourceBlock, b: SourceBlock, obstacles: Rect[] = [])
  * fragment is a PARAGRAPH boundary and keeps "\n\n", which is what carries
  * the Background / Methods / Conclusions structure through translation.
  */
+/**
+ * b's first line starts clearly right of the column's left edge (taken from
+ * a's lines and b's later lines): a paragraph indent of about one em, not a
+ * centred or hanging line.
+ */
+function startsIndented(a: SourceBlock, b: SourceBlock, em: number): boolean {
+	const bl = (b.lineRectsPdf ?? []) as Rect[];
+	if (!bl.length) return false;
+	const first = bl.reduce((top, r) => (r[3] > top[3] ? r : top), bl[0]!);
+	const others = [...((a.lineRectsPdf ?? []) as Rect[]), ...bl.filter(r => r !== first)];
+	if (others.length < 2) return false;
+	const left = Math.min(...others.map(r => r[0]));
+	const indent = first[0] - left;
+	return indent >= em * 0.6 && indent <= em * 4;
+}
+
 export function separatorBetween(a: SourceBlock, b: SourceBlock): string {
 	if (endsHyphenated(a.sourceText)) {
 		return '';
@@ -148,7 +164,11 @@ export function separatorBetween(a: SourceBlock, b: SourceBlock): string {
 	const rb = unionRect(b.lineRectsPdf as Rect[]);
 	const gap = ra[1] - rb[3];
 	const em = Math.max(a.fontSize ?? 10, 6);
-	return gap > em * 0.55 ? '\n\n' : ' ';
+	if (gap > em * 0.55) return '\n\n';
+	// TRACE P2 (A5): or a first-line indent. Most journals set paragraphs with no
+	// extra spacing, only an indent (3384 p8, 3358 p10, 3064 p5); joined with a
+	// space, two paragraphs were translated and typeset as one.
+	return startsIndented(a, b, em) ? '\n\n' : ' ';
 }
 
 export function mergeTwo(a: SourceBlock, b: SourceBlock): SourceBlock {
