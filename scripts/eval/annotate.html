@@ -95,7 +95,8 @@
 			<div><kbd>A</kbd> 选中 run 加入当前块</div>
 			<div><kbd>S</kbd> 在选中 run 处拆开当前块</div>
 			<div><kbd>M</kbd> 当前块与下一块合并</div>
-			<div><kbd>I</kbd> 选中 run 设为忽略(选原因)</div>
+			<div><kbd>H</kbd> 设为页眉页脚(选中的 run,没选则当前块)</div>
+			<div><kbd>I</kbd> 设为不算内容(选原因:页眉页脚、图内文字、水印…)</div>
 			<div><kbd>T</kbd> 改当前块类型</div>
 			<div><kbd>X</kbd> 切换"翻译 / 保留原文"</div>
 			<div><kbd>C</kbd> 当前块接续…(再点被接续的块)</div>
@@ -117,8 +118,10 @@
 import * as pdfjs from '/pdfjs/pdf.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.mjs';
 
-const TYPES = [['title', '论文标题'], ['heading', '节标题'], ['paragraph', '段落'], ['list', '列表项'], ['caption', '图表题注'], ['table', '表格单元格'], ['formula', '行间公式'], ['reference', '参考文献'], ['other', '其他']];
-const REASONS = [['furniture', '页眉页脚页码'], ['figure-text', '图内文字'], ['watermark', '水印'], ['boilerplate', '版权声明'], ['rotated-table', '旋转表格'], ['stray', '散字符']];
+const TYPES = [['title', '论文标题'], ['heading', '节标题'], ['paragraph', '段落(正文、摘要、脚注、作者信息、致谢)'], ['list', '列表项'], ['caption', '图表题注、图表注'], ['table', '表格单元格'], ['formula', '行间公式'], ['reference', '参考文献条目'], ['other', '其他']];
+const REASONS = [['furniture', '页眉、页脚、页码、侧边期刊条'], ['figure-text', '图内文字'], ['watermark', '水印'], ['boilerplate', '版权、许可声明'], ['rotated-table', '旋转表格'], ['stray', '散字符、点线']];
+// The type menu also offers the ignore reasons: page furniture is not a block type, it is left out (SPEC.md §2.3).
+const TYPE_MENU = [...TYPES, ...REASONS.map(([k, l]) => [`ignore:${k}`, `不算内容 · ${l}`])];
 const KINDS = [['table', '表格'], ['figure', '图'], ['formula', '公式']];
 const TYPE_LABEL = Object.fromEntries(TYPES);
 const $ = id => document.getElementById(id);
@@ -247,6 +250,7 @@ const ops = {
 		if (b.continues === b.id) delete b.continues;
 	},
 	ignore(reason) {
+		if (!sel.size && gold.blocks[cur]) sel = new Set(gold.blocks[cur].spans);
 		if (!sel.size) return toast('先选中 run');
 		snapshot();
 		take([...sel]);
@@ -323,10 +327,12 @@ const ops = {
 
 // ---- menu ------------------------------------------------------------------
 let menuPick = null;
+// 1–9, then a, b, c… for longer menus.
+const menuKey = i => (i < 9 ? String(i + 1) : String.fromCharCode(97 + i - 9));
 function menu(title, items, pick, x = innerWidth / 2 - 90, y = innerHeight / 3) {
 	const m = $('menu');
 	m.innerHTML = `<b style="display:block;padding:2px 8px 6px;color:#666">${title}</b>` +
-		items.map(([k, label], i) => `<div data-k="${k}"><kbd>${i + 1}</kbd> ${label} <span style="color:#999">${k}</span></div>`).join('');
+		items.map(([k, label], i) => `<div data-k="${k}"><kbd>${menuKey(i)}</kbd> ${label}</div>`).join('');
 	m.style.left = `${x}px`;
 	m.style.top = `${y}px`;
 	m.style.display = 'block';
@@ -582,10 +588,10 @@ addEventListener('keydown', e => {
 	const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
 	if (menuPick) {
 		if (k === 'escape') return closeMenu();
-		const n = Number(k);
-		if (n >= 1 && n <= menu.items.length) {
+		const i = menu.items.findIndex((_, j) => menuKey(j) === k);
+		if (i >= 0) {
 			e.preventDefault();
-			menuPick(menu.items[n - 1][0]);
+			menuPick(menu.items[i][0]);
 		}
 		return;
 	}
@@ -610,8 +616,9 @@ addEventListener('keydown', e => {
 		backspace: () => ops.dissolve(),
 		delete: () => ops.dissolve(),
 		escape: () => { sel.clear(); pendingContinue = false; },
-		i: () => (sel.size ? menu('忽略原因', REASONS, r => ops.ignore(r)) : toast('先选中 run')),
-		t: () => (gold.blocks[cur] ? menu('块类型', TYPES, t => ops.setType(t)) : null),
+		i: () => (sel.size || gold.blocks[cur] ? menu(sel.size ? '选中的 run 不算内容' : '当前块不算内容', REASONS, r => ops.ignore(r)) : toast('先选中 run')),
+		h: () => ops.ignore('furniture'),
+		t: () => (gold.blocks[cur] ? menu('块类型', TYPE_MENU, t => (t.startsWith('ignore:') ? ops.ignore(t.slice(7)) : ops.setType(t))) : null),
 		c: () => {
 			if (!gold.blocks[cur]) return;
 			pendingContinue = true;
