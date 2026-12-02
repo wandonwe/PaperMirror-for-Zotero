@@ -2036,11 +2036,14 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			? referenceByGeometry(p.rect, referencesHeadingRect, bandedStamp)
 			: referencesStarted;
 		const preserveReference = isRef && !options.includeReferences && !REFERENCES_HEADINGS.test(p.text);
+		const furnitureLine = furnitureSet.size && p.group.every(l => furnitureSet.has(l));
+		const entry = !furnitureLine && (indexPage || p.group.some(l => ENTRY_LINES.has(l))) && !p.isTableLine;
 		blocks.push({
 			id: `page-${options.pageIndex}-block-${order}`,
 			pageIndex: options.pageIndex,
 			order,
-			type: p.type,
+			// TRACE A10: an entry of an abbreviation list or an index is a list item, not a paragraph.
+			type: entry && p.type === 'paragraph' ? 'list' : p.type,
 			sourceText: p.text,
 			boundingBox: { x: p.rect[0], y: options.pageHeight - p.rect[3], width: p.rect[2] - p.rect[0], height: p.rect[3] - p.rect[1] },
 			lineRectsPdf: p.group.map(l => [...l.rect] as Rect),
