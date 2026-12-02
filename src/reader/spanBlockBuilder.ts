@@ -1731,6 +1731,26 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		) p.type = 'paragraph';
 	}
 
+	// TRACE A12: a short bold line over text of its own size is a heading, at any
+	// size — the back-matter heads of 2757 p7 ("Abbreviations", "Authors’
+	// contributions", "Competing interests") are set at 7.5 pt over 7.5 pt notes,
+	// below the 0.9 × body that the bold-heading rule in classify asks for.
+	for (let i = 0; i + 1 < draft.length; i++) {
+		const p = draft[i]!, next = draft[i + 1]!;
+		if (p.type !== 'paragraph' || p.group.length !== 1 || !p.group.every(lineIsBold) || next.group.every(lineIsBold)) continue;
+		const t = p.text.trim();
+		if (t.length > 60 || !/^\p{Lu}/u.test(t) || /[.,;:]$/.test(t) || !/\p{L}{3}/u.test(t) || /\d/.test(t)) continue;
+		// Not in the page's top or bottom margin, where a bold running head sits ("Instructions for Use", 3225).
+		if (p.rect[1] < options.pageHeight * 0.08 || p.rect[3] > options.pageHeight * 0.92) continue;
+		const size = p.fontSize > 0 ? p.fontSize : 10;
+		if (Math.abs(next.fontSize - size) > size * 0.05 || !linesShareColumn(p.rect, next.rect)) continue;
+		if (p.gapAfter === undefined || p.gapAfter > size * 1.5 || p.gapAfter < -size * 0.5) continue;
+		// Not the end of a sentence carried from the line above.
+		const prev = draft[i - 1];
+		if (prev && linesShareColumn(prev.rect, p.rect) && prev.gapAfter !== undefined && prev.gapAfter <= size * 1.2 && !/[.:!?)\]]$/.test(prev.text.trim())) continue;
+		p.type = 'heading';
+	}
+
 	// An index page keeps its one-entry-per-line paragraphs (校验 r23, 3200).
 	const entryParagraph = (i: number): boolean => indexPage || draft[i]!.group.some(l => ENTRY_LINES.has(l));
 	const merged = planMerges(draft).flatMap(indexes => indexes.some(entryParagraph) ? indexes.map(i => [i]) : [indexes]).flatMap(indexes => {
