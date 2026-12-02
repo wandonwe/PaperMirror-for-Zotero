@@ -433,7 +433,7 @@ let menuPick = null;
 const menuKey = i => (i < 9 ? String(i + 1) : String.fromCharCode(97 + i - 9));
 function menu(title, items, pick, x = innerWidth / 2 - 90, y = innerHeight / 3) {
 	const m = $('menu');
-	m.innerHTML = `<b style="display:block;padding:2px 8px 6px;color:#666">${title}</b>` +
+	m.innerHTML = `<b style="display:block;padding:2px 8px 6px;color:#666">${title} <span style="font-weight:400">(按数字键或直接点)</span></b>` +
 		items.map(([k, label], i) => `<div data-k="${k}"><kbd>${menuKey(i)}</kbd> ${label}</div>`).join('');
 	m.style.left = `${x}px`;
 	m.style.top = `${y}px`;
@@ -630,6 +630,7 @@ const pos = e => {
 };
 overlay.addEventListener('mousedown', e => {
 	if (!gold) return;
+	if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
 	const [x, y] = pos(e);
 	drag = { x, y, alt: e.altKey, shift: e.shiftKey, el: null };
 });
@@ -727,20 +728,22 @@ addEventListener('mouseup', e => {
 // ---- keys ------------------------------------------------------------------
 addEventListener('keydown', e => {
 	if (!gold) return;
-	if (e.target.matches('input, select, textarea')) {
-		if (e.key === 'Escape') e.target.blur();
-		return;
-	}
-	const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
 	if (menuPick) {
-		if (k === 'escape') return closeMenu();
-		const i = menu.items.findIndex((_, j) => menuKey(j) === k);
+		// By physical key: with ⌥ still held a Mac types ¡ for 1; and a focused input must not swallow the choice.
+		const code = /^Digit(\d)$/.exec(e.code)?.[1] ?? /^Numpad(\d)$/.exec(e.code)?.[1] ?? /^Key([A-Z])$/.exec(e.code)?.[1]?.toLowerCase();
+		if (e.key === 'Escape') return closeMenu();
+		const i = menu.items.findIndex((_, j) => menuKey(j) === (code ?? e.key.toLowerCase()));
 		if (i >= 0) {
 			e.preventDefault();
 			menuPick(menu.items[i][0]);
 		}
 		return;
 	}
+	if (e.target.matches('input, select, textarea')) {
+		if (e.key === 'Escape') e.target.blur();
+		return;
+	}
+	const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
 	tick();
 	if (mod && k === 's') { e.preventDefault(); return save(); }
 	if (mod && k === 'z') { e.preventDefault(); ops.undo(); return render(); }
