@@ -10,7 +10,7 @@
 
 export const GOLD_SCHEMA = 'papermirror.gold/1';
 
-export const GOLD_TYPES = ['title', 'heading', 'paragraph', 'list', 'caption', 'table', 'formula', 'reference', 'other'] as const;
+export const GOLD_TYPES = ['title', 'heading', 'paragraph', 'list', 'caption', 'table', 'formula', 'reference', 'figure-label', 'other'] as const;
 export type GoldType = typeof GOLD_TYPES[number];
 
 export const IGNORE_REASONS = ['furniture', 'figure-text', 'watermark', 'boilerplate', 'rotated-table', 'stray'] as const;

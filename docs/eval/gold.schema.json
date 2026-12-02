@@ -30,7 +30,7 @@
 				"required": ["id", "type", "spans", "translate"],
 				"properties": {
 					"id": { "type": "string", "minLength": 1 },
-					"type": { "enum": ["title", "heading", "paragraph", "list", "caption", "table", "formula", "reference", "other"] },
+					"type": { "enum": ["title", "heading", "paragraph", "list", "caption", "table", "formula", "reference", "figure-label", "other"] },
 					"spans": { "$ref": "#/$defs/runs" },
 					"translate": { "type": "boolean" },
 					"continues": { "type": "string", "pattern": "^(p\\d+:)?\\S+$" },

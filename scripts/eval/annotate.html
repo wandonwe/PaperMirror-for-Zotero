@@ -96,6 +96,7 @@
 			<div><kbd>S</kbd> 在选中 run 处拆开当前块</div>
 			<div><kbd>⇧S</kbd> 拆成单元格:选中的 run(没选则当前块)按格拆开</div>
 			<div><kbd>M</kbd> 当前块与下一块合并</div>
+			<div><kbd>F</kbd> 图内标注:框选图里的字,有词的成"图内标注"(要翻译),数字符号设为图内文字</div>
 			<div><kbd>H</kbd> 设为页眉页脚(选中的 run,没选则当前块)</div>
 			<div><kbd>I</kbd> 设为不算内容(选原因:页眉页脚、图内文字、水印…)</div>
 			<div><kbd>T</kbd> 改当前块类型</div>
@@ -123,8 +124,8 @@
 import * as pdfjs from '/pdfjs/pdf.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.mjs';
 
-const TYPES = [['title', '论文标题'], ['heading', '节标题'], ['paragraph', '段落(正文、摘要、脚注、作者信息、致谢)'], ['list', '列表项'], ['caption', '图表题注、图表注'], ['table', '表格单元格'], ['formula', '行间公式'], ['reference', '参考文献条目'], ['other', '其他']];
-const REASONS = [['furniture', '页眉、页脚、页码、侧边期刊条'], ['figure-text', '图内文字'], ['watermark', '水印'], ['boilerplate', '版权、许可声明'], ['rotated-table', '旋转表格'], ['stray', '散字符、点线']];
+const TYPES = [['title', '论文标题'], ['heading', '节标题'], ['paragraph', '段落(正文、摘要、脚注、作者信息、致谢)'], ['list', '列表项'], ['caption', '图表题注、图表注'], ['table', '表格单元格'], ['formula', '行间公式'], ['reference', '参考文献条目'], ['other', '其他'], ['figure-label', '图内标注(要翻译)']];
+const REASONS = [['furniture', '页眉、页脚、页码、侧边期刊条'], ['figure-text', '图内数字、刻度、面板字母'], ['watermark', '水印'], ['boilerplate', '版权、许可声明'], ['rotated-table', '旋转表格'], ['stray', '散字符、点线']];
 // The type menu also offers the ignore reasons: page furniture is not a block type, it is left out (SPEC.md §2.3).
 const TYPE_MENU = [...TYPES, ...REASONS.map(([k, l]) => [`ignore:${k}`, `不算内容 · ${l}`])];
 const KINDS = [['table', '表格'], ['figure', '图'], ['formula', '公式']];
@@ -365,6 +366,80 @@ const ops = {
 	 * them. Each cell becomes a block of type table, in row order, where the
 	 * block stood; a multi-line cell comes out as one block per line (join with A).
 	 */
+	/**
+	 * Turns the selected text inside a figure into labels: pieces as for table
+	 * cells, a piece directly under another (a label broken over lines) joined to
+	 * it; a label with words becomes a figure-label block, digits and symbols go
+	 * to ignore (figure-text).
+	 */
+	figureLabels() {
+		const sids = sel.size ? [...sel] : [...(gold.blocks[cur]?.spans ?? [])];
+		const live = sids.filter(x => data.runs[x]?.text.trim());
+		if (!live.length) return toast('先框选图里的文字');
+		const R = x => data.runs[x].rect;
+		const h = x => Math.max(1, R(x)[3] - R(x)[1]);
+		const mid = x => (R(x)[1] + R(x)[3]) / 2;
+		const lines = [];
+		for (const x of [...live].sort((a, b) => mid(b) - mid(a))) {
+			const line = lines.find(l => Math.abs(mid(l[0]) - mid(x)) <= 0.5 * Math.min(h(l[0]), h(x)));
+			if (line) line.push(x);
+			else lines.push([x]);
+		}
+		let pieces = [];
+		for (const line of lines) {
+			line.sort((a, b) => R(a)[0] - R(b)[0]);
+			let piece = [line[0]];
+			for (let i = 1; i < line.length; i++) {
+				if (R(line[i])[0] - R(line[i - 1])[2] > 1.1 * Math.max(h(line[i]), h(line[i - 1]))) {
+					pieces.push(piece);
+					piece = [];
+				}
+				piece.push(line[i]);
+			}
+			pieces.push(piece);
+		}
+		const box = p => [Math.min(...p.map(x => R(x)[0])), Math.min(...p.map(x => R(x)[1])), Math.max(...p.map(x => R(x)[2])), Math.max(...p.map(x => R(x)[3]))];
+		// Join a line to the label right above it only when it plainly carries it on: it starts in
+		// lower case, or the line above ends in / - , (; small gap, left edges aligned. Stacked
+		// separate labels stay apart (join a missed one with A).
+		const text = p => sorted(p).map(x => data.runs[x].text).join(' ').trim();
+		pieces.sort((a, b) => box(b)[3] - box(a)[3]);
+		const joined = [];
+		for (const p of pieces) {
+			const [x1, , , y2] = box(p), hh = box(p)[3] - box(p)[1];
+			const carries = q => /^[a-z(]/.test(text(p)) || /[\/\-,(]$/.test(text(q));
+			const above = joined.find(q => {
+				const [a1, b1, a2] = box(q), [, , x2] = box(p);
+				const aligned = Math.abs(a1 - x1) <= 1.0 * hh || Math.abs((a1 + a2) / 2 - (x1 + x2) / 2) <= 1.0 * hh;
+				return b1 - y2 >= -0.3 * hh && b1 - y2 <= 0.8 * hh && aligned && carries(q);
+			});
+			if (above) above.push(...p);
+			else joined.push([...p]);
+		}
+		const words = p => /[A-Za-z\u4e00-\u9fff]{2,}/.test(sorted(p).map(x => data.runs[x].text).join(' '));
+		const labels = joined.filter(words), rest = joined.filter(p => !words(p)).flat();
+		snapshot();
+		const anchorId = gold.blocks.find(b => b.spans.some(x => live.includes(x)))?.id;
+		take(sids);
+		let at = anchorId && gold.blocks.some(b => b.id === anchorId) ? gold.blocks.findIndex(b => b.id === anchorId) + 1 : Math.max(0, cur + 1);
+		at = Math.min(at, gold.blocks.length);
+		const made = [];
+		for (const p of labels.sort((a, b) => box(b)[3] - box(a)[3] || box(a)[0] - box(b)[0])) {
+			const b = { id: newId(), type: 'figure-label', spans: sorted(p), translate: true };
+			gold.blocks.push(b);
+			made.push(b);
+		}
+		gold.blocks.splice(gold.blocks.length - made.length, made.length);
+		gold.blocks.splice(at, 0, ...made);
+		if (rest.length) {
+			const e = gold.ignore.find(x => x.reason === 'figure-text');
+			if (e) e.spans = sorted([...e.spans, ...rest]);
+			else gold.ignore.push({ reason: 'figure-text', spans: sorted(rest) });
+		}
+		cur = made.length ? at : cur;
+		sel.clear();
+		toast(`${made.length} 条图内标注(要翻译)${rest.length ? `,${rest.length} 个数字/符号设为图内文字` : ''}`);
+	},
 	splitCells() {
 		const sids = sel.size ? [...sel] : [...(gold.blocks[cur]?.spans ?? [])];
 		const live = sids.filter(x => data.runs[x]?.text.trim());
@@ -849,6 +924,7 @@ addEventListener('keydown', e => {
 		},
 		i: () => (sel.size || gold.blocks[cur] ? menu(sel.size ? '选中的 run 不算内容' : '当前块不算内容', REASONS, r => ops.ignore(r)) : toast('先选中 run')),
 		h: () => ops.ignore('furniture'),
+		f: () => ops.figureLabels(),
 		t: () => (gold.blocks[cur] ? menu('块类型', TYPE_MENU, t => (t.startsWith('ignore:') ? ops.ignore(t.slice(7)) : ops.setType(t))) : null),
 		c: () => {
 			if (!gold.blocks[cur]) return;

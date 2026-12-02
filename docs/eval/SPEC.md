@@ -53,7 +53,7 @@
 | 原因 | 用于 |
 | --- | --- |
 | `furniture` | 页眉、页脚、页码、侧边期刊条 |
-| `figure-text` | 图内的坐标轴、刻度、图例文字、面板字母 |
+| `figure-text` | 图内的纯数字和符号:坐标轴刻度、面板字母(A、B…)、n = 95 这类数值 |
 | `watermark` | 下载水印、"Author Manuscript" 戳 |
 | `boilerplate` | 版权、许可声明 |
 | `rotated-table` | 旋转表格(5.0 起的已知限制) |
@@ -72,7 +72,7 @@
 4. 列表每一项一块。参考文献每一条一块。
 5. 表格**每个单元格一块**,`type: table`,`region` 指向表格。跨行的单元格算一块。表题(Table 1. …)和表注(Values are …、*The period …)不是单元格:类型 `caption`,不归入表格区域。表内阅读顺序按行:从上到下,每行从左到右;表头的多行文字(如"Derivation Cohort"和下一行"(n = 1,834)")是同一个单元格。纯数字单元格 `translate: false`。
 6. 行间公式(单独占行)一块,`type: formula`,`translate: false`。行内公式属于所在段落。
-7. 图内文字放进 `ignore`(`figure-text`),不建块。
+7. **图内标注要翻译**:图里的文字标注(示意图的引线标注、图内小标题、坐标轴标题、图例文字、疾病名等)每条一块,类型 `figure-label`,`translate: true`;一条标注折成几行也算一块。图内的纯数字和符号(刻度、面板字母、P 值、n 值)放进 `ignore`(`figure-text`)。
 
 ### 3.2 类型(`type`)
 
@@ -86,6 +86,7 @@
 | `table` | 表格单元格里的文字 |
 | `formula` | 行间公式 |
 | `reference` | 参考文献条目(含 References 标题之后的全部条目) |
+| `figure-label` | 图里要翻译的文字标注 |
 | `other` | 以上都不是 |
 
 ### 3.3 阅读顺序
