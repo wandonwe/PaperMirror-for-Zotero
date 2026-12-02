@@ -102,7 +102,10 @@
 			<div><kbd>C</kbd> 当前块接续…(再点被接续的块)</div>
 			<div><kbd>G</kbd> 当前块归入选中区域</div>
 			<div><kbd>⇧G</kbd> 整理表格:区域内的块全部设为单元格并按行排序</div>
-			<div><kbd>[</kbd> <kbd>]</kbd> 当前块前移 / 后移</div>
+			<div><kbd>[</kbd> <kbd>]</kbd> 当前块前移 / 后移一位</div>
+			<div><kbd>O</kbd> 当前块移到…(再点它前面那一块)</div>
+			<div><kbd>R</kbd> 按顺序点:依次点各块重排,R 结束</div>
+			<div>右侧块列表可直接拖动排序</div>
 			<div><kbd>J</kbd> <kbd>K</kbd> 下一块 / 上一块</div>
 			<div><kbd>⌫</kbd> 解散当前块(run 变未分配)</div>
 			<div><kbd>⌘Z</kbd> 撤销</div>
@@ -130,6 +133,8 @@ const svgNS = 'http://www.w3.org/2000/svg';
 
 let queue = [], at = 0, data = null, gold = null, pdfDoc = null, pdfName = '', viewport = null;
 let sel = new Set(), cur = -1, selRegion = -1, history = [], dirty = false, pendingContinue = false;
+// O: the next clicked block is the one the current block goes after. R: click blocks in reading order.
+let pendingAfter = false, chain = null;
 let seconds = 0, lastTick = Date.now();
 
 // Golden-angle hues, kept away from red (red marks unassigned runs).
@@ -279,6 +284,15 @@ const ops = {
 		snapshot();
 		[gold.blocks[cur], gold.blocks[j]] = [gold.blocks[j], gold.blocks[cur]];
 		cur = j;
+	},
+	/** Moves block `from` to stand right after block `after` (-1 = to the top). */
+	moveAfter(from, after) {
+		if (from < 0 || from === after) return;
+		snapshot();
+		const [b] = gold.blocks.splice(from, 1);
+		const target = after < 0 ? 0 : gold.blocks.indexOf(gold.blocks[after > from ? after - 1 : after]) + 1;
+		gold.blocks.splice(target, 0, b);
+		cur = target;
 	},
 	dissolve() {
 		const b = gold.blocks[cur];
@@ -475,8 +489,25 @@ function render() {
 		$('creg').onchange = e => { snapshot(); if (e.target.value) b.region = e.target.value; else delete b.region; render(); };
 	}
 	$('blocks').innerHTML = gold.blocks.map((x, i) =>
-		`<li data-i="${i}" class="${i === cur ? 'on' : ''} ${x.translate ? '' : 'notr'}"><span><span class="sw" style="background:${color(i)}"></span>${i + 1}</span><span class="t">${TYPE_LABEL[x.type] ?? x.type}${x.continues ? ' ↩' : ''}${x.region ? ' ▦' : ''}</span><span class="x">${escapeHtml(textOf(x).slice(0, 80))}</span></li>`
+		`<li draggable="true" data-i="${i}" class="${i === cur ? 'on' : ''} ${x.translate ? '' : 'notr'}"><span><span class="sw" style="background:${color(i)}"></span>${i + 1}</span><span class="t">${TYPE_LABEL[x.type] ?? x.type}${x.continues ? ' ↩' : ''}${x.region ? ' ▦' : ''}</span><span class="x">${escapeHtml(textOf(x).slice(0, 80))}</span></li>`
 	).join('');
+	let dragFrom = -1;
+	$('blocks').ondragstart = e => {
+		dragFrom = Number(e.target.closest('li')?.dataset.i ?? -1);
+		e.dataTransfer.effectAllowed = 'move';
+	};
+	$('blocks').ondragover = e => e.preventDefault();
+	$('blocks').ondrop = e => {
+		e.preventDefault();
+		const li = e.target.closest('li');
+		if (!li || dragFrom < 0) return;
+		const to = Number(li.dataset.i), r = li.getBoundingClientRect();
+		// Dropped on the upper half: before that block; lower half: after it.
+		const after = e.clientY < r.top + r.height / 2 ? to - 1 : to;
+		ops.moveAfter(dragFrom, after === dragFrom ? dragFrom : after);
+		dragFrom = -1;
+		render();
+	};
 	$('blocks').onclick = e => {
 		const li = e.target.closest('li');
 		if (!li) return;
@@ -601,6 +632,24 @@ addEventListener('mouseup', e => {
 		return render();
 	}
 	const { block } = owners();
+	if (pendingAfter) {
+		pendingAfter = false;
+		const bi = block.get(run.sid);
+		if (bi === undefined || bi === cur) toast('点的不是另一个块');
+		else ops.moveAfter(cur, bi);
+		return render();
+	}
+	if (chain) {
+		const bi = block.get(run.sid);
+		if (bi === undefined) return toast('点的不是块');
+		const id = gold.blocks[bi].id;
+		const prev = chain.last ? gold.blocks.findIndex(b => b.id === chain.last) : -1;
+		if (chain.last !== id) ops.moveAfter(bi, prev);
+		chain.last = id;
+		chain.n++;
+		toast(`第 ${chain.n} 块已排好;接着点下一块,按 R 或 Esc 结束`);
+		return render();
+	}
 	if (pendingContinue) {
 		pendingContinue = false;
 		const bi = block.get(run.sid);
@@ -657,7 +706,26 @@ addEventListener('keydown', e => {
 		k: () => { cur = Math.max(cur - 1, 0); sel.clear(); scrollToBlock(); },
 		backspace: () => ops.dissolve(),
 		delete: () => ops.dissolve(),
-		escape: () => { sel.clear(); pendingContinue = false; },
+		escape: () => {
+			sel.clear();
+			pendingContinue = pendingAfter = false;
+			if (chain) toast(`顺序已排好 ${chain.n} 块`);
+			chain = null;
+		},
+		o: () => {
+			if (!gold.blocks[cur]) return;
+			pendingAfter = true;
+			toast('点击要排在它前面的那一块;Esc 取消');
+		},
+		r: () => {
+			if (chain) {
+				toast(`顺序已排好 ${chain.n} 块`);
+				chain = null;
+				return;
+			}
+			chain = { last: null, n: 0 };
+			toast('按阅读顺序依次点击各块:第一下放到最前,之后每块接在上一块后面;按 R 或 Esc 结束');
+		},
 		i: () => (sel.size || gold.blocks[cur] ? menu(sel.size ? '选中的 run 不算内容' : '当前块不算内容', REASONS, r => ops.ignore(r)) : toast('先选中 run')),
 		h: () => ops.ignore('furniture'),
 		t: () => (gold.blocks[cur] ? menu('块类型', TYPE_MENU, t => (t.startsWith('ignore:') ? ops.ignore(t.slice(7)) : ops.setType(t))) : null),
