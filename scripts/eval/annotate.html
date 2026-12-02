@@ -96,6 +96,7 @@
 			<div><kbd>S</kbd> 在选中 run 处拆开当前块</div>
 			<div><kbd>⇧S</kbd> 拆成单元格:选中的 run(没选则当前块)按格拆开</div>
 			<div><kbd>M</kbd> 当前块与下一块合并</div>
+			<div><kbd>⇧M</kbd> 选中的几块合并成一块(如两行的单元格)</div>
 			<div><kbd>F</kbd> 图内标注:框选图里的字,有词的成"图内标注"(要翻译),数字符号设为图内文字</div>
 			<div><kbd>H</kbd> 设为页眉页脚(选中的 run,没选则当前块)</div>
 			<div><kbd>I</kbd> 设为不算内容(选原因:页眉页脚、图内文字、水印…)</div>
@@ -303,6 +304,24 @@ const ops = {
 		gold.blocks.splice(cur + 1, 0, nb);
 		cur = cur + 1;
 		sel.clear();
+	},
+	/**
+	 * ⇧M: every block holding a selected run becomes one block — the first of
+	 * them in reading order, keeping its type, translate and region. Links to
+	 * the merged-away blocks move to it.
+	 */
+	mergeSelected() {
+		const list = targets();
+		if (list.length < 2) return toast('先框选要合并的格子(或在列表里 ⇧/⌘点击 选几块)');
+		snapshot();
+		const keep = list[0], gone = new Set(list.slice(1).map(b => b.id));
+		keep.spans = sorted(list.flatMap(b => b.spans));
+		for (const b of gold.blocks) if (b.continues && gone.has(b.continues)) b.continues = keep.id;
+		gold.blocks = gold.blocks.filter(b => !gone.has(b.id));
+		if (keep.continues === keep.id) delete keep.continues;
+		cur = gold.blocks.indexOf(keep);
+		sel.clear();
+		toast(`${list.length} 块合并为第 ${cur + 1} 块`);
 	},
 	merge() {
 		const b = gold.blocks[cur], n = gold.blocks[cur + 1];
@@ -964,7 +983,7 @@ addEventListener('keydown', e => {
 		n: () => ops.newBlock(),
 		a: () => ops.addToCurrent(),
 		s: () => (e.shiftKey ? ops.splitCells() : ops.split()),
-		m: () => ops.merge(),
+		m: () => (e.shiftKey ? ops.mergeSelected() : ops.merge()),
 		x: () => ops.toggleTranslate(),
 		g: () => (e.shiftKey ? ops.tidyTable() : ops.region()),
 		'[': () => ops.move(-1),
