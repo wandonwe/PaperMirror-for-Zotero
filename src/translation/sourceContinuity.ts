@@ -190,7 +190,26 @@ function samePageLink(a: Candidate, b: Candidate): boolean {
 	}
 	// A column wrap must proceed to the immediately following column. Missing
 	// column stamps cannot prove a wrap, so they are deliberately not guessed.
-	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1 && by.x > bx.x && filledTail(x);
+	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1 && by.x > bx.x && filledTail(x)
+		&& columnEnd(a);
+}
+
+/**
+ * TRACE A4: a column wraps from its last text to the next column's first. A
+ * line with more text of its own column right below it is mid-column — 2609
+ * p8, a reference list broken into single lines across three columns, linked
+ * line to line at the same height. Text far below (a footnote, after a gap of
+ * three lines) does not count. Only the end of the column is checked: the
+ * next column may well open under a table or a side box (3145 p22, 3064 p1).
+ */
+function columnEnd(item: Candidate): boolean {
+	const self = item.block;
+	const box = self.boundingBox!, size = fontSize(self), bottom = box.y + box.height;
+	// boundingBox is measured from the top: a larger y lies lower on the page.
+	return !item.all.some(o =>
+		o !== self && o.column === self.column && isBody(o) && !!o.boundingBox && !!clean(o.sourceText)
+		&& o.boundingBox.y >= bottom - size * 0.5 && o.boundingBox.y - bottom <= size * 3
+	);
 }
 
 function crossPageLink(a: Candidate, b: Candidate): boolean {
