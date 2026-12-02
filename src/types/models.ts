@@ -90,7 +90,8 @@ export interface SourceBlock {
 	 * one top-anchored blob and blanks the section bodies. Absent for a
 	 * single-paragraph region (nothing to split).
 	 */
-	regionParagraphs?: { lineRectsPdf: [number, number, number, number][]; fontSize?: number }[];
+	/** TRACE P2: `sourceSpanIds` = the runs of that source paragraph (evaluation; never affects layout). */
+	regionParagraphs?: { lineRectsPdf: [number, number, number, number][]; fontSize?: number; sourceSpanIds?: number[] }[];
 	/** Preserve this geometry/text in the original page bitmap and never send it
 	 * to a translation provider (numeric table cells, symbols, etc.). */
 	translationMode?: 'translate' | 'preserve';

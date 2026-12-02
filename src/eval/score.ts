@@ -60,7 +60,29 @@ export function rectIoU(a: Rect, b: Rect): number {
 /** Block match threshold on character-weighted IoU (SPEC.md §4.1). */
 export const MATCH_IOU = 0.5;
 
-export function scorePage(gold: GoldPage, runs: readonly Run[], pred: readonly SourceBlock[]): PageScore {
+/**
+ * The units the translator works in: a coalesced region is sent as one block
+ * but keeps its source paragraphs apart ("\n\n" in the text, one line group
+ * each in `regionParagraphs`, laid out separately). Each such paragraph is a
+ * unit here, so a region holding three correctly separated paragraphs is not
+ * scored as one merged block. Blocks without per-paragraph run ids stay whole.
+ */
+export function paragraphUnits(pred: readonly SourceBlock[]): SourceBlock[] {
+	return pred.flatMap(b => {
+		const groups = b.regionParagraphs;
+		if (!groups || groups.length < 2 || !groups.every(g => g.sourceSpanIds?.length)) return [b];
+		return groups.map((g, k) => ({
+			...b,
+			id: `${b.id}#${k}`,
+			sourceSpanIds: [...g.sourceSpanIds!],
+			lineRectsPdf: g.lineRectsPdf,
+			regionParagraphs: undefined
+		}));
+	});
+}
+
+export function scorePage(gold: GoldPage, runs: readonly Run[], blocks: readonly SourceBlock[]): PageScore {
+	const pred = paragraphUnits(blocks);
 	const w = (sid: number) => runWeight(runs[sid]);
 	const ignored = new Set(gold.ignore.flatMap(e => e.spans));
 	const goldOf = new Map<number, number>();

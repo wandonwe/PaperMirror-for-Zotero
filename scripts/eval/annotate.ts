@@ -118,13 +118,10 @@ async function pageData(doc: string, page: number) {
 			// Map the previous page's predicted blocks to the gold blocks saved for it, by shared runs.
 			const saved = JSON.parse(readFileSync(prev, 'utf8')) as GoldPage;
 			for (const b of d.results[page - 2]!.blocks) {
+				// The block's END: the last saved gold block (in reading order) holding one of its runs.
 				const ids = new Set(b.sourceSpanIds ?? []);
-				let best = 0, id = '';
-				for (const g of saved.blocks) {
-					const n = g.spans.filter(s => ids.has(s)).length;
-					if (n > best) [best, id] = [n, g.id];
-				}
-				if (id) earlier.set(b.id, { page: page - 1, id });
+				const last = [...saved.blocks].reverse().find(g => g.spans.some(s => ids.has(s)));
+				if (last) earlier.set(b.id, { page: page - 1, id: last.id });
 			}
 		}
 		gold = prelabelPage(doc, page, runs, result.blocks, result.drops, d.links, earlier);
