@@ -104,7 +104,8 @@
 			<div><kbd>X</kbd> 切换"翻译 / 保留原文"</div>
 			<div><kbd>C</kbd> 当前块接续…(再点被接续的块)</div>
 			<div><kbd>G</kbd> 当前块归入选中区域</div>
-			<div><kbd>⇧G</kbd> 整理表格:区域内的块全部设为单元格并按行排序</div>
+			<div><kbd>⇧G</kbd> 整理区域:表格框内的块设为单元格并按行排序;图框内的块按位置排序</div>
+			<div><kbd>⇧R</kbd> 选中的几块按位置排序(从上到下,同行从左到右)</div>
 			<div><kbd>[</kbd> <kbd>]</kbd> 当前块前移 / 后移一位</div>
 			<div><kbd>O</kbd> 当前块移到…(再点它前面那一块)</div>
 			<div><kbd>R</kbd> 按顺序点:依次点各块重排,R 结束</div>
@@ -514,9 +515,36 @@ const ops = {
 		sel.clear();
 		toast(`拆成 ${made.length} 个单元格(${lines.length} 行)${region ? '' : ';还没有表格区域框,画好后按 ⇧G'}`);
 	},
+	/** Puts `blocks` in row order (top to bottom, each row left to right) where the first of them stood. */
+	rowOrder(blocks) {
+		const top = b => Math.max(...b.spans.map(s => data.runs[s].rect[3]));
+		const left = b => Math.min(...b.spans.map(s => data.runs[s].rect[0]));
+		const height = b => Math.min(...b.spans.map(s => data.runs[s].rect[3] - data.runs[s].rect[1]));
+		// Rows: blocks whose top edges lie within half a line of the row's first block.
+		const rows = [];
+		for (const c of [...blocks].sort((a, b) => top(b) - top(a))) {
+			const row = rows.find(rw => Math.abs(top(rw[0]) - top(c)) <= 0.5 * Math.max(height(rw[0]), height(c)));
+			if (row) row.push(c);
+			else rows.push([c]);
+		}
+		const ordered = rows.flatMap(rw => rw.sort((a, b) => left(a) - left(b)));
+		const at = Math.min(...blocks.map(c => gold.blocks.indexOf(c)));
+		const set = new Set(blocks);
+		const rest = gold.blocks.filter(b => !set.has(b));
+		const before = gold.blocks.slice(0, at).filter(b => !set.has(b)).length;
+		gold.blocks = [...rest.slice(0, before), ...ordered, ...rest.slice(before)];
+		cur = before;
+		return { ordered, rows: rows.length };
+	},
+	/**
+	 * ⇧G on a region. A table: every block inside becomes a cell (type table, region
+	 * set, translate off when it has no words), in row order. A figure or formula
+	 * region: the blocks inside are put in row order and tagged with the region;
+	 * their types are kept.
+	 */
 	tidyTable() {
 		const r = gold.regions[selRegion] ?? gold.regions.find(x => x.id === gold.blocks[cur]?.region);
-		if (!r || r.kind !== 'table') return toast('先在右侧"区域"里选一个表格区域');
+		if (!r) return toast('先在右侧"区域"里选一个区域;没画框的话,框选这些块后按 ⇧R');
 		const [x1, y1, x2, y2] = r.bbox;
 		const inside = s => {
 			const q = data.runs[s].rect, cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
@@ -525,30 +553,24 @@ const ops = {
 		const cells = gold.blocks.filter(b => b.spans.every(inside));
 		if (!cells.length) return toast('区域里没有块');
 		snapshot();
-		const top = b => Math.max(...b.spans.map(s => data.runs[s].rect[3]));
-		const left = b => Math.min(...b.spans.map(s => data.runs[s].rect[0]));
-		const height = b => Math.min(...b.spans.map(s => data.runs[s].rect[3] - data.runs[s].rect[1]));
-		// Rows: cells whose top edges lie within half a line of the row's first cell.
-		const byTop = [...cells].sort((a, b) => top(b) - top(a));
-		const rows = [];
-		for (const c of byTop) {
-			const row = rows.find(rw => Math.abs(top(rw[0]) - top(c)) <= 0.5 * Math.max(height(rw[0]), height(c)));
-			if (row) row.push(c);
-			else rows.push([c]);
-		}
-		const ordered = rows.flatMap(rw => rw.sort((a, b) => left(a) - left(b)));
-		for (const c of ordered) {
-			c.type = 'table';
+		for (const c of cells) {
 			c.region = r.id;
-			c.translate = /[A-Za-z\u4e00-\u9fff]{2,}/.test(textOf(c));
+			if (r.kind === 'table') {
+				c.type = 'table';
+				c.translate = /[A-Za-z\u4e00-\u9fff]{2,}/.test(textOf(c));
+			}
 		}
-		const at = Math.min(...cells.map(c => gold.blocks.indexOf(c)));
-		const set = new Set(cells);
-		const rest = gold.blocks.filter(b => !set.has(b));
-		const before = gold.blocks.slice(0, at).filter(b => !set.has(b)).length;
-		gold.blocks = [...rest.slice(0, before), ...ordered, ...rest.slice(before)];
-		cur = before;
-		toast(`${ordered.length} 个单元格,${rows.length} 行;已按行排序`);
+		const { ordered, rows } = ops.rowOrder(cells);
+		toast(r.kind === 'table' ? `${ordered.length} 个单元格,${rows} 行;已按行排序` : `区域内 ${ordered.length} 块,已按位置排序`);
+	},
+	/** ⇧R: the selected blocks in row order, no region needed. */
+	sortSelection() {
+		const list = targets();
+		if (list.length < 2) return toast('先框选要排序的几块(或在列表里 ⇧点击 选一段)');
+		snapshot();
+		const { ordered } = ops.rowOrder(list);
+		sel.clear();
+		toast(`${ordered.length} 块已按位置排序(从上到下,同一行从左到右)`);
 	},
 	addRegion(kind, bbox) {
 		snapshot();
@@ -963,6 +985,7 @@ addEventListener('keydown', e => {
 			toast('点击要排在它前面的那一块;Esc 取消');
 		},
 		r: () => {
+			if (e.shiftKey) return ops.sortSelection();
 			if (chain) {
 				toast(`顺序已排好 ${chain.n} 块`);
 				chain = null;
