@@ -99,6 +99,17 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 			valid.push(g);
 			docScores.push(scorePage(g, runs!, r!.blocks));
 		}
+		// A link to an earlier page must name a block annotated there (the page-local check cannot see it).
+		for (const g of valid) {
+			for (const b of g.blocks) {
+				const m = /^p(\d+):(\S+)$/.exec(b.continues ?? '');
+				if (!m) continue;
+				const target = valid.find(x => x.page === Number(m[1]));
+				if (!BLIND && !target?.blocks.some(x => x.id === m[2])) {
+					console.log(`${doc} p${g.page}: block ${g.blocks.indexOf(b) + 1} continues ${b.continues}, which is not an annotated block`);
+				}
+			}
+		}
 		const l = scoreLinks(valid, new Map(valid.map(g => [g.page, results[g.page - 1]!.blocks])), continuityLinks(results.map(x => x.blocks)));
 		links.tp += l.tp;
 		links.fp += l.fp;
