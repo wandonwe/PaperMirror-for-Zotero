@@ -1,0 +1,140 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3225",
+	"page": 135,
+	"extraction": {
+		"runs": 70,
+		"fingerprint": "fnv1a:70:c76a76de"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b1",
+			"type": "list",
+			"spans": [11],
+			"translate": true
+		},
+		{
+			"id": "b2",
+			"type": "list",
+			"spans": [25, 26, 27, 28],
+			"translate": true
+		},
+		{
+			"id": "b3",
+			"type": "list",
+			"spans": [12, 13],
+			"translate": true
+		},
+		{
+			"id": "b4",
+			"type": "list",
+			"spans": [29, 30, 31, 32, 33, 34],
+			"translate": true
+		},
+		{
+			"id": "b5",
+			"type": "list",
+			"spans": [14],
+			"translate": true
+		},
+		{
+			"id": "b14",
+			"type": "list",
+			"spans": [35, 36, 37, 38],
+			"translate": true
+		},
+		{
+			"id": "b6",
+			"type": "list",
+			"spans": [15],
+			"translate": true
+		},
+		{
+			"id": "b15",
+			"type": "list",
+			"spans": [39, 40, 41, 42, 43, 44, 45, 46, 47],
+			"translate": true
+		},
+		{
+			"id": "b7",
+			"type": "list",
+			"spans": [16, 17],
+			"translate": true
+		},
+		{
+			"id": "b16",
+			"type": "list",
+			"spans": [48, 49, 50, 51, 52, 53],
+			"translate": true
+		},
+		{
+			"id": "b8",
+			"type": "list",
+			"spans": [18],
+			"translate": true
+		},
+		{
+			"id": "b17",
+			"type": "list",
+			"spans": [54, 55, 56, 57, 58],
+			"translate": true
+		},
+		{
+			"id": "b9",
+			"type": "list",
+			"spans": [19],
+			"translate": true
+		},
+		{
+			"id": "b18",
+			"type": "list",
+			"spans": [59, 60, 61, 62],
+			"translate": true
+		},
+		{
+			"id": "b10",
+			"type": "list",
+			"spans": [20],
+			"translate": true
+		},
+		{
+			"id": "b19",
+			"type": "list",
+			"spans": [63, 64],
+			"translate": true
+		},
+		{
+			"id": "b22",
+			"type": "list",
+			"spans": [21, 22, 23],
+			"translate": true
+		},
+		{
+			"id": "b20",
+			"type": "list",
+			"spans": [65, 66, 67],
+			"translate": true
+		},
+		{
+			"id": "b13",
+			"type": "list",
+			"spans": [24],
+			"translate": true
+		},
+		{
+			"id": "b21",
+			"type": "list",
+			"spans": [68, 69],
+			"translate": true
+		}
+	],
+	"regions": [],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+		}
+	],
+	"annotatedAt": "2026-12-02T13:19:36.481Z"
+}

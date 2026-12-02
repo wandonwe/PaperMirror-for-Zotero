@@ -1,0 +1,70 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://github.com/papermirror/gold/1",
+	"title": "PaperMirror gold page v1",
+	"description": "One annotated page. Run indices, coordinates and counts only; never the paper's text. Cross-field checks (each visible run in exactly one block or ignore entry, unique ids, links to existing blocks, fingerprint) are in src/eval/gold.ts validateGold.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["schema", "doc", "page", "extraction", "status", "blocks", "regions", "ignore"],
+	"properties": {
+		"schema": { "const": "papermirror.gold/1" },
+		"doc": { "type": "string", "minLength": 1 },
+		"page": { "type": "integer", "minimum": 1 },
+		"extraction": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["runs", "fingerprint"],
+			"properties": {
+				"runs": { "type": "integer", "minimum": 0 },
+				"fingerprint": { "type": "string", "pattern": "^fnv1a:\\d+:[0-9a-f]{8}$" }
+			}
+		},
+		"status": { "enum": ["prelabel", "corrected", "reviewed"] },
+		"annotatedAt": { "type": "string" },
+		"note": { "type": "string" },
+		"blocks": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "type", "spans", "translate"],
+				"properties": {
+					"id": { "type": "string", "minLength": 1 },
+					"type": { "enum": ["title", "heading", "paragraph", "list", "caption", "table", "formula", "reference", "figure-label", "other"] },
+					"spans": { "$ref": "#/$defs/runs" },
+					"translate": { "type": "boolean" },
+					"continues": { "type": "string", "pattern": "^(p\\d+:)?\\S+$" },
+					"region": { "type": "string" }
+				}
+			}
+		},
+		"regions": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["id", "kind", "bbox"],
+				"properties": {
+					"id": { "type": "string", "minLength": 1 },
+					"kind": { "enum": ["table", "figure", "formula"] },
+					"bbox": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
+				}
+			}
+		},
+		"ignore": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["reason", "spans"],
+				"properties": {
+					"reason": { "enum": ["furniture", "figure-text", "watermark", "boilerplate", "rotated-table", "stray"] },
+					"spans": { "$ref": "#/$defs/runs" }
+				}
+			}
+		}
+	},
+	"$defs": {
+		"runs": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 1 }
+	}
+}

@@ -1,0 +1,105 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3285",
+	"page": 7,
+	"extraction": {
+		"runs": 147,
+		"fingerprint": "fnv1a:147:c279d60e"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b1",
+			"type": "paragraph",
+			"spans": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26],
+			"translate": true
+		},
+		{
+			"id": "b11",
+			"type": "paragraph",
+			"spans": [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71],
+			"translate": true
+		},
+		{
+			"id": "b2",
+			"type": "paragraph",
+			"spans": [72, 73, 74, 75, 76, 77, 78],
+			"translate": true
+		},
+		{
+			"id": "b12",
+			"type": "paragraph",
+			"spans": [79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94],
+			"translate": true,
+			"continues": "b2"
+		},
+		{
+			"id": "b13",
+			"type": "paragraph",
+			"spans": [95, 96, 97, 98, 99, 100, 101, 102],
+			"translate": true
+		},
+		{
+			"id": "b14",
+			"type": "paragraph",
+			"spans": [103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122],
+			"translate": true
+		},
+		{
+			"id": "b15",
+			"type": "paragraph",
+			"spans": [123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133],
+			"translate": true
+		},
+		{
+			"id": "b4",
+			"type": "heading",
+			"spans": [134],
+			"translate": true
+		},
+		{
+			"id": "b5",
+			"type": "list",
+			"spans": [135, 136],
+			"translate": true
+		},
+		{
+			"id": "b6",
+			"type": "list",
+			"spans": [137, 138],
+			"translate": true
+		},
+		{
+			"id": "b7",
+			"type": "list",
+			"spans": [139, 140],
+			"translate": true
+		},
+		{
+			"id": "b8",
+			"type": "list",
+			"spans": [141, 142],
+			"translate": true
+		},
+		{
+			"id": "b9",
+			"type": "list",
+			"spans": [143, 144],
+			"translate": true
+		},
+		{
+			"id": "b10",
+			"type": "list",
+			"spans": [145, 146],
+			"translate": true
+		}
+	],
+	"regions": [],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [0, 1, 2, 3]
+		}
+	],
+	"annotatedAt": "2026-12-02T14:01:45.674Z"
+}

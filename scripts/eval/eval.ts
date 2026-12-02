@@ -1,0 +1,186 @@
+/**
+ * TRACE P1.2 · structure evaluation against gold pages (docs/eval/SPEC.md).
+ *
+ *   node scripts/eval/eval.mjs --gold <dir> --pdfs <dir> --cache <dir> [--blind] [--report <file>]
+ *   node scripts/eval/eval.mjs --gold <dir> --agree <retest dir> --pdfs <dir> --cache <dir>
+ *   node scripts/eval/eval.mjs --prelabel <doc>:<page>[,<page>…] --pdfs <dir> --cache <dir> --out <dir>
+ *
+ * Runs every document that has gold pages through the same pipeline as the
+ * corpus tool (scripts/corpus/docPipeline.ts, border grids included), scores the
+ * gold pages and prints the summary. `--cache` is a corpus output directory: the
+ * extracted runs are read from <cache>/spans and <cache>/edges (and written there
+ * on a miss). With `--blind` only the totals are printed — no page, no document,
+ * no per-page file — so a blind set can be scored without being looked at.
+ *
+ * `--agree` scores a re-annotation (test–retest) against the first one: the
+ * pages present in both directories, the retest standing in for the pipeline.
+ *
+ * `--prelabel` writes draft gold pages from the pipeline's output for the
+ * annotator to correct (status "prelabel").
+ *
+ * Gold pages and reports hold run indices, coordinates and counts only. The
+ * PDFs are copyrighted and stay outside the repository.
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readEdges, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
+import { validateGold, type GoldPage } from '../../src/eval/gold';
+import { goldAsBlocks, scoreLinks, scorePage, summarize, type LinkScore, type PageScore } from '../../src/eval/score';
+import { prelabelPage } from '../../src/eval/prelabel';
+import { continuityLinks } from '../../src/translation/sourceContinuity';
+import type { PageStructure } from '../../src/reader/pagePipeline';
+
+function arg(name: string): string | undefined {
+	const i = process.argv.indexOf(`--${name}`);
+	return i >= 0 ? process.argv[i + 1] : undefined;
+}
+const BLIND = process.argv.includes('--blind');
+
+async function runDoc(doc: string, pdfDir: string, cache: string): Promise<{ extracted: Extracted[]; results: PageStructure[] }> {
+	mkdirSync(join(cache, 'spans'), { recursive: true });
+	mkdirSync(join(cache, 'edges'), { recursive: true });
+	const pdf = join(pdfDir, `${doc}.pdf`);
+	if (!existsSync(pdf) && !existsSync(join(cache, 'spans', `${doc}.json`))) throw new Error(`${doc}: no PDF and no cached runs`);
+	const spans = await readSpans(pdf, join(cache, 'spans'));
+	spans.edges = await readEdges(pdf, join(cache, 'edges'));
+	const extracted: Extracted[] = [], results: PageStructure[] = [];
+	structureDocument(spans, (e, i, r) => {
+		extracted[i] = e;
+		results[i] = r;
+	});
+	return { extracted, results };
+}
+
+async function prelabel(spec: string, pdfDir: string, cache: string, out: string): Promise<void> {
+	const [doc, list] = spec.split(':');
+	const pages = (list ?? '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
+	if (!doc || !pages.length) throw new Error('--prelabel <doc>:<page>[,<page>…]');
+	const { extracted, results } = await runDoc(doc, pdfDir, cache);
+	const links = continuityLinks(results.map(r => r.blocks));
+	const earlier = new Map<string, { page: number; id: string }>();
+	mkdirSync(out, { recursive: true });
+	for (const p of pages) {
+		const r = results[p - 1];
+		if (!r) throw new Error(`${doc}: no page ${p}`);
+		const g = prelabelPage(doc, p, extracted[p - 1]!, r.blocks, r.drops, links, earlier);
+		const file = join(out, `${doc}-p${p}.gold.json`);
+		if (existsSync(file)) {
+			console.log(`${file}: exists, not overwritten`);
+			continue;
+		}
+		writeFileSync(file, JSON.stringify(g, null, '\t').replace(/\[\s*([-\d.,\s]+?)\s*\]/g, (_, x: string) => `[${x.split(/,\s*/).join(', ')}]`) + '\n');
+		console.log(`${file}: ${g.blocks.length} blocks, ${g.regions.length} regions, ${g.ignore.reduce((n, i) => n + i.spans.length, 0)} ignored runs`);
+	}
+}
+
+const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+
+async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise<void> {
+	const gold = readdirSync(goldDir).filter(f => f.endsWith('.gold.json')).sort().map(f => JSON.parse(readFileSync(join(goldDir, f), 'utf8')) as GoldPage);
+	const byDoc = new Map<string, GoldPage[]>();
+	for (const g of gold) byDoc.set(g.doc, [...(byDoc.get(g.doc) ?? []), g].sort((a, b) => a.page - b.page));
+	const scores: PageScore[] = [];
+	const links: LinkScore = { tp: 0, fp: 0, fn: 0 };
+	let invalid = 0;
+	const status: Record<string, number> = {};
+	for (const [doc, pages] of byDoc) {
+		const { extracted, results } = await runDoc(doc, pdfDir, cache);
+		const docScores: PageScore[] = [];
+		const valid: GoldPage[] = [];
+		for (const g of pages) {
+			const runs = extracted[g.page - 1], r = results[g.page - 1];
+			const errors = runs ? validateGold(g, runs) : [`no page ${g.page}`];
+			if (errors.length) {
+				invalid++;
+				if (!BLIND) console.log(`${doc} p${g.page}: invalid gold — ${errors.slice(0, 3).join('; ')}`);
+				continue;
+			}
+			status[g.status] = (status[g.status] ?? 0) + 1;
+			valid.push(g);
+			docScores.push(scorePage(g, runs!, r!.blocks));
+		}
+		const l = scoreLinks(valid, docScores, continuityLinks(results.map(x => x.blocks)));
+		links.tp += l.tp;
+		links.fp += l.fp;
+		links.fn += l.fn;
+		scores.push(...docScores);
+		if (!BLIND) {
+			for (const s of docScores) {
+				const one = summarize([s]);
+				console.log(`${doc} p${s.page}: blocks ${s.blocks.matched}/${s.blocks.gold} matched (pred ${s.blocks.pred}), boundary F1 ${pct(one.boundaryF1)}, τ ${one.kendallTau.toFixed(2)}, lost ${pct(one.lostCharRate)}, tables ${s.tables.matched}/${s.tables.gold}`);
+			}
+		}
+	}
+	const s = summarize(scores, links);
+	console.log(`\n${BLIND ? 'blind set' : 'gold set'}: ${s.pages} pages scored${invalid ? `, ${invalid} invalid (not scored)` : ''}; status ${JSON.stringify(status)}`);
+	console.log(`  block F1 ${pct(s.blockF1)}   exact blocks ${pct(s.exactBlockRate)}   boundary F1 ${pct(s.boundaryF1)}`);
+	console.log(`  type macro-F1 ${pct(s.typeMacroF1)}   translate decision ${pct(s.translateAccuracy)}`);
+	console.log(`  reading order τ ${s.kendallTau.toFixed(3)}   continuation link F1 ${pct(s.linkF1)}`);
+	console.log(`  tables: recall ${pct(s.tableRecall)}, mean IoU ${s.tableMeanIoU.toFixed(3)}`);
+	console.log(`  ownership ${pct(s.ownership)}   lost characters ${pct(s.lostCharRate)}   noise characters ${s.noiseChars}`);
+	const report = arg('report');
+	if (report) writeFileSync(report, JSON.stringify(BLIND ? { blind: true, summary: s, invalid } : { summary: s, links, invalid, pages: scores }, null, 1));
+}
+
+async function agree(goldDir: string, retestDir: string, pdfDir: string, cache: string): Promise<void> {
+	const read = (dir: string) => new Map(readdirSync(dir).filter(f => f.endsWith('.gold.json')).map(f => [f, JSON.parse(readFileSync(join(dir, f), 'utf8')) as GoldPage]));
+	const first = read(goldDir), second = read(retestDir);
+	const both = [...second.keys()].filter(f => first.has(f) && second.get(f)!.status !== 'prelabel').sort();
+	const scores: PageScore[] = [];
+	const links: LinkScore = { tp: 0, fp: 0, fn: 0 };
+	const byDoc = new Map<string, string[]>();
+	for (const f of both) byDoc.set(first.get(f)!.doc, [...(byDoc.get(first.get(f)!.doc) ?? []), f]);
+	for (const [doc, files] of byDoc) {
+		const { extracted } = await runDoc(doc, pdfDir, cache);
+		const a: GoldPage[] = [], s: PageScore[] = [], predLinks: [string, string][] = [];
+		for (const f of files) {
+			const g = first.get(f)!, r = second.get(f)!;
+			const runs = extracted[g.page - 1]!;
+			if (validateGold(g, runs).length || validateGold(r, runs).length) {
+				console.log(`${doc} p${g.page}: invalid annotation, skipped`);
+				continue;
+			}
+			a.push(g);
+			s.push(scorePage(g, runs, goldAsBlocks(r, runs)));
+			for (const b of r.blocks) {
+				if (!b.continues) continue;
+				const m = /^(?:p(\d+):)?(\S+)$/.exec(b.continues)!;
+				predLinks.push([`p${m[1] ?? r.page}:${m[2]}`, `p${r.page}:${b.id}`]);
+			}
+		}
+		const l = scoreLinks(a, s, predLinks);
+		links.tp += l.tp;
+		links.fp += l.fp;
+		links.fn += l.fn;
+		scores.push(...s);
+	}
+	const sum = summarize(scores, links);
+	console.log(`test–retest agreement: ${sum.pages} pages`);
+	console.log(`  block F1 ${pct(sum.blockF1)}   boundary F1 ${pct(sum.boundaryF1)}   type macro-F1 ${pct(sum.typeMacroF1)}`);
+	console.log(`  reading order τ ${sum.kendallTau.toFixed(3)}   continuation link F1 ${pct(sum.linkF1)}   table mean IoU ${sum.tableMeanIoU.toFixed(3)}`);
+	const pass = sum.blockF1 >= 0.9 && sum.boundaryF1 >= 0.9;
+	console.log(pass ? '  ≥ 0.9 on block and boundary F1: the spec holds' : '  below 0.9: tighten the spec before annotating more (SPEC.md §6)');
+}
+
+async function main(): Promise<void> {
+	const pdfDir = arg('pdfs'), cache = arg('cache');
+	if (!pdfDir || !cache) {
+		console.error('usage: see the header of scripts/eval/eval.ts');
+		process.exit(2);
+	}
+	const spec = arg('prelabel');
+	if (spec) return prelabel(spec, pdfDir, cache, arg('out') ?? '.');
+	const goldDir = arg('gold');
+	if (!goldDir) {
+		console.error('--gold <dir> or --prelabel <doc>:<pages>');
+		process.exit(2);
+	}
+	const retest = arg('agree');
+	if (retest) return agree(goldDir, retest, pdfDir, cache);
+	await evaluate(goldDir, pdfDir, cache);
+}
+
+main().catch(e => {
+	console.error(e instanceof Error ? e.message : e);
+	process.exit(1);
+});

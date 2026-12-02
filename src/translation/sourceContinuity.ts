@@ -311,3 +311,33 @@ export function contextualSourceText(block: SourceBlock): string {
 		block.sourceText :
 		JSON.stringify(['PaperMirror.source-continuity.v3', block.sourceText, context.before, context.after, ...(context.identity ? [context.identity] : [])]);
 }
+
+/**
+ * TRACE P1.2: the sentence links the translator would draw, for evaluation
+ * only. `pages` are the structured pages of one document, in page order; a link
+ * is [earlier block id, later block id]. Same rules as buildContinuityContexts.
+ */
+export function continuityLinks(pages: readonly SourceBlock[][]): [string, string][] {
+	const links: [string, string][] = [];
+	let previousLast: Candidate | undefined;
+	let previousPage = -2;
+	for (const blocks of pages) {
+		const group = candidates(blocks);
+		const first = group[0];
+		if (previousLast && first && first.block.pageIndex === previousPage + 1 && crossPageLink(previousLast, first)) {
+			links.push([previousLast.block.id, first.block.id]);
+		}
+		for (let i = 1; i < group.length; i++) {
+			if (samePageLink(group[i - 1]!, group[i]!)) links.push([group[i - 1]!.block.id, group[i]!.block.id]);
+		}
+		if (group.length) {
+			previousLast = group[group.length - 1];
+			previousPage = previousLast!.block.pageIndex;
+		}
+		else {
+			previousLast = undefined;
+			previousPage = blocks[0]?.pageIndex ?? previousPage + 1;
+		}
+	}
+	return links;
+}

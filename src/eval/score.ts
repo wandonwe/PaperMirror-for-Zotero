@@ -1,0 +1,302 @@
+/**
+ * TRACE P1.2 · scores one structured page against its gold page (SPEC.md §4).
+ *
+ * Everything is counted by text run index, weighted by the run's visible
+ * character count, so a page score never needs the paper's text — only the
+ * lengths. Counts are returned raw so pages can be summed (micro averages).
+ */
+import type { SourceBlock } from '../types/models';
+import { GOLD_TYPES, type GoldPage, type GoldType } from './gold';
+
+type Rect = [number, number, number, number];
+interface Run {
+	text: string;
+}
+
+export interface PageScore {
+	doc: string;
+	page: number;
+	blocks: { gold: number; pred: number; matched: number; exact: number };
+	boundary: { tp: number; fp: number; fn: number };
+	/** gold type → predicted type → matched blocks. */
+	types: Record<string, Record<string, number>>;
+	order: { concordant: number; discordant: number };
+	translate: { agree: number; total: number };
+	tables: { gold: number; pred: number; matched: number; iouSum: number };
+	ownership: { chars: number; correct: number };
+	conservation: { contentChars: number; lostChars: number; noiseChars: number };
+	/** gold block id → predicted block id, for document-level link scoring. */
+	matches: Record<string, string>;
+}
+
+/** Visible characters of a run; whitespace-only runs weigh nothing. */
+export function runWeight(run: Run | undefined): number {
+	return run ? run.text.replace(/\s+/g, '').length : 0;
+}
+
+/** The gold vocabulary for a pipeline block. */
+export function predictedType(b: SourceBlock): GoldType {
+	if (b.preserveReason === 'display-formula') return 'formula';
+	if (b.isReference) return 'reference';
+	if (b.tableId !== undefined || b.tableRow !== undefined || b.tableCol !== undefined || b.sourceRegion?.kind === 'table-cell') return 'table';
+	if (b.type === 'table') return 'caption';
+	if (b.type === 'unknown') return 'other';
+	return b.type;
+}
+
+function union(rects: readonly Rect[]): Rect | undefined {
+	if (!rects.length) return undefined;
+	return rects.reduce<Rect>((a, r) => [Math.min(a[0], r[0]), Math.min(a[1], r[1]), Math.max(a[2], r[2]), Math.max(a[3], r[3])], [...rects[0]!] as Rect);
+}
+
+export function rectIoU(a: Rect, b: Rect): number {
+	const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+	const h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+	if (w <= 0 || h <= 0) return 0;
+	const inter = w * h;
+	return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter);
+}
+
+/** Block match threshold on character-weighted IoU (SPEC.md §4.1). */
+export const MATCH_IOU = 0.5;
+
+export function scorePage(gold: GoldPage, runs: readonly Run[], pred: readonly SourceBlock[]): PageScore {
+	const w = (sid: number) => runWeight(runs[sid]);
+	const ignored = new Set(gold.ignore.flatMap(e => e.spans));
+	const goldOf = new Map<number, number>();
+	gold.blocks.forEach((b, gi) => b.spans.forEach(s => goldOf.set(s, gi)));
+
+	// Predicted blocks, restricted to the runs that count.
+	const predContent = pred.map(b => (b.sourceSpanIds ?? []).filter(s => !ignored.has(s) && w(s) > 0));
+	const predIdx = predContent.flatMap((spans, pi) => (spans.length ? [pi] : []));
+	const predOf = new Map<number, number>();
+	for (const pi of predIdx) for (const s of predContent[pi]!) if (!predOf.has(s)) predOf.set(s, pi);
+
+	const goldWeight = gold.blocks.map(b => b.spans.reduce((n, s) => n + w(s), 0));
+	const predWeight = predContent.map(spans => spans.reduce((n, s) => n + w(s), 0));
+
+	// Character-weighted IoU for every overlapping (gold, pred) pair; greedy one-to-one.
+	const inter = new Map<string, number>();
+	gold.blocks.forEach((b, gi) => {
+		for (const s of b.spans) {
+			const pi = predOf.get(s);
+			if (pi === undefined) continue;
+			const k = `${gi}|${pi}`;
+			inter.set(k, (inter.get(k) ?? 0) + w(s));
+		}
+	});
+	const pairs = [...inter].map(([k, n]) => {
+		const [gi, pi] = k.split('|').map(Number) as [number, number];
+		const den = goldWeight[gi]! + predWeight[pi]! - n;
+		return { gi, pi, iou: den > 0 ? n / den : (goldWeight[gi] === 0 && predWeight[pi] === 0 ? 1 : 0) };
+	}).sort((a, b) => b.iou - a.iou || a.gi - b.gi || a.pi - b.pi);
+	const gMatch = new Map<number, number>(), pMatch = new Map<number, number>();
+	let exact = 0;
+	for (const p of pairs) {
+		if (p.iou < MATCH_IOU || gMatch.has(p.gi) || pMatch.has(p.pi)) continue;
+		gMatch.set(p.gi, p.pi);
+		pMatch.set(p.pi, p.gi);
+		if (p.iou >= 0.999) exact++;
+	}
+
+	// Boundaries between consecutive content runs in gold reading order.
+	const sequence = gold.blocks.flatMap((b, gi) => [...b.spans].filter(s => w(s) > 0).sort((a, c) => a - c).map(s => ({ s, gi })));
+	const boundary = { tp: 0, fp: 0, fn: 0 };
+	for (let i = 1; i < sequence.length; i++) {
+		const a = sequence[i - 1]!, b = sequence[i]!;
+		const goldCut = a.gi !== b.gi;
+		const pa = predOf.get(a.s), pb = predOf.get(b.s);
+		const predCut = pa === undefined || pb === undefined || pa !== pb;
+		if (goldCut && predCut) boundary.tp++;
+		else if (predCut) boundary.fp++;
+		else if (goldCut) boundary.fn++;
+	}
+
+	const types: Record<string, Record<string, number>> = {};
+	const translate = { agree: 0, total: 0 };
+	for (const [gi, pi] of gMatch) {
+		const g = gold.blocks[gi]!, p = pred[pi]!;
+		const pt = predictedType(p);
+		(types[g.type] ??= {})[pt] = (types[g.type]![pt] ?? 0) + 1;
+		translate.total++;
+		if ((p.translationMode !== 'preserve') === g.translate) translate.agree++;
+	}
+
+	// Kendall: matched blocks, gold position vs predicted position.
+	const matched = [...gMatch].sort((a, b) => a[0] - b[0]);
+	const order = { concordant: 0, discordant: 0 };
+	for (let i = 0; i < matched.length; i++) {
+		for (let j = i + 1; j < matched.length; j++) {
+			if (matched[i]![1] < matched[j]![1]) order.concordant++;
+			else order.discordant++;
+		}
+	}
+
+	// Tables: gold table regions against predicted tables (cells grouped by table id).
+	const predTables = new Map<string, Rect[]>();
+	for (const p of pred) {
+		if (p.tableId === undefined) continue;
+		const key = String(p.tableId);
+		predTables.set(key, [...(predTables.get(key) ?? []), ...((p.lineRectsPdf ?? []) as Rect[])]);
+	}
+	const predBoxes = [...predTables.values()].map(union).filter((r): r is Rect => !!r);
+	const goldTables = gold.regions.filter(r => r.kind === 'table');
+	const tables = { gold: goldTables.length, pred: predBoxes.length, matched: 0, iouSum: 0 };
+	const used = new Set<number>();
+	for (const t of goldTables) {
+		let best = 0, bestI = -1;
+		predBoxes.forEach((r, i) => {
+			if (used.has(i)) return;
+			const v = rectIoU(t.bbox, r);
+			if (v > best) [best, bestI] = [v, i];
+		});
+		tables.iouSum += best;
+		if (best >= MATCH_IOU) {
+			tables.matched++;
+			used.add(bestI);
+		}
+	}
+
+	const ownership = { chars: 0, correct: 0 };
+	const conservation = { contentChars: 0, lostChars: 0, noiseChars: 0 };
+	gold.blocks.forEach((b, gi) => {
+		for (const s of b.spans) {
+			const n = w(s);
+			ownership.chars += n;
+			conservation.contentChars += n;
+			const pi = predOf.get(s);
+			if (pi === undefined) conservation.lostChars += n;
+			else if (gMatch.get(gi) === pi) ownership.correct += n;
+		}
+	});
+	pred.forEach(p => {
+		if (p.translationMode === 'preserve') return;
+		for (const s of p.sourceSpanIds ?? []) if (ignored.has(s)) conservation.noiseChars += w(s);
+	});
+
+	const matches: Record<string, string> = {};
+	for (const [gi, pi] of gMatch) matches[gold.blocks[gi]!.id] = pred[pi]!.id;
+	return {
+		doc: gold.doc,
+		page: gold.page,
+		blocks: { gold: gold.blocks.length, pred: predIdx.length, matched: gMatch.size, exact },
+		boundary,
+		types,
+		order,
+		translate,
+		tables,
+		ownership,
+		conservation,
+		matches
+	};
+}
+
+/** Gold continuation links of a document, as [earlier, later] qualified ids ("p3:b2"). */
+export function goldLinks(pages: readonly GoldPage[]): [string, string][] {
+	const out: [string, string][] = [];
+	for (const g of pages) {
+		for (const b of g.blocks) {
+			if (!b.continues) continue;
+			const m = /^(?:p(\d+):)?(\S+)$/.exec(b.continues)!;
+			out.push([`p${m[1] ?? g.page}:${m[2]}`, `p${g.page}:${b.id}`]);
+		}
+	}
+	return out;
+}
+
+export interface LinkScore {
+	tp: number;
+	fp: number;
+	fn: number;
+}
+
+/**
+ * Continuation links of one document. Only predicted links between blocks that
+ * both match a gold block can be judged; the rest are not counted.
+ */
+export function scoreLinks(gold: readonly GoldPage[], scores: readonly PageScore[], predicted: readonly [string, string][]): LinkScore {
+	const toPred = new Map<string, string>();
+	for (const s of scores) for (const [g, p] of Object.entries(s.matches)) toPred.set(`p${s.page}:${g}`, p);
+	const toGold = new Map([...toPred].map(([g, p]) => [p, g]));
+	const goldSet = new Set(goldLinks(gold).map(([a, b]) => `${a}>${b}`));
+	const predSet = new Set(predicted.flatMap(([a, b]) => (toGold.has(a) && toGold.has(b) ? [`${toGold.get(a)}>${toGold.get(b)}`] : [])));
+	let tp = 0;
+	for (const l of goldSet) if (predSet.has(l)) tp++;
+	return { tp, fp: predSet.size - tp, fn: goldSet.size - tp };
+}
+
+const f1 = (tp: number, fp: number, fn: number) => (2 * tp + fp + fn ? (2 * tp) / (2 * tp + fp + fn) : 1);
+
+export interface Summary {
+	pages: number;
+	blockF1: number;
+	exactBlockRate: number;
+	boundaryF1: number;
+	typeMacroF1: number;
+	kendallTau: number;
+	translateAccuracy: number;
+	linkF1: number;
+	tableRecall: number;
+	tableMeanIoU: number;
+	ownership: number;
+	lostCharRate: number;
+	noiseChars: number;
+}
+
+export function summarize(scores: readonly PageScore[], links: LinkScore = { tp: 0, fp: 0, fn: 0 }): Summary {
+	const sum = <T>(pick: (s: PageScore) => number) => scores.reduce((n, s) => n + pick(s), 0);
+	const gold = sum(s => s.blocks.gold), pred = sum(s => s.blocks.pred), matched = sum(s => s.blocks.matched);
+	const conc = sum(s => s.order.concordant), disc = sum(s => s.order.discordant);
+	const confusion: Record<string, Record<string, number>> = {};
+	for (const s of scores) {
+		for (const [g, row] of Object.entries(s.types)) for (const [p, n] of Object.entries(row)) (confusion[g] ??= {})[p] = (confusion[g]![p] ?? 0) + n;
+	}
+	const present = GOLD_TYPES.filter(t => confusion[t] || Object.values(confusion).some(r => r[t]));
+	const typeF1s = present.map(t => {
+		const tp = confusion[t]?.[t] ?? 0;
+		const fn = Object.entries(confusion[t] ?? {}).reduce((n, [p, c]) => n + (p === t ? 0 : c), 0);
+		const fp = Object.entries(confusion).reduce((n, [g, r]) => n + (g === t ? 0 : r[t] ?? 0), 0);
+		return f1(tp, fp, fn);
+	});
+	const contentChars = sum(s => s.conservation.contentChars);
+	const tablesGold = sum(s => s.tables.gold);
+	return {
+		pages: scores.length,
+		blockF1: f1(matched, pred - matched, gold - matched),
+		exactBlockRate: gold ? sum(s => s.blocks.exact) / gold : 1,
+		boundaryF1: f1(sum(s => s.boundary.tp), sum(s => s.boundary.fp), sum(s => s.boundary.fn)),
+		typeMacroF1: typeF1s.length ? typeF1s.reduce((a, b) => a + b, 0) / typeF1s.length : 1,
+		kendallTau: conc + disc ? (conc - disc) / (conc + disc) : 1,
+		translateAccuracy: sum(s => s.translate.total) ? sum(s => s.translate.agree) / sum(s => s.translate.total) : 1,
+		linkF1: f1(links.tp, links.fp, links.fn),
+		tableRecall: tablesGold ? sum(s => s.tables.matched) / tablesGold : 1,
+		tableMeanIoU: tablesGold ? sum(s => s.tables.iouSum) / tablesGold : 1,
+		ownership: sum(s => s.ownership.chars) ? sum(s => s.ownership.correct) / sum(s => s.ownership.chars) : 1,
+		lostCharRate: contentChars ? sum(s => s.conservation.lostChars) / contentChars : 0,
+		noiseChars: sum(s => s.conservation.noiseChars)
+	};
+}
+
+/**
+ * A gold page in the pipeline's block shape, so two annotations of the same
+ * page can be scored against each other (test–retest agreement).
+ */
+export function goldAsBlocks(g: GoldPage, runs: readonly { rect: readonly number[] }[]): SourceBlock[] {
+	const tables = new Map(g.regions.filter(r => r.kind === 'table').map(r => [r.id, r]));
+	return g.blocks.map((b, i) => {
+		const base: SourceBlock = {
+			id: `p${g.page}:${b.id}`,
+			pageIndex: g.page - 1,
+			order: i,
+			type: b.type === 'title' || b.type === 'heading' || b.type === 'paragraph' || b.type === 'list' || b.type === 'caption' ? b.type : 'unknown',
+			sourceText: '',
+			sourceSpanIds: [...b.spans],
+			lineRectsPdf: b.region && tables.has(b.region) ? [tables.get(b.region)!.bbox] : b.spans.map(s => [...(runs[s]?.rect ?? [0, 0, 0, 0])] as Rect)
+		};
+		if (b.type === 'reference') base.isReference = true;
+		if (b.type === 'table') base.tableId = b.region ?? `untabled-${b.id}`;
+		if (b.type === 'formula') Object.assign(base, { translationMode: 'preserve', preserveReason: 'display-formula' });
+		else if (!b.translate) Object.assign(base, { translationMode: 'preserve', preserveReason: 'gold' });
+		return base;
+	});
+}

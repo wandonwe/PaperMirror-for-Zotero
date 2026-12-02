@@ -1,0 +1,470 @@
+{
+	"version": 1,
+	"seed": 60,
+	"perDoc": 8,
+	"note": "Document ids, layout tags and page numbers only. Dev pages are annotated and scored openly; blind pages are scored with --blind only.",
+	"dev": [
+		{
+			"doc": "2609",
+			"tags": {
+				"columns": 1,
+				"length": "article",
+				"publisher": "acc",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 7, 8, 9]
+		},
+		{
+			"doc": "2699",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "acc",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 5, 6, 9, 10, 11, 12, 13]
+		},
+		{
+			"doc": "2721",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "aha",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 7, 8, 10, 12, 17, 25]
+		},
+		{
+			"doc": "2757",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "aha",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6, 7, 8]
+		},
+		{
+			"doc": "2897",
+			"tags": {
+				"columns": 1,
+				"length": "article",
+				"publisher": "springer",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 3, 5, 8, 10, 11, 13, 15]
+		},
+		{
+			"doc": "3064",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "other",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 3, 5, 7, 8, 9, 10, 11]
+		},
+		{
+			"doc": "3098",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "bmc",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 5, 9, 11, 12, 13, 14, 16]
+		},
+		{
+			"doc": "3145",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "rsna",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 3, 13, 14, 20, 22, 24, 25]
+		},
+		{
+			"doc": "3200",
+			"tags": {
+				"columns": 1,
+				"length": "long",
+				"publisher": "springer",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 15, 20, 29, 641, 653, 688, 694]
+		},
+		{
+			"doc": "3225",
+			"tags": {
+				"columns": 1,
+				"length": "long",
+				"publisher": "acc",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 47, 51, 98, 117, 130, 135, 137]
+		},
+		{
+			"doc": "3276",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "acc",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 3, 4, 5, 6, 7, 8, 9]
+		},
+		{
+			"doc": "3278",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "springer",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 6, 7, 9, 10]
+		},
+		{
+			"doc": "3285",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "acc",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6, 7, 8]
+		},
+		{
+			"doc": "3358",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "rsna",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 5, 6, 7, 9, 10, 11, 12]
+		},
+		{
+			"doc": "3384",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "frontiers",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 4, 5, 6, 7, 8, 9]
+		},
+		{
+			"doc": "3386",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "wiley",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 5, 9, 12, 13, 14]
+		}
+	],
+	"blind": [
+		{
+			"doc": "2638",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "elsevier",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6, 7]
+		},
+		{
+			"doc": "2775",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "rsna",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 4, 6, 8, 12, 16, 17, 18]
+		},
+		{
+			"doc": "2795",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "elsevier",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 6, 7, 8, 9]
+		},
+		{
+			"doc": "2827",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "other",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6, 7]
+		},
+		{
+			"doc": "2845",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "other",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 8, 9, 10]
+		},
+		{
+			"doc": "2852",
+			"tags": {
+				"columns": 2,
+				"length": "long",
+				"publisher": "acc",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 34, 36, 59, 63, 65]
+		},
+		{
+			"doc": "2855",
+			"tags": {
+				"columns": 2,
+				"length": "long",
+				"publisher": "aha",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 17, 20, 25, 50, 53, 86, 93]
+		},
+		{
+			"doc": "2877",
+			"tags": {
+				"columns": 1,
+				"length": "article",
+				"publisher": "acc",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 6, 10, 11, 17, 21, 22, 28]
+		},
+		{
+			"doc": "2958",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "elsevier",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6]
+		},
+		{
+			"doc": "3007",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "rsna",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6, 7, 8]
+		},
+		{
+			"doc": "3023",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "rsna",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6, 7, 8]
+		},
+		{
+			"doc": "3035",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "other",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6, 7, 8]
+		},
+		{
+			"doc": "3036",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "other",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6, 7, 8]
+		},
+		{
+			"doc": "3082",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "aapm",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 5, 6, 7, 8, 9]
+		},
+		{
+			"doc": "3084",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "aapm",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 6, 7, 8]
+		},
+		{
+			"doc": "3132",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "rsna",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 5, 7, 8, 12]
+		},
+		{
+			"doc": "3165",
+			"tags": {
+				"columns": 2,
+				"length": "long",
+				"publisher": "other",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 4, 10, 33, 35, 52, 55, 59]
+		},
+		{
+			"doc": "3223",
+			"tags": {
+				"columns": 1,
+				"length": "long",
+				"publisher": "acc",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 14, 29, 36, 42, 53, 61, 75]
+		},
+		{
+			"doc": "3247",
+			"tags": {
+				"columns": 1,
+				"length": "article",
+				"publisher": "elsevier",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3, 4, 6, 7, 8, 9]
+		},
+		{
+			"doc": "3251",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "other",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2]
+		},
+		{
+			"doc": "3281",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "oup-esc",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 3, 4, 6, 7, 8, 9, 10]
+		},
+		{
+			"doc": "3322",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "aha",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 4, 6, 8, 9, 10, 11]
+		},
+		{
+			"doc": "3332",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "thieme",
+				"citation": "numeric-bracket",
+				"language": "en"
+			},
+			"pages": [1, 2, 4, 6, 10, 11, 13, 14]
+		},
+		{
+			"doc": "3363",
+			"tags": {
+				"columns": 2,
+				"length": "article",
+				"publisher": "rsna",
+				"citation": "numeric-superscript",
+				"language": "en"
+			},
+			"pages": [1, 2, 3]
+		}
+	],
+	"coverage": {
+		"dev": {
+			"documents": 16,
+			"pages": 128,
+			"columns": "1:4 2:12",
+			"length": "article:14 long:2",
+			"publisher": "acc:5 aha:2 springer:3 other:1 bmc:1 rsna:2 frontiers:1 wiley:1",
+			"citation": "numeric-superscript:12 numeric-bracket:4",
+			"language": "en:16"
+		},
+		"blind": {
+			"documents": 24,
+			"pages": 177,
+			"columns": "1:3 2:21",
+			"length": "article:20 long:4",
+			"publisher": "elsevier:4 rsna:5 other:6 acc:3 aha:2 aapm:2 oup-esc:1 thieme:1",
+			"citation": "numeric-bracket:6 numeric-superscript:18",
+			"language": "en:24"
+		}
+	}
+}

@@ -1,0 +1,160 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3386",
+	"page": 1,
+	"extraction": {
+		"runs": 183,
+		"fingerprint": "fnv1a:183:47f8c83d"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b2",
+			"type": "paragraph",
+			"spans": [4],
+			"translate": true
+		},
+		{
+			"id": "b3",
+			"type": "title",
+			"spans": [5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+			"translate": true
+		},
+		{
+			"id": "b4",
+			"type": "heading",
+			"spans": [15, 16, 17],
+			"translate": true
+		},
+		{
+			"id": "b5",
+			"type": "heading",
+			"spans": [18, 19, 20, 21, 22, 23],
+			"translate": true
+		},
+		{
+			"id": "b7",
+			"type": "heading",
+			"spans": [25, 26, 27, 28, 29, 30, 31, 32],
+			"translate": true
+		},
+		{
+			"id": "b6",
+			"type": "heading",
+			"spans": [33, 34, 35],
+			"translate": true
+		},
+		{
+			"id": "b8",
+			"type": "heading",
+			"spans": [37, 38],
+			"translate": true
+		},
+		{
+			"id": "b9",
+			"type": "heading",
+			"spans": [65],
+			"translate": true
+		},
+		{
+			"id": "b10",
+			"type": "paragraph",
+			"spans": [66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78],
+			"translate": true
+		},
+		{
+			"id": "b13",
+			"type": "paragraph",
+			"spans": [79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103],
+			"translate": true
+		},
+		{
+			"id": "b16",
+			"type": "paragraph",
+			"spans": [104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147],
+			"translate": true
+		},
+		{
+			"id": "b20",
+			"type": "paragraph",
+			"spans": [148, 149, 150, 151, 152, 153, 154, 155],
+			"translate": true
+		},
+		{
+			"id": "b17",
+			"type": "heading",
+			"spans": [39, 40, 41],
+			"translate": true
+		},
+		{
+			"id": "b18",
+			"type": "heading",
+			"spans": [42, 43, 44],
+			"translate": true
+		},
+		{
+			"id": "b19",
+			"type": "heading",
+			"spans": [45, 46],
+			"translate": true
+		},
+		{
+			"id": "b24",
+			"type": "heading",
+			"spans": [47, 48, 49],
+			"translate": true
+		},
+		{
+			"id": "b25",
+			"type": "heading",
+			"spans": [50, 51, 52, 53],
+			"translate": true
+		},
+		{
+			"id": "b26",
+			"type": "heading",
+			"spans": [54],
+			"translate": true
+		},
+		{
+			"id": "b27",
+			"type": "heading",
+			"spans": [55, 56, 57, 58, 59, 60, 61, 62],
+			"translate": true
+		},
+		{
+			"id": "b28",
+			"type": "heading",
+			"spans": [63, 64],
+			"translate": true
+		},
+		{
+			"id": "b21",
+			"type": "paragraph",
+			"spans": [168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182],
+			"translate": true
+		},
+		{
+			"id": "b22",
+			"type": "paragraph",
+			"spans": [162, 163, 167],
+			"translate": true
+		}
+	],
+	"regions": [],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [0, 1, 2, 3, 156, 157, 158, 159, 160, 161]
+		},
+		{
+			"reason": "stray",
+			"spans": [24, 36]
+		},
+		{
+			"reason": "boilerplate",
+			"spans": [164, 165, 166]
+		}
+	],
+	"annotatedAt": "2026-12-02T14:22:54.342Z"
+}
