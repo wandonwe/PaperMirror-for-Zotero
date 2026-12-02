@@ -171,6 +171,15 @@ export function verticalInkFits(ink: VerticalBounds, box: VerticalBounds): boole
 }
 
 /** Undo a whole-page quarter turn before applying horizontal-font metrics. */
+/**
+ * TRACE B2: how far the glyphs of a node stand turned clockwise on screen —
+ * the page's turn plus, for text set sideways in its own box, the text's:
+ * bottom-to-top (90) is a further quarter counter-clockwise, i.e. 270 clockwise.
+ */
+export function inkTurn(pageTurn: number, textTurn: number): number {
+	return (((pageTurn + (textTurn === 90 ? 270 : textTurn === 270 ? 90 : 0)) % 360) + 360) % 360;
+}
+
 export function uprightVerticalBounds(
 	rect: VerticalBounds & { left: number; right: number },
 	clip: VerticalBounds & { left: number; right: number },
@@ -397,7 +406,10 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 	const guard = (node: HTMLElement): boolean => {
 		failures.delete(node);
 		const clientClip = node.getBoundingClientRect();
-		const rotation = Number(node.closest?.('[data-pm-page-turn]')?.getAttribute('data-pm-page-turn') ?? 0);
+		const rotation = inkTurn(
+			Number(node.closest?.('[data-pm-page-turn]')?.getAttribute('data-pm-page-turn') ?? 0),
+			Number(node.getAttribute?.('data-pm-text-turn') ?? 0)
+		);
 		// 5.0: a descender bleed granted by the layout (data-pm-ink-bleed, painted
 		// through overflow-clip-margin) moves the effective bottom clip edge.
 		const bleed = inkBleedOf(node);

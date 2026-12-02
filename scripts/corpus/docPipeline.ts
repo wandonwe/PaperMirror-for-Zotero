@@ -12,7 +12,7 @@ import { borderGrid, borderGrids, segmentsFromOperatorList, type BorderGrid, typ
 import { normalizeItems } from '../../src/reader/pageOrigin';
 import type { RefineMode } from '../../src/reader/refine/types';
 
-export interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1; origins?: 1 }
+export interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1; origins?: 1; views?: 1 }
 
 function arg(name: string): string | undefined {
 	const i = process.argv.indexOf(`--${name}`);
@@ -25,7 +25,8 @@ export async function readSpans(pdf: string, cacheDir: string): Promise<DocSpans
 	if (existsSync(cache)) {
 		const cached = JSON.parse(readFileSync(cache, 'utf8')) as DocSpans;
 		// 5.1: caches written before font weights were recorded are re-read.
-		if (cached.weights && cached.origins) return cached;
+		// TRACE B2: and those that took a turned page's size from the turned viewport.
+		if (cached.weights && cached.origins && cached.views) return cached;
 	}
 	const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
 	const pdfDoc = await getDocument({ data: new Uint8Array(readFileSync(pdf)), useSystemFonts: true, verbosity: 0 }).promise;
@@ -48,9 +49,13 @@ export async function readSpans(pdf: string, cacheDir: string): Promise<DocSpans
 		}
 		// 5.2: crop box origin, as the plugin's adapter reports it (view[0], view[1]).
 		const [ox, oy] = (page.view ?? [0, 0]) as number[];
-		pages.push({ items, pageWidth: vp.width, pageHeight: vp.height, ...(ox || oy ? { origin: [ox!, oy!] as [number, number] } : {}) });
+		// TRACE B2: the page's own size, unturned — runs are in unturned user space, and
+		// the plugin's adapter takes the size from the view box too (a /Rotate 90 page
+		// used to come out 783 × 594 with runs up to y = 696).
+		const [vx0, vy0, vx1, vy1] = (page.view ?? [0, 0, vp.width, vp.height]) as number[];
+		pages.push({ items, pageWidth: vx1! - vx0!, pageHeight: vy1! - vy0!, ...(ox || oy ? { origin: [ox!, oy!] as [number, number] } : {}) });
 	}
-	const out: DocSpans = { doc, pages, weights: 1, origins: 1 };
+	const out: DocSpans = { doc, pages, weights: 1, origins: 1, views: 1 };
 	writeFileSync(cache, JSON.stringify(out));
 	return out;
 }

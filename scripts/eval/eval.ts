@@ -31,6 +31,7 @@ import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
 import { registerRefiner } from '../../src/reader/refine/registry';
 import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
+import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
 
 function arg(name: string): string | undefined {
 	const i = process.argv.indexOf(`--${name}`);
@@ -39,7 +40,10 @@ function arg(name: string): string | undefined {
 const BLIND = process.argv.includes('--blind');
 /** TRACE P3: --refine shadow|on (and --enable-table-spill) score the pipeline with the refiners, as the corpus tool runs them. */
 const REFINE = (['shadow', 'on'] as const).find(m => process.argv.includes('--refine') && process.argv[process.argv.indexOf('--refine') + 1] === m);
-if (REFINE) registerRefiner(tableSpillRefiner, { enabled: process.argv.includes('--enable-table-spill') });
+if (REFINE) {
+	registerRefiner(tableSpillRefiner, { enabled: process.argv.includes('--enable-table-spill') });
+	registerRefiner(rotatedTableRefiner, { enabled: process.argv.includes('--enable-rotated-table') });
+}
 
 async function runDoc(doc: string, pdfDir: string, cache: string): Promise<{ extracted: Extracted[]; results: PageStructure[] }> {
 	mkdirSync(join(cache, 'spans'), { recursive: true });

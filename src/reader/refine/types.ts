@@ -13,6 +13,8 @@ export interface RefineRun {
 	sid: number;
 	text: string;
 	rect: Rect;
+	fontSize?: number;
+	bold?: boolean;
 }
 
 export interface RefineInput {
@@ -24,6 +26,8 @@ export interface RefineInput {
 	/** The rules' blocks, in reading order. */
 	blocks: readonly SourceBlock[];
 	confidence: StructureConfidence;
+	/** Runs the rules left out on purpose, with the reason (first reason per run). */
+	drops?: readonly { sid: number; reason: string }[];
 }
 
 export interface RefineProposal {

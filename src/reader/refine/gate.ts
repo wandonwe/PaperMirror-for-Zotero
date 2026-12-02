@@ -36,8 +36,8 @@ export function applyProposal(input: RefineInput, proposal: RefineProposal): Sou
 	const replaced = new Set(replacedBlocks(input, proposal));
 	const at = input.blocks.findIndex(b => replaced.has(b));
 	const kept = input.blocks.filter(b => !replaced.has(b));
-	if (at < 0) return [...kept, ...proposal.blocks];
-	const before = input.blocks.slice(0, at).filter(b => !replaced.has(b)).length;
+	// Nothing replaced (runs no block held): the new blocks go after the page's own.
+	const before = at < 0 ? kept.length : input.blocks.slice(0, at).filter(b => !replaced.has(b)).length;
 	const result = [...kept.slice(0, before), ...proposal.blocks, ...kept.slice(before)];
 	// Reading positions follow the new order when the page carries them.
 	return input.blocks.every(b => b.readingIndex !== undefined) ? result.map((b, i) => (b.readingIndex === i ? b : { ...b, readingIndex: i })) : result;

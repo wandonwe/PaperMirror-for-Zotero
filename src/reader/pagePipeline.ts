@@ -122,9 +122,10 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 		pageIndex: context.pageIndex,
 		pageWidth: page.pageWidth,
 		pageHeight: page.pageHeight,
-		runs: page.items.map((it, i) => ({ sid: it.sid ?? i, text: it.text, rect: it.rect as [number, number, number, number] })),
+		runs: page.items.map((it, i) => ({ sid: it.sid ?? i, text: it.text, rect: it.rect as [number, number, number, number], fontSize: it.fontSize, ...(it.bold ? { bold: true } : {}) })),
 		blocks: built.blocks,
-		confidence
+		confidence,
+		drops
 	}, mode);
 	return { ...built, blocks: refined.blocks, confidence, drops, refine: refined.diagnostics };
 }

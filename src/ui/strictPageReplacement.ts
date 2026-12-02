@@ -272,6 +272,12 @@ export function fitOverflow(scrollW: number, scrollH: number, boxW: number, boxH
  * before page rotation. Extra horizontal slack can hide real CJK strokes in a
  * narrow box (Bae p21: 5.633px box/clientWidth 6, scrollWidth 7, clipped 于).
  * This is a conservative fit check; it never enlarges the source rectangle. */
+/** TRACE B2: the CSS writing mode that sets text the way a turned source runs. */
+export function textTurnWritingMode(turn: 90 | 270): 'sideways-lr' | 'sideways-rl' {
+	// 90: read bottom-to-top (turned counter-clockwise); 270: top-to-bottom.
+	return turn === 90 ? 'sideways-lr' : 'sideways-rl';
+}
+
 export function layoutWidthFits(scrollWidth: number, clientWidth: number): boolean {
 	return Number.isInteger(scrollWidth) && Number.isInteger(clientWidth) && scrollWidth >= 0 && clientWidth >= 0 && scrollWidth <= clientWidth;
 }
@@ -1243,6 +1249,14 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			node.setAttribute('data-pm-cell', 'true');
 		}
 		node.setAttribute('data-pm-page', String(block.pageIndex));
+		// TRACE B2: a cell of a table printed sideways. The box stays the page's own
+		// (tall and narrow); the text runs along it, the way the source does, so the
+		// fit checks below measure line length against its height and the lines
+		// against its width without any change.
+		if (block.textTurn) {
+			node.style.writingMode = textTurnWritingMode(block.textTurn);
+			node.setAttribute('data-pm-text-turn', String(block.textTurn));
+		}
 		node.style.left = `${box.left}px`;
 		node.style.top = `${box.top}px`;
 		node.style.width = `${box.width}px`;
