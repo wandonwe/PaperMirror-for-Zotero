@@ -26,7 +26,7 @@ type Rect = [number, number, number, number];
 function asPrediction(g: GoldPage, runs: ReturnType<typeof runsOf>): SourceBlock[] {
 	const tableOf = new Map(g.regions.filter(r => r.kind === 'table').map(r => [r.id, r]));
 	return g.blocks.map((b, i) => ({
-		id: `pred-${b.id}`,
+		id: `pred-p${g.page}-${b.id}`,
 		pageIndex: g.page - 1,
 		order: i,
 		type: b.type === 'caption' || b.type === 'paragraph' || b.type === 'heading' || b.type === 'title' || b.type === 'list' ? b.type : 'paragraph',
@@ -74,7 +74,7 @@ test('a prediction equal to the gold scores perfectly', () => {
 	const pages = samples.map(gold);
 	const scores = pages.map(g => scorePage(g, runsOf(g), asPrediction(g, runsOf(g))));
 	const chen = pages.filter(g => g.doc === 'chen2023');
-	const links = scoreLinks(chen, scores.filter(s => s.doc === 'chen2023'), [['pred-b2', 'pred-b3']]);
+	const links = scoreLinks(chen, new Map(chen.map(g => [g.page, asPrediction(g, runsOf(g))])), [['pred-p3-b2', 'pred-p3-b3']]);
 	const s = summarize(scores, links);
 	for (const [k, v] of Object.entries(s)) {
 		if (k === 'pages') continue;
@@ -127,10 +127,22 @@ test('injected: a wrong type and a wrong translate decision are counted', () => 
 });
 
 test('injected: a missing or extra continuation link lowers link F1', () => {
-	const { g, runs, pred } = chen3();
-	const score = scorePage(g, runs, pred);
-	assert.deepEqual(scoreLinks([g], [score], []), { tp: 0, fp: 0, fn: 1 });
-	assert.deepEqual(scoreLinks([g], [score], [['pred-b1', 'pred-b2'], ['pred-b2', 'pred-b3']]), { tp: 1, fp: 1, fn: 0 });
+	const { g, pred } = chen3();
+	const map = new Map([[g.page, pred]]);
+	assert.deepEqual(scoreLinks([g], map, []), { tp: 0, fp: 0, fn: 1 });
+	assert.deepEqual(scoreLinks([g], map, [['pred-p3-b1', 'pred-p3-b2'], ['pred-p3-b2', 'pred-p3-b3']]), { tp: 1, fp: 1, fn: 0 });
+});
+
+test('links are judged at the seam: a sentence kept in one block, or carried by a link between larger blocks, counts', () => {
+	const { g, pred } = chen3();
+	// The two linked gold blocks (b2 → b3) inside one predicted block: never cut.
+	const joined = [pred[0]!, { ...pred[1]!, sourceSpanIds: [...pred[1]!.sourceSpanIds!, ...pred[2]!.sourceSpanIds!] }, ...pred.slice(3)];
+	assert.deepEqual(scoreLinks([g], new Map([[g.page, joined]]), []), { tp: 1, fp: 0, fn: 0 });
+	// b1 and b2 in one predicted block, b3 in the next, linked: the seam b2 → b3 is carried.
+	const column = [{ ...pred[0]!, sourceSpanIds: [...pred[0]!.sourceSpanIds!, ...pred[1]!.sourceSpanIds!] }, ...pred.slice(2)];
+	assert.deepEqual(scoreLinks([g], new Map([[g.page, column]]), [['pred-p3-b1', 'pred-p3-b3']]), { tp: 1, fp: 0, fn: 0 });
+	// The same blocks without the link: missed.
+	assert.deepEqual(scoreLinks([g], new Map([[g.page, column]]), []), { tp: 0, fp: 0, fn: 1 });
 });
 
 test('injected: a shifted or missing table lowers table IoU and recall', () => {

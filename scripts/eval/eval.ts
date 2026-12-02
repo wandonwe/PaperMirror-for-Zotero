@@ -99,7 +99,7 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 			valid.push(g);
 			docScores.push(scorePage(g, runs!, r!.blocks));
 		}
-		const l = scoreLinks(valid, docScores, continuityLinks(results.map(x => x.blocks)));
+		const l = scoreLinks(valid, new Map(valid.map(g => [g.page, results[g.page - 1]!.blocks])), continuityLinks(results.map(x => x.blocks)));
 		links.tp += l.tp;
 		links.fp += l.fp;
 		links.fn += l.fn;
@@ -148,7 +148,7 @@ async function agree(goldDir: string, retestDir: string, pdfDir: string, cache: 
 				predLinks.push([`p${m[1] ?? r.page}:${m[2]}`, `p${r.page}:${b.id}`]);
 			}
 		}
-		const l = scoreLinks(a, s, predLinks);
+		const l = scoreLinks(a, new Map(a.map(g => [g.page, goldAsBlocks(second.get(`${g.doc}-p${g.page}.gold.json`)!, extracted[g.page - 1]!)])), predLinks);
 		links.tp += l.tp;
 		links.fp += l.fp;
 		links.fn += l.fn;
