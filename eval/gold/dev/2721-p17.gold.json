@@ -1,0 +1,388 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "2721",
+	"page": 17,
+	"extraction": {
+		"runs": 83,
+		"fingerprint": "fnv1a:83:6f2141bf"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b1",
+			"type": "caption",
+			"spans": [1],
+			"translate": true
+		},
+		{
+			"id": "b30",
+			"type": "table",
+			"spans": [2],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b31",
+			"type": "table",
+			"spans": [3],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b2",
+			"type": "table",
+			"spans": [4, 5, 6],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b32",
+			"type": "table",
+			"spans": [7],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b3",
+			"type": "table",
+			"spans": [8],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b4",
+			"type": "table",
+			"spans": [9],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b5",
+			"type": "table",
+			"spans": [10],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b33",
+			"type": "table",
+			"spans": [11, 12],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b35",
+			"type": "table",
+			"spans": [13],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b34",
+			"type": "table",
+			"spans": [14],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b6",
+			"type": "table",
+			"spans": [15, 16],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b7",
+			"type": "table",
+			"spans": [20],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b8",
+			"type": "table",
+			"spans": [21],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b9",
+			"type": "table",
+			"spans": [17, 18, 19, 26],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b36",
+			"type": "table",
+			"spans": [22, 23],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b38",
+			"type": "table",
+			"spans": [24],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b37",
+			"type": "table",
+			"spans": [25],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b10",
+			"type": "table",
+			"spans": [27],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b11",
+			"type": "table",
+			"spans": [30],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b12",
+			"type": "table",
+			"spans": [28, 29],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b39",
+			"type": "table",
+			"spans": [31, 32],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b41",
+			"type": "table",
+			"spans": [33],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b40",
+			"type": "table",
+			"spans": [34],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b13",
+			"type": "table",
+			"spans": [35],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b14",
+			"type": "table",
+			"spans": [39],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b15",
+			"type": "table",
+			"spans": [40],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b16",
+			"type": "table",
+			"spans": [36, 37, 38, 45, 46, 47, 48],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b42",
+			"type": "table",
+			"spans": [41, 42],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b44",
+			"type": "table",
+			"spans": [43],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b43",
+			"type": "table",
+			"spans": [44],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b17",
+			"type": "table",
+			"spans": [51],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b18",
+			"type": "table",
+			"spans": [52],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b19",
+			"type": "table",
+			"spans": [49, 50, 58],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b45",
+			"type": "table",
+			"spans": [53, 54],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b47",
+			"type": "table",
+			"spans": [55, 56],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b46",
+			"type": "table",
+			"spans": [57],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b20",
+			"type": "table",
+			"spans": [60],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b21",
+			"type": "table",
+			"spans": [61],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b22",
+			"type": "table",
+			"spans": [59, 70, 71, 72],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b48",
+			"type": "table",
+			"spans": [62, 63],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b50",
+			"type": "table",
+			"spans": [64, 65],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b49",
+			"type": "table",
+			"spans": [66, 67],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b53",
+			"type": "table",
+			"spans": [68],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b23",
+			"type": "table",
+			"spans": [76],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b24",
+			"type": "table",
+			"spans": [77, 78],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b25",
+			"type": "table",
+			"spans": [73, 74],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b26",
+			"type": "table",
+			"spans": [79],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b27",
+			"type": "table",
+			"spans": [75],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b28",
+			"type": "table",
+			"spans": [80],
+			"translate": true,
+			"region": "t1"
+		},
+		{
+			"id": "b51",
+			"type": "table",
+			"spans": [69],
+			"translate": false,
+			"region": "t1"
+		},
+		{
+			"id": "b52",
+			"type": "caption",
+			"spans": [81, 82],
+			"translate": true
+		}
+	],
+	"regions": [
+		{
+			"id": "t1",
+			"kind": "table",
+			"bbox": [63, 116.5, 766.3, 496.5]
+		}
+	],
+	"ignore": [
+		{
+			"reason": "stray",
+			"spans": [0]
+		}
+	],
+	"annotatedAt": "2026-12-02T11:58:42.634Z"
+}

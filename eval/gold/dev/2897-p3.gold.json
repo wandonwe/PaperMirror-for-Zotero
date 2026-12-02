@@ -1,0 +1,68 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "2897",
+	"page": 3,
+	"extraction": {
+		"runs": 61,
+		"fingerprint": "fnv1a:61:57f28951"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b7",
+			"type": "paragraph",
+			"spans": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+			"translate": true
+		},
+		{
+			"id": "b1",
+			"type": "paragraph",
+			"spans": [14, 15, 16, 17, 18],
+			"translate": true
+		},
+		{
+			"id": "b8",
+			"type": "paragraph",
+			"spans": [19, 20, 21],
+			"translate": true
+		},
+		{
+			"id": "b2",
+			"type": "heading",
+			"spans": [22],
+			"translate": true
+		},
+		{
+			"id": "b3",
+			"type": "heading",
+			"spans": [23],
+			"translate": true
+		},
+		{
+			"id": "b4",
+			"type": "paragraph",
+			"spans": [24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46],
+			"translate": true
+		},
+		{
+			"id": "b5",
+			"type": "heading",
+			"spans": [47],
+			"translate": true
+		},
+		{
+			"id": "b6",
+			"type": "paragraph",
+			"spans": [48, 49, 50, 51, 52, 53],
+			"translate": true
+		}
+	],
+	"regions": [],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [54, 55, 56, 57, 58, 59, 60]
+		}
+	],
+	"annotatedAt": "2026-12-02T12:17:49.594Z"
+}
