@@ -1097,9 +1097,23 @@ export function isBareFigureLabel(text: string): boolean {
 	return /^(figure|fig\.?|图)\s*\d+\s*[.:：]?\s*$/i.test(text.trim());
 }
 
+/**
+ * TRACE P2 (A11): a caption label set in spaced capitals — "F I G U R E 2",
+ * "T A B L E 2", "TA B L E 1" (Wiley, JACC) — read with its spaces closed up, so
+ * it is recognised like "FIGURE 2". Only a spaced run that closes up to FIGURE,
+ * FIG or TABLE is touched.
+ */
+export function closeSpacedLabel(text: string): string {
+	const m = /^\s*((?:[A-Z]{1,2} ){2,}[A-Z]{1,2})(?= ?\d)/.exec(text);
+	if (!m) return text;
+	const word = m[1]!.replace(/ /g, '');
+	return /^(?:FIGURE|FIG|TABLE)$/.test(word) ? word + text.slice(m[0].length) : text;
+}
+
 function classify(text: string, fontSize: number, bodySize: number, lineCount: number, lines: string[] = [], isTableLine = false, allBold = false): BlockType {
-	if (/^(figure|fig\.?|table|图|表|圖)\s*\d+/i.test(text)) {
-		return /^(table|表)/i.test(text) ? 'table' : 'caption';
+	const label = closeSpacedLabel(text);
+	if (/^(figure|fig\.?|table|图|表|圖)\s*\d+/i.test(label)) {
+		return /^(table|表)/i.test(label) ? 'table' : 'caption';
 	}
 	const ratio = bodySize > 0 ? fontSize / bodySize : 1;
 	// 5.1: the weight the text layer never had. Before the list arms: "4."
