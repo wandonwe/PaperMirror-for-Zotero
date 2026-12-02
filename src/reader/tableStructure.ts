@@ -1,4 +1,5 @@
 import { preserveCollapsedPlotPanels } from './compositePlotGuard';
+import { preserveFormulaTables } from './formulaTables';
 import { auditTableModel, tableCellBounds } from '../ir/tableModel';
 import { auditTableOwnership } from './tableOwnership';
 /**
@@ -709,7 +710,9 @@ function contained(box: Box, region: Box): number {
 export function structureTableCells(...args: Parameters<typeof structureTableCellsUnchecked>): SourceBlock[] {
 	const result = structureTableCellsUnchecked(...args);
 	const issues = [...auditTableOwnership(args[0], result), ...auditTableModel(result.filter(b => tableCellBounds(b)))];
-	return preserveCollapsedPlotPanels(issues.length ? args[0].map(b => ({ ...b, tableStructureIssue: issues.slice(0, 8).join(';') })) : result);
+	return preserveFormulaTables(
+		preserveCollapsedPlotPanels(issues.length ? args[0].map(b => ({ ...b, tableStructureIssue: issues.slice(0, 8).join(';') })) : result)
+	);
 }
 
 function structureTableCellsUnchecked(
