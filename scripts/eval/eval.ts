@@ -23,7 +23,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readEdges, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
+import { readEdges, readImages, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
 import { validateGold, type GoldPage } from '../../src/eval/gold';
 import { goldAsBlocks, scoreLinks, scorePage, summarize, type LinkScore, type PageScore } from '../../src/eval/score';
 import { prelabelPage } from '../../src/eval/prelabel';
@@ -52,6 +52,10 @@ async function runDoc(doc: string, pdfDir: string, cache: string): Promise<{ ext
 	if (!existsSync(pdf) && !existsSync(join(cache, 'spans', `${doc}.json`))) throw new Error(`${doc}: no PDF and no cached runs`);
 	const spans = await readSpans(pdf, join(cache, 'spans'));
 	spans.edges = await readEdges(pdf, join(cache, 'edges'));
+	if (process.argv.includes('--images')) {
+		mkdirSync(join(cache, 'images'), { recursive: true });
+		spans.images = await readImages(pdf, join(cache, 'images'));
+	}
 	const extracted: Extracted[] = [], results: PageStructure[] = [];
 	structureDocument(spans, (e, i, r) => {
 		extracted[i] = e;

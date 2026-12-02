@@ -28,13 +28,15 @@ import { join } from 'node:path';
 import { buildSampledDocumentStyle, documentStyleSample } from '../../src/reader/documentStyle';
 import { auditConservation, auditSpanIds } from '../../src/reader/conservationAudit';
 import { validatePageIR } from '../../src/ir/documentIR';
-import { pageJobs, readEdges, readSpans, structureDocument, type DocSpans } from './docPipeline';
+import { pageJobs, readEdges, readImages, readSpans, structureDocument, type DocSpans } from './docPipeline';
 import { registerRefiner } from '../../src/reader/refine/registry';
 import { nullRefiner } from '../../src/reader/refine/nullRefiner';
 import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
 import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
 
 const EDGES = process.argv.includes('--edges');
+/** TRACE B1: image rectangles as obstacles, as the plugin has them (cached in <out>/images/). */
+const IMAGES = process.argv.includes('--images');
 /** `paras`: source paragraphs kept apart inside the block ("\n\n"), when more than one — the text alone is whitespace-folded. */
 interface BlockPrint { id: string; mode: string; ref: boolean; text: string; paras?: number; type?: string }
 interface PagePrint { page: number; blocks: BlockPrint[] }
@@ -168,6 +170,10 @@ async function bench(pdfDir: string, outDir: string, only: string | undefined): 
 	for (const file of pdfs) {
 		const spans = await readSpans(join(pdfDir, file), join(outDir, 'spans'));
 		spans.edges = await readEdges(join(pdfDir, file), join(outDir, 'edges'));
+		if (IMAGES) {
+			mkdirSync(join(outDir, 'images'), { recursive: true });
+			spans.images = await readImages(join(pdfDir, file), join(outDir, 'images'));
+		}
 		jobs.push(...pageJobs(spans));
 	}
 	let s = seed >>> 0;
@@ -238,6 +244,10 @@ async function main(): Promise<void> {
 		if (EDGES) {
 			mkdirSync(join(outDir, 'edges'), { recursive: true });
 			spans.edges = await readEdges(join(pdfDir, file), join(outDir, 'edges'));
+		}
+		if (IMAGES) {
+			mkdirSync(join(outDir, 'images'), { recursive: true });
+			spans.images = await readImages(join(pdfDir, file), join(outDir, 'images'));
 		}
 		const confidence: PageConfidence[] = [];
 		const { prints, conservation } = printDoc(spans, confidence);

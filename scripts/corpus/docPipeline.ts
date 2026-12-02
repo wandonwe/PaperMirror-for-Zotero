@@ -10,9 +10,10 @@ import { isBoldFontName } from '../../src/reader/paragraphHeuristics';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from '../../src/reader/documentStyle';
 import { borderGrid, borderGrids, segmentsFromOperatorList, type BorderGrid, type Segment } from '../../src/reader/tableBorders';
 import { normalizeItems } from '../../src/reader/pageOrigin';
+import { imageRectsFromOperatorList, isFaintPageBackground, type PdfRect } from '../../src/reader/imageObstacles';
 import type { RefineMode } from '../../src/reader/refine/types';
 
-export interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1; origins?: 1; views?: 1 }
+export interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; images?: PdfRect[][]; weights?: 1; origins?: 1; views?: 1 }
 
 function arg(name: string): string | undefined {
 	const i = process.argv.indexOf(`--${name}`);
@@ -78,6 +79,62 @@ export async function readEdges(pdf: string, cacheDir: string): Promise<Segment[
 }
 
 /**
+ * TRACE B1: each page's image rectangles — the obstacles the plugin takes from
+ * getImageRectsPdf (same operator-list parse), cached in <out>/images/. As in
+ * the plugin, an image painted before any text, repeated in the document and
+ * faint (isFaintPageBackground on its pixels) is a page background, not an
+ * obstacle. "Repeated" is told here by the same rectangle on three or more
+ * pages (the plugin compares the image's object reference).
+ */
+export async function readImages(pdf: string, cacheDir: string): Promise<PdfRect[][]> {
+	const doc = basename(pdf).replace(/\.pdf$/i, '');
+	const cache = join(cacheDir, `${doc}.json`);
+	if (existsSync(cache)) return JSON.parse(readFileSync(cache, 'utf8')) as PdfRect[][];
+	const { getDocument, OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+	const ops = OPS as unknown as Record<string, number>;
+	const pdfDoc = await getDocument({ data: new Uint8Array(readFileSync(pdf)), useSystemFonts: true, verbosity: 0 }).promise;
+	const pages: { page: any; fn: number[]; args: unknown[]; rects: PdfRect[] }[] = [];
+	for (let n = 1; n <= pdfDoc.numPages; n++) {
+		const page = await pdfDoc.getPage(n);
+		const list = await page.getOperatorList();
+		pages.push({ page, fn: list.fnArray, args: list.argsArray, rects: imageRectsFromOperatorList(list.fnArray, list.argsArray, ops) });
+	}
+	const key = (r: PdfRect) => r.map(v => Math.round(v)).join(',');
+	const seen = new Map<string, number>();
+	for (const p of pages) for (const k of new Set(p.rects.map(key))) seen.set(k, (seen.get(k) ?? 0) + 1);
+	const out: PdfRect[][] = [];
+	for (const p of pages) {
+		const ignored = new Set<number>();
+		for (let i = 0; i < p.fn.length; i++) {
+			if (p.fn[i] === ops.beginText) break;
+			if (p.fn[i] !== ops.paintImageXObject) continue;
+			const rect = imageRectsFromOperatorList(p.fn.slice(0, i + 1), p.args, ops).at(-1);
+			if (!rect || (seen.get(key(rect)) ?? 0) < 3) continue;
+			const id = (p.args[i] as unknown[] | undefined)?.[0];
+			if (typeof id !== 'string') continue;
+			const objs = id.startsWith('g_') ? p.page.commonObjs : p.page.objs;
+			const image = await new Promise<any>(resolve => {
+				const timer = setTimeout(() => resolve(undefined), 2000);
+				try {
+					objs.get(id, (v: unknown) => {
+						clearTimeout(timer);
+						resolve(v);
+					});
+				}
+				catch {
+					clearTimeout(timer);
+					resolve(undefined);
+				}
+			});
+			if (image?.data && (image.kind === 2 || image.kind === 3) && isFaintPageBackground(image.data, image.kind === 2 ? 3 : 4, rect, true, true)) ignored.add(i);
+		}
+		out.push(imageRectsFromOperatorList(p.fn, p.args, ops, 12, ignored));
+	}
+	writeFileSync(cache, JSON.stringify(out));
+	return out;
+}
+
+/**
  * 跨页上下文 —— 与插件 TextExtractor 的取法一致(改插件时同步改这里)。
  *   legacy: 5.0 重构前 —— 参考文献靠"前面已抽过的页"累积(这里按顺序翻页,
  *           是旧取法的最好情况),正文字号未知。
@@ -121,7 +178,8 @@ export function structureDocument(spans: DocSpans, observe: (extracted: Extracte
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) } : {};
 		// Copied first: callers must see the runs as extracted, whatever the pipeline does to its input.
 		const extracted = page.items.map(i => ({ text: i.text, rect: [...i.rect] as [number, number, number, number] }));
-		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids, ...(options.refine ? { refine: options.refine } : {}) });
+		const images = spans.images?.[pageIndex];
+		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids, ...(images?.length ? { obstacles: images } : {}), ...(options.refine ? { refine: options.refine } : {}) });
 		started ||= result.referencesStarted;
 		observe(extracted, pageIndex, result);
 	});
@@ -139,7 +197,8 @@ export function pageJobs(spans: DocSpans): { doc: string; pageIndex: number; run
 		const grids: { grid?: BorderGrid | null; grids?: BorderGrid[] } = segs?.length
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) }
 			: {};
-		const context = { ...contextFor(pageIndex, style, false), ...grids };
+		const images = spans.images?.[pageIndex];
+		const context = { ...contextFor(pageIndex, style, false), ...grids, ...(images?.length ? { obstacles: images } : {}) };
 		return { doc: spans.doc, pageIndex, runs: page.items.length, run: () => structureSpanPage(page, context) };
 	});
 }
