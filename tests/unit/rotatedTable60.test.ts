@@ -113,6 +113,13 @@ for (const turn of [90, 270] as const) {
 				assert.ok(r[3] - r[1] > r[2] - r[0] || b.sourceText.length < 3, `${b.sourceText} line runs along the page`);
 			}
 		}
+		// The box is measured from the top of the page, around the block's lines.
+		for (const b of blocks.filter(x => x.boundingBox && x.lineRectsPdf?.length)) {
+			const ls = b.lineRectsPdf! as Rect[];
+			const top = page.pageHeight - Math.max(...ls.map(r => r[3]));
+			assert.ok(Math.abs(b.boundingBox!.y - top) < 1.5, `${b.sourceText}: box top ${b.boundingBox!.y} vs lines ${top}`);
+			assert.ok(Math.abs(b.boundingBox!.x - Math.min(...ls.map(r => r[0]))) < 1.5, `${b.sourceText}: box left`);
+		}
 		// The page's own block keeps its place; the table follows it.
 		const after = applyProposal(page, proposal);
 		assert.equal(after[0]!.id, 'p0-b0');

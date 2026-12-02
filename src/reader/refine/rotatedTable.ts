@@ -56,7 +56,7 @@ export function frame(runs: readonly RefineRun[], turn: Turn) {
 	return { width, height, up, back };
 }
 
-function turnBlock(b: SourceBlock, back: (r: Rect) => Rect, turn: Turn, pageIndex: number, n: number): SourceBlock {
+function turnBlock(b: SourceBlock, back: (r: Rect) => Rect, turn: Turn, pageIndex: number, n: number, frameHeight: number, pageHeight: number): SourceBlock {
 	const out: SourceBlock = { ...b, id: `p${pageIndex}-rot-${n}`, pageIndex, textTurn: turn };
 	if (b.lineRectsPdf) out.lineRectsPdf = b.lineRectsPdf.map(r => back(r as Rect));
 	if (b.tableRectPdf) out.tableRectPdf = back(b.tableRectPdf as Rect);
@@ -66,8 +66,10 @@ function turnBlock(b: SourceBlock, back: (r: Rect) => Rect, turn: Turn, pageInde
 	if (b.regionParagraphs) out.regionParagraphs = b.regionParagraphs.map(g => ({ ...g, lineRectsPdf: g.lineRectsPdf.map(r => back(r as Rect)) }));
 	if (b.sourceRegion) out.sourceRegion = { ...b.sourceRegion, id: `${b.sourceRegion.id}-rot`, boundsPdf: back(b.sourceRegion.boundsPdf as Rect) };
 	if (b.boundingBox) {
-		const r = back([b.boundingBox.x, b.boundingBox.y, b.boundingBox.x + b.boundingBox.width, b.boundingBox.y + b.boundingBox.height]);
-		out.boundingBox = { x: r[0], y: r[1], width: r[2] - r[0], height: r[3] - r[1] };
+		// The box is measured from the top (y down): up the frame, turned, down the page again.
+		const { x, y, width, height } = b.boundingBox;
+		const r = back([x, frameHeight - y - height, x + width, frameHeight - y]);
+		out.boundingBox = { x: r[0], y: pageHeight - r[3], width: r[2] - r[0], height: r[3] - r[1] };
 	}
 	if (b.tableId !== undefined) out.tableId = `rot-${b.tableId}`;
 	// Reading position and page column are re-stamped by the page; the table keeps its own rows and columns.
@@ -107,7 +109,7 @@ export function rotatedTableBlocks(input: RefineInput): SourceBlock[] | null {
 		{ pageIndex: input.pageIndex, includeReferences: false, referencesAlreadyStarted: false, bodyFontSize: 0, refine: 'off' }
 	);
 	const blocks = readingOrder(upright.blocks.filter(b => b.sourceSpanIds?.length));
-	return blocks.length ? blocks.map((b, i) => turnBlock(b, f.back, turn, input.pageIndex, i)) : null;
+	return blocks.length ? blocks.map((b, i) => turnBlock(b, f.back, turn, input.pageIndex, i, f.height, input.pageHeight)) : null;
 }
 
 export const rotatedTableRefiner: Refiner = {
