@@ -88,6 +88,7 @@ import {
 
 // 5.4: span types live in spanTypes.ts (the extractor modules import them without importing this builder).
 import type { SpanItem, SpanLine } from './spanTypes';
+import { keptAfter, lineSpanIds, noteDropped, withSpanIds } from './spanProvenance';
 export type { SpanItem, SpanLine } from './spanTypes';
 
 // 字间空格标题 (2.7.2, 审核 C-2): jacc2020-p15 "R E F E R E N C E S" 排成字距体,
@@ -193,7 +194,7 @@ function sizeOf(items: SpanItem[]): number {
  * short punctuation, and table rows of missing-value dashes remain content. */
 export function removeDecorativeTextRules(items: SpanItem[]): SpanItem[] {
 	const rules = new Set(decorativeTextRows(items).flat());
-	return rules.size ? items.filter(i => !rules.has(i)) : items;
+	return rules.size ? keptAfter(items, items.filter(i => !rules.has(i)), 'decorative-rule') : items;
 }
 
 function decorativeTextRows(items: SpanItem[]): SpanItem[][] {
@@ -410,6 +411,7 @@ export function groupIntoRows(items: SpanItem[]): SpanItem[][] {
 		// get concatenated into it ("1307− 冠状动脉…"). A normal narrow glyph
 		// ("I", "1") is a single character and is kept.
 		if (isSidewaysRun(i)) {
+			noteDropped([i], 'sideways');
 			return false;
 		}
 		return true;
@@ -669,8 +671,10 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 		const at = l.items.findIndex(i => isPublisherBoilerplateLine(i.text));
 		const prefix = at > 0 ? l.items.slice(0, at) : [];
 		if (keepsProsePrefix(prefix)) {
+			noteDropped(l.items.slice(at), 'boilerplate');
 			return [{ items: prefix, rect: rectOf(prefix), fontSize: sizeOf(prefix) }];
 		}
+		noteDropped(l.items, 'boilerplate');
 		return [];
 	});
 
@@ -1403,9 +1407,9 @@ function dropWatermarkWords(items: SpanItem[]): SpanItem[] {
 }
 
 export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOptions): SpanBuildResult {
-	items = removeCollapsedTextCopies(items);
-	items = dropWatermarkWords(items);
-	items = dropRotatedTableRemnants(items, options.pageWidth || 612);
+	items = keptAfter(items, removeCollapsedTextCopies(items), 'collapsed-copy');
+	items = keptAfter(items, dropWatermarkWords(items), 'watermark');
+	items = keptAfter(items, dropRotatedTableRemnants(items, options.pageWidth || 612), 'rotated-table');
 	if (options.legendSegmentsPdf?.length) {
 		const legends = extractLegendItems(items, {
 			pageIndex: options.pageIndex,
@@ -1422,7 +1426,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 	const ruleRows = decorativeTextRows(items);
 	const rules = new Set(ruleRows.flat());
 	if (rules.size) {
-		items = items.filter(i => !rules.has(i));
+		items = keptAfter(items, items.filter(i => !rules.has(i)), 'decorative-rule');
 		options = { ...options, textRuleRectsPdf: [...(options.textRuleRectsPdf ?? []), ...ruleRows.map(rectOf)] };
 	}
 	// A structured full-width abstract can outvote the two small columns below
@@ -1496,7 +1500,9 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			obstacles
 		)
 		: [];
-	const filteredItems = obstacles.length ? items.filter(i => !insideObstacle(i.rect, obstacles) || withinCaption(i.rect, captionRegions)) : items;
+	const filteredItems = obstacles.length
+		? keptAfter(items, items.filter(i => !insideObstacle(i.rect, obstacles) || withinCaption(i.rect, captionRegions)), 'inside-image')
+		: items;
 	if (!options.regionsAssigned) {
 		const owned = captionOwnership(groupIntoRows(filteredItems), options.pageIndex, pageWidth);
 		if (owned.length) {
@@ -1513,6 +1519,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 					type: 'caption',
 					sourceText: joinLines(lines.map(lineText)),
 					lineRectsPdf: lines.map(l => l.rect),
+					...withSpanIds(lineSpanIds(lines)),
 					fontSize: sizeOf(rows.flat()),
 					boundingBox: { x: rect[0], y: options.pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 					column: columnOf(rect, ownerBands, pageWidth),
@@ -1673,11 +1680,13 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			? (replacementFontSize(group.map(l => l.fontSize)) || repSize)
 			: repSize;
 		return { group, text, rect, column: columnOf(rect, bands, pageWidth), type, fontSize, gapAfter: undefined as number | undefined, isTableLine: false };
-	}).filter(p =>
-		p.text.length >= 2 ||
-		(p.text.length === 1 &&
-			gridList.some(g => columnOfX(g, (p.rect[0] + p.rect[2]) / 2) >= 0 && rowOfTop(g, options.pageHeight - (p.rect[1] + p.rect[3]) / 2) >= 0))
-	);
+	}).filter(p => {
+		const kept = p.text.length >= 2 ||
+			(p.text.length === 1 &&
+				gridList.some(g => columnOfX(g, (p.rect[0] + p.rect[2]) / 2) >= 0 && rowOfTop(g, options.pageHeight - (p.rect[1] + p.rect[3]) / 2) >= 0));
+		if (!kept) noteDropped(p.group.flatMap(l => l.items), 'fragment');
+		return kept;
+	});
 	// 5.1: a bold heading that wraps after a function word ("Diseases of the" /
 	// "Biliary Tract", 3165) arrives as two short lines; rejoin them.
 	for (let i = draft.length - 1; i > 0; i--) {
@@ -1929,6 +1938,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		// in the original layout, which errs conservative.
 		if (p.isTableLine) {
 			if (referencesStarted && !options.includeReferences) {
+				noteDropped(p.group.flatMap(l => l.items), 'reference-excluded');
 				continue;
 			}
 		}
@@ -2000,6 +2010,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			sourceText: p.text,
 			boundingBox: { x: p.rect[0], y: options.pageHeight - p.rect[3], width: p.rect[2] - p.rect[0], height: p.rect[3] - p.rect[1] },
 			lineRectsPdf: p.group.map(l => [...l.rect] as Rect),
+			...withSpanIds(lineSpanIds(p.group)),
 			...layoutBarriersFor(p.rect),
 			fontSize: p.fontSize,
 			column: stampColumn(p.rect, !!p.isTableLine),

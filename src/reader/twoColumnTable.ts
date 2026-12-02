@@ -2,6 +2,7 @@ import type { SourceBlock } from '../types/models';
 import type { SpanItem } from './spanTypes';
 import { joinLines } from './paragraphHeuristics';
 import { joinSemanticSpans } from './semanticSpans';
+import { lineSpanIds, spanIdsOf, withSpanIds } from './spanProvenance';
 
 type Rect = [number, number, number, number];
 interface Line {
@@ -147,6 +148,7 @@ export function extractTwoColumnTables(items: SpanItem[], pageIndex: number, pag
 				sourceText: text(caption.items),
 				fontSize: caption.font,
 				lineRectsPdf: [titleRect],
+				...withSpanIds(spanIdsOf(caption.items)),
 				boundingBox: { x: titleRect[0], y: pageHeight - titleRect[3], width: titleRect[2] - titleRect[0], height: titleRect[3] - titleRect[1] },
 				sourceRegion: { id: `${tableId}-caption`, kind: 'caption', boundsPdf: titleRect, evidence: 'label-aligned-lines' },
 				translationMode: 'translate'
@@ -178,6 +180,7 @@ export function extractTwoColumnTables(items: SpanItem[], pageIndex: number, pag
 						fontSize: bodyFont,
 						boundingBox: { x: rect[0], y: pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 						lineRectsPdf: own.map(l => l.rect),
+						...withSpanIds(lineSpanIds(own)),
 						tableId,
 						tableRow: row,
 						tableCol: col,

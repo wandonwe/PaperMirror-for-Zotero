@@ -14,6 +14,8 @@ export interface SpanItem {
 	fontSize?: number;
 	/** 5.1: set in a bold face (embedded font name). Absent = not known / not bold. */
 	bold?: boolean;
+	/** TRACE P1.6: index of this run in the page's run list (span provenance). */
+	sid?: number;
 }
 
 export interface SpanLine {

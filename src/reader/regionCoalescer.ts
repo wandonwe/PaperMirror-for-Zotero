@@ -23,6 +23,7 @@ import { semanticBoundary } from './semanticBoundary';
 
 import type { SourceBlock } from '../types/models';
 import { obstacleBetween } from './figureBarriers';
+import { mergedSpanIds, withSpanIds } from './spanProvenance';
 
 type Rect = [number, number, number, number];
 
@@ -185,6 +186,7 @@ export function mergeTwo(a: SourceBlock, b: SourceBlock): SourceBlock {
 	return {
 		...a,
 		sourceText: joined,
+		...withSpanIds(mergedSpanIds([a, b])),
 		...((a.layoutBarriersPdf?.length || b.layoutBarriersPdf?.length)
 			? { layoutBarriersPdf: [...new Map([...(a.layoutBarriersPdf ?? []), ...(b.layoutBarriersPdf ?? [])].map(r => [r.join(','), r])).values()] }
 			: {}),

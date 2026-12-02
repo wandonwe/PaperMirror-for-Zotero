@@ -27,7 +27,7 @@ import { isBoldFontName } from '../../src/reader/paragraphHeuristics';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from '../../src/reader/documentStyle';
 import { borderGrid, borderGrids, segmentsFromOperatorList, type BorderGrid, type Segment } from '../../src/reader/tableBorders';
 import { normalizeItems } from '../../src/reader/pageOrigin';
-import { auditConservation } from '../../src/reader/conservationAudit';
+import { auditConservation, auditSpanIds } from '../../src/reader/conservationAudit';
 import { validatePageIR } from '../../src/ir/documentIR';
 
 interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1; origins?: 1 }
@@ -35,7 +35,16 @@ const EDGES = process.argv.includes('--edges');
 interface BlockPrint { id: string; mode: string; ref: boolean; text: string }
 interface PagePrint { page: number; blocks: BlockPrint[] }
 /** 5.5: per-page text conservation and IR violations (indices and counts only). */
-interface PageConservation { page: number; spans: number; unowned: number[]; multiplyOwned: number[]; unownedChars: number; ir: string[] }
+interface PageConservation {
+	page: number;
+	spans: number;
+	unowned: number[];
+	multiplyOwned: number[];
+	unownedChars: number;
+	ir: string[];
+	/** TRACE P1.6: the same audit by span provenance. */
+	byId?: { unowned: number[]; multiplyOwned: number[]; blocksWithoutIds: number; dropped: Record<string, number>; unexplained: number[] };
+}
 /** 5.5: per-page structure confidence and block geometry (no text) for review overlays. */
 interface PageConfidence {
 	page: number;
@@ -150,6 +159,15 @@ function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): { prints:
 		conservation.push({
 			page: pageIndex + 1,
 			...auditConservation(extracted, result.blocks),
+			byId: (({ unowned, multiplyOwned, blocksWithoutIds }) => {
+				const reason = new Map(result.drops.map(d => [d.sid, d.reason]));
+				const dropped: Record<string, number> = {};
+				for (const i of unowned) {
+					const r = reason.get(i);
+					if (r) dropped[r] = (dropped[r] ?? 0) + 1;
+				}
+				return { unowned, multiplyOwned, blocksWithoutIds, dropped, unexplained: unowned.filter(i => !reason.has(i)) };
+			})(auditSpanIds(extracted, result.blocks)),
 			ir: validatePageIR({ pageIndex, blocks: result.blocks }).map(v => `${v.invariant}${v.blockId ? ':' + v.blockId : ''}`)
 		});
 		const c = result.confidence;
@@ -270,6 +288,19 @@ async function main(): Promise<void> {
 	console.log(`\n${pdfs.length} documents, ${totalPages} pages${compareDir ? `, ${changedPages} changed` : ''}`);
 	const t = conservationTotals(allConservation);
 	console.log(`conservation: ${t.spans} spans, ${t.unowned} unowned (${t.unownedChars} chars), ${t.multiplyOwned} multiply owned, ${t.irPages} pages with IR violations`);
+	const byId = allConservation.reduce((a, p) => ({
+		unowned: a.unowned + (p.byId?.unowned.length ?? 0),
+		multiplyOwned: a.multiplyOwned + (p.byId?.multiplyOwned.length ?? 0),
+		blocksWithoutIds: a.blocksWithoutIds + (p.byId?.blocksWithoutIds ?? 0)
+	}), { unowned: 0, multiplyOwned: 0, blocksWithoutIds: 0 });
+	console.log(`  by span id: ${byId.unowned} unowned, ${byId.multiplyOwned} multiply owned, ${byId.blocksWithoutIds} blocks without ids`);
+	const reasons: Record<string, number> = {};
+	let unexplained = 0;
+	for (const p of allConservation) {
+		for (const [r, n] of Object.entries(p.byId?.dropped ?? {})) reasons[r] = (reasons[r] ?? 0) + n;
+		unexplained += p.byId?.unexplained.length ?? 0;
+	}
+	console.log(`  dropped with a reason: ${JSON.stringify(reasons)}; without a reason: ${unexplained}`);
 	if (baseConservation.length) {
 		const b = conservationTotals(baseConservation);
 		console.log(`  baseline:   ${b.spans} spans, ${b.unowned} unowned (${b.unownedChars} chars), ${b.multiplyOwned} multiply owned, ${b.irPages} pages with IR violations`);

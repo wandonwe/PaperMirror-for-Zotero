@@ -47,9 +47,31 @@ A is the largest block of untranslated content: about 1,000 spans across 6 pages
 
 These are inconsistencies inside the IR, not lost text. Each needs a look at which builder writes the out-of-region line.
 
+## By span id (TRACE P1.6)
+
+Every run now carries its index (`sid`) and every block lists the runs it holds (`sourceSpanIds`), so ownership no longer depends on geometry. Every place that leaves a run out on purpose records why (`drops` on the page result). Results, same 40 PDFs:
+
+| Measure | Value |
+| --- | --- |
+| Unowned runs | 4,120 |
+| Multiply owned | 0 (the 273 in 3200 were a geometric artefact: overlapping line boxes around single glyphs) |
+| Blocks without span ids | 0 |
+| Unowned without a reason | **0** |
+
+| Reason | Runs | What it is |
+| --- | --- | --- |
+| `fragment` | 2,037 | A one-character paragraph outside any table grid: figure ticks and panel letters, plot dots, and some lost formula glyphs (sub/superscripts, the 3200 p224 operator) |
+| `rotated-table` | 1,039 | Known limitation since 5.0 (bucket A) |
+| `sideways` | 741 | Vertical journal strips and sidebars |
+| `boilerplate` | 149 | Copyright, licence and "personal use only" lines |
+| `decorative-rule` | 96 | Dot leaders and rules drawn as text |
+| `watermark` | 58 | Manuscript stamps |
+
+`fragment` is the one bucket that still mixes reasonable drops with real loss. Separating them (a glyph inside a display-formula's box is a loss, a tick inside a figure is not) is part of P2.6.
+
 ## Next
 
-1. Record reasons for deliberate drops (furniture, watermarks, figure text, rotated tables) so that only unexplained drops count.
+1. ~~Record reasons for deliberate drops~~ Done (P1.6).
 2. Rotated tables: a local refiner that turns sideways runs upright and hands them to the table parser.
-3. Check the 3200 formula double ownership against the translation output.
-4. Make "unowned characters must not grow" a corpus gate once the reasonable drops are labelled at source.
+3. Split `fragment` into figure text and formula glyphs (P2.6).
+4. Make "no unowned run without a reason" and "unowned per reason must not grow" corpus gates.

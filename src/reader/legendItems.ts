@@ -4,12 +4,15 @@
 import type { SourceBlock } from '../types/models';
 import { joinSemanticSpans } from './semanticSpans';
 import { columnOf, detectColumns, joinLines } from './paragraphHeuristics';
+import { lineSpanIds, withSpanIds } from './spanProvenance';
 
 export type LegendRect = [number, number, number, number];
 export interface LegendSpan {
 	text: string;
 	rect: LegendRect;
 	fontSize?: number;
+	/** TRACE P1.6: span provenance (see spanProvenance). */
+	sid?: number;
 }
 export interface LegendOptions {
 	pageIndex: number;
@@ -217,6 +220,7 @@ export function extractLegendItems(items: readonly LegendSpan[], options: Legend
 			column: columnOf(area, columns, options.pageWidth),
 			fontSize: group.anchor.line.fontSize,
 			lineRectsPdf: rects,
+			...withSpanIds(lineSpanIds(group.lines)),
 			boundingBox: { x: area[0], y: options.pageHeight - area[3], width: area[2] - area[0], height: area[3] - area[1] },
 			sourceRegion: { id, kind: 'legend-item', boundsPdf: area, evidence: 'marker-aligned-lines', markerPdf: [...group.anchor.marker] }
 		};

@@ -1,5 +1,6 @@
 import type { SpanItem } from './spanTypes';
 import type { SourceBlock } from '../types/models';
+import { spanIdsOf, withSpanIds } from './spanProvenance';
 
 // Some legacy PDF math fonts expose minus/brackets/equality as control codes
 // and ¼. Separate these display equations BEFORE paragraph/column grouping.
@@ -61,6 +62,7 @@ export function separateDisplayFormulas(items: SpanItem[], pageIndex: number, pa
 			translationMode: 'preserve',
 			preserveReason: 'display-formula',
 			lineRectsPdf: members.map(i => [...i.rect]),
+			...withSpanIds(spanIdsOf(members)),
 			fontSize: Math.max(...members.map(i => i.fontSize ?? 8)),
 			boundingBox: { x: rect[0], y: pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] }
 		});

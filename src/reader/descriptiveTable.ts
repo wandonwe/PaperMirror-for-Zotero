@@ -1,6 +1,7 @@
 import type { SpanLine, SpanItem } from './spanTypes';
 import type { SourceBlock } from '../types/models';
 import { joinLines } from './paragraphHeuristics';
+import { lineSpanIds, withSpanIds } from './spanProvenance';
 
 /** Caption-anchored, single-column tables with repeated short category labels.
  * Recover paragraph boundaries BEFORE prose grouping consumes the whole table. */
@@ -50,6 +51,7 @@ export function extractDescriptiveTables(lines: SpanLine[], pageIndex: number, p
 				fontSize: group[0]!.fontSize,
 				boundingBox: { x: rect[0], y: pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 				lineRectsPdf: group.map(l => l.rect),
+				...withSpanIds(lineSpanIds(group)),
 				tableId,
 				tableRow: row,
 				tableCol: 0,

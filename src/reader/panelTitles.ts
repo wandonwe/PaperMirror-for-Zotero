@@ -1,5 +1,6 @@
 import type { SpanItem } from './spanTypes';
 import type { SourceBlock } from '../types/models';
+import { spanIdsOf, withSpanIds } from './spanProvenance';
 type Rect = [number, number, number, number];
 /** A separate numbered badge and an indented, same-size title form two paint
  * regions. Keep their backgrounds and line wrapping independent. */
@@ -59,6 +60,7 @@ export function extractPanelTitles(items: SpanItem[], pageIndex: number, height:
 				sourceText: parts.map(i => i.text.trim()).join(' '),
 				fontSize: em,
 				lineRectsPdf: parts.map(i => i.rect),
+				...withSpanIds(spanIdsOf(parts)),
 				boundingBox: { x: rect[0], y: height - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 				sourceRegion: { id, kind: 'caption', boundsPdf: all, evidence: 'label-aligned-lines' }
 			});

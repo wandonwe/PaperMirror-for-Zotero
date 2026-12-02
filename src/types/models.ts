@@ -50,6 +50,11 @@ export interface SourceBlock {
 	 */
 	lineRectsPdf?: [number, number, number, number][];
 	/**
+	 * TRACE P1.6: indices (in the page's run list) of the text runs this block
+	 * was built from. Diagnostics only — never part of translation text or keys.
+	 */
+	sourceSpanIds?: number[];
+	/**
 	 * Dominant font size of the source paragraph, in PDF points. The
 	 * page-reconstruction view types the translation at this size so the
 	 * rebuilt page keeps the original's typographic hierarchy.

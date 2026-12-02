@@ -19,6 +19,7 @@ import { hasOrigin, normalizeItems, shiftBlock, shiftGrid, shiftRect, type Origi
 
 import { observeBreakDecisions, type BreakDecision } from './paragraphHeuristics';
 import { assessPageStructure, type StructureConfidence } from './structureConfidence';
+import { assignSpanIds, observeDrops, type DropRecord } from './spanProvenance';
 type Rect = [number, number, number, number];
 
 export interface SpanPage {
@@ -68,9 +69,13 @@ export interface PageStructure {
 	referencesStarted: boolean;
 	/** 5.5: how sure the rules are about this page (shadow only — the blocks are unaffected). */
 	confidence: StructureConfidence;
+	/** TRACE P1.6: runs deliberately left out, with the reason (first reason per run). */
+	drops: DropRecord[];
 }
 
 export function structureSpanPage(page: SpanPage, context: PageContext): PageStructure {
+	// TRACE P1.6: every run carries its index, so blocks can say which runs they hold.
+	page = { ...page, items: assignSpanIds(page.items) };
 	const origin = page.origin;
 	if (hasOrigin(origin)) {
 		const [ox, oy] = origin;
@@ -88,7 +93,14 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 	}
 	const obstacles = context.obstacles ?? [];
 	const breaks: BreakDecision[] = [];
-	const built = observeBreakDecisions(d => breaks.push(d), () => structurePage(page, context, obstacles));
+	const drops: DropRecord[] = [];
+	const seen = new Set<number>();
+	const built = observeDrops(d => {
+		if (!seen.has(d.sid)) {
+			seen.add(d.sid);
+			drops.push(d);
+		}
+	}, () => observeBreakDecisions(d => breaks.push(d), () => structurePage(page, context, obstacles)));
 	const confidence = assessPageStructure({
 		blocks: built.blocks,
 		breaks,
@@ -98,10 +110,10 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 		styleReady: context.styleReady ?? context.knownGutters !== undefined,
 		imageRectsPdf: obstacles
 	});
-	return { ...built, confidence };
+	return { ...built, confidence, drops };
 }
 
-function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]): Omit<PageStructure, 'confidence'> {
+function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]): Omit<PageStructure, 'confidence' | 'drops'> {
 	const result = buildBlocksFromSpans(page.items, {
 		pageIndex: context.pageIndex,
 		pageHeight: page.pageHeight,

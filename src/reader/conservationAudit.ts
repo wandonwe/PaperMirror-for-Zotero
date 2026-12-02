@@ -76,3 +76,40 @@ export function auditConservation(items: readonly ConservationSpan[], blocks: re
 	});
 	return { spans, unowned, multiplyOwned, unownedChars };
 }
+
+export interface SpanIdAudit {
+	/** Spans with visible text (the denominator). */
+	spans: number;
+	/** Indices of spans no block lists in `sourceSpanIds`. */
+	unowned: number[];
+	/** Indices of spans two or more blocks list. */
+	multiplyOwned: number[];
+	/** Blocks without `sourceSpanIds` (built from something other than runs, or a site not yet wired). */
+	blocksWithoutIds: number;
+}
+
+/**
+ * TRACE P1.6: the same question answered by provenance instead of geometry —
+ * every visible span should be listed by exactly one block's `sourceSpanIds`.
+ */
+export function auditSpanIds(items: readonly ConservationSpan[], blocks: readonly SourceBlock[]): SpanIdAudit {
+	const owners = new Map<number, number>();
+	let blocksWithoutIds = 0;
+	for (const b of blocks) {
+		if (!b.sourceSpanIds?.length) {
+			blocksWithoutIds++;
+			continue;
+		}
+		for (const id of b.sourceSpanIds) owners.set(id, (owners.get(id) ?? 0) + 1);
+	}
+	let spans = 0;
+	const unowned: number[] = [], multiplyOwned: number[] = [];
+	items.forEach((item, index) => {
+		if (!item.text.replace(/\s+/g, '').length || !usable(item.rect)) return;
+		spans++;
+		const n = owners.get(index) ?? 0;
+		if (n === 0) unowned.push(index);
+		else if (n > 1) multiplyOwned.push(index);
+	});
+	return { spans, unowned, multiplyOwned, blocksWithoutIds };
+}
