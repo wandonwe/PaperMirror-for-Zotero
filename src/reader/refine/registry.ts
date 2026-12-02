@@ -32,6 +32,10 @@ export function enabledRefinerSignature(): string {
 	return registry.filter(e => e.enabled).map(e => `${e.refiner.id}@${e.refiner.version}`).sort().join(',');
 }
 
+// The plugin's sandbox has no `performance` (Zotero 10): runRefiners threw on
+// every page there and the whole page fell back. Same guard as strictPageReplacement.
+const now = (): number => (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+
 const same = (a: readonly SourceBlock[], b: readonly SourceBlock[]): boolean =>
 	a.length === b.length &&
 	a.every((x, i) => x.sourceText === b[i]!.sourceText && JSON.stringify(x.sourceSpanIds) === JSON.stringify(b[i]!.sourceSpanIds) && x.type === b[i]!.type);
@@ -41,13 +45,29 @@ export function runRefiners(input: RefineInput, mode: RefineMode): { blocks: Sou
 	let current: RefineInput = input;
 	if (mode === 'off') return { blocks: [...input.blocks], diagnostics };
 	for (const { refiner, enabled } of registry) {
-		const started = performance.now();
+		const started = now();
 		const base = { refiner: refiner.id, version: refiner.version, pageIndex: input.pageIndex };
-		if (!refiner.applies(current)) {
-			diagnostics.push({ ...base, outcome: 'not-applicable', violations: [], scope: 0, replaced: 0, proposed: 0, ms: performance.now() - started });
+		let applies = false;
+		try {
+			applies = refiner.applies(current);
+		}
+		catch (e) {
+			diagnostics.push({ ...base, outcome: 'rejected', violations: [`error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)], scope: 0, replaced: 0, proposed: 0, ms: now() - started });
 			continue;
 		}
-		const proposal = refiner.refine(current);
+		if (!applies) {
+			diagnostics.push({ ...base, outcome: 'not-applicable', violations: [], scope: 0, replaced: 0, proposed: 0, ms: now() - started });
+			continue;
+		}
+		let proposal: ReturnType<Refiner['refine']>;
+		try {
+			proposal = refiner.refine(current);
+		}
+		catch (e) {
+			// A refiner that fails leaves the rules' blocks as they are.
+			diagnostics.push({ ...base, outcome: 'rejected', violations: [`error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)], scope: 0, replaced: 0, proposed: 0, ms: now() - started });
+			continue;
+		}
 		const replaced = proposal ? replacedBlocks(current, proposal) : [];
 		const counts = { scope: proposal?.scope.length ?? 0, replaced: replaced.length, proposed: proposal?.blocks.length ?? 0 };
 		if (!proposal || same(replaced, proposal.blocks)) {
@@ -56,7 +76,7 @@ export function runRefiners(input: RefineInput, mode: RefineMode): { blocks: Sou
 				outcome: 'no-change',
 				violations: [],
 				...counts,
-				ms: performance.now() - started,
+				ms: now() - started,
 				...(proposal?.note ? { note: proposal.note } : {})
 			});
 			continue;
@@ -68,7 +88,7 @@ export function runRefiners(input: RefineInput, mode: RefineMode): { blocks: Sou
 			outcome: violations.length ? 'rejected' : apply ? 'applied' : 'shadow-passed',
 			violations,
 			...counts,
-			ms: performance.now() - started,
+			ms: now() - started,
 			...(proposal.note ? { note: proposal.note } : {})
 		});
 		if (apply) current = { ...current, blocks: applyProposal(current, proposal) };
