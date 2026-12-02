@@ -94,6 +94,7 @@
 			<div><kbd>N</kbd> 选中 run 成新块(放在当前块后)</div>
 			<div><kbd>A</kbd> 选中 run 加入当前块</div>
 			<div><kbd>S</kbd> 在选中 run 处拆开当前块</div>
+			<div><kbd>⇧S</kbd> 拆成单元格:选中的 run(没选则当前块)按格拆开</div>
 			<div><kbd>M</kbd> 当前块与下一块合并</div>
 			<div><kbd>H</kbd> 设为页眉页脚(选中的 run,没选则当前块)</div>
 			<div><kbd>I</kbd> 设为不算内容(选原因:页眉页脚、图内文字、水印…)</div>
@@ -358,6 +359,68 @@ const ops = {
 	 * type table, region set, translate off for cells without words, ordered row
 	 * by row (top to bottom, left to right) where the first of them stood.
 	 */
+	/**
+	 * Cuts the selected runs (or the current block) into table cells: runs on one
+	 * line are one cell unless a gap wider than about one line height separates
+	 * them. Each cell becomes a block of type table, in row order, where the
+	 * block stood; a multi-line cell comes out as one block per line (join with A).
+	 */
+	splitCells() {
+		const sids = sel.size ? [...sel] : [...(gold.blocks[cur]?.spans ?? [])];
+		const live = sids.filter(x => data.runs[x]?.text.trim());
+		if (!live.length) return toast('先框选表格的单元格(不含表题、表注),或选中那个块');
+		snapshot();
+		const R = x => data.runs[x].rect;
+		const h = x => Math.max(1, R(x)[3] - R(x)[1]);
+		const mid = x => (R(x)[1] + R(x)[3]) / 2;
+		// Lines: runs whose vertical centres are within half a run height.
+		const lines = [];
+		for (const x of [...live].sort((a, b) => mid(b) - mid(a))) {
+			const line = lines.find(l => Math.abs(mid(l[0]) - mid(x)) <= 0.5 * Math.min(h(l[0]), h(x)));
+			if (line) line.push(x);
+			else lines.push([x]);
+		}
+		const cells = [];
+		for (const line of lines) {
+			line.sort((a, b) => R(a)[0] - R(b)[0]);
+			let cell = [line[0]];
+			for (let i = 1; i < line.length; i++) {
+				const gap = R(line[i])[0] - R(line[i - 1])[2];
+				if (gap > 1.1 * Math.max(h(line[i]), h(line[i - 1]))) {
+					cells.push(cell);
+					cell = [];
+				}
+				cell.push(line[i]);
+			}
+			cells.push(cell);
+		}
+		const anchor = gold.blocks.findIndex(b => b.spans.some(x => live.includes(x)));
+		const anchorId = gold.blocks[anchor]?.id;
+		const region = gold.regions.find(r => {
+			if (r.kind !== 'table') return false;
+			const [x1, y1, x2, y2] = r.bbox, q = R(live[0]);
+			return (q[0] + q[2]) / 2 >= x1 && (q[0] + q[2]) / 2 <= x2 && mid(live[0]) >= y1 && mid(live[0]) <= y2;
+		});
+		const ahead = gold.blocks.slice(0, Math.max(0, anchor)).map(b => b.id);
+		take(sids);
+		let at = 0;
+		for (const id of ahead) if (gold.blocks.some(b => b.id === id)) at++;
+		if (anchorId && gold.blocks.some(b => b.id === anchorId)) at = gold.blocks.findIndex(b => b.id === anchorId) + 1;
+		const made = cells.map(c => {
+			const b = { id: '', type: 'table', spans: sorted(c), translate: true, ...(region ? { region: region.id } : {}) };
+			b.translate = /[A-Za-z\u4e00-\u9fff]{2,}/.test(textOf(b));
+			return b;
+		});
+		for (const b of made) {
+			b.id = newId();
+			gold.blocks.push(b);
+		}
+		gold.blocks.splice(gold.blocks.length - made.length, made.length);
+		gold.blocks.splice(at, 0, ...made);
+		cur = at;
+		sel.clear();
+		toast(`拆成 ${made.length} 个单元格(${lines.length} 行)${region ? '' : ';还没有表格区域框,画好后按 ⇧G'}`);
+	},
 	tidyTable() {
 		const r = gold.regions[selRegion] ?? gold.regions.find(x => x.id === gold.blocks[cur]?.region);
 		if (!r || r.kind !== 'table') return toast('先在右侧"区域"里选一个表格区域');
@@ -754,7 +817,7 @@ addEventListener('keydown', e => {
 	const act = {
 		n: () => ops.newBlock(),
 		a: () => ops.addToCurrent(),
-		s: () => ops.split(),
+		s: () => (e.shiftKey ? ops.splitCells() : ops.split()),
 		m: () => ops.merge(),
 		x: () => ops.toggleTranslate(),
 		g: () => (e.shiftKey ? ops.tidyTable() : ops.region()),
