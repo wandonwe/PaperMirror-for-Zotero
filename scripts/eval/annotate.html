@@ -198,6 +198,52 @@ function newId() {
 	return `b${n}`;
 }
 const sorted = a => [...a].sort((x, y) => x - y);
+// The continuation is stored by block id; the annotator sees and types positions ("第 N 块"),
+// which change when blocks are reordered while the ids do not.
+const otherPages = new Map();
+async function blocksOfPage(page) {
+	if (!otherPages.has(page)) {
+		const r = await fetch(`/api/page?doc=${encodeURIComponent(data.doc)}&page=${page}`);
+		const d = r.ok ? await r.json() : null;
+		otherPages.set(page, d && d.saved ? d.gold.blocks.map(b => b.id) : null);
+	}
+	return otherPages.get(page);
+}
+function continuesLabel(value) {
+	if (!value) return '';
+	const m = /^(?:p(\d+):)?(\S+)$/.exec(value);
+	if (!m) return value;
+	if (!m[1]) {
+		const i = gold.blocks.findIndex(b => b.id === m[2]);
+		return i >= 0 ? String(i + 1) : `${m[2]}(不存在)`;
+	}
+	const ids = otherPages.get(Number(m[1]));
+	const i = ids ? ids.indexOf(m[2]) : -1;
+	return i >= 0 ? `p${m[1]}:${i + 1}` : value;
+}
+/** "7", "第7块" → this page's block 7; "p12:3" → block 3 of page 12 (must be saved); "b11" still accepted. */
+async function parseContinues(text) {
+	const t = text.replace(/\s+/g, '').replace(/^第/, '').replace(/块$/, '');
+	if (!t) return '';
+	let m = /^(\d+)$/.exec(t);
+	if (m) {
+		const b = gold.blocks[Number(m[1]) - 1];
+		if (!b) throw new Error(`本页没有第 ${m[1]} 块`);
+		return b.id;
+	}
+	if (gold.blocks.some(b => b.id === t)) return t;
+	m = /^p(\d+)[:：](\d+)$/i.exec(t);
+	if (m) {
+		const page = Number(m[1]);
+		if (page >= gold.page) throw new Error('只能接续前面的页');
+		const ids = await blocksOfPage(page);
+		if (!ids) throw new Error(`第 ${page} 页还没保存标注,先标那一页`);
+		const id = ids[Number(m[2]) - 1];
+		if (!id) throw new Error(`第 ${page} 页没有第 ${m[2]} 块`);
+		return `p${page}:${id}`;
+	}
+	throw new Error('请填块的序号,如 7;跨页填 p12:3');
+}
 const textOf = b => sorted(b.spans).map(s => data.runs[s]?.text ?? '').join(' ').replace(/\s+/g, ' ').trim();
 
 // ---- operations -----------------------------------------------------------
@@ -476,16 +522,24 @@ function render() {
 	// Side panel.
 	const b = gold.blocks[cur];
 	$('current').innerHTML = b
-		? `<span>编号</span><b>${b.id} · 第 ${cur + 1} 块 · ${b.spans.length} run</b>
+		? `<span>序号</span><b>第 ${cur + 1} 块 <span style="color:#999;font-weight:400">· ${b.spans.length} run · ${b.id}</span></b>
 			<span>类型</span><select id="ctype">${TYPES.map(([k, l]) => `<option value="${k}" ${k === b.type ? 'selected' : ''}>${l} (${k})</option>`).join('')}</select>
 			<span>翻译</span><label><input type="checkbox" id="ctr" ${b.translate ? 'checked' : ''}> 应翻译</label>
-			<span>接续</span><input id="ccont" placeholder="如 b3 或 p12:b7" value="${b.continues ?? ''}">
+			<span>接续</span><input id="ccont" placeholder="接着哪一块:填序号如 7,跨页如 p12:3" value="${continuesLabel(b.continues)}">
 			<span>区域</span><select id="creg"><option value="">—</option>${gold.regions.map(r => `<option ${r.id === b.region ? 'selected' : ''}>${r.id}</option>`).join('')}</select>`
 		: '<span></span><span style="color:#888">点击页面上的 run 选中一个块</span>';
 	if (b) {
 		$('ctype').onchange = e => { ops.setType(e.target.value); render(); };
 		$('ctr').onchange = () => { ops.toggleTranslate(); render(); };
-		$('ccont').onchange = e => { ops.setContinues(e.target.value.trim()); render(); };
+		$('ccont').onchange = async e => {
+			try {
+				ops.setContinues(await parseContinues(e.target.value));
+			}
+			catch (err) {
+				toast(err.message);
+			}
+			render();
+		};
 		$('creg').onchange = e => { snapshot(); if (e.target.value) b.region = e.target.value; else delete b.region; render(); };
 	}
 	$('blocks').innerHTML = gold.blocks.map((x, i) =>
@@ -539,11 +593,12 @@ function localCheck() {
 	for (const b of gold.blocks) {
 		if (b.continues) {
 			const m = /^(?:p(\d+):)?(\S+)$/.exec(b.continues);
-			if (!m) out.push(`${b.id}: 接续格式不对`);
-			else if (!m[1] && (!ids.has(m[2]) || m[2] === b.id)) out.push(`${b.id}: 接续的块 ${b.continues} 不存在`);
-			else if (m[1] && Number(m[1]) >= gold.page) out.push(`${b.id}: 只能接续前面的页`);
+			const pos = `第 ${gold.blocks.indexOf(b) + 1} 块`;
+			if (!m) out.push(`${pos}: 接续格式不对`);
+			else if (!m[1] && (!ids.has(m[2]) || m[2] === b.id)) out.push(`${pos}: 接续的那一块已不存在,请重新填(按 C 再点它)`);
+			else if (m[1] && Number(m[1]) >= gold.page) out.push(`${pos}: 只能接续前面的页`);
 		}
-		if (b.region && !gold.regions.some(r => r.id === b.region)) out.push(`${b.id}: 区域 ${b.region} 不存在`);
+		if (b.region && !gold.regions.some(r => r.id === b.region)) out.push(`第 ${gold.blocks.indexOf(b) + 1} 块: 区域 ${b.region} 不存在`);
 	}
 	return out.concat(serverErrors.filter(e => !/visible runs in no block/.test(e)));
 }
@@ -732,7 +787,7 @@ addEventListener('keydown', e => {
 		c: () => {
 			if (!gold.blocks[cur]) return;
 			pendingContinue = true;
-			toast('点击被接续的块;跨页请在右侧输入 p页码:块号;Esc 取消');
+			toast('点击被接续的块;跨页请在右侧"接续"里填 p页码:序号,如 p3:12;Esc 取消');
 		}
 	}[k];
 	if (act) {
@@ -793,6 +848,12 @@ async function load() {
 	data = next;
 	gold = data.gold;
 	serverErrors = data.errors;
+	// Block lists of earlier pages this page continues from, so the field can show their positions.
+	otherPages.clear();
+	for (const b of gold.blocks) {
+		const m = /^p(\d+):/.exec(b.continues ?? '');
+		if (m) await blocksOfPage(Number(m[1]));
+	}
 	history = [];
 	dirty = false;
 	sel.clear();
