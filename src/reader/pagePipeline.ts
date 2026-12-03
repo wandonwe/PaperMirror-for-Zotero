@@ -24,6 +24,15 @@ import { runRefiners } from './refine/registry';
 import type { RefineDiagnostic, RefineMode } from './refine/types';
 type Rect = [number, number, number, number];
 
+/** Characters of the dropped runs, by drop reason. */
+function droppedChars(items: readonly SpanItem[], drops: readonly DropRecord[]): Partial<Record<string, number>> {
+	const bySid = new Map<number, SpanItem>();
+	for (const it of items) if (it.sid !== undefined) bySid.set(it.sid, it);
+	const out: Partial<Record<string, number>> = {};
+	for (const d of drops) out[d.reason] = (out[d.reason] ?? 0) + (bySid.get(d.sid)?.text.replace(/\s+/g, '').length ?? 0);
+	return out;
+}
+
 export interface SpanPage {
 	items: SpanItem[];
 	pageWidth: number;
@@ -114,7 +123,8 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 		bodyFontSize: context.bodyFontSize,
 		knownGutters: context.knownGutters,
 		styleReady: context.styleReady ?? context.knownGutters !== undefined,
-		imageRectsPdf: obstacles
+		imageRectsPdf: obstacles,
+		droppedChars: droppedChars(page.items, drops)
 	});
 	const mode = context.refine ?? 'off';
 	if (mode === 'off') return { ...built, confidence, drops };
