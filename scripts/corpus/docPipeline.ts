@@ -10,8 +10,10 @@ import { isBoldFontName } from '../../src/reader/paragraphHeuristics';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from '../../src/reader/documentStyle';
 import { borderGrid, borderGrids, segmentsFromOperatorList, type BorderGrid, type Segment } from '../../src/reader/tableBorders';
 import { normalizeItems } from '../../src/reader/pageOrigin';
+import { imageRectsFromOperatorList, isFaintPageBackground, type PdfRect } from '../../src/reader/imageObstacles';
+import type { RefineMode } from '../../src/reader/refine/types';
 
-export interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; weights?: 1; origins?: 1 }
+export interface DocSpans { doc: string; pages: SpanPage[]; edges?: Segment[][]; images?: PdfRect[][]; weights?: 1; origins?: 1; views?: 1 }
 
 function arg(name: string): string | undefined {
 	const i = process.argv.indexOf(`--${name}`);
@@ -24,7 +26,8 @@ export async function readSpans(pdf: string, cacheDir: string): Promise<DocSpans
 	if (existsSync(cache)) {
 		const cached = JSON.parse(readFileSync(cache, 'utf8')) as DocSpans;
 		// 5.1: caches written before font weights were recorded are re-read.
-		if (cached.weights && cached.origins) return cached;
+		// TRACE B2: and those that took a turned page's size from the turned viewport.
+		if (cached.weights && cached.origins && cached.views) return cached;
 	}
 	const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
 	const pdfDoc = await getDocument({ data: new Uint8Array(readFileSync(pdf)), useSystemFonts: true, verbosity: 0 }).promise;
@@ -47,9 +50,13 @@ export async function readSpans(pdf: string, cacheDir: string): Promise<DocSpans
 		}
 		// 5.2: crop box origin, as the plugin's adapter reports it (view[0], view[1]).
 		const [ox, oy] = (page.view ?? [0, 0]) as number[];
-		pages.push({ items, pageWidth: vp.width, pageHeight: vp.height, ...(ox || oy ? { origin: [ox!, oy!] as [number, number] } : {}) });
+		// TRACE B2: the page's own size, unturned — runs are in unturned user space, and
+		// the plugin's adapter takes the size from the view box too (a /Rotate 90 page
+		// used to come out 783 × 594 with runs up to y = 696).
+		const [vx0, vy0, vx1, vy1] = (page.view ?? [0, 0, vp.width, vp.height]) as number[];
+		pages.push({ items, pageWidth: vx1! - vx0!, pageHeight: vy1! - vy0!, ...(ox || oy ? { origin: [ox!, oy!] as [number, number] } : {}) });
 	}
-	const out: DocSpans = { doc, pages, weights: 1, origins: 1 };
+	const out: DocSpans = { doc, pages, weights: 1, origins: 1, views: 1 };
 	writeFileSync(cache, JSON.stringify(out));
 	return out;
 }
@@ -66,6 +73,62 @@ export async function readEdges(pdf: string, cacheDir: string): Promise<Segment[
 		const page = await pdfDoc.getPage(n);
 		const ops = await page.getOperatorList();
 		out.push(segmentsFromOperatorList(ops.fnArray, ops.argsArray, OPS as unknown as Record<string, number>, 20000));
+	}
+	writeFileSync(cache, JSON.stringify(out));
+	return out;
+}
+
+/**
+ * TRACE B1: each page's image rectangles — the obstacles the plugin takes from
+ * getImageRectsPdf (same operator-list parse), cached in <out>/images/. As in
+ * the plugin, an image painted before any text, repeated in the document and
+ * faint (isFaintPageBackground on its pixels) is a page background, not an
+ * obstacle. "Repeated" is told here by the same rectangle on three or more
+ * pages (the plugin compares the image's object reference).
+ */
+export async function readImages(pdf: string, cacheDir: string): Promise<PdfRect[][]> {
+	const doc = basename(pdf).replace(/\.pdf$/i, '');
+	const cache = join(cacheDir, `${doc}.json`);
+	if (existsSync(cache)) return JSON.parse(readFileSync(cache, 'utf8')) as PdfRect[][];
+	const { getDocument, OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+	const ops = OPS as unknown as Record<string, number>;
+	const pdfDoc = await getDocument({ data: new Uint8Array(readFileSync(pdf)), useSystemFonts: true, verbosity: 0 }).promise;
+	const pages: { page: any; fn: number[]; args: unknown[]; rects: PdfRect[] }[] = [];
+	for (let n = 1; n <= pdfDoc.numPages; n++) {
+		const page = await pdfDoc.getPage(n);
+		const list = await page.getOperatorList();
+		pages.push({ page, fn: list.fnArray, args: list.argsArray, rects: imageRectsFromOperatorList(list.fnArray, list.argsArray, ops) });
+	}
+	const key = (r: PdfRect) => r.map(v => Math.round(v)).join(',');
+	const seen = new Map<string, number>();
+	for (const p of pages) for (const k of new Set(p.rects.map(key))) seen.set(k, (seen.get(k) ?? 0) + 1);
+	const out: PdfRect[][] = [];
+	for (const p of pages) {
+		const ignored = new Set<number>();
+		for (let i = 0; i < p.fn.length; i++) {
+			if (p.fn[i] === ops.beginText) break;
+			if (p.fn[i] !== ops.paintImageXObject) continue;
+			const rect = imageRectsFromOperatorList(p.fn.slice(0, i + 1), p.args, ops).at(-1);
+			if (!rect || (seen.get(key(rect)) ?? 0) < 3) continue;
+			const id = (p.args[i] as unknown[] | undefined)?.[0];
+			if (typeof id !== 'string') continue;
+			const objs = id.startsWith('g_') ? p.page.commonObjs : p.page.objs;
+			const image = await new Promise<any>(resolve => {
+				const timer = setTimeout(() => resolve(undefined), 2000);
+				try {
+					objs.get(id, (v: unknown) => {
+						clearTimeout(timer);
+						resolve(v);
+					});
+				}
+				catch {
+					clearTimeout(timer);
+					resolve(undefined);
+				}
+			});
+			if (image?.data && (image.kind === 2 || image.kind === 3) && isFaintPageBackground(image.data, image.kind === 2 ? 3 : 4, rect, true, true)) ignored.add(i);
+		}
+		out.push(imageRectsFromOperatorList(p.fn, p.args, ops, 12, ignored));
 	}
 	writeFileSync(cache, JSON.stringify(out));
 	return out;
@@ -104,7 +167,7 @@ function contextFor(pageIndex: number, style: DocumentStyle, startedSoFar: boole
  * page's input runs (as extracted) next to its result.
  */
 export type Extracted = { text: string; rect: [number, number, number, number] }[];
-export function structureDocument(spans: DocSpans, observe: (extracted: Extracted, pageIndex: number, result: PageStructure) => void): void {
+export function structureDocument(spans: DocSpans, observe: (extracted: Extracted, pageIndex: number, result: PageStructure) => void, options: { refine?: RefineMode } = {}): void {
 	// 5.1: the plugin samples long documents; so does the corpus tool.
 	const sample = documentStyleSample(spans.pages.length);
 	const style = buildSampledDocumentStyle(sample, sample.map(i => spans.pages[i]!).map(p => (NO_ORIGIN ? p : { ...p, items: normalizeItems(p.items, p.origin) })), spans.pages.length);
@@ -115,7 +178,8 @@ export function structureDocument(spans: DocSpans, observe: (extracted: Extracte
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) } : {};
 		// Copied first: callers must see the runs as extracted, whatever the pipeline does to its input.
 		const extracted = page.items.map(i => ({ text: i.text, rect: [...i.rect] as [number, number, number, number] }));
-		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids });
+		const images = spans.images?.[pageIndex];
+		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids, ...(images?.length ? { obstacles: images } : {}), ...(options.refine ? { refine: options.refine } : {}) });
 		started ||= result.referencesStarted;
 		observe(extracted, pageIndex, result);
 	});
@@ -133,7 +197,8 @@ export function pageJobs(spans: DocSpans): { doc: string; pageIndex: number; run
 		const grids: { grid?: BorderGrid | null; grids?: BorderGrid[] } = segs?.length
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) }
 			: {};
-		const context = { ...contextFor(pageIndex, style, false), ...grids };
+		const images = spans.images?.[pageIndex];
+		const context = { ...contextFor(pageIndex, style, false), ...grids, ...(images?.length ? { obstacles: images } : {}) };
 		return { doc: spans.doc, pageIndex, runs: page.items.length, run: () => structureSpanPage(page, context) };
 	});
 }

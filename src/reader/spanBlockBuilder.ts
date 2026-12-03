@@ -1097,9 +1097,23 @@ export function isBareFigureLabel(text: string): boolean {
 	return /^(figure|fig\.?|图)\s*\d+\s*[.:：]?\s*$/i.test(text.trim());
 }
 
+/**
+ * TRACE P2 (A11): a caption label set in spaced capitals — "F I G U R E 2",
+ * "T A B L E 2", "TA B L E 1" (Wiley, JACC) — read with its spaces closed up, so
+ * it is recognised like "FIGURE 2". Only a spaced run that closes up to FIGURE,
+ * FIG or TABLE is touched.
+ */
+export function closeSpacedLabel(text: string): string {
+	const m = /^\s*((?:[A-Z]{1,2} ){2,}[A-Z]{1,2})(?= ?\d)/.exec(text);
+	if (!m) return text;
+	const word = m[1]!.replace(/ /g, '');
+	return /^(?:FIGURE|FIG|TABLE)$/.test(word) ? word + text.slice(m[0].length) : text;
+}
+
 function classify(text: string, fontSize: number, bodySize: number, lineCount: number, lines: string[] = [], isTableLine = false, allBold = false): BlockType {
-	if (/^(figure|fig\.?|table|图|表|圖)\s*\d+/i.test(text)) {
-		return /^(table|表)/i.test(text) ? 'table' : 'caption';
+	const label = closeSpacedLabel(text);
+	if (/^(figure|fig\.?|table|图|表|圖)\s*\d+/i.test(label)) {
+		return /^(table|表)/i.test(label) ? 'table' : 'caption';
 	}
 	const ratio = bodySize > 0 ? fontSize / bodySize : 1;
 	// 5.1: the weight the text layer never had. Before the list arms: "4."
@@ -1717,6 +1731,28 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		) p.type = 'paragraph';
 	}
 
+	// TRACE A12: a short bold line over text of its own size is a heading, at any
+	// size — the back-matter heads of 2757 p7 ("Abbreviations", "Authors’
+	// contributions", "Competing interests") are set at 7.5 pt over 7.5 pt notes,
+	// below the 0.9 × body that the bold-heading rule in classify asks for.
+	for (let i = 0; i + 1 < draft.length; i++) {
+		const p = draft[i]!, next = draft[i + 1]!;
+		if (p.type !== 'paragraph' || p.group.length !== 1 || !p.group.every(lineIsBold) || next.group.every(lineIsBold)) continue;
+		const t = p.text.trim();
+		if (t.length > 60 || !/^\p{Lu}/u.test(t) || /[.,;:]$/.test(t) || !/\p{L}{3}/u.test(t) || /\d/.test(t)) continue;
+		// Not in the page's top or bottom margin, where a bold running head sits ("Instructions for Use", 3225).
+		if (p.rect[1] < options.pageHeight * 0.08 || p.rect[3] > options.pageHeight * 0.92) continue;
+		const size = p.fontSize > 0 ? p.fontSize : 10;
+		if (Math.abs(next.fontSize - size) > size * 0.05 || !linesShareColumn(p.rect, next.rect)) continue;
+		if (p.gapAfter === undefined || p.gapAfter > size * 1.5 || p.gapAfter < -size * 0.5) continue;
+		// Not the end of a sentence carried from the line above.
+		const prev = draft[i - 1];
+		if (prev && linesShareColumn(prev.rect, p.rect) && prev.gapAfter !== undefined && prev.gapAfter <= size * 1.2 && !/[.:!?)\]]$/.test(prev.text.trim())) {
+			continue;
+		}
+		p.type = 'heading';
+	}
+
 	// An index page keeps its one-entry-per-line paragraphs (校验 r23, 3200).
 	const entryParagraph = (i: number): boolean => indexPage || draft[i]!.group.some(l => ENTRY_LINES.has(l));
 	const merged = planMerges(draft).flatMap(indexes => indexes.some(entryParagraph) ? indexes.map(i => [i]) : [indexes]).flatMap(indexes => {
@@ -2002,11 +2038,14 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			? referenceByGeometry(p.rect, referencesHeadingRect, bandedStamp)
 			: referencesStarted;
 		const preserveReference = isRef && !options.includeReferences && !REFERENCES_HEADINGS.test(p.text);
+		const furnitureLine = furnitureSet.size && p.group.every(l => furnitureSet.has(l));
+		const entry = !furnitureLine && (indexPage || p.group.some(l => ENTRY_LINES.has(l))) && !p.isTableLine;
 		blocks.push({
 			id: `page-${options.pageIndex}-block-${order}`,
 			pageIndex: options.pageIndex,
 			order,
-			type: p.type,
+			// TRACE A10: an entry of an abbreviation list or an index is a list item, not a paragraph.
+			type: entry && p.type === 'paragraph' ? 'list' : p.type,
 			sourceText: p.text,
 			boundingBox: { x: p.rect[0], y: options.pageHeight - p.rect[3], width: p.rect[2] - p.rect[0], height: p.rect[3] - p.rect[1] },
 			lineRectsPdf: p.group.map(l => [...l.rect] as Rect),

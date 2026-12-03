@@ -5,7 +5,7 @@
 import type { SourceBlock } from '../types/models';
 import type { DropRecord } from '../reader/spanProvenance';
 import { GOLD_SCHEMA, extractionFingerprint, visibleRuns, type GoldBlock, type GoldIgnore, type GoldPage, type GoldRegion, type IgnoreReason } from './gold';
-import { predictedType } from './score';
+import { paragraphUnits, predictedType } from './score';
 
 type Rect = [number, number, number, number];
 interface Run {
@@ -61,7 +61,10 @@ export function prelabelPage(
 
 	const gold: GoldBlock[] = [];
 	const goldId = new Map<string, string>();
-	for (const b of blocks) {
+	// A link joins the last paragraph of one block to the first of the next.
+	const firstOf = new Map<string, string>(), lastOf = new Map<string, string>();
+	// One draft block per source paragraph, the unit the translator keeps apart.
+	for (const b of paragraphUnits(blocks)) {
 		const sids = (b.sourceSpanIds ?? []).filter(s => !taken.has(s) && runs[s]?.text.trim());
 		if (!sids.length) continue;
 		const ig = b.sourceRegion?.kind === 'page-furniture'
@@ -76,6 +79,9 @@ export function prelabelPage(
 		sids.forEach(s => taken.add(s));
 		const id = `b${gold.length + 1}`;
 		goldId.set(b.id, id);
+		const base = b.id.replace(/#\d+$/, '');
+		if (!firstOf.has(base)) firstOf.set(base, id);
+		lastOf.set(base, id);
 		gold.push({
 			id,
 			type: predictedType(b),
@@ -85,14 +91,14 @@ export function prelabelPage(
 		});
 	}
 	for (const [from, to] of links) {
-		const target = gold.find(g => g.id === goldId.get(to));
+		const target = gold.find(g => g.id === firstOf.get(to));
 		if (!target) continue;
-		const local = goldId.get(from);
+		const local = lastOf.get(from);
 		const prior = earlier.get(from);
 		if (local) target.continues = local;
 		else if (prior && prior.page < page) target.continues = `p${prior.page}:${prior.id}`;
 	}
-	for (const [pred, id] of goldId) earlier.set(pred, { page, id });
+	for (const [base, id] of lastOf) earlier.set(base, { page, id });
 
 	const reason = new Map(drops.map(d => [d.sid, d.reason]));
 	for (const s of visibleRuns(runs)) {

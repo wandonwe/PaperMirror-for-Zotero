@@ -8,7 +8,7 @@
  * 多的「编号 + 姓 + 首字母」条目开头,且大多带年份。
  */
 
-/** "12. Zhang X," / "[12] J. Smith," / "12 Smith AB," —— 编号后跟姓与首字母。 */
+/** "12. Zhang X," / "[12] J. Smith," / "12 Smith AB," / "15: Jinzaki M," (TRACE P2 A7, 3098) —— 编号后跟姓与首字母。 */
 // 校验 r23: surname particles ("1 van Everdingen KJ", "1. de Castro SM") and
 // initials glued to the surname by the PDF's spacing ("3. SmitsFJ, van
 // SantvoortHC", "4. NakataK,MoriY") — 3007 and 2845 had no reference pages at all.
@@ -22,7 +22,7 @@ const SURNAME_INITIALS = String
 // ("20 Bogousslavsky J," — not the running head "3 The CT Coronary Analysis…").
 const ENTRY_START = new RegExp(
 	String
-		.raw`^\s*(?:(?:\[\d{1,3}\]|\d{1,3}\.)\s+${SURNAME_PARTICLES}${SURNAME_INITIALS}|\d{1,3}\s+${SURNAME_PARTICLES}[A-Z][\p{L}'’\-]+(?:\s+[A-Z][\p{L}'’\-]+)?\s+[A-Z]{1,3}[,.:])`,
+		.raw`^\s*(?:(?:\[\d{1,3}\]|\d{1,3}[.:])\s+${SURNAME_PARTICLES}${SURNAME_INITIALS}|\d{1,3}\s+${SURNAME_PARTICLES}[A-Z][\p{L}'’\-]+(?:\s+[A-Z][\p{L}'’\-]+)?\s+[A-Z]{1,3}[,.:])`,
 	'u'
 );
 // A year glued to the journal by the PDF's spacing still counts ("Br J Surg2005;92", 校验 r23 3007).

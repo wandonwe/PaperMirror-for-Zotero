@@ -38,6 +38,7 @@ export function runWeight(run: Run | undefined): number {
 export function predictedType(b: SourceBlock): GoldType {
 	if (b.preserveReason === 'display-formula') return 'formula';
 	if (b.isReference) return 'reference';
+	if (b.figureLabel) return 'figure-label';
 	if (b.tableId !== undefined || b.tableRow !== undefined || b.tableCol !== undefined || b.sourceRegion?.kind === 'table-cell') return 'table';
 	if (b.type === 'table') return 'caption';
 	if (b.type === 'unknown') return 'other';
@@ -60,7 +61,29 @@ export function rectIoU(a: Rect, b: Rect): number {
 /** Block match threshold on character-weighted IoU (SPEC.md §4.1). */
 export const MATCH_IOU = 0.5;
 
-export function scorePage(gold: GoldPage, runs: readonly Run[], pred: readonly SourceBlock[]): PageScore {
+/**
+ * The units the translator works in: a coalesced region is sent as one block
+ * but keeps its source paragraphs apart ("\n\n" in the text, one line group
+ * each in `regionParagraphs`, laid out separately). Each such paragraph is a
+ * unit here, so a region holding three correctly separated paragraphs is not
+ * scored as one merged block. Blocks without per-paragraph run ids stay whole.
+ */
+export function paragraphUnits(pred: readonly SourceBlock[]): SourceBlock[] {
+	return pred.flatMap(b => {
+		const groups = b.regionParagraphs;
+		if (!groups || groups.length < 2 || !groups.every(g => g.sourceSpanIds?.length)) return [b];
+		return groups.map((g, k) => ({
+			...b,
+			id: `${b.id}#${k}`,
+			sourceSpanIds: [...g.sourceSpanIds!],
+			lineRectsPdf: g.lineRectsPdf,
+			regionParagraphs: undefined
+		}));
+	});
+}
+
+export function scorePage(gold: GoldPage, runs: readonly Run[], blocks: readonly SourceBlock[]): PageScore {
+	const pred = paragraphUnits(blocks);
 	const w = (sid: number) => runWeight(runs[sid]);
 	const ignored = new Set(gold.ignore.flatMap(e => e.spans));
 	const goldOf = new Map<number, number>();
@@ -211,18 +234,75 @@ export interface LinkScore {
 }
 
 /**
- * Continuation links of one document. Only predicted links between blocks that
- * both match a gold block can be judged; the rest are not counted.
+ * Continuation links of one document, judged at the seam: a gold link A → B
+ * holds when the run that ends A and the run that starts B are, in the
+ * prediction, in the same block (the sentence was never cut) or in two blocks
+ * the translator links. Block boundaries elsewhere do not matter here — a
+ * predicted column block that holds several gold paragraphs still carries the
+ * sentence across. A predicted link is a false one when the gold blocks at its
+ * seam are different and not linked; seams outside annotated content are not
+ * judged. `pred` holds the predicted blocks of the annotated pages, by page number.
  */
-export function scoreLinks(gold: readonly GoldPage[], scores: readonly PageScore[], predicted: readonly [string, string][]): LinkScore {
-	const toPred = new Map<string, string>();
-	for (const s of scores) for (const [g, p] of Object.entries(s.matches)) toPred.set(`p${s.page}:${g}`, p);
-	const toGold = new Map([...toPred].map(([g, p]) => [p, g]));
+export function scoreLinks(gold: readonly GoldPage[], pred: ReadonlyMap<number, readonly SourceBlock[]>, predicted: readonly [string, string][]): LinkScore {
+	const goldOwner = new Map<string, string>();
+	// Reading-order rank of every annotated run: page, block position, run index.
+	const rank = new Map<string, number>();
+	for (const g of gold) {
+		g.blocks.forEach((b, i) => {
+			for (const s of b.spans) {
+				goldOwner.set(`${g.page}:${s}`, `p${g.page}:${b.id}`);
+				rank.set(`${g.page}:${s}`, (g.page * 10000 + i) * 100000 + s);
+			}
+		});
+	}
+	const byRank = (page: number, spans: readonly number[], last: boolean): number | undefined => {
+		let best: number | undefined, bestRank = last ? -Infinity : Infinity;
+		for (const s of spans) {
+			const r = rank.get(`${page}:${s}`);
+			if (r !== undefined && (last ? r > bestRank : r < bestRank)) [best, bestRank] = [s, r];
+		}
+		return best;
+	};
+	const predOwner = new Map<string, string>();
+	const predBlock = new Map<string, { page: number; spans: readonly number[] }>();
+	for (const [page, blocks] of pred) {
+		for (const b of blocks) {
+			const spans = b.sourceSpanIds ?? [];
+			predBlock.set(b.id, { page, spans });
+			for (const s of spans) if (!predOwner.has(`${page}:${s}`)) predOwner.set(`${page}:${s}`, b.id);
+		}
+	}
+	const predSet = new Set(predicted.map(([a, b]) => `${a}>${b}`));
 	const goldSet = new Set(goldLinks(gold).map(([a, b]) => `${a}>${b}`));
-	const predSet = new Set(predicted.flatMap(([a, b]) => (toGold.has(a) && toGold.has(b) ? [`${toGold.get(a)}>${toGold.get(b)}`] : [])));
-	let tp = 0;
-	for (const l of goldSet) if (predSet.has(l)) tp++;
-	return { tp, fp: predSet.size - tp, fn: goldSet.size - tp };
+	const goldBlock = (q: string) => {
+		const m = /^p(\d+):(.+)$/.exec(q)!;
+		const page = Number(m[1]);
+		return { page, block: gold.find(g => g.page === page)?.blocks.find(b => b.id === m[2]) };
+	};
+	let tp = 0, fn = 0;
+	for (const key of goldSet) {
+		const [a, b] = key.split('>') as [string, string];
+		const A = goldBlock(a), B = goldBlock(b);
+		if (!A.block || !B.block) {
+			fn++;
+			continue;
+		}
+		const oa = predOwner.get(`${A.page}:${byRank(A.page, A.block.spans, true)}`);
+		const ob = predOwner.get(`${B.page}:${byRank(B.page, B.block.spans, false)}`);
+		if (oa && ob && (oa === ob || predSet.has(`${oa}>${ob}`))) tp++;
+		else fn++;
+	}
+	let fp = 0;
+	for (const key of predSet) {
+		const [p, q] = key.split('>') as [string, string];
+		const P = predBlock.get(p), Q = predBlock.get(q);
+		if (!P || !Q) continue;
+		const tail = byRank(P.page, P.spans, true), head = byRank(Q.page, Q.spans, false);
+		if (tail === undefined || head === undefined) continue;
+		const A = goldOwner.get(`${P.page}:${tail}`)!, B = goldOwner.get(`${Q.page}:${head}`)!;
+		if (A !== B && !goldSet.has(`${A}>${B}`)) fp++;
+	}
+	return { tp, fp, fn };
 }
 
 const f1 = (tp: number, fp: number, fn: number) => (2 * tp + fp + fn ? (2 * tp) / (2 * tp + fp + fn) : 1);

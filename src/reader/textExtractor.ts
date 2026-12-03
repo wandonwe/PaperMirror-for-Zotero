@@ -1,6 +1,10 @@
 import { finalizePageRegions } from './pageRegions';
 import type { StructureConfidence } from './structureConfidence';
 import { StructureCache } from './structureCache';
+import { enabledRefinerSignature } from './refine/registry';
+import { configureRefiners, parseRefinerList } from './refine/builtin';
+import type { RefineMode } from './refine/types';
+import { getPref } from '../utils/prefs';
 /**
  * Per-page text extraction.
  *
@@ -222,10 +226,16 @@ export class TextExtractor implements PageParser {
 	private structureCache = new StructureCache();
 	private extracting = new Map<string, Promise<SourceBlock[]>>();
 	private structureKey(pageIndex: number): string {
-		return JSON.stringify(['structure-4.5.0', pageIndex, this.currentExtractInputs(pageIndex)]);
+		// TRACE P3 (C5): enabling or upgrading a refiner changes the structure, so its
+		// id and version are part of the key. Translations are keyed by source text,
+		// so only pages whose text the refiner changed are translated again.
+		return JSON.stringify(['structure-4.5.0', enabledRefinerSignature(), pageIndex, this.currentExtractInputs(pageIndex)]);
 	}
 
 	private reader: ReaderLike;
+	private refineMode: RefineMode = 'off';
+	/** TRACE B2: pages whose sideways table the rotated-table refiner read. */
+	private turnedTablePages = new Set<number>();
 	private includeReferences: boolean;
 	private referencesStartedByPage = new Map<number, boolean>();
 	private fullText: adapter.FullTextInfo | null = null;
@@ -329,6 +339,8 @@ export class TextExtractor implements PageParser {
 		this.reader = reader;
 		this.includeReferences = options.includeReferences;
 		this.noTranslate = options.noTranslate ?? (() => []);
+		// TRACE P3: refiners chosen for an acceptance run; none by default.
+		this.refineMode = configureRefiners(parseRefinerList(getPref('refiners', '')));
 	}
 
 	private noTranslateSafe(): string[] {
@@ -743,6 +755,8 @@ export class TextExtractor implements PageParser {
 	/** 这一页最近一次抽取的分段耗时 (2.8.15);没抽过则 undefined。 */
 	/** 5.0: 这一页有旋转排版的表格,按策略保留原文(5.1 再做旋转译文)。 */
 	hasRotatedTable(pageIndex: number): boolean {
+		// TRACE B2: a sideways table the refiner read is translated, not kept.
+		if (this.turnedTablePages.has(pageIndex)) return false;
 		return (this.sidewaysCharsByPage.get(pageIndex) ?? 0) >= ROTATED_TABLE_MIN_CHARS;
 	}
 
@@ -861,8 +875,21 @@ export class TextExtractor implements PageParser {
 			obstacles,
 			grid,
 			grids: this.allBorderGrids.get(pageIndex),
-			legendSegmentsPdf: this.legendSegments.get(pageIndex)
+			legendSegmentsPdf: this.legendSegments.get(pageIndex),
+			refine: this.refineMode
 		});
+		if (result.refine?.some(d => d.refiner === 'rotated-table' && d.outcome === 'applied')) this.turnedTablePages.add(pageIndex);
+		else this.turnedTablePages.delete(pageIndex);
+		for (const d of result.refine ?? []) {
+			if (d.outcome !== 'not-applicable') {
+				logger.info(
+					MODULE,
+					`Page ${pageIndex + 1}: refiner ${d.refiner}@${d.version} ${d.outcome}${d.violations.length ? ` (${d.violations.join('; ')})` : ''}${
+						d.note ? ` — ${d.note}` : ''
+					}`
+				);
+			}
+		}
 		// Rebuild semantic regions from whatever fragments extraction
 		// produced: whole regions translate as whole sentences.
 		const sourceBlockCount = result.sourceBlockCount;

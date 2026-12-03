@@ -23,18 +23,29 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readEdges, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
+import { readEdges, readImages, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
 import { validateGold, type GoldPage } from '../../src/eval/gold';
 import { goldAsBlocks, scoreLinks, scorePage, summarize, type LinkScore, type PageScore } from '../../src/eval/score';
 import { prelabelPage } from '../../src/eval/prelabel';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
+import { registerRefiner } from '../../src/reader/refine/registry';
+import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
+import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
+import { figureLabelRefiner } from '../../src/reader/refine/figureLabels';
 
 function arg(name: string): string | undefined {
 	const i = process.argv.indexOf(`--${name}`);
 	return i >= 0 ? process.argv[i + 1] : undefined;
 }
 const BLIND = process.argv.includes('--blind');
+/** TRACE P3: --refine shadow|on (and --enable-table-spill) score the pipeline with the refiners, as the corpus tool runs them. */
+const REFINE = (['shadow', 'on'] as const).find(m => process.argv.includes('--refine') && process.argv[process.argv.indexOf('--refine') + 1] === m);
+if (REFINE) {
+	registerRefiner(tableSpillRefiner, { enabled: process.argv.includes('--enable-table-spill') });
+	registerRefiner(rotatedTableRefiner, { enabled: process.argv.includes('--enable-rotated-table') });
+	registerRefiner(figureLabelRefiner, { enabled: process.argv.includes('--enable-figure-labels') });
+}
 
 async function runDoc(doc: string, pdfDir: string, cache: string): Promise<{ extracted: Extracted[]; results: PageStructure[] }> {
 	mkdirSync(join(cache, 'spans'), { recursive: true });
@@ -43,11 +54,15 @@ async function runDoc(doc: string, pdfDir: string, cache: string): Promise<{ ext
 	if (!existsSync(pdf) && !existsSync(join(cache, 'spans', `${doc}.json`))) throw new Error(`${doc}: no PDF and no cached runs`);
 	const spans = await readSpans(pdf, join(cache, 'spans'));
 	spans.edges = await readEdges(pdf, join(cache, 'edges'));
+	if (process.argv.includes('--images')) {
+		mkdirSync(join(cache, 'images'), { recursive: true });
+		spans.images = await readImages(pdf, join(cache, 'images'));
+	}
 	const extracted: Extracted[] = [], results: PageStructure[] = [];
 	structureDocument(spans, (e, i, r) => {
 		extracted[i] = e;
 		results[i] = r;
-	});
+	}, REFINE ? { refine: REFINE } : {});
 	return { extracted, results };
 }
 
@@ -99,7 +114,18 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 			valid.push(g);
 			docScores.push(scorePage(g, runs!, r!.blocks));
 		}
-		const l = scoreLinks(valid, docScores, continuityLinks(results.map(x => x.blocks)));
+		// A link to an earlier page must name a block annotated there (the page-local check cannot see it).
+		for (const g of valid) {
+			for (const b of g.blocks) {
+				const m = /^p(\d+):(\S+)$/.exec(b.continues ?? '');
+				if (!m) continue;
+				const target = valid.find(x => x.page === Number(m[1]));
+				if (!BLIND && !target?.blocks.some(x => x.id === m[2])) {
+					console.log(`${doc} p${g.page}: block ${g.blocks.indexOf(b) + 1} continues ${b.continues}, which is not an annotated block`);
+				}
+			}
+		}
+		const l = scoreLinks(valid, new Map(valid.map(g => [g.page, results[g.page - 1]!.blocks])), continuityLinks(results.map(x => x.blocks)));
 		links.tp += l.tp;
 		links.fp += l.fp;
 		links.fn += l.fn;
@@ -148,7 +174,7 @@ async function agree(goldDir: string, retestDir: string, pdfDir: string, cache: 
 				predLinks.push([`p${m[1] ?? r.page}:${m[2]}`, `p${r.page}:${b.id}`]);
 			}
 		}
-		const l = scoreLinks(a, s, predLinks);
+		const l = scoreLinks(a, new Map(a.map(g => [g.page, goldAsBlocks(second.get(`${g.doc}-p${g.page}.gold.json`)!, extracted[g.page - 1]!)])), predLinks);
 		links.tp += l.tp;
 		links.fp += l.fp;
 		links.fn += l.fn;

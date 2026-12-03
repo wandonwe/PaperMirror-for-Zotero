@@ -20,6 +20,8 @@ import { hasOrigin, normalizeItems, shiftBlock, shiftGrid, shiftRect, type Origi
 import { observeBreakDecisions, type BreakDecision } from './paragraphHeuristics';
 import { assessPageStructure, type StructureConfidence } from './structureConfidence';
 import { assignSpanIds, observeDrops, type DropRecord } from './spanProvenance';
+import { runRefiners } from './refine/registry';
+import type { RefineDiagnostic, RefineMode } from './refine/types';
 type Rect = [number, number, number, number];
 
 export interface SpanPage {
@@ -59,6 +61,8 @@ export interface PageContext {
 	grid?: BorderGrid | null;
 	grids?: BorderGrid[];
 	legendSegmentsPdf?: Parameters<typeof buildBlocksFromSpans>[1]['legendSegmentsPdf'];
+	/** TRACE P3: registered refiners — off (default), shadow (diagnostics only) or on. */
+	refine?: RefineMode;
 }
 
 export interface PageStructure {
@@ -71,6 +75,8 @@ export interface PageStructure {
 	confidence: StructureConfidence;
 	/** TRACE P1.6: runs deliberately left out, with the reason (first reason per run). */
 	drops: DropRecord[];
+	/** TRACE P3: what each refiner did on this page (only when refine is not off). */
+	refine?: RefineDiagnostic[];
 }
 
 export function structureSpanPage(page: SpanPage, context: PageContext): PageStructure {
@@ -110,7 +116,24 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 		styleReady: context.styleReady ?? context.knownGutters !== undefined,
 		imageRectsPdf: obstacles
 	});
-	return { ...built, confidence, drops };
+	const mode = context.refine ?? 'off';
+	if (mode === 'off') return { ...built, confidence, drops };
+	const refined = runRefiners({
+		pageIndex: context.pageIndex,
+		pageWidth: page.pageWidth,
+		pageHeight: page.pageHeight,
+		runs: page.items.map((it, i) => ({
+			sid: it.sid ?? i,
+			text: it.text,
+			rect: it.rect as [number, number, number, number],
+			fontSize: it.fontSize,
+			...(it.bold ? { bold: true } : {})
+		})),
+		blocks: built.blocks,
+		confidence,
+		drops
+	}, mode);
+	return { ...built, blocks: refined.blocks, confidence, drops, refine: refined.diagnostics };
 }
 
 function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]): Omit<PageStructure, 'confidence' | 'drops'> {

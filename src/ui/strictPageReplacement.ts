@@ -208,6 +208,28 @@ export function ladderFor(minLineHeight: number): { lineHeight: number; letterSp
 }
 
 /**
+ * 6.0 acceptance (2699 p9 "动态CTP"): a box one line tall — its height about
+ * the font size — passed the ladder at its first, loosest step (1.24): the
+ * line box overhangs the block by a fifth of an em, the measured overflow
+ * stays inside the height slack, and the glyph bottoms were cut (23 px).
+ * For such a box the steps whose line fits inside it come first, loosest of
+ * those first; the others follow in their usual order.
+ */
+export function oneLineFirst(
+	steps: readonly { lineHeight: number; letterSpacingEm: number }[],
+	boxHeight: number,
+	fontPx: number
+): { lineHeight: number; letterSpacingEm: number }[] {
+	if (fontPx <= 0 || boxHeight > fontPx * 1.3) return [...steps];
+	const inside = steps.filter(s => s.lineHeight * fontPx <= boxHeight + 0.5);
+	if (inside.length === steps.length) return [...steps];
+	// One line has no spacing between lines to keep: when even the block's own
+	// floor overhangs the box, a line exactly as tall as the box (never under 1.0) leads.
+	const lead = inside.length ? inside : [{ lineHeight: Math.max(LINE_HEIGHT_FLOOR, Math.round((boxHeight / fontPx) * 100) / 100), letterSpacingEm: 0 }];
+	return [...lead, ...steps.filter(s => !inside.includes(s))];
+}
+
+/**
  * LAST-RESORT font shrink, tried only after the compress-and-retry rounds are
  * exhausted (or unavailable — the free engines ignore character budgets).
  * This is a deliberate, bounded deviation from the fixed-font-size rule:
@@ -272,6 +294,12 @@ export function fitOverflow(scrollW: number, scrollH: number, boxW: number, boxH
  * before page rotation. Extra horizontal slack can hide real CJK strokes in a
  * narrow box (Bae p21: 5.633px box/clientWidth 6, scrollWidth 7, clipped 于).
  * This is a conservative fit check; it never enlarges the source rectangle. */
+/** TRACE B2: the CSS writing mode that sets text the way a turned source runs. */
+export function textTurnWritingMode(turn: 90 | 270): 'sideways-lr' | 'sideways-rl' {
+	// 90: read bottom-to-top (turned counter-clockwise); 270: top-to-bottom.
+	return turn === 90 ? 'sideways-lr' : 'sideways-rl';
+}
+
 export function layoutWidthFits(scrollWidth: number, clientWidth: number): boolean {
 	return Number.isInteger(scrollWidth) && Number.isInteger(clientWidth) && scrollWidth >= 0 && clientWidth >= 0 && scrollWidth <= clientWidth;
 }
@@ -684,7 +712,9 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	const geometric = selectGeometricBlocks(preserveCollapsedPlotPanels(input.blocks));
 	// Figure/table titles and captions already have their own source regions.
 	// Do not reinterpret them as cells of a nearby frame during rendering.
-	const tabular = geometric.filter(b => b.type !== 'table' && b.type !== 'caption' && b.sourceRegion?.kind !== 'legend-item' && !isTableCellBlock(b));
+	const tabular = geometric.filter(b =>
+		b.type !== 'table' && b.type !== 'caption' && b.sourceRegion?.kind !== 'legend-item' && !b.figureLabel && !isTableCellBlock(b)
+	);
 	const translatable = geometric.filter(b => b.translationMode !== 'preserve');
 	// Estimate the table detector's em from body/cell candidates, not captions.
 	const bodySizes = tabular.filter(b => b.translationMode !== 'preserve').map(b => b.fontSize ?? 0).filter(s => s > 0).sort((a, b) => a - b);
@@ -708,10 +738,20 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	let imageBoxes: PixelBox[] = (input.imageRectsPdf ?? []).map(r => rectToPixels(r, render, 1)).filter(b => b.width > 8 && b.height > 8);
 	const imageTextBoxes = new Map<string, PixelBox>();
 	for (const block of geometric) {
-		if (!block.imageTextRegionPdf || block.type !== 'caption' || !ctx) continue;
-		const box = pixelBox(block, render, 1);
+		if (!block.imageTextRegionPdf || !ctx) continue;
+		if (block.type !== 'caption' && !block.figureLabel) continue;
 		const lines = ((block.lineRectsPdf ?? []) as Rect[]).map(r => rectToPixels(r, render, 1));
-		if (!captionBackgroundIsClear(ctx, box, lines, BITMAP_SCALE)) continue;
+		// TRACE B1: a label inside a figure is placed only on plain paper — a margin
+		// of half its size around the text must be clean; otherwise it stays original.
+		const box = block.figureLabel ? labelHalo(pixelBox(block, render, 1), (block.fontSize ?? bodyPt) * pxPerPoint * 0.5) : pixelBox(block, render, 1);
+		// Plain paper round the text is the paper the text itself sits on — a white
+		// figure on a page painted dark by the reading theme (6.0 acceptance, 2757 p2).
+		const ground = parseRgb(localPaper(ctx, pixelBox(block, render, 1), BITMAP_SCALE, paper));
+		if (
+			block.figureLabel
+				? !labelBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, ground)
+				: !captionBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, ground)
+		) continue;
 		imageTextBoxes.set(block.id, box);
 		imageBoxes = imageBoxes.flatMap(image => imageSafeRegions(image, [box]));
 	}
@@ -925,7 +965,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// NOT turn into a cell (e.g. a paragraph the extractor stitched across
 		// cells) stays original — never stamped in Chinese across the table.
 		if (
-			block.sourceRegion?.kind !== 'legend-item' && area > 0 &&
+			block.sourceRegion?.kind !== 'legend-item' && !block.figureLabel && area > 0 &&
 			[...guard.regions, ...guard.textRegions].some(r => intersectArea(box, r as unknown as PixelBox) > area * 0.15)
 		) {
 			tableIntentional++;
@@ -1243,6 +1283,14 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			node.setAttribute('data-pm-cell', 'true');
 		}
 		node.setAttribute('data-pm-page', String(block.pageIndex));
+		// TRACE B2: a cell of a table printed sideways. The box stays the page's own
+		// (tall and narrow); the text runs along it, the way the source does, so the
+		// fit checks below measure line length against its height and the lines
+		// against its width without any change.
+		if (block.textTurn) {
+			node.style.writingMode = textTurnWritingMode(block.textTurn);
+			node.setAttribute('data-pm-text-turn', String(block.textTurn));
+		}
 		node.style.left = `${box.left}px`;
 		node.style.top = `${box.top}px`;
 		node.style.width = `${box.width}px`;
@@ -1261,9 +1309,11 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// 角色(脚注、表注、细则),保留自己的字号;带内的仍统一,免得相邻段落忽大忽小。
 		const ownPt = block.fontSize ?? bodyPt;
 		const inBand = anchorPt > 0 && ownPt >= anchorPt * 0.8 && ownPt <= anchorPt * 1.25;
-		const rolePt = (block.type === 'paragraph' || block.type === 'list') && inBand && !isTableCellBlock(block) && block.sourceRegion?.kind !== 'legend-item'
-			? anchorPt
-			: ownPt;
+		const rolePt =
+			(block.type === 'paragraph' || block.type === 'list') && inBand && !isTableCellBlock(block) && block.sourceRegion?.kind !== 'legend-item' &&
+				!block.figureLabel
+				? anchorPt
+				: ownPt;
 		// Apply the readability floor in PDF points, then scale the whole page.
 		const fontPx = Math.max(6, rolePt * fontFactor) * pxPerPoint;
 		node.style.fontSize = `${fontPx.toFixed(2)}px`;
@@ -1383,7 +1433,12 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 					cursor += seg.text.length;
 				}
 			};
-			for (const step of ladderFor(item.minLineHeight)) {
+			// A flowed block's pieces are one line each when its tallest piece is.
+			for (const step of oneLineFirst(
+				ladderFor(item.minLineHeight),
+				item.flowBoxes ? Math.max(...item.flowBoxes.map(b => b.height)) : item.box.height,
+				item.fontPx
+			)) {
 				item.node.style.lineHeight = String(step.lineHeight);
 				item.node.style.letterSpacing = step.letterSpacingEm ? `${step.letterSpacingEm}em` : '';
 				// A side inset belongs to one tested layout; never carry it to the next.
@@ -1780,11 +1835,63 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 
 	// ---- last-resort fit: 先扩边界(算法3),再缩字号(SHRINK_STEPS),最后
 	// 底线组合(最小字号 + 最大扩展)——全失败才交还给放弃流程。
+	// TRACE B2: a block set sideways (a turned table's caption or note) lays its
+	// lines side by side across the page, so the room it needs is to its left or
+	// right — the page margin beside a turned table — not below it. Try one to
+	// three more line widths there, at the block's own size, over blank paper only.
+	const widenTurned = (item: StrictItem): boolean => {
+		if (!item.node.hasAttribute('data-pm-text-turn') || item.flowBoxes) return false;
+		const original = { ...item.box };
+		const line = item.fontPx * Math.max(1.2, item.minLineHeight || 1.2);
+		const pageW = canvas.width / BITMAP_SCALE;
+		// A fraction of a line first: a one-line note squeezed between the table
+		// and the next note (3386 p9) only lacks the line's own leading.
+		for (const k of [0.25, 0.5, 1, 2, 3]) {
+			for (const side of ['both', 'right', 'left'] as const) {
+				const add = k < 1 ? item.fontPx * k * 2 : line * k;
+				const left = side === 'right' ? original.left : side === 'left' ? original.left - add : original.left - add / 2;
+				const box = { ...original, left, width: original.width + add };
+				if (box.left < 0 || box.left + box.width > pageW) continue;
+				item.box = box;
+				item.node.style.left = `${box.left}px`;
+				item.node.style.width = `${box.width}px`;
+				if (ladderFits(item) && !violatesGeometry(item) && !expansionHitsInk(item)) return true;
+			}
+		}
+		// A short line (a note under the table) may instead run on along the page,
+		// up or down, where the paper beside the table is blank.
+		const pageH = canvas.height / BITMAP_SCALE;
+		for (const share of [0.25, 0.5, 1]) {
+			const add = original.height * share;
+			for (const side of ['up', 'down'] as const) {
+				const top = side === 'up' ? original.top - add : original.top;
+				const box = { ...original, top, height: original.height + add };
+				if (box.top < 0 || box.top + box.height > pageH) continue;
+				item.box = box;
+				item.node.style.left = `${box.left}px`;
+				item.node.style.width = `${box.width}px`;
+				item.node.style.top = `${box.top}px`;
+				item.node.style.height = `${box.height}px`;
+				if (ladderFits(item) && !violatesGeometry(item) && !expansionHitsInk(item)) return true;
+			}
+		}
+		item.box = original;
+		item.node.style.left = `${original.left}px`;
+		item.node.style.width = `${original.width}px`;
+		item.node.style.top = `${original.top}px`;
+		item.node.style.height = `${original.height}px`;
+		return false;
+	};
+
 	(page as HTMLElement & { pmShrinkFit?: (ids: string[]) => string[] }).pmShrinkFit = (ids: string[]): string[] => {
 		const still: string[] = [];
 		for (const id of ids) {
 			const item = byId.get(id);
 			if (!item || item.committed || item.abandoned) {
+				continue;
+			}
+			if (widenTurned(item)) {
+				commit(item);
 				continue;
 			}
 			const original = { width: item.box.width, height: item.box.height };
@@ -2636,11 +2743,11 @@ export function isTableCellBlock(block: { id: string; tableRow?: number }): bool
 
 /** 页面基准字号的样本 (2.7.3) — pure: 只有正文流块,表格单元格不算。 */
 export function bodyAnchorSizes(
-	blocks: { id: string; type: string; fontSize?: number; tableRow?: number; sourceRegion?: SourceBlock['sourceRegion'] }[]
+	blocks: { id: string; type: string; fontSize?: number; tableRow?: number; sourceRegion?: SourceBlock['sourceRegion']; figureLabel?: true }[]
 ): number[] {
-	return blocks.filter(b => (b.type === 'paragraph' || b.type === 'list') && !isTableCellBlock(b) && b.sourceRegion?.kind !== 'legend-item').map(b =>
-		b.fontSize ?? 0
-	);
+	// TRACE B1: a figure's labels are not body text either.
+	return blocks.filter(b => (b.type === 'paragraph' || b.type === 'list') && !isTableCellBlock(b) && b.sourceRegion?.kind !== 'legend-item' && !b.figureLabel)
+		.map(b => b.fontSize ?? 0);
 }
 
 /** 末位缩字梯 (2.7.3) — pure: 孤立块三档 (…0.82),其余两档。 */
@@ -2741,7 +2848,58 @@ export function expandStrictBlocks(element: HTMLElement, ids: string[]): string[
 }
 
 /** Certify a caption's paper area; extraction metadata alone cannot authorize painting over a figure. */
-export function captionBackgroundIsClear(ctx: CanvasRenderingContext2D, box: PixelBox, lines: PixelBox[], scale: number): boolean {
+/** TRACE B1: a label's box with a margin around it. */
+export function labelHalo(box: PixelBox, margin: number): PixelBox {
+	return { left: box.left - margin, top: box.top - margin, width: box.width + 2 * margin, height: box.height + 2 * margin };
+}
+
+/**
+ * TRACE B1: is a figure label set on plain paper? The margin around its lines
+ * (inside `box`) must be near-white and grey-free, as for a caption, but one
+ * line is enough and the box may be small. Unreadable pixels: no.
+ */
+export function labelBackgroundIsClear(
+	ctx: CanvasRenderingContext2D,
+	box: PixelBox,
+	lines: PixelBox[],
+	scale: number,
+	paper: readonly [number, number, number] = [255, 255, 255]
+): boolean {
+	if (!lines.length || box.width < 6 || box.height < 4) return false;
+	const left = Math.floor(box.left * scale), top = Math.floor(box.top * scale);
+	const width = Math.ceil(box.width * scale), height = Math.ceil(box.height * scale);
+	if (left < 0 || top < 0 || left + width > ctx.canvas.width || top + height > ctx.canvas.height) return false;
+	try {
+		const data = ctx.getImageData(left, top, width, height).data;
+		let clean = 0, total = 0;
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				const px = (left + x) / scale, py = (top + y) / scale;
+				if (lines.some(l => px >= l.left - 0.5 && px <= l.left + l.width + 0.5 && py >= l.top - 0.5 && py <= l.top + l.height + 0.5)) continue;
+				const offset = (y * width + x) * 4;
+				const r = data[offset]!, g = data[offset + 1]!, b = data[offset + 2]!;
+				total++;
+				// Plain paper is the page's own paper colour (a dark reading theme paints it
+				// dark: 6.0 acceptance, 2757 p2), not white.
+				if (
+					data[offset + 3]! > 250 && Math.abs(r - paper[0]) <= 20 && Math.abs(g - paper[1]) <= 20 && Math.abs(b - paper[2]) <= 20 &&
+					Math.max(r, g, b) - Math.min(r, g, b) < 15 + Math.max(...paper) - Math.min(...paper)
+				) clean++;
+			}
+		}
+		return total >= 20 && clean / total >= 0.98;
+	} catch {
+		return false;
+	}
+}
+
+export function captionBackgroundIsClear(
+	ctx: CanvasRenderingContext2D,
+	box: PixelBox,
+	lines: PixelBox[],
+	scale: number,
+	paper: readonly [number, number, number] = [255, 255, 255]
+): boolean {
 	if (lines.length < 2 || box.width < 20 || box.height < 10) return false;
 	const left = Math.floor(box.left * scale), top = Math.floor(box.top * scale);
 	const width = Math.ceil(box.width * scale), height = Math.ceil(box.height * scale);
@@ -2757,7 +2915,12 @@ export function captionBackgroundIsClear(ctx: CanvasRenderingContext2D, box: Pix
 				const offset = (y * width + x) * 4;
 				const r = data[offset]!, g = data[offset + 1]!, b = data[offset + 2]!;
 				total++;
-				if (data[offset + 3]! > 250 && Math.min(r, g, b) >= 235 && Math.max(r, g, b) - Math.min(r, g, b) < 15) clean++;
+				// Plain paper is the page's own paper colour (a dark reading theme paints it
+				// dark: 6.0 acceptance, 2757 p2), not white.
+				if (
+					data[offset + 3]! > 250 && Math.abs(r - paper[0]) <= 20 && Math.abs(g - paper[1]) <= 20 && Math.abs(b - paper[2]) <= 20 &&
+					Math.max(r, g, b) - Math.min(r, g, b) < 15 + Math.max(...paper) - Math.min(...paper)
+				) clean++;
 			}
 		}
 		return total >= 20 && clean / total >= 0.98;

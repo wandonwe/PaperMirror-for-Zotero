@@ -50,6 +50,12 @@ export interface SourceBlock {
 	 */
 	lineRectsPdf?: [number, number, number, number][];
 	/**
+	 * TRACE B2: the source text runs sideways on the page — a table printed
+	 * turned a quarter. 90 = read bottom-to-top, 270 = top-to-bottom. Every
+	 * rectangle stays in page coordinates; the overlay turns the translation.
+	 */
+	textTurn?: 90 | 270;
+	/**
 	 * TRACE P1.6: indices (in the page's run list) of the text runs this block
 	 * was built from. Diagnostics only — never part of translation text or keys.
 	 */
@@ -90,7 +96,8 @@ export interface SourceBlock {
 	 * one top-anchored blob and blanks the section bodies. Absent for a
 	 * single-paragraph region (nothing to split).
 	 */
-	regionParagraphs?: { lineRectsPdf: [number, number, number, number][]; fontSize?: number }[];
+	/** TRACE P2: `sourceSpanIds` = the runs of that source paragraph (evaluation; never affects layout). */
+	regionParagraphs?: { lineRectsPdf: [number, number, number, number][]; fontSize?: number; sourceSpanIds?: number[] }[];
 	/** Preserve this geometry/text in the original page bitmap and never send it
 	 * to a translation provider (numeric table cells, symbols, etc.). */
 	translationMode?: 'translate' | 'preserve';
@@ -113,6 +120,11 @@ export interface SourceBlock {
 	tableConfidence?: 'strong' | 'tentative';
 	/** Structural conversion was rejected; original content was retained. */
 	tableStructureIssue?: string;
+	/**
+	 * TRACE B1: a short label inside a figure image (a callout, an axis title).
+	 * Translated as a phrase; placed only where the image is plain paper around it.
+	 */
+	figureLabel?: true;
 	/** Extracted caption inside a composite image; renderer must verify a text-only background. */
 	imageTextRegionPdf?: [number, number, number, number];
 	/** Safe whitespace assigned from neighbouring inferred cells, not a drawn border. */

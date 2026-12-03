@@ -28,11 +28,29 @@ import { join } from 'node:path';
 import { buildSampledDocumentStyle, documentStyleSample } from '../../src/reader/documentStyle';
 import { auditConservation, auditSpanIds } from '../../src/reader/conservationAudit';
 import { validatePageIR } from '../../src/ir/documentIR';
-import { pageJobs, readEdges, readSpans, structureDocument, type DocSpans } from './docPipeline';
+import { pageJobs, readEdges, readImages, readSpans, structureDocument, type DocSpans } from './docPipeline';
+import { registerRefiner } from '../../src/reader/refine/registry';
+import { nullRefiner } from '../../src/reader/refine/nullRefiner';
+import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
+import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
+import { figureLabelRefiner } from '../../src/reader/refine/figureLabels';
 
 const EDGES = process.argv.includes('--edges');
-interface BlockPrint { id: string; mode: string; ref: boolean; text: string }
+/** TRACE B1: image rectangles as obstacles, as the plugin has them (cached in <out>/images/). */
+const IMAGES = process.argv.includes('--images');
+/** `paras`: source paragraphs kept apart inside the block ("\n\n"), when more than one — the text alone is whitespace-folded. */
+interface BlockPrint { id: string; mode: string; ref: boolean; text: string; paras?: number; type?: string }
 interface PagePrint { page: number; blocks: BlockPrint[] }
+/** TRACE P3: --refine shadow|on runs the built-in refiners (C4: the null refiner). */
+const REFINE = (['shadow', 'on'] as const).find(m => process.argv.includes('--refine') && process.argv[process.argv.indexOf('--refine') + 1] === m);
+const refineTally = new Map<string, number>();
+if (REFINE) {
+	registerRefiner(nullRefiner, { enabled: true });
+	registerRefiner(tableSpillRefiner, { enabled: process.argv.includes('--enable-table-spill') });
+	registerRefiner(rotatedTableRefiner, { enabled: process.argv.includes('--enable-rotated-table') });
+	registerRefiner(figureLabelRefiner, { enabled: process.argv.includes('--enable-figure-labels') });
+}
+const paragraphCount = (text: string): number => text.split(/\n\s*\n/).filter(x => x.trim()).length;
 /** 5.5: per-page text conservation and IR violations (indices and counts only). */
 interface PageConservation {
 	page: number;
@@ -64,6 +82,7 @@ function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): { prints:
 	const prints: PagePrint[] = [];
 	const conservation: PageConservation[] = [];
 	structureDocument(spans, (extracted, pageIndex, result) => {
+		for (const d of result.refine ?? []) refineTally.set(`${d.refiner}:${d.outcome}`, (refineTally.get(`${d.refiner}:${d.outcome}`) ?? 0) + 1);
 		conservation.push({
 			page: pageIndex + 1,
 			...auditConservation(extracted, result.blocks),
@@ -103,10 +122,12 @@ function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): { prints:
 				id: b.id,
 				mode: b.translationMode ?? 'translate',
 				ref: !!b.isReference,
-				text: b.sourceText.replace(/\s+/g, ' ').trim()
+				type: b.type,
+				text: b.sourceText.replace(/\s+/g, ' ').trim(),
+				...(paragraphCount(b.sourceText) > 1 ? { paras: paragraphCount(b.sourceText) } : {})
 			}))
 		});
-	});
+	}, { refine: REFINE });
 	return { prints, conservation };
 }
 
@@ -121,12 +142,12 @@ function conservationTotals(pages: readonly PageConservation[]): { spans: number
 }
 
 function label(b: BlockPrint): string {
-	return `${b.mode === 'preserve' ? 'P' : 'T'}${b.ref ? 'R' : ' '} ${JSON.stringify(b.text.length > 110 ? b.text.slice(0, 107) + '…' : b.text)}`;
+	return `${b.mode === 'preserve' ? 'P' : 'T'}${b.ref ? 'R' : ' '} ${b.type ?? ''} ${JSON.stringify(b.text.length > 110 ? b.text.slice(0, 107) + '…' : b.text)}`;
 }
 
 /** 按文本做最长公共子序列,列出删除 / 新增的块。 */
 function diffBlocks(a: BlockPrint[], b: BlockPrint[]): string[] {
-	const key = (x: BlockPrint) => `${x.mode}|${x.ref}|${x.text}`;
+	const key = (x: BlockPrint) => `${x.mode}|${x.ref}|${x.type ?? ''}|${x.paras ?? 1}|${x.text}`;
 	const n = a.length, m = b.length;
 	const dp = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
 	for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
@@ -151,6 +172,10 @@ async function bench(pdfDir: string, outDir: string, only: string | undefined): 
 	for (const file of pdfs) {
 		const spans = await readSpans(join(pdfDir, file), join(outDir, 'spans'));
 		spans.edges = await readEdges(join(pdfDir, file), join(outDir, 'edges'));
+		if (IMAGES) {
+			mkdirSync(join(outDir, 'images'), { recursive: true });
+			spans.images = await readImages(join(pdfDir, file), join(outDir, 'images'));
+		}
 		jobs.push(...pageJobs(spans));
 	}
 	let s = seed >>> 0;
@@ -222,6 +247,10 @@ async function main(): Promise<void> {
 			mkdirSync(join(outDir, 'edges'), { recursive: true });
 			spans.edges = await readEdges(join(pdfDir, file), join(outDir, 'edges'));
 		}
+		if (IMAGES) {
+			mkdirSync(join(outDir, 'images'), { recursive: true });
+			spans.images = await readImages(join(pdfDir, file), join(outDir, 'images'));
+		}
 		const confidence: PageConfidence[] = [];
 		const { prints, conservation } = printDoc(spans, confidence);
 		allConservation.push(...conservation);
@@ -253,6 +282,7 @@ async function main(): Promise<void> {
 		summary.push(`${spans.doc}: ${docChanged}/${prints.length} pages changed`);
 	}
 	console.log(`\n${pdfs.length} documents, ${totalPages} pages${compareDir ? `, ${changedPages} changed` : ''}`);
+	if (REFINE) console.log(`refine (${REFINE}): ${[...refineTally].map(([k, n]) => `${k} ${n}`).join(', ')}`);
 	const t = conservationTotals(allConservation);
 	console.log(`conservation: ${t.spans} spans, ${t.unowned} unowned (${t.unownedChars} chars), ${t.multiplyOwned} multiply owned, ${t.irPages} pages with IR violations`);
 	const byId = allConservation.reduce((a, p) => ({

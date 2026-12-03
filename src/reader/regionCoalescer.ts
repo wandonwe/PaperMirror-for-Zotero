@@ -136,6 +136,22 @@ export function canMerge(a: SourceBlock, b: SourceBlock, obstacles: Rect[] = [])
  * fragment is a PARAGRAPH boundary and keeps "\n\n", which is what carries
  * the Background / Methods / Conclusions structure through translation.
  */
+/**
+ * b's first line starts clearly right of the column's left edge (taken from
+ * a's lines and b's later lines): a paragraph indent of about one em, not a
+ * centred or hanging line.
+ */
+function startsIndented(a: SourceBlock, b: SourceBlock, em: number): boolean {
+	const bl = (b.lineRectsPdf ?? []) as Rect[];
+	if (!bl.length) return false;
+	const first = bl.reduce((top, r) => (r[3] > top[3] ? r : top), bl[0]!);
+	const others = [...((a.lineRectsPdf ?? []) as Rect[]), ...bl.filter(r => r !== first)];
+	if (others.length < 2) return false;
+	const left = Math.min(...others.map(r => r[0]));
+	const indent = first[0] - left;
+	return indent >= em * 0.6 && indent <= em * 4;
+}
+
 export function separatorBetween(a: SourceBlock, b: SourceBlock): string {
 	if (endsHyphenated(a.sourceText)) {
 		return '';
@@ -148,7 +164,11 @@ export function separatorBetween(a: SourceBlock, b: SourceBlock): string {
 	const rb = unionRect(b.lineRectsPdf as Rect[]);
 	const gap = ra[1] - rb[3];
 	const em = Math.max(a.fontSize ?? 10, 6);
-	return gap > em * 0.55 ? '\n\n' : ' ';
+	if (gap > em * 0.55) return '\n\n';
+	// TRACE P2 (A5): or a first-line indent. Most journals set paragraphs with no
+	// extra spacing, only an indent (3384 p8, 3358 p10, 3064 p5); joined with a
+	// space, two paragraphs were translated and typeset as one.
+	return startsIndented(a, b, em) ? '\n\n' : ' ';
 }
 
 export function mergeTwo(a: SourceBlock, b: SourceBlock): SourceBlock {
@@ -162,7 +182,7 @@ export function mergeTwo(a: SourceBlock, b: SourceBlock): SourceBlock {
 	// 下方分节留空)。组的边界 = `\n\n` 分隔:sep==='\n\n' 时 b 另起一组,否则
 	// b 续到上一组。b 恒为单块(coalesce 逐块累积),故 b 的行盒即其自身行盒。
 	const aGroups: NonNullable<SourceBlock['regionParagraphs']> = a.regionParagraphs
-		?? [{ lineRectsPdf: [...((a.lineRectsPdf ?? []) as Rect[])], fontSize: a.fontSize }];
+		?? [{ lineRectsPdf: [...((a.lineRectsPdf ?? []) as Rect[])], fontSize: a.fontSize, ...withSpanIds(a.sourceSpanIds ?? []) }];
 	// b 不一定是单块 (3.1.8, CAD-RADS p12/p16 实证): 碎片吸收 `mergeTwo(shard, next)` 与
 	// 图注归位都可能把一个**已经带段落组**的区域当 b 传进来。旧代码把 b 的所有行
 	// 塞进 a 的最后一组,b 自己的 `\n\n` 边界就丢了 —— 文本里有两段,几何里只有一组,
@@ -170,17 +190,28 @@ export function mergeTwo(a: SourceBlock, b: SourceBlock): SourceBlock {
 	// 现在按组接:sep 是段落边界 → b 的各组整体追加;否则 b 的第一组续进 a 的末组,
 	// b 余下的组原样追加。
 	const bGroups: NonNullable<SourceBlock['regionParagraphs']> = b.regionParagraphs
-		?? [{ lineRectsPdf: [...((b.lineRectsPdf ?? []) as Rect[])], fontSize: b.fontSize }];
+		?? [{ lineRectsPdf: [...((b.lineRectsPdf ?? []) as Rect[])], fontSize: b.fontSize, ...withSpanIds(b.sourceSpanIds ?? []) }];
 	let regionParagraphs: NonNullable<SourceBlock['regionParagraphs']>;
 	if (sep === '\n\n') {
-		regionParagraphs = [...aGroups, ...bGroups.map(g => ({ lineRectsPdf: [...g.lineRectsPdf], fontSize: g.fontSize }))];
+		regionParagraphs = [
+			...aGroups,
+			...bGroups.map(g => ({ lineRectsPdf: [...g.lineRectsPdf], fontSize: g.fontSize, ...withSpanIds(g.sourceSpanIds ?? []) }))
+		];
 	}
 	else {
 		const lastIdx = aGroups.length - 1;
 		const [bFirst, ...bRest] = bGroups;
 		regionParagraphs = [
-			...aGroups.map((g, i) => i === lastIdx ? { lineRectsPdf: [...g.lineRectsPdf, ...(bFirst?.lineRectsPdf ?? [])], fontSize: g.fontSize } : g),
-			...bRest.map(g => ({ lineRectsPdf: [...g.lineRectsPdf], fontSize: g.fontSize }))
+			...aGroups.map((g, i) =>
+				i === lastIdx
+					? {
+						lineRectsPdf: [...g.lineRectsPdf, ...(bFirst?.lineRectsPdf ?? [])],
+						fontSize: g.fontSize,
+						...withSpanIds(mergedSpanIds([g, bFirst ?? {}]))
+					}
+					: g
+			),
+			...bRest.map(g => ({ lineRectsPdf: [...g.lineRectsPdf], fontSize: g.fontSize, ...withSpanIds(g.sourceSpanIds ?? []) }))
 		];
 	}
 	return {

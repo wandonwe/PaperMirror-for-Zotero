@@ -31,8 +31,26 @@ export type ConfidenceSignal =
 	/** The document style (body size, gutters) was not available for this page. */
 	| 'no-style';
 
+/**
+ * TRACE P3 (C1): what kind of failure the page probably has — the refiner to
+ * send it to. Derived from the signals, plus `table-range`, which has no points
+ * (it does not change the level) and only routes.
+ */
+export type FaultType = 'merged-paragraphs' | 'split-paragraph' | 'unsure-breaks' | 'column-mix' | 'text-on-image' | 'table-range' | 'no-style';
+
+const FAULT_OF: Partial<Record<ConfidenceSignal, FaultType>> = {
+	giant: 'merged-paragraphs',
+	fragment: 'split-paragraph',
+	'conflict-breaks': 'unsure-breaks',
+	'cross-gutter': 'column-mix',
+	'over-image': 'text-on-image',
+	'no-style': 'no-style'
+};
+
 export interface StructureConfidence {
 	level: ConfidenceLevel;
+	/** TRACE P3 (C1): the failure types the evidence points at (empty when none). */
+	faults: FaultType[];
 	/** Sum of the signal points; 0 = nothing suspicious. */
 	points: number;
 	signals: Partial<Record<ConfidenceSignal, number>>;
@@ -91,6 +109,38 @@ function oddChars(text: string): number {
 		if (c === 0xfffd || (c >= 0xe000 && c <= 0xf8ff) || (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0d)) n++;
 	}
 	return n;
+}
+
+/**
+ * A table whose found extent is probably wrong (2699 p9, 3276 p3, 3285 p3): a
+ * line of body prose lies inside its box. Two other tests were tried on the dev
+ * set and dropped — a box across a column gutter, a cell holding a sentence —
+ * because guideline tables and wide tables set beside text tripped them.
+ * Returns the table's cell ids.
+ */
+function tableRangeSuspects(blocks: readonly SourceBlock[], prose: readonly SourceBlock[]): string[] {
+	const tables = new Map<string, SourceBlock[]>();
+	for (const b of blocks) if (b.tableId !== undefined) tables.set(b.tableId, [...(tables.get(b.tableId) ?? []), b]);
+	const out: string[] = [];
+	const bodyProse = prose.filter(b => b.tableId === undefined && b.sourceText.length >= 80);
+	for (const cells of tables.values()) {
+		const rects = cells.flatMap(c => c.lineRectsPdf ?? []);
+		if (!rects.length) continue;
+		const box = [
+			Math.min(...rects.map(r => r[0])),
+			Math.min(...rects.map(r => r[1])),
+			Math.max(...rects.map(r => r[2])),
+			Math.max(...rects.map(r => r[3]))
+		] as const;
+		const inside = bodyProse.some(b =>
+			(b.lineRectsPdf ?? []).some(([x0, y0, x1, y1]) => {
+				const w = Math.min(x1, box[2]) - Math.max(x0, box[0]), h = Math.min(y1, box[3]) - Math.max(y0, box[1]);
+				return w > 0 && h > 0 && w * h >= (x1 - x0) * (y1 - y0) * 0.5;
+			})
+		);
+		if (inside) out.push(...cells.map(c => c.id));
+	}
+	return out;
 }
 
 export function assessPageStructure(input: ConfidenceInput): StructureConfidence {
@@ -175,13 +225,22 @@ export function assessPageStructure(input: ConfidenceInput): StructureConfidence
 
 	if (!input.styleReady || !(input.bodyFontSize > 0)) add('no-style', 1);
 
+	const faults = new Set<FaultType>();
+	for (const signal of Object.keys(signals) as ConfidenceSignal[]) {
+		const f = FAULT_OF[signal];
+		if (f) faults.add(f);
+	}
+	const tableSuspects = tableRangeSuspects(input.blocks, prose);
+	if (tableSuspects.length) faults.add('table-range');
+
 	let points = 0;
 	for (const [signal, n] of Object.entries(signals) as [ConfidenceSignal, number][]) points += POINTS[signal] * n;
 	return {
 		level: points >= LOW_POINTS ? 'low' : points > 0 ? 'medium' : 'high',
 		points,
 		signals,
-		suspects: [...suspects],
+		faults: [...faults],
+		suspects: [...suspects, ...tableSuspects.filter(id => !suspects.has(id))],
 		stats: { breaks: input.breaks.length, conflictBreaks, blocks: input.blocks.length, chars, oddChars: odd }
 	};
 }

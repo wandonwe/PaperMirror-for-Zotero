@@ -190,7 +190,25 @@ function samePageLink(a: Candidate, b: Candidate): boolean {
 	}
 	// A column wrap must proceed to the immediately following column. Missing
 	// column stamps cannot prove a wrap, so they are deliberately not guessed.
-	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1 && by.x > bx.x && filledTail(x);
+	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1 && by.x > bx.x && filledTail(x) && columnEnd(a);
+}
+
+/**
+ * TRACE A4: a column wraps from its last text to the next column's first. A
+ * line with more text of its own column right below it is mid-column — 2609
+ * p8, a reference list broken into single lines across three columns, linked
+ * line to line at the same height. Text far below (a footnote, after a gap of
+ * three lines) does not count. Only the end of the column is checked: the
+ * next column may well open under a table or a side box (3145 p22, 3064 p1).
+ */
+function columnEnd(item: Candidate): boolean {
+	const self = item.block;
+	const box = self.boundingBox!, size = fontSize(self), bottom = box.y + box.height;
+	// boundingBox is measured from the top: a larger y lies lower on the page.
+	return !item.all.some(o =>
+		o !== self && o.column === self.column && isBody(o) && !!o.boundingBox && !!clean(o.sourceText)
+		&& o.boundingBox.y >= bottom - size * 0.5 && o.boundingBox.y - bottom <= size * 3
+	);
 }
 
 function crossPageLink(a: Candidate, b: Candidate): boolean {
@@ -204,7 +222,7 @@ function crossPageLink(a: Candidate, b: Candidate): boolean {
 /** Whether bounded adjacent-page extraction can supply missing body context. */
 export function pageContinuityNeeds(blocks: SourceBlock[]): { previous: boolean; next: boolean } {
 	const body = candidates(blocks);
-	const first = body[0], last = body[body.length - 1];
+	const first = pageHead(body), last = pageTail(body);
 	return {
 		previous: !!first && first.block.pageIndex > 0 && !!rects(first.block)
 			&& startsContinuation(first.block.sourceText) && !boundaryHasSection(first, 'before'),
@@ -262,6 +280,33 @@ function afterContext(node: Node): string {
 }
 
 /**
+ * TRACE P2 (A3): a float set at the end or the start of a page's body
+ * candidates — a sidebar much narrower than the text column ("Abbreviations
+ * and acronyms", 2609 p2), or a short finished note under a figure (2609 p7) —
+ * is not where the page's running text stops or starts. The tail is the last
+ * candidate before such floats, the head the first after them; a float that
+ * carries a sentence on from the block before it is part of the flow and stays.
+ */
+function isFloat<T extends Candidate>(item: T, group: readonly T[], atTail: boolean): boolean {
+	const widths = group.map(c => c.block.boundingBox?.width ?? 0).filter(w => w > 0).sort((a, b) => a - b);
+	const median = widths.length ? widths[Math.floor(widths.length / 2)]! : 0;
+	const width = item.block.boundingBox?.width ?? 0;
+	if (median > 0 && width > 0 && width < median * 0.5) return true;
+	// Only at the tail: the head of a page is often the short, finished end of the sentence carried over.
+	return atTail && !unfinished(item.block.sourceText) && (item.block.lineRectsPdf?.length ?? 99) <= 3;
+}
+function pageTail<T extends Candidate>(group: readonly T[]): T | undefined {
+	let i = group.length - 1;
+	while (i > 0 && isFloat(group[i]!, group, true) && !samePageLink(group[i - 1]!, group[i]!)) i--;
+	return group[i];
+}
+function pageHead<T extends Candidate>(group: readonly T[]): T | undefined {
+	let i = 0;
+	while (i < group.length - 1 && isFloat(group[i]!, group, false) && !samePageLink(group[i]!, group[i + 1]!)) i++;
+	return group[i];
+}
+
+/**
  * Neighbours are source-only and must belong to the immediately adjacent
  * pages. Contexts are returned only for the supplied current-page blocks.
  */
@@ -288,7 +333,7 @@ export function buildContinuityContexts(
 	}
 	for (let i = 1; i < groups.length; i++) {
 		const a = groups[i - 1]!, b = groups[i]!;
-		const before = a[a.length - 1], after = b[0];
+		const before = pageTail(a), after = pageHead(b);
 		if (before && after && crossPageLink(before, after)) {
 			before.next = after;
 			after.previous = before;
@@ -323,7 +368,7 @@ export function continuityLinks(pages: readonly SourceBlock[][]): [string, strin
 	let previousPage = -2;
 	for (const blocks of pages) {
 		const group = candidates(blocks);
-		const first = group[0];
+		const first = pageHead(group);
 		if (previousLast && first && first.block.pageIndex === previousPage + 1 && crossPageLink(previousLast, first)) {
 			links.push([previousLast.block.id, first.block.id]);
 		}
@@ -331,7 +376,7 @@ export function continuityLinks(pages: readonly SourceBlock[][]): [string, strin
 			if (samePageLink(group[i - 1]!, group[i]!)) links.push([group[i - 1]!.block.id, group[i]!.block.id]);
 		}
 		if (group.length) {
-			previousLast = group[group.length - 1];
+			previousLast = pageTail(group);
 			previousPage = previousLast!.block.pageIndex;
 		}
 		else {
