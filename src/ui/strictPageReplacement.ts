@@ -1806,9 +1806,11 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		const original = { ...item.box };
 		const line = item.fontPx * Math.max(1.2, item.minLineHeight || 1.2);
 		const pageW = canvas.width / BITMAP_SCALE;
-		for (const k of [1, 2, 3]) {
-			for (const side of ['right', 'left', 'both'] as const) {
-				const add = line * k;
+		// A fraction of a line first: a one-line note squeezed between the table
+		// and the next note (3386 p9) only lacks the line's own leading.
+		for (const k of [0.25, 0.5, 1, 2, 3]) {
+			for (const side of ['both', 'right', 'left'] as const) {
+				const add = k < 1 ? item.fontPx * k * 2 : line * k;
 				const left = side === 'right' ? original.left : side === 'left' ? original.left - add : original.left - add / 2;
 				const box = { ...original, left, width: original.width + add };
 				if (box.left < 0 || box.left + box.width > pageW) continue;
