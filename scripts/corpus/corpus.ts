@@ -68,6 +68,8 @@ interface PageConfidence {
 	level: string;
 	points: number;
 	signals: Record<string, number>;
+	/** TRACE C1: the failure types the evidence points at. */
+	faults: string[];
 	suspects: string[];
 	stats: Record<string, number>;
 	boxes: { id: string; type: string; mode: string; ref: boolean; box: [number, number, number, number]; chars: number; paras: number; newlines: number }[];
@@ -103,6 +105,7 @@ function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): { prints:
 			level: c.level,
 			points: c.points,
 			signals: c.signals as Record<string, number>,
+			faults: c.faults,
 			suspects: c.suspects,
 			stats: c.stats,
 			boxes: result.blocks.filter(b => b.boundingBox).map(b => ({

@@ -12,6 +12,7 @@
  */
 import type { BreakDecision } from './paragraphHeuristics';
 import type { SourceBlock } from '../types/models';
+import { ROTATED_TABLE_MIN_CHARS } from './spanBlockBuilder';
 
 export type ConfidenceLevel = 'high' | 'medium' | 'low';
 
@@ -20,8 +21,15 @@ export type ConfidenceSignal =
 	| 'conflict-breaks'
 	/** A prose block starting lower-case right under an unfinished block of the same column. */
 	| 'fragment'
-	/** One translatable block longer than GIANT_CHARS. */
+	/**
+	 * One prose paragraph longer than GIANT_CHARS. Measured per paragraph: since
+	 * A5 a region keeps its indented paragraph breaks, and a block of four
+	 * ordinary paragraphs is not a merged one (TRACE D5: 10 of 13 dev pages
+	 * flagged by block length had no missed break).
+	 */
 	| 'giant'
+	/** A sideways table dropped whole (reason 'rotated-table'): none of it is translated (TRACE D5). */
+	| 'rotated-table'
 	/** A multi-line prose block running across a known column gutter. */
 	| 'cross-gutter'
 	/** A text block lying largely on an image. */
@@ -36,7 +44,15 @@ export type ConfidenceSignal =
  * send it to. Derived from the signals, plus `table-range`, which has no points
  * (it does not change the level) and only routes.
  */
-export type FaultType = 'merged-paragraphs' | 'split-paragraph' | 'unsure-breaks' | 'column-mix' | 'text-on-image' | 'table-range' | 'no-style';
+export type FaultType =
+	| 'merged-paragraphs'
+	| 'split-paragraph'
+	| 'unsure-breaks'
+	| 'column-mix'
+	| 'text-on-image'
+	| 'table-range'
+	| 'rotated-table'
+	| 'no-style';
 
 const FAULT_OF: Partial<Record<ConfidenceSignal, FaultType>> = {
 	giant: 'merged-paragraphs',
@@ -44,6 +60,7 @@ const FAULT_OF: Partial<Record<ConfidenceSignal, FaultType>> = {
 	'conflict-breaks': 'unsure-breaks',
 	'cross-gutter': 'column-mix',
 	'over-image': 'text-on-image',
+	'rotated-table': 'rotated-table',
 	'no-style': 'no-style'
 };
 
@@ -71,6 +88,8 @@ export interface ConfidenceInput {
 	styleReady: boolean;
 	/** Image rectangles in PDF space [x0, y0, x1, y1] (the plugin has them; the corpus tool does not). */
 	imageRectsPdf?: readonly [number, number, number, number][];
+	/** Characters of the runs the page dropped, by reason (TRACE P1.6 drop records). */
+	droppedChars?: Readonly<Partial<Record<string, number>>>;
 }
 
 export const GIANT_CHARS = 2500;
@@ -80,6 +99,7 @@ const POINTS: Record<ConfidenceSignal, number> = {
 	'conflict-breaks': 1,
 	fragment: 1,
 	giant: 2,
+	'rotated-table': 3,
 	'cross-gutter': 1,
 	'over-image': 2,
 	encoding: 3,
@@ -97,6 +117,11 @@ const isProse = (b: SourceBlock): boolean =>
 export function isConflictBreak(d: BreakDecision): boolean {
 	const pos = d.evidence.some(e => e.weight > 0), neg = d.evidence.some(e => e.weight < 0);
 	return pos && neg && Math.abs(d.score) <= 1;
+}
+
+/** Characters in the longest paragraph of a block's text (paragraphs kept apart by a blank line). */
+export function longestParagraph(text: string): number {
+	return Math.max(0, ...text.split(/\n\s*\n/).map(p => p.trim().length));
 }
 
 const ENDS_SENTENCE = /[.!?:;。！？：；)\]"”’]\s*$/;
@@ -175,8 +200,9 @@ export function assessPageStructure(input: ConfidenceInput): StructureConfidence
 	}
 	add('fragment', Math.min(FRAGMENT_CAP, fragments.length / 2), fragments);
 
-	const giants = input.blocks.filter(b => (b.translationMode ?? 'translate') === 'translate' && b.sourceText.length > GIANT_CHARS);
+	const giants = input.blocks.filter(b => isProse(b) && longestParagraph(b.sourceText) > GIANT_CHARS);
 	add('giant', giants.length, giants.map(b => b.id));
+	if ((input.droppedChars?.['rotated-table'] ?? 0) >= ROTATED_TABLE_MIN_CHARS) add('rotated-table', 1);
 
 	// Two columns merged into one block: some of its lines lie wholly left of a
 	// gutter and some wholly right. (A full-width note spans the gutter on every
