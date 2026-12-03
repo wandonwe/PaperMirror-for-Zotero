@@ -1818,9 +1818,28 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				if (ladderFits(item) && !violatesGeometry(item) && !expansionHitsInk(item)) return true;
 			}
 		}
+		// A short line (a note under the table) may instead run on along the page,
+		// up or down, where the paper beside the table is blank.
+		const pageH = canvas.height / BITMAP_SCALE;
+		for (const share of [0.25, 0.5, 1]) {
+			const add = original.height * share;
+			for (const side of ['up', 'down'] as const) {
+				const top = side === 'up' ? original.top - add : original.top;
+				const box = { ...original, top, height: original.height + add };
+				if (box.top < 0 || box.top + box.height > pageH) continue;
+				item.box = box;
+				item.node.style.left = `${box.left}px`;
+				item.node.style.width = `${box.width}px`;
+				item.node.style.top = `${box.top}px`;
+				item.node.style.height = `${box.height}px`;
+				if (ladderFits(item) && !violatesGeometry(item) && !expansionHitsInk(item)) return true;
+			}
+		}
 		item.box = original;
 		item.node.style.left = `${original.left}px`;
 		item.node.style.width = `${original.width}px`;
+		item.node.style.top = `${original.top}px`;
+		item.node.style.height = `${original.height}px`;
 		return false;
 	};
 
