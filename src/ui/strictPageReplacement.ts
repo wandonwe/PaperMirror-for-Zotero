@@ -208,6 +208,24 @@ export function ladderFor(minLineHeight: number): { lineHeight: number; letterSp
 }
 
 /**
+ * 6.0 acceptance (2699 p9 "动态CTP"): a box one line tall — its height about
+ * the font size — passed the ladder at its first, loosest step (1.24): the
+ * line box overhangs the block by a fifth of an em, the measured overflow
+ * stays inside the height slack, and the glyph bottoms were cut (23 px).
+ * For such a box the steps whose line fits inside it come first, loosest of
+ * those first; the others follow in their usual order.
+ */
+export function oneLineFirst(steps: readonly { lineHeight: number; letterSpacingEm: number }[], boxHeight: number, fontPx: number): { lineHeight: number; letterSpacingEm: number }[] {
+	if (fontPx <= 0 || boxHeight > fontPx * 1.3) return [...steps];
+	const inside = steps.filter(s => s.lineHeight * fontPx <= boxHeight + 0.5);
+	if (inside.length === steps.length) return [...steps];
+	// One line has no spacing between lines to keep: when even the block's own
+	// floor overhangs the box, a line exactly as tall as the box (never under 1.0) leads.
+	const lead = inside.length ? inside : [{ lineHeight: Math.max(LINE_HEIGHT_FLOOR, Math.round((boxHeight / fontPx) * 100) / 100), letterSpacingEm: 0 }];
+	return [...lead, ...steps.filter(s => !inside.includes(s))];
+}
+
+/**
  * LAST-RESORT font shrink, tried only after the compress-and-retry rounds are
  * exhausted (or unavailable — the free engines ignore character budgets).
  * This is a deliberate, bounded deviation from the fixed-font-size rule:
@@ -1400,7 +1418,8 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 					cursor += seg.text.length;
 				}
 			};
-			for (const step of ladderFor(item.minLineHeight)) {
+			// A flowed block's pieces are one line each when its tallest piece is.
+			for (const step of oneLineFirst(ladderFor(item.minLineHeight), item.flowBoxes ? Math.max(...item.flowBoxes.map(b => b.height)) : item.box.height, item.fontPx)) {
 				item.node.style.lineHeight = String(step.lineHeight);
 				item.node.style.letterSpacing = step.letterSpacingEm ? `${step.letterSpacingEm}em` : '';
 				// A side inset belongs to one tested layout; never carry it to the next.
