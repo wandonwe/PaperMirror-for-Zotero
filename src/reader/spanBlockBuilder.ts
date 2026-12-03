@@ -1747,7 +1747,9 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		if (p.gapAfter === undefined || p.gapAfter > size * 1.5 || p.gapAfter < -size * 0.5) continue;
 		// Not the end of a sentence carried from the line above.
 		const prev = draft[i - 1];
-		if (prev && linesShareColumn(prev.rect, p.rect) && prev.gapAfter !== undefined && prev.gapAfter <= size * 1.2 && !/[.:!?)\]]$/.test(prev.text.trim())) continue;
+		if (prev && linesShareColumn(prev.rect, p.rect) && prev.gapAfter !== undefined && prev.gapAfter <= size * 1.2 && !/[.:!?)\]]$/.test(prev.text.trim())) {
+			continue;
+		}
 		p.type = 'heading';
 	}
 

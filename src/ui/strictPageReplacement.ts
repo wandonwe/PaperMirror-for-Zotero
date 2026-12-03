@@ -215,7 +215,11 @@ export function ladderFor(minLineHeight: number): { lineHeight: number; letterSp
  * For such a box the steps whose line fits inside it come first, loosest of
  * those first; the others follow in their usual order.
  */
-export function oneLineFirst(steps: readonly { lineHeight: number; letterSpacingEm: number }[], boxHeight: number, fontPx: number): { lineHeight: number; letterSpacingEm: number }[] {
+export function oneLineFirst(
+	steps: readonly { lineHeight: number; letterSpacingEm: number }[],
+	boxHeight: number,
+	fontPx: number
+): { lineHeight: number; letterSpacingEm: number }[] {
 	if (fontPx <= 0 || boxHeight > fontPx * 1.3) return [...steps];
 	const inside = steps.filter(s => s.lineHeight * fontPx <= boxHeight + 0.5);
 	if (inside.length === steps.length) return [...steps];
@@ -708,7 +712,9 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	const geometric = selectGeometricBlocks(preserveCollapsedPlotPanels(input.blocks));
 	// Figure/table titles and captions already have their own source regions.
 	// Do not reinterpret them as cells of a nearby frame during rendering.
-	const tabular = geometric.filter(b => b.type !== 'table' && b.type !== 'caption' && b.sourceRegion?.kind !== 'legend-item' && !b.figureLabel && !isTableCellBlock(b));
+	const tabular = geometric.filter(b =>
+		b.type !== 'table' && b.type !== 'caption' && b.sourceRegion?.kind !== 'legend-item' && !b.figureLabel && !isTableCellBlock(b)
+	);
 	const translatable = geometric.filter(b => b.translationMode !== 'preserve');
 	// Estimate the table detector's em from body/cell candidates, not captions.
 	const bodySizes = tabular.filter(b => b.translationMode !== 'preserve').map(b => b.fontSize ?? 0).filter(s => s > 0).sort((a, b) => a - b);
@@ -741,7 +747,11 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// Plain paper round the text is the paper the text itself sits on — a white
 		// figure on a page painted dark by the reading theme (6.0 acceptance, 2757 p2).
 		const ground = parseRgb(localPaper(ctx, pixelBox(block, render, 1), BITMAP_SCALE, paper));
-		if (block.figureLabel ? !labelBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, ground) : !captionBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, ground)) continue;
+		if (
+			block.figureLabel
+				? !labelBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, ground)
+				: !captionBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, ground)
+		) continue;
 		imageTextBoxes.set(block.id, box);
 		imageBoxes = imageBoxes.flatMap(image => imageSafeRegions(image, [box]));
 	}
@@ -1299,9 +1309,11 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// 角色(脚注、表注、细则),保留自己的字号;带内的仍统一,免得相邻段落忽大忽小。
 		const ownPt = block.fontSize ?? bodyPt;
 		const inBand = anchorPt > 0 && ownPt >= anchorPt * 0.8 && ownPt <= anchorPt * 1.25;
-		const rolePt = (block.type === 'paragraph' || block.type === 'list') && inBand && !isTableCellBlock(block) && block.sourceRegion?.kind !== 'legend-item' && !block.figureLabel
-			? anchorPt
-			: ownPt;
+		const rolePt =
+			(block.type === 'paragraph' || block.type === 'list') && inBand && !isTableCellBlock(block) && block.sourceRegion?.kind !== 'legend-item' &&
+				!block.figureLabel
+				? anchorPt
+				: ownPt;
 		// Apply the readability floor in PDF points, then scale the whole page.
 		const fontPx = Math.max(6, rolePt * fontFactor) * pxPerPoint;
 		node.style.fontSize = `${fontPx.toFixed(2)}px`;
@@ -1422,7 +1434,11 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				}
 			};
 			// A flowed block's pieces are one line each when its tallest piece is.
-			for (const step of oneLineFirst(ladderFor(item.minLineHeight), item.flowBoxes ? Math.max(...item.flowBoxes.map(b => b.height)) : item.box.height, item.fontPx)) {
+			for (const step of oneLineFirst(
+				ladderFor(item.minLineHeight),
+				item.flowBoxes ? Math.max(...item.flowBoxes.map(b => b.height)) : item.box.height,
+				item.fontPx
+			)) {
 				item.node.style.lineHeight = String(step.lineHeight);
 				item.node.style.letterSpacing = step.letterSpacingEm ? `${step.letterSpacingEm}em` : '';
 				// A side inset belongs to one tested layout; never carry it to the next.
@@ -2730,9 +2746,8 @@ export function bodyAnchorSizes(
 	blocks: { id: string; type: string; fontSize?: number; tableRow?: number; sourceRegion?: SourceBlock['sourceRegion']; figureLabel?: true }[]
 ): number[] {
 	// TRACE B1: a figure's labels are not body text either.
-	return blocks.filter(b => (b.type === 'paragraph' || b.type === 'list') && !isTableCellBlock(b) && b.sourceRegion?.kind !== 'legend-item' && !b.figureLabel).map(b =>
-		b.fontSize ?? 0
-	);
+	return blocks.filter(b => (b.type === 'paragraph' || b.type === 'list') && !isTableCellBlock(b) && b.sourceRegion?.kind !== 'legend-item' && !b.figureLabel)
+		.map(b => b.fontSize ?? 0);
 }
 
 /** 末位缩字梯 (2.7.3) — pure: 孤立块三档 (…0.82),其余两档。 */
@@ -2843,7 +2858,13 @@ export function labelHalo(box: PixelBox, margin: number): PixelBox {
  * (inside `box`) must be near-white and grey-free, as for a caption, but one
  * line is enough and the box may be small. Unreadable pixels: no.
  */
-export function labelBackgroundIsClear(ctx: CanvasRenderingContext2D, box: PixelBox, lines: PixelBox[], scale: number, paper: readonly [number, number, number] = [255, 255, 255]): boolean {
+export function labelBackgroundIsClear(
+	ctx: CanvasRenderingContext2D,
+	box: PixelBox,
+	lines: PixelBox[],
+	scale: number,
+	paper: readonly [number, number, number] = [255, 255, 255]
+): boolean {
 	if (!lines.length || box.width < 6 || box.height < 4) return false;
 	const left = Math.floor(box.left * scale), top = Math.floor(box.top * scale);
 	const width = Math.ceil(box.width * scale), height = Math.ceil(box.height * scale);
@@ -2860,7 +2881,10 @@ export function labelBackgroundIsClear(ctx: CanvasRenderingContext2D, box: Pixel
 				total++;
 				// Plain paper is the page's own paper colour (a dark reading theme paints it
 				// dark: 6.0 acceptance, 2757 p2), not white.
-				if (data[offset + 3]! > 250 && Math.abs(r - paper[0]) <= 20 && Math.abs(g - paper[1]) <= 20 && Math.abs(b - paper[2]) <= 20 && Math.max(r, g, b) - Math.min(r, g, b) < 15 + Math.max(...paper) - Math.min(...paper)) clean++;
+				if (
+					data[offset + 3]! > 250 && Math.abs(r - paper[0]) <= 20 && Math.abs(g - paper[1]) <= 20 && Math.abs(b - paper[2]) <= 20 &&
+					Math.max(r, g, b) - Math.min(r, g, b) < 15 + Math.max(...paper) - Math.min(...paper)
+				) clean++;
 			}
 		}
 		return total >= 20 && clean / total >= 0.98;
@@ -2869,7 +2893,13 @@ export function labelBackgroundIsClear(ctx: CanvasRenderingContext2D, box: Pixel
 	}
 }
 
-export function captionBackgroundIsClear(ctx: CanvasRenderingContext2D, box: PixelBox, lines: PixelBox[], scale: number, paper: readonly [number, number, number] = [255, 255, 255]): boolean {
+export function captionBackgroundIsClear(
+	ctx: CanvasRenderingContext2D,
+	box: PixelBox,
+	lines: PixelBox[],
+	scale: number,
+	paper: readonly [number, number, number] = [255, 255, 255]
+): boolean {
 	if (lines.length < 2 || box.width < 20 || box.height < 10) return false;
 	const left = Math.floor(box.left * scale), top = Math.floor(box.top * scale);
 	const width = Math.ceil(box.width * scale), height = Math.ceil(box.height * scale);
@@ -2887,7 +2917,10 @@ export function captionBackgroundIsClear(ctx: CanvasRenderingContext2D, box: Pix
 				total++;
 				// Plain paper is the page's own paper colour (a dark reading theme paints it
 				// dark: 6.0 acceptance, 2757 p2), not white.
-				if (data[offset + 3]! > 250 && Math.abs(r - paper[0]) <= 20 && Math.abs(g - paper[1]) <= 20 && Math.abs(b - paper[2]) <= 20 && Math.max(r, g, b) - Math.min(r, g, b) < 15 + Math.max(...paper) - Math.min(...paper)) clean++;
+				if (
+					data[offset + 3]! > 250 && Math.abs(r - paper[0]) <= 20 && Math.abs(g - paper[1]) <= 20 && Math.abs(b - paper[2]) <= 20 &&
+					Math.max(r, g, b) - Math.min(r, g, b) < 15 + Math.max(...paper) - Math.min(...paper)
+				) clean++;
 			}
 		}
 		return total >= 20 && clean / total >= 0.98;

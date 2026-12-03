@@ -52,7 +52,15 @@ export function runRefiners(input: RefineInput, mode: RefineMode): { blocks: Sou
 			applies = refiner.applies(current);
 		}
 		catch (e) {
-			diagnostics.push({ ...base, outcome: 'rejected', violations: [`error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)], scope: 0, replaced: 0, proposed: 0, ms: now() - started });
+			diagnostics.push({
+				...base,
+				outcome: 'rejected',
+				violations: [`error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)],
+				scope: 0,
+				replaced: 0,
+				proposed: 0,
+				ms: now() - started
+			});
 			continue;
 		}
 		if (!applies) {
@@ -65,7 +73,15 @@ export function runRefiners(input: RefineInput, mode: RefineMode): { blocks: Sou
 		}
 		catch (e) {
 			// A refiner that fails leaves the rules' blocks as they are.
-			diagnostics.push({ ...base, outcome: 'rejected', violations: [`error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)], scope: 0, replaced: 0, proposed: 0, ms: now() - started });
+			diagnostics.push({
+				...base,
+				outcome: 'rejected',
+				violations: [`error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)],
+				scope: 0,
+				replaced: 0,
+				proposed: 0,
+				ms: now() - started
+			});
 			continue;
 		}
 		const replaced = proposal ? replacedBlocks(current, proposal) : [];

@@ -190,8 +190,7 @@ function samePageLink(a: Candidate, b: Candidate): boolean {
 	}
 	// A column wrap must proceed to the immediately following column. Missing
 	// column stamps cannot prove a wrap, so they are deliberately not guessed.
-	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1 && by.x > bx.x && filledTail(x)
-		&& columnEnd(a);
+	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1 && by.x > bx.x && filledTail(x) && columnEnd(a);
 }
 
 /**

@@ -16,8 +16,15 @@ let n = 0;
 function line(text: string, x: number, top: number, extra: Partial<SourceBlock> = {}, lines = 1, width = 140): SourceBlock {
 	const rects: Rect[] = Array.from({ length: lines }, (_, i) => [x, top - (i + 1) * 9 - 0.5, x + width, top - i * 9 - 1.5] as Rect);
 	return {
-		id: `b${n++}`, pageIndex: 7, order: n, type: 'paragraph', sourceText: text, fontSize: 7, column: x < 200 ? 0 : 1,
-		lineRectsPdf: rects, boundingBox: { x, y: 792 - top, width, height: lines * 9 },
+		id: `b${n++}`,
+		pageIndex: 7,
+		order: n,
+		type: 'paragraph',
+		sourceText: text,
+		fontSize: 7,
+		column: x < 200 ? 0 : 1,
+		lineRectsPdf: rects,
+		boundingBox: { x, y: 792 - top, width, height: lines * 9 },
 		sourceRegion: { id: `c${x}`, kind: 'body-column', boundsPdf: [x, 100, x + width, 700] },
 		...extra
 	} as SourceBlock;

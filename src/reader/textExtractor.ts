@@ -881,7 +881,14 @@ export class TextExtractor implements PageParser {
 		if (result.refine?.some(d => d.refiner === 'rotated-table' && d.outcome === 'applied')) this.turnedTablePages.add(pageIndex);
 		else this.turnedTablePages.delete(pageIndex);
 		for (const d of result.refine ?? []) {
-			if (d.outcome !== 'not-applicable') logger.info(MODULE, `Page ${pageIndex + 1}: refiner ${d.refiner}@${d.version} ${d.outcome}${d.violations.length ? ` (${d.violations.join('; ')})` : ''}${d.note ? ` — ${d.note}` : ''}`);
+			if (d.outcome !== 'not-applicable') {
+				logger.info(
+					MODULE,
+					`Page ${pageIndex + 1}: refiner ${d.refiner}@${d.version} ${d.outcome}${d.violations.length ? ` (${d.violations.join('; ')})` : ''}${
+						d.note ? ` — ${d.note}` : ''
+					}`
+				);
+			}
 		}
 		// Rebuild semantic regions from whatever fragments extraction
 		// produced: whole regions translate as whole sentences.

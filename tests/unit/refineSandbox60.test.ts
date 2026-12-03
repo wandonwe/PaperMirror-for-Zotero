@@ -12,12 +12,32 @@ import type { RefineInput, Refiner } from '../../src/reader/refine/types';
 import type { SourceBlock } from '../../src/types/models';
 
 const input: RefineInput = {
-	pageIndex: 0, pageWidth: 612, pageHeight: 792, runs: [{ sid: 0, text: 'Body text.', rect: [72, 700, 200, 710] }],
-	blocks: [{ id: 'b0', pageIndex: 0, order: 0, type: 'paragraph', sourceText: 'Body text.', sourceSpanIds: [0], lineRectsPdf: [[72, 700, 200, 710]] } as SourceBlock],
+	pageIndex: 0,
+	pageWidth: 612,
+	pageHeight: 792,
+	runs: [{ sid: 0, text: 'Body text.', rect: [72, 700, 200, 710] }],
+	blocks: [
+		{
+			id: 'b0',
+			pageIndex: 0,
+			order: 0,
+			type: 'paragraph',
+			sourceText: 'Body text.',
+			sourceSpanIds: [0],
+			lineRectsPdf: [[72, 700, 200, 710]]
+		} as SourceBlock
+	],
 	confidence: { level: 'high', points: 0, signals: {}, suspects: [], faults: [], stats: {} } as unknown as RefineInput['confidence']
 };
 const quiet: Refiner = { id: 'quiet', version: 1, applies: () => true, refine: () => null };
-const broken: Refiner = { id: 'broken', version: 1, applies: () => true, refine: () => { throw new Error('boom'); } };
+const broken: Refiner = {
+	id: 'broken',
+	version: 1,
+	applies: () => true,
+	refine: () => {
+		throw new Error('boom');
+	}
+};
 
 test('refiners run where there is no performance clock', () => {
 	const saved = Object.getOwnPropertyDescriptor(globalThis, 'performance');

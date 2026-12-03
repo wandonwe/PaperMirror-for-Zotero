@@ -62,7 +62,12 @@ export function labelLines(runs: readonly RefineRun[]): Line[] {
 		if (line) {
 			line.runs.push(r);
 			line.runs.sort((a, b) => a.rect[0] - b.rect[0]);
-			line.rect = [Math.min(line.rect[0], r.rect[0]), Math.min(line.rect[1], r.rect[1]), Math.max(line.rect[2], r.rect[2]), Math.max(line.rect[3], r.rect[3])];
+			line.rect = [
+				Math.min(line.rect[0], r.rect[0]),
+				Math.min(line.rect[1], r.rect[1]),
+				Math.max(line.rect[2], r.rect[2]),
+				Math.max(line.rect[3], r.rect[3])
+			];
 			line.text = joinRuns(line.runs, s);
 		}
 		else lines.push({ runs: [r], rect: [...r.rect] as Rect, text: r.text.trim(), size: s });
@@ -108,9 +113,7 @@ function joinLines(lines: readonly Line[]): string {
 
 /** The size most of the page's own text is set in (by characters). */
 export function pageBodySize(input: RefineInput): number {
-	const sizes: [number, number][] = input.blocks
-		.filter(b => b.fontSize && b.type === 'paragraph')
-		.map(b => [b.fontSize!, b.sourceText.length]);
+	const sizes: [number, number][] = input.blocks.filter(b => b.fontSize && b.type === 'paragraph').map(b => [b.fontSize!, b.sourceText.length]);
 	if (!sizes.length) return 0;
 	sizes.sort((a, b) => a[0] - b[0]);
 	const half = sizes.reduce((n, [, w]) => n + w, 0) / 2;
@@ -131,25 +134,34 @@ export function figureLabelBlocks(input: RefineInput): SourceBlock[] {
 		const text = joinLines(g);
 		if (!isLabelText(text)) continue;
 		const lines = g.map(l => l.rect);
-		const bounds: Rect = [Math.min(...lines.map(r => r[0])), Math.min(...lines.map(r => r[1])), Math.max(...lines.map(r => r[2])), Math.max(...lines.map(r => r[3]))];
-		blocks.push({
-			id: `p${input.pageIndex}-fig-${blocks.length}`,
-			pageIndex: input.pageIndex,
-			order: 0,
-			type: 'paragraph',
-			sourceText: text,
-			sourceSpanIds: g.flatMap(l => l.runs.map(r => r.sid)).sort((a, b) => a - b),
-			lineRectsPdf: lines,
-			fontSize: g[0]!.size,
-			translationMode: 'translate',
-			figureLabel: true,
-			imageTextRegionPdf: bounds,
-			boundingBox: { x: bounds[0], y: input.pageHeight - bounds[3], width: bounds[2] - bounds[0], height: bounds[3] - bounds[1] }
-		} as SourceBlock);
+		const bounds: Rect = [
+			Math.min(...lines.map(r => r[0])),
+			Math.min(...lines.map(r => r[1])),
+			Math.max(...lines.map(r => r[2])),
+			Math.max(...lines.map(r => r[3]))
+		];
+		blocks.push(
+			{
+				id: `p${input.pageIndex}-fig-${blocks.length}`,
+				pageIndex: input.pageIndex,
+				order: 0,
+				type: 'paragraph',
+				sourceText: text,
+				sourceSpanIds: g.flatMap(l => l.runs.map(r => r.sid)).sort((a, b) => a - b),
+				lineRectsPdf: lines,
+				fontSize: g[0]!.size,
+				translationMode: 'translate',
+				figureLabel: true,
+				imageTextRegionPdf: bounds,
+				boundingBox: { x: bounds[0], y: input.pageHeight - bounds[3], width: bounds[2] - bounds[0], height: bounds[3] - bounds[1] }
+			} as SourceBlock
+		);
 	}
 	// Top to bottom, left to right: the order a reader scans the figure in.
-	return blocks.sort((a, b) => b.lineRectsPdf![0]![3] - a.lineRectsPdf![0]![3] || a.lineRectsPdf![0]![0] - b.lineRectsPdf![0]![0])
-		.map((b, i) => ({ ...b, id: `p${input.pageIndex}-fig-${i}` }));
+	return blocks.sort((a, b) => b.lineRectsPdf![0]![3] - a.lineRectsPdf![0]![3] || a.lineRectsPdf![0]![0] - b.lineRectsPdf![0]![0]).map((b, i) => ({
+		...b,
+		id: `p${input.pageIndex}-fig-${i}`
+	}));
 }
 
 /**

@@ -49,10 +49,8 @@ export function frame(runs: readonly RefineRun[], turn: Turn) {
 	const width = y1 - y0, height = x1 - x0;
 	// 90: reading runs up the page (+y) → +x upright; lines advance right (+x) → down (−y upright).
 	// 270: reading runs down (−y) → +x upright; lines advance left (−x) → down.
-	const up = (r: Rect): Rect =>
-		turn === 90 ? [r[1] - y0, x1 - r[2], r[3] - y0, x1 - r[0]] : [y1 - r[3], r[0] - x0, y1 - r[1], r[2] - x0];
-	const back = (r: Rect): Rect =>
-		turn === 90 ? [x1 - r[3], r[0] + y0, x1 - r[1], r[2] + y0] : [r[1] + x0, y1 - r[2], r[3] + x0, y1 - r[0]];
+	const up = (r: Rect): Rect => turn === 90 ? [r[1] - y0, x1 - r[2], r[3] - y0, x1 - r[0]] : [y1 - r[3], r[0] - x0, y1 - r[1], r[2] - x0];
+	const back = (r: Rect): Rect => turn === 90 ? [x1 - r[3], r[0] + y0, x1 - r[1], r[2] + y0] : [r[1] + x0, y1 - r[2], r[3] + x0, y1 - r[0]];
 	return { width, height, up, back };
 }
 
@@ -124,7 +122,17 @@ export function joinCaption(blocks: SourceBlock[]): SourceBlock[] {
 		...(box ? { boundingBox: box } : {})
 	};
 	delete joined.regionParagraphs;
-	if (joined.sourceRegion) joined.sourceRegion = { ...joined.sourceRegion, boundsPdf: [Math.min(...lines.map(r => r[0])), Math.min(...lines.map(r => r[1])), Math.max(...lines.map(r => r[2])), Math.max(...lines.map(r => r[3]))] };
+	if (joined.sourceRegion) {
+		joined.sourceRegion = {
+			...joined.sourceRegion,
+			boundsPdf: [
+				Math.min(...lines.map(r => r[0])),
+				Math.min(...lines.map(r => r[1])),
+				Math.max(...lines.map(r => r[2])),
+				Math.max(...lines.map(r => r[3]))
+			]
+		};
+	}
 	return [joined, ...blocks.slice(2)];
 }
 
@@ -156,6 +164,10 @@ export const rotatedTableRefiner: Refiner = {
 		const blocks = rotatedTableBlocks(input);
 		if (!blocks) return null;
 		const cells = blocks.filter(b => b.tableId !== undefined).length;
-		return { scope: [...new Set(blocks.flatMap(b => b.sourceSpanIds ?? []))], blocks, note: `turned ${blocks[0]!.textTurn}°: ${blocks.length} blocks, ${cells} table cells` };
+		return {
+			scope: [...new Set(blocks.flatMap(b => b.sourceSpanIds ?? []))],
+			blocks,
+			note: `turned ${blocks[0]!.textTurn}°: ${blocks.length} blocks, ${cells} table cells`
+		};
 	}
 };

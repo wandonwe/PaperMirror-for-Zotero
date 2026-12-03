@@ -22,7 +22,7 @@ test('a paragraph box keeps the usual order', () => {
 	assert.deepEqual(oneLineFirst(steps, 40, 8.4), steps);
 });
 
-test('a one-line box under the block\'s own line spacing gets a line exactly its height first', () => {
+test("a one-line box under the block's own line spacing gets a line exactly its height first", () => {
 	const steps = ladderFor(1.24);
 	const ordered = oneLineFirst(steps, 8.37, 8.4);
 	assert.equal(ordered.length, steps.length + 1);

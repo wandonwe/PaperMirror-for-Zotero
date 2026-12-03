@@ -49,8 +49,15 @@ function input(turn: Turn): RefineInput {
 	// One upright block of the page's own (a page number), which keeps its place.
 	runs.push({ sid: runs.length, text: '1307', rect: [290, 30, 310, 38], fontSize: 8 });
 	const own: SourceBlock = {
-		id: 'p0-b0', pageIndex: 0, order: 0, readingIndex: 0, type: 'paragraph', sourceText: '1307',
-		sourceSpanIds: [runs.length - 1], lineRectsPdf: [[290, 30, 310, 38]], fontSize: 8
+		id: 'p0-b0',
+		pageIndex: 0,
+		order: 0,
+		readingIndex: 0,
+		type: 'paragraph',
+		sourceText: '1307',
+		sourceSpanIds: [runs.length - 1],
+		lineRectsPdf: [[290, 30, 310, 38]],
+		fontSize: 8
 	} as SourceBlock;
 	return {
 		pageIndex: 0,
@@ -109,7 +116,10 @@ for (const turn of [90, 270] as const) {
 		for (const b of blocks) {
 			const own = b.sourceSpanIds!.map(s => page.runs[s]!.rect);
 			for (const r of b.lineRectsPdf ?? []) {
-				assert.ok(r[0] >= Math.min(...own.map(o => o[0])) - 0.01 && r[2] <= Math.max(...own.map(o => o[2])) + 0.01, `${b.sourceText} line inside its runs`);
+				assert.ok(
+					r[0] >= Math.min(...own.map(o => o[0])) - 0.01 && r[2] <= Math.max(...own.map(o => o[2])) + 0.01,
+					`${b.sourceText} line inside its runs`
+				);
 				assert.ok(r[3] - r[1] > r[2] - r[0] || b.sourceText.length < 3, `${b.sourceText} line runs along the page`);
 			}
 		}
@@ -133,8 +143,18 @@ test('no sideways runs, no proposal', () => {
 });
 
 test('reading order: what stands above the table, the cells by row, then notes', () => {
-	const b = (id: string, top: number, row?: number, col?: number): SourceBlock => ({
-		id, pageIndex: 0, order: 0, type: 'paragraph', sourceText: id, lineRectsPdf: [[0, top - 8, 50, top]],
+	const b = (
+		id: string,
+		top: number,
+		row?: number,
+		col?: number
+	): SourceBlock => ({
+		id,
+		pageIndex: 0,
+		order: 0,
+		type: 'paragraph',
+		sourceText: id,
+		lineRectsPdf: [[0, top - 8, 50, top]],
 		...(row !== undefined ? { tableId: 't', tableRow: row, tableCol: col } : {})
 	} as SourceBlock);
 	const order = readingOrder([b('note', 100), b('r1c0', 300, 1, 0), b('caption', 500), b('r0c1', 400, 0, 1), b('r0c0', 400, 0, 0)]);
@@ -166,9 +186,23 @@ test('the plugin turns refiners on only by name; none by default', async () => {
 });
 
 test('the caption line left on its own joins the caption (3386 p9)', () => {
-	const b = (id: string, type: string, text: string, top: number, extra: Partial<SourceBlock> = {}): SourceBlock => ({
-		id, pageIndex: 0, order: 0, type, sourceText: text, fontSize: 8, sourceSpanIds: [top], lineRectsPdf: [[50, top - 8, 500, top]],
-		boundingBox: { x: 50, y: 792 - top, width: 450, height: 8 }, ...extra
+	const b = (
+		id: string,
+		type: string,
+		text: string,
+		top: number,
+		extra: Partial<SourceBlock> = {}
+	): SourceBlock => ({
+		id,
+		pageIndex: 0,
+		order: 0,
+		type,
+		sourceText: text,
+		fontSize: 8,
+		sourceSpanIds: [top],
+		lineRectsPdf: [[50, top - 8, 500, top]],
+		boundingBox: { x: 50, y: 792 - top, width: 450, height: 8 },
+		...extra
 	} as SourceBlock);
 	const cap = b('c', 'table', 'TABLE 4 Radiolucent lines assessed as described by', 700);
 	const line = b('l', 'paragraph', 'Meneghini et al. [20] in both groups.', 690);

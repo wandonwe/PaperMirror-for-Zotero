@@ -11,13 +11,21 @@ import assert from 'node:assert/strict';
 import { structureSpanPage } from '../../src/reader/pagePipeline';
 import type { SpanItem } from '../../src/reader/spanBlockBuilder';
 
-const item = (x1: number, x2: number, y: number, text: string, size: number, bold = false): SpanItem => ({ text, rect: [x1, y, x2, y + size], fontSize: size, ...(bold ? { bold: true } : {}) });
+const item = (x1: number, x2: number, y: number, text: string, size: number, bold = false): SpanItem => ({
+	text,
+	rect: [x1, y, x2, y + size],
+	fontSize: size,
+	...(bold ? { bold: true } : {})
+});
 
 function page(extra: SpanItem[]) {
 	const items: SpanItem[] = [];
 	for (let i = 0; i < 24; i++) items.push(item(70, 520, 740 - i * 12, `Body text line ${i} of the closing section runs across the whole column here.`, 10));
 	items.push(...extra);
-	return structureSpanPage({ items, pageWidth: 595, pageHeight: 794 }, { pageIndex: 6, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: 10 });
+	return structureSpanPage(
+		{ items, pageWidth: 595, pageHeight: 794 },
+		{ pageIndex: 6, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: 10 }
+	);
 }
 
 test('a small bold head over notes of its size is a heading', () => {
