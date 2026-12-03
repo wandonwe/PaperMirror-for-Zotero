@@ -738,7 +738,10 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// TRACE B1: a label inside a figure is placed only on plain paper — a margin
 		// of half its size around the text must be clean; otherwise it stays original.
 		const box = block.figureLabel ? labelHalo(pixelBox(block, render, 1), (block.fontSize ?? bodyPt) * pxPerPoint * 0.5) : pixelBox(block, render, 1);
-		if (block.figureLabel ? !labelBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, parseRgb(paper)) : !captionBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, parseRgb(paper))) continue;
+		// Plain paper round the text is the paper the text itself sits on — a white
+		// figure on a page painted dark by the reading theme (6.0 acceptance, 2757 p2).
+		const ground = parseRgb(localPaper(ctx, pixelBox(block, render, 1), BITMAP_SCALE, paper));
+		if (block.figureLabel ? !labelBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, ground) : !captionBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, ground)) continue;
 		imageTextBoxes.set(block.id, box);
 		imageBoxes = imageBoxes.flatMap(image => imageSafeRegions(image, [box]));
 	}
