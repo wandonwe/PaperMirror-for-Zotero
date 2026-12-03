@@ -7,7 +7,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { frame, readingOrder, rotatedTableRefiner, turnOf, type Turn } from '../../src/reader/refine/rotatedTable';
+import { frame, joinCaption, readingOrder, rotatedTableRefiner, turnOf, type Turn } from '../../src/reader/refine/rotatedTable';
 import { applyProposal, checkProposal } from '../../src/reader/refine/gate';
 import type { RefineInput, RefineRun, Rect } from '../../src/reader/refine/types';
 import type { SourceBlock } from '../../src/types/models';
@@ -161,6 +161,24 @@ test('the plugin turns refiners on only by name; none by default', async () => {
 	assert.equal(configureRefiners([]), 'off');
 	assert.equal(enabledRefinerSignature(), '');
 	assert.equal(configureRefiners(['rotated-table']), 'on');
-	assert.equal(enabledRefinerSignature(), 'rotated-table@1');
+	assert.equal(enabledRefinerSignature(), 'rotated-table@2');
 	clearRefiners();
+});
+
+test('the caption line left on its own joins the caption (3386 p9)', () => {
+	const b = (id: string, type: string, text: string, top: number, extra: Partial<SourceBlock> = {}): SourceBlock => ({
+		id, pageIndex: 0, order: 0, type, sourceText: text, fontSize: 8, sourceSpanIds: [top], lineRectsPdf: [[50, top - 8, 500, top]],
+		boundingBox: { x: 50, y: 792 - top, width: 450, height: 8 }, ...extra
+	} as SourceBlock);
+	const cap = b('c', 'table', 'TABLE 4 Radiolucent lines assessed as described by', 700);
+	const line = b('l', 'paragraph', 'Meneghini et al. [20] in both groups.', 690);
+	const cell = b('x', 'paragraph', 'Zone 1', 660, { tableId: 't', tableRow: 0, tableCol: 0 });
+	const out = joinCaption([cap, line, cell]);
+	assert.deepEqual(out.map(x => x.id), ['c', 'x']);
+	assert.equal(out[0]!.sourceText, 'TABLE 4 Radiolucent lines assessed as described by Meneghini et al. [20] in both groups.');
+	assert.deepEqual(out[0]!.sourceSpanIds, [700, 690]);
+	assert.equal(out[0]!.lineRectsPdf!.length, 2);
+	// Far below, or a table cell: not joined.
+	assert.equal(joinCaption([cap, b('n', 'paragraph', 'Note: values are means.', 600), cell]).length, 3);
+	assert.equal(joinCaption([cap, cell]).length, 2);
 });

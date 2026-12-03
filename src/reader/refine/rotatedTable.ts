@@ -92,6 +92,42 @@ export function readingOrder(blocks: readonly SourceBlock[]): SourceBlock[] {
 	return [...rest.filter(b => top(b) > tableTop), ...cells, ...rest.filter(b => top(b) <= tableTop)];
 }
 
+/**
+ * The caption's own next line, left as a paragraph of its own (3386 p9:
+ * "…as described by" / "Meneghini et al. [20] in VEPE and CPE groups."), is
+ * part of the caption: one sentence, translated whole, with two lines of room
+ * on the page. Joined when it sits right under the caption, at its size, before
+ * the table.
+ */
+export function joinCaption(blocks: SourceBlock[]): SourceBlock[] {
+	const [cap, next] = blocks;
+	if (!cap || !next || (cap.type !== 'table' && cap.type !== 'caption') || next.type !== 'paragraph' || next.tableId !== undefined) return blocks;
+	const a = (cap.lineRectsPdf ?? []) as Rect[], b = (next.lineRectsPdf ?? []) as Rect[];
+	if (!a.length || !b.length) return blocks;
+	const size = cap.fontSize ?? (a[0]![3] - a[0]![1]);
+	const gap = Math.min(...a.map(r => r[1])) - Math.max(...b.map(r => r[3]));
+	if (gap < -size * 0.5 || gap > size * 1.2 || Math.abs((next.fontSize ?? size) - size) > size * 0.15) return blocks;
+	const lines = [...a, ...b];
+	const box = cap.boundingBox && next.boundingBox
+		? (() => {
+			const x0 = Math.min(cap.boundingBox!.x, next.boundingBox!.x), y0 = Math.min(cap.boundingBox!.y, next.boundingBox!.y);
+			const x1 = Math.max(cap.boundingBox!.x + cap.boundingBox!.width, next.boundingBox!.x + next.boundingBox!.width);
+			const y1 = Math.max(cap.boundingBox!.y + cap.boundingBox!.height, next.boundingBox!.y + next.boundingBox!.height);
+			return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+		})()
+		: cap.boundingBox;
+	const joined: SourceBlock = {
+		...cap,
+		sourceText: /\p{Ll}-$/u.test(cap.sourceText) ? cap.sourceText.slice(0, -1) + next.sourceText : `${cap.sourceText} ${next.sourceText}`,
+		lineRectsPdf: lines,
+		sourceSpanIds: [...(cap.sourceSpanIds ?? []), ...(next.sourceSpanIds ?? [])],
+		...(box ? { boundingBox: box } : {})
+	};
+	delete joined.regionParagraphs;
+	if (joined.sourceRegion) joined.sourceRegion = { ...joined.sourceRegion, boundsPdf: [Math.min(...lines.map(r => r[0])), Math.min(...lines.map(r => r[1])), Math.max(...lines.map(r => r[2])), Math.max(...lines.map(r => r[3]))] };
+	return [joined, ...blocks.slice(2)];
+}
+
 /** The rotated table's blocks, set back on the page; null when there is none to read. */
 export function rotatedTableBlocks(input: RefineInput): SourceBlock[] | null {
 	const runs = rotatedRuns(input);
@@ -108,13 +144,13 @@ export function rotatedTableBlocks(input: RefineInput): SourceBlock[] | null {
 		{ items, pageWidth: f.width, pageHeight: f.height },
 		{ pageIndex: input.pageIndex, includeReferences: false, referencesAlreadyStarted: false, bodyFontSize: 0, refine: 'off' }
 	);
-	const blocks = readingOrder(upright.blocks.filter(b => b.sourceSpanIds?.length));
+	const blocks = joinCaption(readingOrder(upright.blocks.filter(b => b.sourceSpanIds?.length)));
 	return blocks.length ? blocks.map((b, i) => turnBlock(b, f.back, turn, input.pageIndex, i, f.height, input.pageHeight)) : null;
 }
 
 export const rotatedTableRefiner: Refiner = {
 	id: 'rotated-table',
-	version: 1,
+	version: 2,
 	applies: input => rotatedRuns(input).reduce((n, r) => n + r.text.replace(/\s+/g, '').length, 0) >= ROTATED_TABLE_MIN_CHARS,
 	refine(input): RefineProposal | null {
 		const blocks = rotatedTableBlocks(input);

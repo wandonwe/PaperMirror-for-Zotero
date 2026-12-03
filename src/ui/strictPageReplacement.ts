@@ -1797,11 +1797,42 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 
 	// ---- last-resort fit: 先扩边界(算法3),再缩字号(SHRINK_STEPS),最后
 	// 底线组合(最小字号 + 最大扩展)——全失败才交还给放弃流程。
+	// TRACE B2: a block set sideways (a turned table's caption or note) lays its
+	// lines side by side across the page, so the room it needs is to its left or
+	// right — the page margin beside a turned table — not below it. Try one to
+	// three more line widths there, at the block's own size, over blank paper only.
+	const widenTurned = (item: StrictItem): boolean => {
+		if (!item.node.hasAttribute('data-pm-text-turn') || item.flowBoxes) return false;
+		const original = { ...item.box };
+		const line = item.fontPx * Math.max(1.2, item.minLineHeight || 1.2);
+		const pageW = canvas.width / BITMAP_SCALE;
+		for (const k of [1, 2, 3]) {
+			for (const side of ['right', 'left', 'both'] as const) {
+				const add = line * k;
+				const left = side === 'right' ? original.left : side === 'left' ? original.left - add : original.left - add / 2;
+				const box = { ...original, left, width: original.width + add };
+				if (box.left < 0 || box.left + box.width > pageW) continue;
+				item.box = box;
+				item.node.style.left = `${box.left}px`;
+				item.node.style.width = `${box.width}px`;
+				if (ladderFits(item) && !violatesGeometry(item) && !expansionHitsInk(item)) return true;
+			}
+		}
+		item.box = original;
+		item.node.style.left = `${original.left}px`;
+		item.node.style.width = `${original.width}px`;
+		return false;
+	};
+
 	(page as HTMLElement & { pmShrinkFit?: (ids: string[]) => string[] }).pmShrinkFit = (ids: string[]): string[] => {
 		const still: string[] = [];
 		for (const id of ids) {
 			const item = byId.get(id);
 			if (!item || item.committed || item.abandoned) {
+				continue;
+			}
+			if (widenTurned(item)) {
+				commit(item);
 				continue;
 			}
 			const original = { width: item.box.width, height: item.box.height };
