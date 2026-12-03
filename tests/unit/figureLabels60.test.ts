@@ -132,3 +132,23 @@ test('a label is placed only on plain paper around it', () => {
 	// Off the canvas: no.
 	assert.equal(labelBackgroundIsClear(canvas(line), { left: 190, top: 90, width: 20, height: 20 }, [line], 1), false);
 });
+
+test('plain paper is the page\'s own paper colour: a dark reading theme counts', () => {
+	const line = { left: 50, top: 40, width: 40, height: 8 };
+	const box = labelHalo(line, 4);
+	const dark = (grey = false) => ({
+		canvas: { width: 200, height: 100 },
+		getImageData(left: number, top: number, width: number, height: number) {
+			const data = new Uint8ClampedArray(width * height * 4);
+			for (let i = 0; i < width * height; i++) {
+				const x = left + (i % width);
+				const [r, g, b] = grey && x < 60 ? [120, 120, 120] : [46, 52, 64];
+				data[i * 4] = r; data[i * 4 + 1] = g; data[i * 4 + 2] = b; data[i * 4 + 3] = 255;
+			}
+			return { data };
+		}
+	}) as unknown as CanvasRenderingContext2D;
+	assert.equal(labelBackgroundIsClear(dark(), box, [line], 1), false, 'judged against white, a dark page is never clear');
+	assert.equal(labelBackgroundIsClear(dark(), box, [line], 1, [46, 52, 64]), true);
+	assert.equal(labelBackgroundIsClear(dark(true), box, [line], 1, [46, 52, 64]), false);
+});

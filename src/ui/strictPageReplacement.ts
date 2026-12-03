@@ -738,7 +738,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		// TRACE B1: a label inside a figure is placed only on plain paper — a margin
 		// of half its size around the text must be clean; otherwise it stays original.
 		const box = block.figureLabel ? labelHalo(pixelBox(block, render, 1), (block.fontSize ?? bodyPt) * pxPerPoint * 0.5) : pixelBox(block, render, 1);
-		if (block.figureLabel ? !labelBackgroundIsClear(ctx, box, lines, BITMAP_SCALE) : !captionBackgroundIsClear(ctx, box, lines, BITMAP_SCALE)) continue;
+		if (block.figureLabel ? !labelBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, parseRgb(paper)) : !captionBackgroundIsClear(ctx, box, lines, BITMAP_SCALE, parseRgb(paper))) continue;
 		imageTextBoxes.set(block.id, box);
 		imageBoxes = imageBoxes.flatMap(image => imageSafeRegions(image, [box]));
 	}
@@ -2840,7 +2840,7 @@ export function labelHalo(box: PixelBox, margin: number): PixelBox {
  * (inside `box`) must be near-white and grey-free, as for a caption, but one
  * line is enough and the box may be small. Unreadable pixels: no.
  */
-export function labelBackgroundIsClear(ctx: CanvasRenderingContext2D, box: PixelBox, lines: PixelBox[], scale: number): boolean {
+export function labelBackgroundIsClear(ctx: CanvasRenderingContext2D, box: PixelBox, lines: PixelBox[], scale: number, paper: readonly [number, number, number] = [255, 255, 255]): boolean {
 	if (!lines.length || box.width < 6 || box.height < 4) return false;
 	const left = Math.floor(box.left * scale), top = Math.floor(box.top * scale);
 	const width = Math.ceil(box.width * scale), height = Math.ceil(box.height * scale);
@@ -2855,7 +2855,9 @@ export function labelBackgroundIsClear(ctx: CanvasRenderingContext2D, box: Pixel
 				const offset = (y * width + x) * 4;
 				const r = data[offset]!, g = data[offset + 1]!, b = data[offset + 2]!;
 				total++;
-				if (data[offset + 3]! > 250 && Math.min(r, g, b) >= 235 && Math.max(r, g, b) - Math.min(r, g, b) < 15) clean++;
+				// Plain paper is the page's own paper colour (a dark reading theme paints it
+				// dark: 6.0 acceptance, 2757 p2), not white.
+				if (data[offset + 3]! > 250 && Math.abs(r - paper[0]) <= 20 && Math.abs(g - paper[1]) <= 20 && Math.abs(b - paper[2]) <= 20 && Math.max(r, g, b) - Math.min(r, g, b) < 15 + Math.max(...paper) - Math.min(...paper)) clean++;
 			}
 		}
 		return total >= 20 && clean / total >= 0.98;
@@ -2864,7 +2866,7 @@ export function labelBackgroundIsClear(ctx: CanvasRenderingContext2D, box: Pixel
 	}
 }
 
-export function captionBackgroundIsClear(ctx: CanvasRenderingContext2D, box: PixelBox, lines: PixelBox[], scale: number): boolean {
+export function captionBackgroundIsClear(ctx: CanvasRenderingContext2D, box: PixelBox, lines: PixelBox[], scale: number, paper: readonly [number, number, number] = [255, 255, 255]): boolean {
 	if (lines.length < 2 || box.width < 20 || box.height < 10) return false;
 	const left = Math.floor(box.left * scale), top = Math.floor(box.top * scale);
 	const width = Math.ceil(box.width * scale), height = Math.ceil(box.height * scale);
@@ -2880,7 +2882,9 @@ export function captionBackgroundIsClear(ctx: CanvasRenderingContext2D, box: Pix
 				const offset = (y * width + x) * 4;
 				const r = data[offset]!, g = data[offset + 1]!, b = data[offset + 2]!;
 				total++;
-				if (data[offset + 3]! > 250 && Math.min(r, g, b) >= 235 && Math.max(r, g, b) - Math.min(r, g, b) < 15) clean++;
+				// Plain paper is the page's own paper colour (a dark reading theme paints it
+				// dark: 6.0 acceptance, 2757 p2), not white.
+				if (data[offset + 3]! > 250 && Math.abs(r - paper[0]) <= 20 && Math.abs(g - paper[1]) <= 20 && Math.abs(b - paper[2]) <= 20 && Math.max(r, g, b) - Math.min(r, g, b) < 15 + Math.max(...paper) - Math.min(...paper)) clean++;
 			}
 		}
 		return total >= 20 && clean / total >= 0.98;
