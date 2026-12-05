@@ -2,6 +2,7 @@
  * TRACE P1.2 · structure evaluation against gold pages (docs/eval/SPEC.md).
  *
  *   node scripts/eval/eval.mjs --gold <dir> --pdfs <dir> --cache <dir> [--blind] [--report <file>]
+ *        [--rules-only] [--no-images] [--refiners a,b]   (default: as the plugin runs)
  *   node scripts/eval/eval.mjs --gold <dir> --agree <retest dir> --pdfs <dir> --cache <dir>
  *   node scripts/eval/eval.mjs --prelabel <doc>:<page>[,<page>…] --pdfs <dir> --cache <dir> --out <dir>
  *
@@ -29,32 +30,36 @@ import { goldAsBlocks, scoreLinks, scorePage, summarize, type LinkScore, type Pa
 import { prelabelPage } from '../../src/eval/prelabel';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
-import { registerRefiner } from '../../src/reader/refine/registry';
-import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
-import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
-import { figureLabelRefiner } from '../../src/reader/refine/figureLabels';
+import { configureRefiners } from '../../src/reader/refine/builtin';
+import { evalConfigFromArgs } from '../../src/eval/config';
+import { enabledRefinerSignature } from '../../src/reader/refine/registry';
+import type { RefineMode } from '../../src/reader/refine/types';
 
 function arg(name: string): string | undefined {
 	const i = process.argv.indexOf(`--${name}`);
 	return i >= 0 ? process.argv[i + 1] : undefined;
 }
 const BLIND = process.argv.includes('--blind');
-/** TRACE P3: --refine shadow|on (and --enable-table-spill) score the pipeline with the refiners, as the corpus tool runs them. */
-const REFINE = (['shadow', 'on'] as const).find(m => process.argv.includes('--refine') && process.argv[process.argv.indexOf('--refine') + 1] === m);
-if (REFINE) {
-	registerRefiner(tableSpillRefiner, { enabled: process.argv.includes('--enable-table-spill') });
-	registerRefiner(rotatedTableRefiner, { enabled: process.argv.includes('--enable-rotated-table') });
-	registerRefiner(figureLabelRefiner, { enabled: process.argv.includes('--enable-figure-labels') });
-}
+/**
+ * TRACE 6.0 (A1): scored as the plugin runs by default (src/eval/config.ts).
+ * Pre-labels (`--prelabel`) keep the rules-only, image-free pipeline the
+ * annotation started from, so the annotators' starting point does not move.
+ */
+const CONFIG = evalConfigFromArgs(process.argv);
+const configured = configureRefiners(CONFIG.refiners);
+const REFINE: RefineMode = CONFIG.shadow ? 'shadow' : configured;
+const IMAGES = CONFIG.images;
+/** The configuration a score was made with, printed above it. */
+export const evalConfig = () => `images ${IMAGES ? 'on' : 'off'}; refiners ${enabledRefinerSignature() || 'none'} (${REFINE})`;
 
-async function runDoc(doc: string, pdfDir: string, cache: string): Promise<{ extracted: Extracted[]; results: PageStructure[] }> {
+async function runDoc(doc: string, pdfDir: string, cache: string, asPrelabel = false): Promise<{ extracted: Extracted[]; results: PageStructure[] }> {
 	mkdirSync(join(cache, 'spans'), { recursive: true });
 	mkdirSync(join(cache, 'edges'), { recursive: true });
 	const pdf = join(pdfDir, `${doc}.pdf`);
 	if (!existsSync(pdf) && !existsSync(join(cache, 'spans', `${doc}.json`))) throw new Error(`${doc}: no PDF and no cached runs`);
 	const spans = await readSpans(pdf, join(cache, 'spans'));
 	spans.edges = await readEdges(pdf, join(cache, 'edges'));
-	if (process.argv.includes('--images')) {
+	if (IMAGES && !asPrelabel) {
 		mkdirSync(join(cache, 'images'), { recursive: true });
 		spans.images = await readImages(pdf, join(cache, 'images'));
 	}
@@ -62,7 +67,7 @@ async function runDoc(doc: string, pdfDir: string, cache: string): Promise<{ ext
 	structureDocument(spans, (e, i, r) => {
 		extracted[i] = e;
 		results[i] = r;
-	}, REFINE ? { refine: REFINE } : {});
+	}, REFINE !== 'off' && !asPrelabel ? { refine: REFINE } : {});
 	return { extracted, results };
 }
 
@@ -70,7 +75,7 @@ async function prelabel(spec: string, pdfDir: string, cache: string, out: string
 	const [doc, list] = spec.split(':');
 	const pages = (list ?? '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
 	if (!doc || !pages.length) throw new Error('--prelabel <doc>:<page>[,<page>…]');
-	const { extracted, results } = await runDoc(doc, pdfDir, cache);
+	const { extracted, results } = await runDoc(doc, pdfDir, cache, true);
 	const links = continuityLinks(results.map(r => r.blocks));
 	const earlier = new Map<string, { page: number; id: string }>();
 	mkdirSync(out, { recursive: true });
@@ -138,7 +143,8 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 		}
 	}
 	const s = summarize(scores, links);
-	console.log(`\n${BLIND ? 'blind set' : 'gold set'}: ${s.pages} pages scored${invalid ? `, ${invalid} invalid (not scored)` : ''}; status ${JSON.stringify(status)}`);
+	console.log(`\nconfig: ${evalConfig()}`);
+	console.log(`${BLIND ? 'blind set' : 'gold set'}: ${s.pages} pages scored${invalid ? `, ${invalid} invalid (not scored)` : ''}; status ${JSON.stringify(status)}`);
 	console.log(`  block F1 ${pct(s.blockF1)}   exact blocks ${pct(s.exactBlockRate)}   boundary F1 ${pct(s.boundaryF1)}`);
 	console.log(`  type macro-F1 ${pct(s.typeMacroF1)}   translate decision ${pct(s.translateAccuracy)}`);
 	console.log(`  reading order τ ${s.kendallTau.toFixed(3)}   continuation link F1 ${pct(s.linkF1)}`);
