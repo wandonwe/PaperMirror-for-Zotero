@@ -57,9 +57,10 @@ pref('extensions.zotero.bilingualReader.overlayFitMode', 'expand');
 pref('extensions.zotero.bilingualReader.overlayPeekHover', true);
 // 架构迁移标记: 1 = 已迁移到覆盖渲染器默认值
 pref('extensions.zotero.bilingualReader.layoutMigration', 0);
-// TRACE P3: refiners turned on for an acceptance run (comma list of ids, e.g.
-// 'rotated-table'). Empty = none; each ships off until it has passed the gates.
-pref('extensions.zotero.bilingualReader.refiners', '');
+// TRACE P3: refiners that run (comma list of ids). Default = the ones that passed
+// the dev set, the blind set and device acceptance (DEFAULT_REFINERS in
+// src/reader/refine/builtin.ts); an acceptance run names its own; '' = none.
+pref('extensions.zotero.bilingualReader.refiners', 'table-spill,rotated-table');
 // 并行翻译服务商 (JSON 数组): 与主服务商轮流分担页面, 各自使用自己的密钥。
 // 文本会被发送给列表中的每一家 — 仅在你明确勾选后生效。
 pref('extensions.zotero.bilingualReader.parallelProviders', '[]');

@@ -72,7 +72,7 @@
 4. 列表每一项一块。参考文献每一条一块。
 5. 表格**每个单元格一块**,`type: table`,`region` 指向表格。跨行的单元格算一块。**旋转表格**(横放在页面上,或整页旋转)也按单元格标,和正立表格一样;工具的 ⇧S、⇧G 会自动按转正后的行列拆分、排序。表题(Table 1. …)和表注(Values are …、*The period …)不是单元格:类型 `caption`,不归入表格区域。表内阅读顺序按行:从上到下,每行从左到右;表头的多行文字(如"Derivation Cohort"和下一行"(n = 1,834)")是同一个单元格。纯数字单元格 `translate: false`。
 6. 行间公式(单独占行)一块,`type: formula`,`translate: false`。行内公式属于所在段落。
-7. **图内标注要翻译**:图里的文字标注(示意图的引线标注、图内小标题、坐标轴标题、图例文字、疾病名等)每条一块,类型 `figure-label`,`translate: true`;一条标注折成几行也算一块。图内的纯数字和符号(刻度、面板字母、P 值、n 值)放进 `ignore`(`figure-text`)。图内标注的顺序按位置排(从上到下,同一行从左到右,工具里 ⇧G 或 ⇧R 一键完成),不必细究。
+7. **图内标注要翻译**:图里的文字标注(示意图的引线标注、图内小标题、坐标轴标题、图例文字、疾病名等)每条一块,类型 `figure-label`,`translate: true`;一条标注折成几行也算一块。图内的纯数字和符号(刻度、面板字母、P 值、n 值)放进 `ignore`(`figure-text`)。**只要是词就算内容**(2026-12-06 确认):坐标轴标题(Sensitivity、100-Specificity)、面板标题(CTA 1VD)、图例里的组名都是 `figure-label`;`figure-text` 只放刻度数字、单个面板字母、P 值、n 值这类纯数字和符号。拿不准时按内容标。图内标注的顺序按位置排(从上到下,同一行从左到右,工具里 ⇧G 或 ⇧R 一键完成),不必细究。
 
 ### 3.2 类型(`type`)
 
@@ -131,6 +131,9 @@ node scripts/eval/eval.mjs --gold <标注目录> --pdfs <PDF目录> --cache <语
 
 # 打分(盲测集):只打印汇总,不出逐页、逐篇信息
 node scripts/eval/eval.mjs --gold <盲测目录> --pdfs <PDF目录> --cache <语料输出目录> --blind
+
+# 按规范复查图内标注:只列出"被标成 figure-text 或 stray、但读起来像词"的已保存页
+node scripts/eval/annotate.mjs --pdfs <PDF目录> --cache <语料输出目录> --gold <标注目录> --manifest docs/eval/sample-v1.json --set blind --review figure-labels
 
 # 重测一致性:抽 10% 已校正页,从预标注重新开始,存到另一个目录;再比较两次标注
 node scripts/eval/annotate.mjs --pdfs <PDF目录> --cache <语料输出目录> --gold <标注目录> --retest <重测目录>
