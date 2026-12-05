@@ -10,6 +10,11 @@
  * starts from the pipeline's pre-label. Time spent per page is appended to
  * <gold>/annotation-log.jsonl (document, page, seconds — no text).
  *
+ * --review figure-labels: serves only the saved pages where a run left out as
+ * figure-text or stray reads as a word label (SPEC §3 rule 7: labels inside a
+ * figure are content, type figure-label), so they can be checked against the
+ * rule without opening every page.
+ *
  * --retest: test–retest. Serves a seeded random share of the pages already
  * corrected in --gold, starting again from the pre-label, and saves to the
  * --retest directory; compare with `eval.mjs --gold <gold> --agree <retest>`.
@@ -24,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { readEdges, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
 import { validateGold, type GoldPage } from '../../src/eval/gold';
 import { prelabelPage } from '../../src/eval/prelabel';
+import { isLabelText } from '../../src/reader/refine/figureLabels';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
 
@@ -75,6 +81,37 @@ function queue(): Item[] {
 		const m = /^(.+)-p(\d+)\.gold\.json$/.exec(f)!;
 		return { doc: m[1]!, page: Number(m[2]) };
 	});
+}
+
+/**
+ * TRACE 6.0: the pages to re-check under SPEC §3 rule 7 — a run set aside as
+ * figure-text or stray that reads as a word label (the figure-label refiner's
+ * own test, isLabelText).
+ */
+async function needsLabelReview(i: Item): Promise<boolean> {
+	const f = file(outDir, i.doc, i.page);
+	if (!existsSync(f)) return false;
+	const gold = JSON.parse(readFileSync(f, 'utf8')) as GoldPage;
+	const runs = (await loadDoc(i.doc)).extracted[i.page - 1];
+	if (!runs) return false;
+	return gold.ignore.some(x => (x.reason === 'figure-text' || x.reason === 'stray') && x.spans.some(sid => isLabelText(runs[sid]?.text ?? '')));
+}
+
+const review = arg('review');
+if (review !== undefined && review !== 'figure-labels') {
+	console.error('--review takes: figure-labels');
+	process.exit(2);
+}
+let reviewQueue: Promise<Item[]> | undefined;
+async function servedQueue(): Promise<Item[]> {
+	if (review !== 'figure-labels') return queue();
+	reviewQueue ??= (async () => {
+		const all = queue(), keep: Item[] = [];
+		for (const i of all) if (await needsLabelReview(i)) keep.push(i);
+		console.log(`--review figure-labels: ${keep.length} of ${all.length} pages to check`);
+		return keep;
+	})();
+	return reviewQueue;
 }
 
 const docs = new Map<string, Promise<{ extracted: Extracted[]; results: PageStructure[]; links: [string, string][]; sizes: { w: number; h: number }[] }>>();
@@ -158,7 +195,7 @@ const server = createServer(async (req, res) => {
 			return send(res, 200, readFileSync(join(pdfjs, url.pathname.slice(7))), 'text/javascript');
 		}
 		if (url.pathname === '/api/queue') {
-			const items = queue().map(i => {
+			const items = (await servedQueue()).map(i => {
 				const f = file(outDir, i.doc, i.page);
 				return { ...i, status: existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as GoldPage).status : 'new' };
 			});

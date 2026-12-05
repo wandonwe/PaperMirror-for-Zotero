@@ -2,7 +2,7 @@ import { finalizePageRegions } from './pageRegions';
 import type { StructureConfidence } from './structureConfidence';
 import { StructureCache } from './structureCache';
 import { enabledRefinerSignature } from './refine/registry';
-import { configureRefiners, parseRefinerList } from './refine/builtin';
+import { configureRefiners, DEFAULT_REFINERS, parseRefinerList } from './refine/builtin';
 import type { RefineMode } from './refine/types';
 import { getPref } from '../utils/prefs';
 /**
@@ -339,8 +339,8 @@ export class TextExtractor implements PageParser {
 		this.reader = reader;
 		this.includeReferences = options.includeReferences;
 		this.noTranslate = options.noTranslate ?? (() => []);
-		// TRACE P3: refiners chosen for an acceptance run; none by default.
-		this.refineMode = configureRefiners(parseRefinerList(getPref('refiners', '')));
+		// TRACE P3: the refiners that passed the gates run by default; the pref overrides (acceptance runs, or '' = none).
+		this.refineMode = configureRefiners(parseRefinerList(getPref('refiners', DEFAULT_REFINERS.join(','))));
 	}
 
 	private noTranslateSafe(): string[] {

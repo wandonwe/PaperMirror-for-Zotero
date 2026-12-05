@@ -23,6 +23,60 @@
 			"continues": "b58"
 		},
 		{
+			"id": "b59",
+			"type": "figure-label",
+			"spans": [74],
+			"translate": true
+		},
+		{
+			"id": "b60",
+			"type": "figure-label",
+			"spans": [95],
+			"translate": true
+		},
+		{
+			"id": "b61",
+			"type": "figure-label",
+			"spans": [71],
+			"translate": true
+		},
+		{
+			"id": "b62",
+			"type": "figure-label",
+			"spans": [92],
+			"translate": true
+		},
+		{
+			"id": "b63",
+			"type": "figure-label",
+			"spans": [64],
+			"translate": true
+		},
+		{
+			"id": "b64",
+			"type": "figure-label",
+			"spans": [85],
+			"translate": true
+		},
+		{
+			"id": "b65",
+			"type": "figure-label",
+			"spans": [53],
+			"translate": true
+		},
+		{
+			"id": "b66",
+			"type": "figure-label",
+			"spans": [50],
+			"translate": true
+		},
+		{
+			"id": "b67",
+			"type": "figure-label",
+			"spans": [43],
+			"translate": true
+		},
+		{
 			"id": "b1",
 			"type": "caption",
 			"spans": [33, 34],
@@ -103,8 +157,9 @@
 		},
 		{
 			"reason": "figure-text",
-			"spans": [35, 36, 37, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97]
+			"spans": [35, 36, 37, 42, 44, 45, 46, 47, 48, 49, 51, 52, 54, 55, 56, 57, 58, 63, 65, 66, 67, 68, 69, 70, 72, 73, 75, 76, 77, 78, 79, 84, 86, 87, 88, 89, 90, 91, 93, 94, 96, 97]
 		}
 	],
-	"annotatedAt": "2026-12-02T15:26:37.841Z"
+	"annotatedAt": "2026-12-02T15:26:37.841Z",
+	"note": "2026-12-06: axis titles and panel titles inside the figure are figure-label (SPEC §3 rule 7), per owner decision."
 }
