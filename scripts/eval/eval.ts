@@ -31,7 +31,8 @@ import { prelabelPage } from '../../src/eval/prelabel';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
 import { configureRefiners } from '../../src/reader/refine/builtin';
-import { evalConfigFromArgs } from '../../src/eval/config';
+import { evalConfigFromArgs, type EvalConfig } from '../../src/eval/config';
+import { bootstrap, pool, type DocScore, type Metric } from '../../src/eval/bootstrap';
 import { enabledRefinerSignature } from '../../src/reader/refine/registry';
 import type { RefineMode } from '../../src/reader/refine/types';
 
@@ -46,9 +47,15 @@ const BLIND = process.argv.includes('--blind');
  * annotation started from, so the annotators' starting point does not move.
  */
 const CONFIG = evalConfigFromArgs(process.argv);
-const configured = configureRefiners(CONFIG.refiners);
-const REFINE: RefineMode = CONFIG.shadow ? 'shadow' : configured;
-const IMAGES = CONFIG.images;
+/** `--vs "<flags>"`: score the same documents a second way and report the paired difference. */
+const VS = arg('vs') !== undefined ? evalConfigFromArgs(arg('vs')!.split(/\s+/).filter(Boolean)) : undefined;
+let REFINE: RefineMode = 'off', IMAGES = true;
+function useConfig(c: EvalConfig): void {
+	const configured = configureRefiners(c.refiners);
+	REFINE = c.shadow ? 'shadow' : configured;
+	IMAGES = c.images;
+}
+useConfig(CONFIG);
 /** The configuration a score was made with, printed above it. */
 export const evalConfig = () => `images ${IMAGES ? 'on' : 'off'}; refiners ${enabledRefinerSignature() || 'none'} (${REFINE})`;
 
@@ -100,10 +107,22 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 	const byDoc = new Map<string, GoldPage[]>();
 	for (const g of gold) byDoc.set(g.doc, [...(byDoc.get(g.doc) ?? []), g].sort((a, b) => a.page - b.page));
 	const scores: PageScore[] = [];
-	const links: LinkScore = { tp: 0, fp: 0, fn: 0 };
+	const links: LinkScore = { tp: 0, fp: 0, fn: 0, merged: 0, unjudged: 0 };
 	let invalid = 0;
 	const status: Record<string, number> = {};
+	const perDoc: DocScore[] = [], perDocVs: DocScore[] = [];
 	for (const [doc, pages] of byDoc) {
+		if (VS) {
+			useConfig(VS);
+			const other = await runDoc(doc, pdfDir, cache);
+			const ok = pages.filter(g => other.extracted[g.page - 1] && !validateGold(g, other.extracted[g.page - 1]!).length);
+			perDocVs.push({
+				doc,
+				pages: ok.map(g => scorePage(g, other.extracted[g.page - 1]!, other.results[g.page - 1]!.blocks)),
+				links: scoreLinks(ok, new Map(ok.map(g => [g.page, other.results[g.page - 1]!.blocks])), continuityLinks(other.results.map(x => x.blocks)))
+			});
+			useConfig(CONFIG);
+		}
 		const { extracted, results } = await runDoc(doc, pdfDir, cache);
 		const docScores: PageScore[] = [];
 		const valid: GoldPage[] = [];
@@ -134,7 +153,10 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 		links.tp += l.tp;
 		links.fp += l.fp;
 		links.fn += l.fn;
+		links.merged! += l.merged ?? 0;
+		links.unjudged! += l.unjudged ?? 0;
 		scores.push(...docScores);
+		perDoc.push({ doc, pages: docScores, links: l });
 		if (!BLIND) {
 			for (const s of docScores) {
 				const one = summarize([s]);
@@ -150,6 +172,26 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 	console.log(`  reading order τ ${s.kendallTau.toFixed(3)}   continuation link F1 ${pct(s.linkF1)}`);
 	console.log(`  tables: recall ${pct(s.tableRecall)}, mean IoU ${s.tableMeanIoU.toFixed(3)}`);
 	console.log(`  ownership ${pct(s.ownership)}   lost characters ${pct(s.lostCharRate)}   noise characters ${s.noiseChars}`);
+	// TRACE 6.0 (A2): the corrected metrics, with 95% intervals by document (2000 draws, seed 60).
+	const KEY: Metric[] = ['blockF1', 'blockF1Chars', 'boundaryKeptF1', 'typeMacroF1All', 'proseTau', 'linkF1', 'tableF1', 'contaminationRate'];
+	const ci = bootstrap(perDoc, KEY);
+	const band = (m: Metric, f: (v: number) => string) => `${f(s[m] as number)} [${f(ci[m]![0])}, ${f(ci[m]![1])}]`;
+	const t3 = (v: number) => v.toFixed(3);
+	console.log('corrected (95% interval by document):');
+	console.log(`  block F1 ${band('blockF1', pct)}   by characters ${band('blockF1Chars', pct)}   boundary F1 (kept runs) ${band('boundaryKeptF1', pct)}`);
+	console.log(`  type macro-F1 (all gold blocks) ${band('typeMacroF1All', pct)}   prose τ ${band('proseTau', t3)}   table-cell τ ${t3(s.tableTau)}`);
+	console.log(`  links ${band('linkF1', pct)} (${s.linkMerged} held by merging, ${s.linkUnjudged} predicted links not judged)`);
+	console.log(`  tables: precision ${pct(s.tablePrecision)}, F1 ${band('tableF1', pct)}   zone contamination ${band('contaminationRate', pct)}`);
+	if (VS) {
+		const base = pool(perDocVs);
+		const d = bootstrap(perDoc, KEY, { b: perDocVs });
+		const sign = (v: number, f: (x: number) => string) => (v >= 0 ? '+' : '') + f(v);
+		console.log(`difference against --vs "${arg('vs')}" (paired by document, 95% interval):`);
+		for (const m of KEY) {
+			const f = m === 'proseTau' ? t3 : pct;
+			console.log(`  ${m}: ${f(base[m] as number)} -> ${f(s[m] as number)}  Δ ${sign((s[m] as number) - (base[m] as number), f)} [${sign(d[m]![0], f)}, ${sign(d[m]![1], f)}]`);
+		}
+	}
 	const report = arg('report');
 	if (report) writeFileSync(report, JSON.stringify(BLIND ? { blind: true, summary: s, invalid } : { summary: s, links, invalid, pages: scores }, null, 1));
 }
