@@ -10,7 +10,7 @@
  */
 import type { SourceBlock } from '../types/models';
 import type { FurnitureLine } from './documentStyle';
-import { finalizePageRegions } from './pageRegions';
+import { assignPageRegions, finalizePageRegions } from './pageRegions';
 import { orderBlocksForReading } from './readingOrder';
 import { buildBlocksFromSpans, type SpanItem } from './spanBlockBuilder';
 import { structureTableCells } from './tableStructure';
@@ -143,7 +143,14 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 		confidence,
 		drops
 	}, mode);
-	return { ...built, blocks: refined.blocks, confidence, drops, refine: refined.diagnostics };
+	// TRACE 6.0 (B1, external review 1.2): regions were assigned before the
+	// refiners ran, so a block a refiner made (body text restored from a spilled
+	// table column) had none — and sentence continuity only links body blocks
+	// that own a body column when the page has any. Blocks that already have a
+	// region keep it; only the new ones are assigned, by the same rule.
+	const changed = refined.blocks !== built.blocks && refined.blocks.some(b => !b.sourceRegion);
+	const blocks = changed ? assignPageRegions(refined.blocks, page.pageHeight) : refined.blocks;
+	return { ...built, blocks, confidence, drops, refine: refined.diagnostics };
 }
 
 function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]): Omit<PageStructure, 'confidence' | 'drops'> {

@@ -56,7 +56,8 @@ function joinLines(lines: string[]): string {
 
 export const tableSpillRefiner: Refiner = {
 	id: 'table-spill',
-	version: 1,
+	// 2: the restored blocks own their body column (B1), so cached pages built with 1 are rebuilt.
+	version: 2,
 	applies: input => input.confidence.faults?.includes('table-range') ?? false,
 	refine: (input): RefineProposal | null => {
 		const col = spilledColumn(input);
