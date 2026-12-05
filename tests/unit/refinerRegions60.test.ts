@@ -74,7 +74,7 @@ test('a block a refiner makes owns its body column and stays in sentence continu
 		assert.equal(right.sourceRegion?.kind, 'body-column', 'the page has owned body text');
 		for (const b of remade) assert.equal(b.sourceRegion?.kind, 'body-column', `${b.id} owns its column`);
 		// The region is what continuity checks: once the page has owned body text,
-		// unowned body blocks are not candidates. (On the corpus this restores nine
+		// unowned body blocks are not candidates. (On the corpus this restores eight
 		// sentence links on 2699 p9, 3276 p3 and 3285 p3 and removes none.)
 		const off = structureSpanPage({ items: items(), pageWidth: 612, pageHeight: 792 }, { ...ctx, refine: 'off' });
 		assert.deepEqual(
