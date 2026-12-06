@@ -37,7 +37,19 @@ export type ConfidenceSignal =
 	/** Replacement, private-use or control characters in prose (not scored; see calibration). */
 	| 'encoding'
 	/** The document style (body size, gutters) was not available for this page. */
-	| 'no-style';
+	| 'no-style'
+	/**
+	 * TRACE 6.0 (C1, external review 4.3) · reading-order suspicion. Diagnostics
+	 * only: no points, so the level does not change; the fault is recorded and
+	 * calibrated against the gold prose order before anything is routed on it.
+	 * order-regression: the next prose block in reading order lies clearly above
+	 * the previous one in the same column.
+	 */
+	| 'order-regression'
+	/** A prose block starting lower-case read right after one that ended its sentence. */
+	| 'orphan-continuation'
+	/** Section numbers or reference numbers going backwards in reading order. */
+	| 'numbering-inversion';
 
 /**
  * TRACE P3 (C1): what kind of failure the page probably has — the refiner to
@@ -52,7 +64,8 @@ export type FaultType =
 	| 'text-on-image'
 	| 'table-range'
 	| 'rotated-table'
-	| 'no-style';
+	| 'no-style'
+	| 'reading-order';
 
 const FAULT_OF: Partial<Record<ConfidenceSignal, FaultType>> = {
 	giant: 'merged-paragraphs',
@@ -61,7 +74,10 @@ const FAULT_OF: Partial<Record<ConfidenceSignal, FaultType>> = {
 	'cross-gutter': 'column-mix',
 	'over-image': 'text-on-image',
 	'rotated-table': 'rotated-table',
-	'no-style': 'no-style'
+	'no-style': 'no-style',
+	'order-regression': 'reading-order',
+	'orphan-continuation': 'reading-order',
+	'numbering-inversion': 'reading-order'
 };
 
 export interface StructureConfidence {
@@ -103,7 +119,11 @@ const POINTS: Record<ConfidenceSignal, number> = {
 	'cross-gutter': 1,
 	'over-image': 2,
 	encoding: 3,
-	'no-style': 1
+	'no-style': 1,
+	// TRACE 6.0 (C1): diagnostics only until calibrated (docs/eval, D5 method).
+	'order-regression': 0,
+	'orphan-continuation': 0,
+	'numbering-inversion': 0
 };
 const CONFLICT_BREAKS_MIN = 3;
 const FRAGMENT_CAP = 3;
@@ -166,6 +186,63 @@ function tableRangeSuspects(blocks: readonly SourceBlock[], prose: readonly Sour
 		if (inside) out.push(...cells.map(c => c.id));
 	}
 	return out;
+}
+
+const SECTION_NUMBER = /^(\d{1,2}(?:\.\d{1,2}){0,3})\.?\s+\S/;
+// A letter must follow: "10. 1001/jama…" is a DOI broken at a line, not reference 10 (3276 p8).
+const REFERENCE_NUMBER = /^\[?(\d{1,4})[.\])]\s+\p{L}/u;
+/** Ends a sentence outright (a colon or semicolon may go on in lower case). */
+const ENDS_FULL_SENTENCE = /[.!?]["”’)\]]?\s*$/;
+/** A first word that is a name or code, not a sentence going on: doi:, http, syngo.CT, mRNA. */
+const NOT_A_CONTINUATION = /^(?:doi\b|https?:|www\.|\S*[.:/]\S|\S*[A-Z])/;
+
+/** "3.1.2" → [3, 1, 2]; compared element by element, shorter first on a tie. */
+function compareNumbers(a: readonly number[], b: readonly number[]): number {
+	for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+	return a.length - b.length;
+}
+
+/**
+ * TRACE 6.0 (C1) · evidence that the page's reading order is wrong, from the
+ * blocks in reading order. Each list holds pairs of block ids (earlier, later).
+ * Pure; ids only.
+ */
+export function readingOrderSignals(blocks: readonly SourceBlock[], bodyFontSize = 10): { regression: string[]; orphan: string[]; inversion: string[] } {
+	const ordered = [...blocks].sort((a, b) => a.order - b.order);
+	const prose = ordered.filter(b => isProse(b) && b.boundingBox && b.tableId === undefined);
+	const regression: string[] = [], orphan: string[] = [], inversion: string[] = [];
+	for (let i = 1; i < prose.length; i++) {
+		const a = prose[i - 1]!, b = prose[i]!;
+		const ab = a.boundingBox!, bb = b.boundingBox!;
+		const overlapX = Math.min(ab.x + ab.width, bb.x + bb.width) - Math.max(ab.x, bb.x);
+		// Same column (mostly overlapping in x), and the later block ends clearly above the earlier one starts.
+		// Short pieces (a page number, a legend label) are not read in sequence with the prose.
+		const long = a.sourceText.length >= FRAGMENT_MIN_CHARS && b.sourceText.length >= FRAGMENT_MIN_CHARS;
+		if (long && overlapX > Math.min(ab.width, bb.width) * 0.5 && bb.y + bb.height < ab.y - bodyFontSize) regression.push(a.id, b.id);
+		const text = b.sourceText.trimStart();
+		if (
+			text.length >= FRAGMENT_MIN_CHARS && STARTS_LOWER.test(text) && !NOT_A_CONTINUATION.test(text) &&
+			a.sourceText.length >= FRAGMENT_ABOVE_MIN_CHARS && ENDS_FULL_SENTENCE.test(a.sourceText)
+		) {
+			orphan.push(a.id, b.id);
+		}
+	}
+	const inverted = (list: readonly { id: string; n: number[] }[]) => {
+		for (let i = 1; i < list.length; i++) if (compareNumbers(list[i]!.n, list[i - 1]!.n) < 0) inversion.push(list[i - 1]!.id, list[i]!.id);
+	};
+	inverted(
+		ordered.filter(b => b.type === 'heading').flatMap(b => {
+			const m = SECTION_NUMBER.exec(b.sourceText.trim());
+			return m ? [{ id: b.id, n: m[1]!.split('.').map(Number) }] : [];
+		})
+	);
+	inverted(
+		ordered.filter(b => b.isReference).flatMap(b => {
+			const m = REFERENCE_NUMBER.exec(b.sourceText.trim());
+			return m ? [{ id: b.id, n: [Number(m[1])] }] : [];
+		})
+	);
+	return { regression, orphan, inversion };
 }
 
 export function assessPageStructure(input: ConfidenceInput): StructureConfidence {
@@ -250,6 +327,11 @@ export function assessPageStructure(input: ConfidenceInput): StructureConfidence
 	// ordinary letters) has none. So the count is recorded in stats, not scored.
 
 	if (!input.styleReady || !(input.bodyFontSize > 0)) add('no-style', 1);
+
+	const order = readingOrderSignals(input.blocks, size);
+	add('order-regression', order.regression.length / 2, order.regression);
+	add('orphan-continuation', order.orphan.length / 2, order.orphan);
+	add('numbering-inversion', order.inversion.length / 2, order.inversion);
 
 	const faults = new Set<FaultType>();
 	for (const signal of Object.keys(signals) as ConfidenceSignal[]) {
