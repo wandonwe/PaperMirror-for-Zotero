@@ -180,7 +180,8 @@ export interface PageDiagnostics {
 	 */
 	extractPhases?: {
 		obstaclesMs: number;
-		charsPathMs: number;
+		/** Path 1 was removed in TRACE 6.0 (B3); older diagnostics still have it. */
+		charsPathMs?: number;
 		textContentMs?: number;
 		textLayerMs: number;
 		textLayerWaitMs?: number;

@@ -49,14 +49,11 @@ test('文本层就绪必须无条件等,不许被 "已经有 span 了" 短路掉
 
 test('三条抽取路径各自计时,等待与建块分开 (结构性回归闸, 2.8.15)', () => {
 	const src = read('src/reader/textExtractor.ts');
-	for (const field of ['obstaclesMs', 'charsPathMs', 'textLayerMs', 'textLayerWaitMs', 'plainTextMs', 'buildMs']) {
+	// TRACE 6.0 (B3): path 1 (the fork's char stream) is gone, and charsPathMs with it.
+	for (const field of ['obstaclesMs', 'textContentMs', 'textLayerMs', 'textLayerWaitMs', 'plainTextMs', 'buildMs']) {
 		assert.ok(new RegExp(`phases\\.${field}\\s*[+]?=`).test(src) || new RegExp(`${field}: 0`).test(src), `${field} 必须真的被写入,不能只在类型里声明`);
 	}
-	// charsPathMs 要在 catch 之后记 —— 走不通的那趟正是"白付的往返",
-	// 只在成功分支计时就永远量不到它。
-	const charsEnd = src.indexOf('phases.charsPathMs = Date.now() - charsStartedAt;');
-	const catchEnd = src.indexOf('logger.warn(MODULE, `getPageData path failed');
-	assert.ok(catchEnd > 0 && charsEnd > catchEnd, '路径 1 的计时必须落在 try/catch 之后 —— 本文档 30/30 页都走不通路径 1,白跑的那趟才是要量的');
+	assert.ok(!/phases\.charsPathMs/.test(src), '路径 1 已移除,不再计时');
 	// 等待与建块是两段: 一段是等 PDF.js,一段是我们自己的 CPU。
 	assert.ok(src.indexOf('const buildStartedAt') > src.indexOf('const waitStartedAt'), '先等后建 —— 两段必须分开记,混在一起就分不出该优化哪边');
 });
@@ -122,18 +119,16 @@ test('两个写出器都把种类写进失败那一行 (结构性回归闸, 2.8.
 // 版本都在绕"文本层什么时候渲染好"这个时序难题;路径 1 若能用,这个难题从根上
 // 就不存在了。而现有日志对它一个字都没有。
 
-test('路径 1 的每一种结局都有枚举计数 (结构性回归闸, 2.9.5)', () => {
+test('路径 1 已移除:抽取不再调 getPageData,只有 diagnose 还探它 (TRACE 6.0 B3)', () => {
+	// 2.9.5 起记下的结局分布给出了答案:真机 98/98、97/97 页失败;6.0 真机 18 篇 54/54 页
+	// DataCloneError。所有结构规则、精查器、评测与验收都建在 text-content 的 run 上。
 	const src = read('src/reader/textExtractor.ts');
-	const fn = src.slice(src.indexOf('async extractPage(pageIndex: number)'), src.indexOf('async extractRenderedPage'));
-	for (const outcome of ['no-chars-array', 'empty-chars', 'undecoded-cid', 'chars-but-no-blocks', 'ok']) {
-		assert.ok(fn.includes(`'${outcome}'`), `结局 ${outcome} 必须被记下来`);
-	}
-	// 2.9.6: `EXTRACTION_FAILED` 太笼统 —— 真机 98/98 页全落在它上面,而"调用抛错"
-	// 与"这个 API 根本不存在"是两件修法完全不同的事,所以补一个同步探针。
-	assert.ok(
-		/this\.noteCharsOutcome\(pageIndex,\s*`threw:\$\{failureKind\(e\)\}\/\$\{adapter\.probePageDataApi\(this\.reader\)\}`\)/.test(fn),
-		'抛错的种类 + API 在不在,两者都要 —— 只有种类时 98/98 页都是同一个 code,等于没说'
-	);
+	const fn = src.slice(src.indexOf('private async extractPageUncached('), src.indexOf('async extractRenderedPage'));
+	assert.ok(fn.length > 0 && !/(adapter|this)\.getPageData\(/.test(fn), '抽取路径里不许再调 getPageData');
+	const prime = src.slice(src.indexOf('async prime()'), src.indexOf('\n\t}\n', src.indexOf('async prime()')));
+	assert.ok(!/getPageData\(/.test(prime), 'prime 只读文本层');
+	const diagnose = src.slice(src.indexOf('async diagnose(pageIndex'), src.indexOf('ensureDocumentStyle('));
+	assert.ok(/adapter\.getPageData/.test(diagnose), 'diagnose 仍然探路径 1,平台修好时能看见');
 });
 
 test('两个探针都是同步的,不发 RPC (2.9.6)', () => {
@@ -154,11 +149,8 @@ test('出路探针进了导出 (结构性回归闸, 2.9.6)', () => {
 	);
 });
 
-test('路径 1 的结局只记枚举,不带原文或路径 (隐私闸, 2.9.5)', () => {
+test('结局计数一页只记第一个结论 (隐私闸, 2.9.5)', () => {
 	const src = read('src/reader/textExtractor.ts');
-	// failureKind 已经把 message 挡在外面(见 jsonlWriter 的白名单);
-	// 这里钉住"用的就是它",而不是某天顺手换成 e.message。
-	assert.ok(/failureKind\(e\)/.test(src) && !/noteCharsOutcome\([^)]*e\.message/.test(src), '异常 message 可能带路径或接口返回 —— 一个字都不许进诊断');
 	// 2.9.9: 去重逻辑抽成了 `noteOutcome`,两条路共用 —— 路径 1.5 的结局计数
 	// 是照着路径 1 这套做的(2.9.7 一页没走通而日志一个字都没有,教训付过一次了)。
 	const decl = src.slice(src.indexOf('private noteOutcome('), src.indexOf('textContentOutcomes()'));
@@ -166,15 +158,13 @@ test('路径 1 的结局只记枚举,不带原文或路径 (隐私闸, 2.9.5)', 
 		/seen\.has\(pageIndex\)/.test(decl) && /seen\.add\(pageIndex\)/.test(decl),
 		'一页只记第一个结论 —— 同一页被反复抽取时(真机上很常见)不该把分布压歪'
 	);
-	assert.ok(
-		/this\.noteOutcome\(this\.charsOutcome, this\.charsNoted/.test(src) && /this\.noteOutcome\(this\.textContentOutcome, this\.textContentNoted/.test(src),
-		'两条路共用同一份去重实现'
-	);
+	assert.ok(/this\.noteOutcome\(this\.textContentOutcome, this\.textContentNoted/.test(src), '路径 1.5 用这份去重实现');
 });
 
-test('结局分布进了导出 (结构性回归闸, 2.9.5)', () => {
+test('结局分布进了导出 (结构性回归闸, 2.9.5;路径 1 在 6.0 移除)', () => {
 	const src = read('src/reader/readerSession.ts');
-	assert.ok(/charsPath: this\.extractor\.charsPathOutcomes\(\)/.test(src), '不进导出就等于没量');
+	assert.ok(/textContentPath: this\.extractor\.textContentOutcomes\(\)/.test(src), '不进导出就等于没量');
+	assert.ok(!/charsPathOutcomes/.test(src), '路径 1 已移除');
 });
 
 test('两个探针都按"是不是函数"判,不按"真不真" (2.9.6)', async () => {

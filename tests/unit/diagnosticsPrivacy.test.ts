@@ -237,7 +237,7 @@ test('extractPath 是枚举,永远装不下真实文件路径 (2.8.5 P0)', async
 	);
 	// 记录现场也只能写这几个字面量,不能写变量。
 	const sets = [...src.matchAll(/this\.pathByPage\.set\(pageIndex, ([^)]+)\)/g)].map(m => m[1]!.trim());
-	assert.equal(sets.length, 6, '六个出口各记一次(2.9.7 起多了 text-content)');
+	assert.equal(sets.length, 5, '五个出口各记一次(2.9.7 起多了 text-content;6.0 去掉了 chars,枚举值留着读旧诊断)');
 	for (const value of sets) {
 		assert.ok(values.includes(value), `记的必须是枚举字面量,实际 ${value}`);
 	}

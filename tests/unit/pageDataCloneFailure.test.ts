@@ -16,7 +16,7 @@ function fixture() {
 		'The mean value was 17.25 HU in the study group.',
 		'Measurements remained stable during follow-up.'
 	];
-	let textReads = 0;
+	let textReads = 0, pageDataCalls = 0;
 	const page = {
 		view: [0, 0, 612, 792],
 		getTextContent: async () => {
@@ -29,14 +29,15 @@ function fixture() {
 		numPages: 1,
 		getPage: async () => page,
 		getPageData: async () => {
+			pageDataCalls++;
 			throw new DOMException('The object could not be cloned.', 'DataCloneError');
 		}
 	};
 	const reader: ReaderLike = { _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument } } } } };
-	return { reader, lines, textReads: () => textReads };
+	return { reader, lines, textReads: () => textReads, pageDataCalls: () => pageDataCalls };
 }
 
-test('DataCloneError is an extraction transport failure, not encryption or missing text', async () => {
+test('DataCloneError (still probed by diagnose) is an extraction transport failure, not encryption or missing text', async () => {
 	const f = fixture();
 	await assert.rejects(getPageData(f.reader, 0), (e: unknown) => {
 		assert.ok(e instanceof PaperMirrorError);
@@ -51,7 +52,9 @@ test('DataCloneError preserves every source line through the standard text-conte
 	const f = fixture(), extractor = new TextExtractor(f.reader, { includeReferences: true });
 	const blocks = await extractor.extractPage(0);
 	assert.equal(extractor.extractPathFor(0), 'text-content');
-	assert.deepEqual(extractor.charsPathOutcomes(), { 'threw:EXTRACTION_FAILED/present': 1 });
+	// TRACE 6.0 (B3): the char-stream path is gone. On device it failed on every page
+	// (54/54, Zotero 10.0.9); the extractor no longer pays that round trip.
+	assert.equal(f.pageDataCalls(), 0, 'extraction never calls getPageData');
 	assert.deepEqual(extractor.textContentOutcomes(), { ok: 1 });
 	const actual = blocks.map(b => b.sourceText).join(' ').replace(/\s+/g, ' ');
 	assert.equal(actual, f.lines.join(' '), 'no dropped, duplicated, or altered source characters');
@@ -61,6 +64,8 @@ test('DataCloneError preserves every source line through the standard text-conte
 	assert.equal(f.textReads(), 2);
 	await extractor.extractPage(0);
 	assert.equal(f.textReads(), 2, 'the document style is computed once per document');
+	await extractor.prime();
+	assert.equal(f.pageDataCalls(), 0, 'priming reads the text layer, not the char stream');
 });
 
 test('realm probe repeats its chrome control and restores local mode without exposing source text', async () => {
