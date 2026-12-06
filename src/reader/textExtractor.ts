@@ -1,8 +1,8 @@
 import { finalizePageRegions } from './pageRegions';
 import type { StructureConfidence } from './structureConfidence';
 import { StructureCache } from './structureCache';
-import { enabledRefinerSignature } from './refine/registry';
-import { configureRefiners, DEFAULT_REFINERS, parseRefinerList } from './refine/builtin';
+import { NO_REFINERS, refinerSignature, type RefinerSet } from './refine/registry';
+import { builtinRefiners, DEFAULT_REFINERS, parseRefinerList } from './refine/builtin';
 import type { RefineMode } from './refine/types';
 import { getPref } from '../utils/prefs';
 /**
@@ -229,11 +229,13 @@ export class TextExtractor implements PageParser {
 		// TRACE P3 (C5): enabling or upgrading a refiner changes the structure, so its
 		// id and version are part of the key. Translations are keyed by source text,
 		// so only pages whose text the refiner changed are translated again.
-		return JSON.stringify(['structure-4.5.0', enabledRefinerSignature(), pageIndex, this.currentExtractInputs(pageIndex)]);
+		return JSON.stringify(['structure-4.5.0', refinerSignature(this.refiners), pageIndex, this.currentExtractInputs(pageIndex)]);
 	}
 
 	private reader: ReaderLike;
 	private refineMode: RefineMode = 'off';
+	/** TRACE 6.0 (B2): this reader's own refiners. */
+	private refiners: RefinerSet = NO_REFINERS;
 	/** TRACE B2: pages whose sideways table the rotated-table refiner read. */
 	private turnedTablePages = new Set<number>();
 	private includeReferences: boolean;
@@ -340,7 +342,9 @@ export class TextExtractor implements PageParser {
 		this.includeReferences = options.includeReferences;
 		this.noTranslate = options.noTranslate ?? (() => []);
 		// TRACE P3: the refiners that passed the gates run by default; the pref overrides (acceptance runs, or '' = none).
-		this.refineMode = configureRefiners(parseRefinerList(getPref('refiners', DEFAULT_REFINERS.join(','))));
+		const configured = builtinRefiners(parseRefinerList(getPref('refiners', DEFAULT_REFINERS.join(','))));
+		this.refiners = configured.refiners;
+		this.refineMode = configured.mode;
 	}
 
 	private noTranslateSafe(): string[] {
@@ -876,7 +880,8 @@ export class TextExtractor implements PageParser {
 			grid,
 			grids: this.allBorderGrids.get(pageIndex),
 			legendSegmentsPdf: this.legendSegments.get(pageIndex),
-			refine: this.refineMode
+			refine: this.refineMode,
+			refiners: this.refiners
 		});
 		if (result.refine?.some(d => d.refiner === 'rotated-table' && d.outcome === 'applied')) this.turnedTablePages.add(pageIndex);
 		else this.turnedTablePages.delete(pageIndex);

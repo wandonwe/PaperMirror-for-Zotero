@@ -13,6 +13,16 @@ export interface EvalConfig {
 	shadow: boolean;
 }
 
+/**
+ * The command line without the `--vs` value: `--vs "--rules-only"` arrives as
+ * its own argument, which the main configuration must not read as its own flag
+ * (it did: both sides were scored rules-only and every difference was 0).
+ */
+export function withoutVs(argv: readonly string[]): string[] {
+	const i = argv.indexOf('--vs');
+	return i < 0 ? [...argv] : [...argv.slice(0, i), ...argv.slice(i + 2)];
+}
+
 export function evalConfigFromArgs(argv: readonly string[]): EvalConfig {
 	const has = (n: string) => argv.includes(`--${n}`);
 	const value = (n: string) => {

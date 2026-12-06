@@ -7,7 +7,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearRefiners, registerRefiner, runRefiners } from '../../src/reader/refine/registry';
+import { makeRefinerSet, runRefiners } from '../../src/reader/refine/registry';
 import type { RefineInput, Refiner } from '../../src/reader/refine/types';
 import type { SourceBlock } from '../../src/types/models';
 
@@ -43,26 +43,19 @@ test('refiners run where there is no performance clock', () => {
 	const saved = Object.getOwnPropertyDescriptor(globalThis, 'performance');
 	Object.defineProperty(globalThis, 'performance', { value: undefined, configurable: true, writable: true });
 	try {
-		clearRefiners();
-		registerRefiner(quiet, { enabled: true });
-		const r = runRefiners(input, 'on');
+		const r = runRefiners(input, 'on', makeRefinerSet([{ refiner: quiet, enabled: true }]));
 		assert.equal(r.blocks.length, 1);
 		assert.equal(r.diagnostics[0]!.outcome, 'no-change');
 	}
 	finally {
 		if (saved) Object.defineProperty(globalThis, 'performance', saved);
-		clearRefiners();
 	}
 });
 
 test('a refiner that throws leaves the page as the rules made it', () => {
-	clearRefiners();
-	registerRefiner(broken, { enabled: true });
-	registerRefiner(quiet, { enabled: true });
-	const r = runRefiners(input, 'on');
+	const r = runRefiners(input, 'on', makeRefinerSet([{ refiner: broken, enabled: true }, { refiner: quiet, enabled: true }]));
 	assert.deepEqual(r.blocks.map(b => b.id), ['b0']);
 	assert.equal(r.diagnostics[0]!.outcome, 'rejected');
 	assert.match(r.diagnostics[0]!.violations[0]!, /boom/);
 	assert.equal(r.diagnostics[1]!.outcome, 'no-change');
-	clearRefiners();
 });
