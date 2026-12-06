@@ -26,7 +26,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { readEdges, readImages, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
 import { validateGold, type GoldPage } from '../../src/eval/gold';
-import { goldAsBlocks, scoreLinks, scorePage, summarize, type LinkScore, type PageScore } from '../../src/eval/score';
+import { goldAsBlocks, linksWithin, scoreLinks, scorePage, summarize, type LinkScore, type PageScore } from '../../src/eval/score';
 import { prelabelPage } from '../../src/eval/prelabel';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
@@ -207,13 +207,16 @@ async function agree(goldDir: string, retestDir: string, pdfDir: string, cache: 
 	for (const [doc, files] of byDoc) {
 		const { extracted } = await runDoc(doc, pdfDir, cache);
 		const a: GoldPage[] = [], s: PageScore[] = [], predLinks: [string, string][] = [];
-		for (const f of files) {
-			const g = first.get(f)!, r = second.get(f)!;
+		const ok = files.filter(f => {
+			const g = first.get(f)!, r = second.get(f)!, runs = extracted[g.page - 1]!;
+			if (!validateGold(g, runs).length && !validateGold(r, runs).length) return true;
+			console.log(`${doc} p${g.page}: invalid annotation, skipped`);
+			return false;
+		});
+		const firsts = linksWithin(ok.map(f => first.get(f)!)), seconds = linksWithin(ok.map(f => second.get(f)!));
+		for (let i = 0; i < ok.length; i++) {
+			const g = firsts[i]!, r = seconds[i]!;
 			const runs = extracted[g.page - 1]!;
-			if (validateGold(g, runs).length || validateGold(r, runs).length) {
-				console.log(`${doc} p${g.page}: invalid annotation, skipped`);
-				continue;
-			}
 			a.push(g);
 			s.push(scorePage(g, runs, goldAsBlocks(r, runs)));
 			for (const b of r.blocks) {
@@ -222,7 +225,7 @@ async function agree(goldDir: string, retestDir: string, pdfDir: string, cache: 
 				predLinks.push([`p${m[1] ?? r.page}:${m[2]}`, `p${r.page}:${b.id}`]);
 			}
 		}
-		const l = scoreLinks(a, new Map(a.map(g => [g.page, goldAsBlocks(second.get(`${g.doc}-p${g.page}.gold.json`)!, extracted[g.page - 1]!)])), predLinks);
+		const l = scoreLinks(a, new Map(seconds.map(r => [r.page, goldAsBlocks(r, extracted[r.page - 1]!)])), predLinks);
 		links.tp += l.tp;
 		links.fp += l.fp;
 		links.fn += l.fn;
@@ -234,6 +237,37 @@ async function agree(goldDir: string, retestDir: string, pdfDir: string, cache: 
 	console.log(`  reading order τ ${sum.kendallTau.toFixed(3)}   continuation link F1 ${pct(sum.linkF1)}   table mean IoU ${sum.tableMeanIoU.toFixed(3)}`);
 	const pass = sum.blockF1 >= 0.9 && sum.boundaryF1 >= 0.9;
 	console.log(pass ? '  ≥ 0.9 on block and boundary F1: the spec holds' : '  below 0.9: tighten the spec before annotating more (SPEC.md §6)');
+	await anchoring(first, second, both, pdfDir, cache);
+}
+
+/**
+ * TRACE 6.0 (A3, external review 3.3) · did the pre-label anchor the first
+ * annotation? On pages re-annotated from blank, score both annotations against
+ * the pre-label pipeline (rules only, no images). If the first annotation sits
+ * much closer to it than the blank one does, the pre-label pulled answers its way.
+ * The pipeline is today's, not the one the annotator saw, so a small gap is noise.
+ */
+export async function anchoring(first: Map<string, GoldPage>, second: Map<string, GoldPage>, files: string[], pdfDir: string, cache: string): Promise<void> {
+	const blankFiles = files.filter(f => second.get(f)!.start === 'blank');
+	if (!blankFiles.length) return;
+	const fromPre: PageScore[] = [], fromBlank: PageScore[] = [];
+	const byDoc = new Map<string, string[]>();
+	for (const f of blankFiles) byDoc.set(first.get(f)!.doc, [...(byDoc.get(first.get(f)!.doc) ?? []), f]);
+	for (const [doc, list] of byDoc) {
+		const pre = await runDoc(doc, pdfDir, cache, true);
+		for (const f of list) {
+			const g = first.get(f)!, r = second.get(f)!;
+			const runs = pre.extracted[g.page - 1], blocks = pre.results[g.page - 1]?.blocks;
+			if (!runs || !blocks || validateGold(g, runs).length || validateGold(r, runs).length) continue;
+			fromPre.push(scorePage(g, runs, blocks));
+			fromBlank.push(scorePage(r, runs, blocks));
+		}
+	}
+	const a = summarize(fromPre), b = summarize(fromBlank);
+	console.log(`anchoring (${a.pages} pages re-annotated from blank; each annotation scored against the pre-label pipeline):`);
+	console.log(`  block F1     first ${pct(a.blockF1)}   blank ${pct(b.blockF1)}   gap ${pct(a.blockF1 - b.blockF1)}`);
+	console.log(`  boundary F1  first ${pct(a.boundaryF1)}   blank ${pct(b.boundaryF1)}   gap ${pct(a.boundaryF1 - b.boundaryF1)}`);
+	console.log(`  reading τ    first ${a.kendallTau.toFixed(3)}   blank ${b.kendallTau.toFixed(3)}`);
 }
 
 async function main(): Promise<void> {

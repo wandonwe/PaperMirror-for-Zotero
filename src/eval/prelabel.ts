@@ -22,6 +22,24 @@ const DROP_TO_IGNORE: Record<string, IgnoreReason> = {
 };
 const PRESERVE_TO_IGNORE: Record<string, IgnoreReason> = { 'running-head': 'furniture', 'watermark': 'watermark', 'sliver': 'furniture' };
 
+/**
+ * TRACE 6.0 (A3) · a page with nothing on it but the run count: every run is
+ * unassigned, so the annotator builds the blocks without seeing the pipeline's.
+ */
+export function blankPage(doc: string, page: number, runs: readonly Run[]): GoldPage {
+	return {
+		schema: GOLD_SCHEMA,
+		doc,
+		page,
+		extraction: { runs: runs.length, fingerprint: extractionFingerprint(runs) },
+		status: 'prelabel',
+		start: 'blank',
+		blocks: [],
+		regions: [],
+		ignore: []
+	};
+}
+
 export function prelabelPage(
 	doc: string,
 	page: number,

@@ -18,6 +18,12 @@
  * --retest: test–retest. Serves a seeded random share of the pages already
  * corrected in --gold, starting again from the pre-label, and saves to the
  * --retest directory; compare with `eval.mjs --gold <gold> --agree <retest>`.
+ * `--count N` takes exactly N pages instead of a share.
+ *
+ * --blank (TRACE 6.0, A3): a page without a saved file starts empty, every run
+ * unassigned, instead of from the pipeline's pre-label, so the pipeline cannot
+ * anchor the annotation. Used with --retest to measure how much the first
+ * annotation leaned on the pre-label (`--agree` reports it).
  *
  * Listens on 127.0.0.1 only. The run text is sent to the local page for
  * display and never written anywhere.
@@ -28,7 +34,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readEdges, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
 import { validateGold, type GoldPage } from '../../src/eval/gold';
-import { prelabelPage } from '../../src/eval/prelabel';
+import { blankPage, prelabelPage } from '../../src/eval/prelabel';
+import { retestSample } from '../../src/eval/retest';
 import { isLabelText } from '../../src/reader/refine/figureLabels';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
@@ -45,6 +52,7 @@ if (!pdfDir || !cache || !goldDir) {
 const retestDir = arg('retest');
 const outDir = retestDir ?? goldDir;
 const port = Number(arg('port') ?? 4317);
+const blank = process.argv.includes('--blank');
 mkdirSync(outDir, { recursive: true });
 
 // The bundle runs from scripts/eval/.build; the page and pdf.js are resolved from the repo.
@@ -57,20 +65,14 @@ interface Item {
 	page: number;
 }
 
-function hash(t: string): number {
-	let h = 0x811c9dc5;
-	for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193) >>> 0;
-	return h;
-}
 
 function queue(): Item[] {
 	if (retestDir) {
 		const share = Number(arg('share') ?? 0.1);
 		const done = readdirSync(goldDir!).filter(f => f.endsWith('.gold.json')).map(f => JSON.parse(readFileSync(join(goldDir!, f), 'utf8')) as GoldPage)
 			.filter(g => g.status !== 'prelabel').map(g => ({ doc: g.doc, page: g.page }));
-		const n = Math.max(1, Math.round(done.length * share));
-		return done.sort((a, b) => hash(`retest:${a.doc}:${a.page}`) - hash(`retest:${b.doc}:${b.page}`)).slice(0, n)
-			.sort((a, b) => (a.doc < b.doc ? -1 : a.doc > b.doc ? 1 : a.page - b.page));
+		const n = arg('count') !== undefined ? Math.min(done.length, Math.max(1, Number(arg('count')))) : Math.max(1, Math.round(done.length * share));
+		return retestSample(done, n);
 	}
 	const manifest = arg('manifest');
 	if (manifest) {
@@ -147,6 +149,7 @@ async function pageData(doc: string, page: number) {
 	const saved = file(outDir, doc, page);
 	let gold: GoldPage;
 	if (existsSync(saved)) gold = JSON.parse(readFileSync(saved, 'utf8')) as GoldPage;
+	else if (blank) gold = blankPage(doc, page, runs);
 	else {
 		// Pre-label this page alone: a link to an earlier page is only offered when that page is labelled too.
 		const earlier = new Map<string, { page: number; id: string }>();
@@ -199,7 +202,7 @@ const server = createServer(async (req, res) => {
 				const f = file(outDir, i.doc, i.page);
 				return { ...i, status: existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as GoldPage).status : 'new' };
 			});
-			return send(res, 200, JSON.stringify({ items, retest: !!retestDir }));
+			return send(res, 200, JSON.stringify({ items, retest: !!retestDir, blank }));
 		}
 		if (url.pathname === '/pdf') return send(res, 200, readFileSync(join(pdfDir!, `${doc}.pdf`)), 'application/pdf');
 		if (url.pathname === '/api/page' && req.method === 'GET') return send(res, 200, JSON.stringify(await pageData(doc, page)));
@@ -221,4 +224,4 @@ const server = createServer(async (req, res) => {
 		send(res, 500, JSON.stringify({ error: e instanceof Error ? e.message : String(e) }));
 	}
 });
-server.listen(port, '127.0.0.1', () => console.log(`annotation tool: http://127.0.0.1:${port}  (saving to ${outDir})`));
+server.listen(port, '127.0.0.1', () => console.log(`annotation tool: http://127.0.0.1:${port}  (saving to ${outDir}${blank ? '; new pages start blank' : ''})`));

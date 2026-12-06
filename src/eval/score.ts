@@ -306,6 +306,25 @@ export function goldLinks(pages: readonly GoldPage[]): [string, string][] {
 	return out;
 }
 
+/**
+ * TRACE 6.0 (A3) · the pages with links to pages outside the set removed. A
+ * test–retest re-annotates a sample, so a link from an earlier page that is not
+ * in it cannot be judged on either side; left in, it was a miss for the first
+ * annotation and "not judged" for the second, and identical annotations disagreed.
+ */
+export function linksWithin(pages: readonly GoldPage[]): GoldPage[] {
+	const have = new Set(pages.map(g => g.page));
+	return pages.map(g => ({
+		...g,
+		blocks: g.blocks.map(b => {
+			const m = /^p(\d+):/.exec(b.continues ?? '');
+			if (!m || have.has(Number(m[1]))) return b;
+			const { continues: _, ...rest } = b;
+			return rest;
+		})
+	}));
+}
+
 export interface LinkScore {
 	tp: number;
 	fp: number;
@@ -516,6 +535,8 @@ export function goldAsBlocks(g: GoldPage, runs: readonly { rect: readonly number
 			lineRectsPdf: b.region && tables.has(b.region) ? [tables.get(b.region)!.bbox] : b.spans.map(s => [...(runs[s]?.rect ?? [0, 0, 0, 0])] as Rect)
 		};
 		if (b.type === 'reference') base.isReference = true;
+		// TRACE 6.0 (A3): kept, or two identical annotations disagreed on every figure label.
+		if (b.type === 'figure-label') base.figureLabel = true;
 		if (b.type === 'table') base.tableId = b.region ?? `untabled-${b.id}`;
 		if (b.type === 'formula') Object.assign(base, { translationMode: 'preserve', preserveReason: 'display-formula' });
 		else if (!b.translate) Object.assign(base, { translationMode: 'preserve', preserveReason: 'gold' });

@@ -60,6 +60,12 @@ export interface GoldPage {
 	extraction: { runs: number; fingerprint: string };
 	status: 'prelabel' | 'corrected' | 'reviewed';
 	annotatedAt?: string;
+	/**
+	 * TRACE 6.0 (A3): where the annotation started. Absent: the pipeline's
+	 * pre-label. 'blank': no blocks at all, so the pipeline's output could not
+	 * anchor it (external review 3.3).
+	 */
+	start?: 'blank';
 	/** Blocks in reading order. */
 	blocks: GoldBlock[];
 	regions: GoldRegion[];
