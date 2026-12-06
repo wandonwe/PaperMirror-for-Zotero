@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { structureSpanPage } from '../../src/reader/pagePipeline';
-import { clearRefiners, registerRefiner } from '../../src/reader/refine/registry';
+import { makeRefinerSet } from '../../src/reader/refine/registry';
 import type { Refiner } from '../../src/reader/refine/types';
 import type { SpanItem } from '../../src/reader/spanBlockBuilder';
 
@@ -63,26 +63,21 @@ const remake: Refiner = {
 };
 
 test('a block a refiner makes owns its body column and stays in sentence continuity', () => {
-	clearRefiners();
-	registerRefiner(remake, { enabled: true });
-	try {
-		const ctx = { pageIndex: 0, includeReferences: false, referencesAlreadyStarted: false, bodyFontSize: 10, knownGutters: [306], styleReady: true };
-		const on = structureSpanPage({ items: items(), pageWidth: 612, pageHeight: 792 }, { ...ctx, refine: 'on' });
-		const remade = on.blocks.filter(b => b.id.includes('-remade-'));
-		assert.equal(remade.length, 2, `the refiner applied: ${JSON.stringify(on.refine)}`);
-		const right = on.blocks.find(b => b.sourceText.startsWith('analysis'))!;
-		assert.equal(right.sourceRegion?.kind, 'body-column', 'the page has owned body text');
-		for (const b of remade) assert.equal(b.sourceRegion?.kind, 'body-column', `${b.id} owns its column`);
-		// The region is what continuity checks: once the page has owned body text,
-		// unowned body blocks are not candidates. (On the corpus this restores eight
-		// sentence links on 2699 p9, 3276 p3 and 3285 p3 and removes none.)
-		const off = structureSpanPage({ items: items(), pageWidth: 612, pageHeight: 792 }, { ...ctx, refine: 'off' });
-		assert.deepEqual(
-			on.blocks.filter(b => !b.id.includes('-remade-')).map(b => [b.id, b.sourceRegion?.kind]),
-			off.blocks.filter(b => !b.sourceText.includes('Results were')).map(b => [b.id, b.sourceRegion?.kind]),
-			'other blocks keep their regions'
-		);
-	} finally {
-		clearRefiners();
-	}
+	const refiners = makeRefinerSet([{ refiner: remake, enabled: true }]);
+	const ctx = { pageIndex: 0, includeReferences: false, referencesAlreadyStarted: false, bodyFontSize: 10, knownGutters: [306], styleReady: true };
+	const on = structureSpanPage({ items: items(), pageWidth: 612, pageHeight: 792 }, { ...ctx, refine: 'on', refiners });
+	const remade = on.blocks.filter(b => b.id.includes('-remade-'));
+	assert.equal(remade.length, 2, `the refiner applied: ${JSON.stringify(on.refine)}`);
+	const right = on.blocks.find(b => b.sourceText.startsWith('analysis'))!;
+	assert.equal(right.sourceRegion?.kind, 'body-column', 'the page has owned body text');
+	for (const b of remade) assert.equal(b.sourceRegion?.kind, 'body-column', `${b.id} owns its column`);
+	// The region is what continuity checks: once the page has owned body text,
+	// unowned body blocks are not candidates. (On the corpus this restores eight
+	// sentence links on 2699 p9, 3276 p3 and 3285 p3 and removes none.)
+	const off = structureSpanPage({ items: items(), pageWidth: 612, pageHeight: 792 }, { ...ctx, refine: 'off' });
+	assert.deepEqual(
+		on.blocks.filter(b => !b.id.includes('-remade-')).map(b => [b.id, b.sourceRegion?.kind]),
+		off.blocks.filter(b => !b.sourceText.includes('Results were')).map(b => [b.id, b.sourceRegion?.kind]),
+		'other blocks keep their regions'
+	);
 });

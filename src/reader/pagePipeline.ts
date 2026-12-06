@@ -20,7 +20,7 @@ import { hasOrigin, normalizeItems, shiftBlock, shiftGrid, shiftRect, type Origi
 import { observeBreakDecisions, type BreakDecision } from './paragraphHeuristics';
 import { assessPageStructure, type StructureConfidence } from './structureConfidence';
 import { assignSpanIds, observeDrops, type DropRecord } from './spanProvenance';
-import { runRefiners } from './refine/registry';
+import { NO_REFINERS, runRefiners, type RefinerSet } from './refine/registry';
 import type { RefineDiagnostic, RefineMode } from './refine/types';
 type Rect = [number, number, number, number];
 
@@ -70,8 +70,10 @@ export interface PageContext {
 	grid?: BorderGrid | null;
 	grids?: BorderGrid[];
 	legendSegmentsPdf?: Parameters<typeof buildBlocksFromSpans>[1]['legendSegmentsPdf'];
-	/** TRACE P3: registered refiners — off (default), shadow (diagnostics only) or on. */
+	/** TRACE P3: how the refiners run — off (default), shadow (diagnostics only) or on. */
 	refine?: RefineMode;
+	/** TRACE 6.0 (B2): the caller's refiners; none when absent. */
+	refiners?: RefinerSet;
 }
 
 export interface PageStructure {
@@ -128,21 +130,25 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 	});
 	const mode = context.refine ?? 'off';
 	if (mode === 'off') return { ...built, confidence, drops };
-	const refined = runRefiners({
-		pageIndex: context.pageIndex,
-		pageWidth: page.pageWidth,
-		pageHeight: page.pageHeight,
-		runs: page.items.map((it, i) => ({
-			sid: it.sid ?? i,
-			text: it.text,
-			rect: it.rect as [number, number, number, number],
-			fontSize: it.fontSize,
-			...(it.bold ? { bold: true } : {})
-		})),
-		blocks: built.blocks,
-		confidence,
-		drops
-	}, mode);
+	const refined = runRefiners(
+		{
+			pageIndex: context.pageIndex,
+			pageWidth: page.pageWidth,
+			pageHeight: page.pageHeight,
+			runs: page.items.map((it, i) => ({
+				sid: it.sid ?? i,
+				text: it.text,
+				rect: it.rect as [number, number, number, number],
+				fontSize: it.fontSize,
+				...(it.bold ? { bold: true } : {})
+			})),
+			blocks: built.blocks,
+			confidence,
+			drops
+		},
+		mode,
+		context.refiners ?? NO_REFINERS
+	);
 	// TRACE 6.0 (B1, external review 1.2): regions were assigned before the
 	// refiners ran, so a block a refiner made (body text restored from a spilled
 	// table column) had none — and sentence continuity only links body blocks

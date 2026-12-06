@@ -30,10 +30,10 @@ import { goldAsBlocks, scoreLinks, scorePage, summarize, type LinkScore, type Pa
 import { prelabelPage } from '../../src/eval/prelabel';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
-import { configureRefiners } from '../../src/reader/refine/builtin';
+import { builtinRefiners } from '../../src/reader/refine/builtin';
 import { evalConfigFromArgs, type EvalConfig } from '../../src/eval/config';
 import { bootstrap, pool, type DocScore, type Metric } from '../../src/eval/bootstrap';
-import { enabledRefinerSignature } from '../../src/reader/refine/registry';
+import { NO_REFINERS, refinerSignature, type RefinerSet } from '../../src/reader/refine/registry';
 import type { RefineMode } from '../../src/reader/refine/types';
 
 function arg(name: string): string | undefined {
@@ -49,15 +49,16 @@ const BLIND = process.argv.includes('--blind');
 const CONFIG = evalConfigFromArgs(process.argv);
 /** `--vs "<flags>"`: score the same documents a second way and report the paired difference. */
 const VS = arg('vs') !== undefined ? evalConfigFromArgs(arg('vs')!.split(/\s+/).filter(Boolean)) : undefined;
-let REFINE: RefineMode = 'off', IMAGES = true;
+let REFINE: RefineMode = 'off', IMAGES = true, REFINERS: RefinerSet = NO_REFINERS;
 function useConfig(c: EvalConfig): void {
-	const configured = configureRefiners(c.refiners);
-	REFINE = c.shadow ? 'shadow' : configured;
+	const configured = builtinRefiners(c.refiners);
+	REFINERS = configured.refiners;
+	REFINE = c.shadow ? 'shadow' : configured.mode;
 	IMAGES = c.images;
 }
 useConfig(CONFIG);
 /** The configuration a score was made with, printed above it. */
-export const evalConfig = () => `images ${IMAGES ? 'on' : 'off'}; refiners ${enabledRefinerSignature() || 'none'} (${REFINE})`;
+export const evalConfig = () => `images ${IMAGES ? 'on' : 'off'}; refiners ${refinerSignature(REFINERS) || 'none'} (${REFINE})`;
 
 async function runDoc(doc: string, pdfDir: string, cache: string, asPrelabel = false): Promise<{ extracted: Extracted[]; results: PageStructure[] }> {
 	mkdirSync(join(cache, 'spans'), { recursive: true });
@@ -74,7 +75,7 @@ async function runDoc(doc: string, pdfDir: string, cache: string, asPrelabel = f
 	structureDocument(spans, (e, i, r) => {
 		extracted[i] = e;
 		results[i] = r;
-	}, REFINE !== 'off' && !asPrelabel ? { refine: REFINE } : {});
+	}, REFINE !== 'off' && !asPrelabel ? { refine: REFINE, refiners: REFINERS } : {});
 	return { extracted, results };
 }
 

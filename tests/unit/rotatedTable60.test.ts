@@ -173,16 +173,17 @@ test('the overlay sets turned text the way the source runs', () => {
 });
 
 test('the plugin turns refiners on only by name; none by default', async () => {
-	const { configureRefiners, parseRefinerList } = await import('../../src/reader/refine/builtin');
-	const { enabledRefinerSignature, clearRefiners } = await import('../../src/reader/refine/registry');
+	const { builtinRefiners, parseRefinerList } = await import('../../src/reader/refine/builtin');
+	const { refinerSignature } = await import('../../src/reader/refine/registry');
 	assert.deepEqual(parseRefinerList(''), []);
 	assert.deepEqual(parseRefinerList(undefined), []);
 	assert.deepEqual(parseRefinerList(' rotated-table, nonsense ,rotated-table'), ['rotated-table']);
-	assert.equal(configureRefiners([]), 'off');
-	assert.equal(enabledRefinerSignature(), '');
-	assert.equal(configureRefiners(['rotated-table']), 'on');
-	assert.equal(enabledRefinerSignature(), 'rotated-table@2');
-	clearRefiners();
+	const none = builtinRefiners([]);
+	assert.equal(none.mode, 'off');
+	assert.equal(refinerSignature(none.refiners), '');
+	const turned = builtinRefiners(['rotated-table']);
+	assert.equal(turned.mode, 'on');
+	assert.equal(refinerSignature(turned.refiners), 'rotated-table@2');
 });
 
 test('the caption line left on its own joins the caption (3386 p9)', () => {

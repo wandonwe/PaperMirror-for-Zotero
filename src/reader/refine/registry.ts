@@ -1,35 +1,48 @@
 /**
- * TRACE P3 (C2) · the refiner registry and runner. Off by default. In shadow
+ * TRACE P3 (C2) · refiner sets and the runner. Off by default. In shadow
  * mode every applicable refiner runs and its proposal is gated, but only a
  * diagnostic is kept: the blocks returned are the rules' blocks, unchanged.
  * In "on" mode an enabled refiner whose proposal passes the gate replaces the
  * blocks it scoped; a disabled one stays shadow-only (gate check 7).
+ *
+ * TRACE 6.0 (B2, external review 1.4): a refiner set is a frozen value each
+ * caller holds (a reader, the corpus tool, the evaluator) and passes in with
+ * the page. There is no module-level registry: two readers, or an evaluation
+ * scoring two configurations, cannot change each other's refiners.
  */
 import type { SourceBlock } from '../../types/models';
 import { applyProposal, checkProposal, replacedBlocks } from './gate';
 import type { RefineDiagnostic, RefineInput, RefineMode, Refiner } from './types';
 
-interface Entry {
-	refiner: Refiner;
-	enabled: boolean;
+export interface RefinerEntry {
+	readonly refiner: Refiner;
+	readonly enabled: boolean;
 }
-const registry: Entry[] = [];
-
-export function registerRefiner(refiner: Refiner, options: { enabled?: boolean } = {}): void {
-	if (!Number.isInteger(refiner.version) || refiner.version < 1) throw new Error(`refiner ${refiner.id}: version must be a positive integer`);
-	const at = registry.findIndex(e => e.refiner.id === refiner.id);
-	const entry = { refiner, enabled: !!options.enabled };
-	if (at >= 0) registry[at] = entry;
-	else registry.push(entry);
+export interface RefinerSet {
+	readonly entries: readonly RefinerEntry[];
 }
 
-export function clearRefiners(): void {
-	registry.length = 0;
+export const NO_REFINERS: RefinerSet = Object.freeze({ entries: Object.freeze([]) as readonly RefinerEntry[] });
+
+/**
+ * A set of refiners, run in the order given. A later entry with the same id
+ * replaces the earlier one in its place (as registering twice used to).
+ */
+export function makeRefinerSet(entries: readonly { refiner: Refiner; enabled?: boolean }[]): RefinerSet {
+	const out: RefinerEntry[] = [];
+	for (const { refiner, enabled } of entries) {
+		if (!Number.isInteger(refiner.version) || refiner.version < 1) throw new Error(`refiner ${refiner.id}: version must be a positive integer`);
+		const entry = Object.freeze({ refiner, enabled: !!enabled });
+		const at = out.findIndex(e => e.refiner.id === refiner.id);
+		if (at >= 0) out[at] = entry;
+		else out.push(entry);
+	}
+	return Object.freeze({ entries: Object.freeze(out) });
 }
 
 /** Ids and versions of the enabled refiners: part of the structure cache version (C5). */
-export function enabledRefinerSignature(): string {
-	return registry.filter(e => e.enabled).map(e => `${e.refiner.id}@${e.refiner.version}`).sort().join(',');
+export function refinerSignature(set: RefinerSet): string {
+	return set.entries.filter(e => e.enabled).map(e => `${e.refiner.id}@${e.refiner.version}`).sort().join(',');
 }
 
 // The plugin's sandbox has no `performance` (Zotero 10): runRefiners threw on
@@ -40,11 +53,11 @@ const same = (a: readonly SourceBlock[], b: readonly SourceBlock[]): boolean =>
 	a.length === b.length &&
 	a.every((x, i) => x.sourceText === b[i]!.sourceText && JSON.stringify(x.sourceSpanIds) === JSON.stringify(b[i]!.sourceSpanIds) && x.type === b[i]!.type);
 
-export function runRefiners(input: RefineInput, mode: RefineMode): { blocks: SourceBlock[]; diagnostics: RefineDiagnostic[] } {
+export function runRefiners(input: RefineInput, mode: RefineMode, set: RefinerSet): { blocks: SourceBlock[]; diagnostics: RefineDiagnostic[] } {
 	const diagnostics: RefineDiagnostic[] = [];
 	let current: RefineInput = input;
 	if (mode === 'off') return { blocks: [...input.blocks], diagnostics };
-	for (const { refiner, enabled } of registry) {
+	for (const { refiner, enabled } of set.entries) {
 		const started = now();
 		const base = { refiner: refiner.id, version: refiner.version, pageIndex: input.pageIndex };
 		let applies = false;

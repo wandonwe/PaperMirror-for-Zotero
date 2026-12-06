@@ -29,7 +29,7 @@ import { buildSampledDocumentStyle, documentStyleSample } from '../../src/reader
 import { auditConservation, auditSpanIds } from '../../src/reader/conservationAudit';
 import { validatePageIR } from '../../src/ir/documentIR';
 import { pageJobs, readEdges, readImages, readSpans, structureDocument, type DocSpans } from './docPipeline';
-import { registerRefiner } from '../../src/reader/refine/registry';
+import { makeRefinerSet } from '../../src/reader/refine/registry';
 import { nullRefiner } from '../../src/reader/refine/nullRefiner';
 import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
 import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
@@ -44,12 +44,14 @@ interface PagePrint { page: number; blocks: BlockPrint[] }
 /** TRACE P3: --refine shadow|on runs the built-in refiners (C4: the null refiner). */
 const REFINE = (['shadow', 'on'] as const).find(m => process.argv.includes('--refine') && process.argv[process.argv.indexOf('--refine') + 1] === m);
 const refineTally = new Map<string, number>();
-if (REFINE) {
-	registerRefiner(nullRefiner, { enabled: true });
-	registerRefiner(tableSpillRefiner, { enabled: process.argv.includes('--enable-table-spill') });
-	registerRefiner(rotatedTableRefiner, { enabled: process.argv.includes('--enable-rotated-table') });
-	registerRefiner(figureLabelRefiner, { enabled: process.argv.includes('--enable-figure-labels') });
-}
+const REFINERS = makeRefinerSet(REFINE ?
+	[
+		{ refiner: nullRefiner, enabled: true },
+		{ refiner: tableSpillRefiner, enabled: process.argv.includes('--enable-table-spill') },
+		{ refiner: rotatedTableRefiner, enabled: process.argv.includes('--enable-rotated-table') },
+		{ refiner: figureLabelRefiner, enabled: process.argv.includes('--enable-figure-labels') }
+	] :
+	[]);
 const paragraphCount = (text: string): number => text.split(/\n\s*\n/).filter(x => x.trim()).length;
 /** 5.5: per-page text conservation and IR violations (indices and counts only). */
 interface PageConservation {
@@ -130,7 +132,7 @@ function printDoc(spans: DocSpans, confidence: PageConfidence[] = []): { prints:
 				...(paragraphCount(b.sourceText) > 1 ? { paras: paragraphCount(b.sourceText) } : {})
 			}))
 		});
-	}, { refine: REFINE });
+	}, { refine: REFINE, refiners: REFINERS });
 	return { prints, conservation };
 }
 

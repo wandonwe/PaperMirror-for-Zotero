@@ -5,7 +5,7 @@
  * `bilingualReader.refiners` (a comma list of refiner ids) overrides the list:
  * an acceptance run names the ones it tests, an empty value turns all off.
  */
-import { clearRefiners, registerRefiner } from './registry';
+import { makeRefinerSet, type RefinerSet } from './registry';
 import { figureLabelRefiner } from './figureLabels';
 import { rotatedTableRefiner } from './rotatedTable';
 import { tableSpillRefiner } from './tableSpill';
@@ -30,10 +30,11 @@ export function parseRefinerList(value: unknown): string[] {
 	return [...new Set(value.split(',').map(s => s.trim()).filter(id => known.has(id)))];
 }
 
-/** Registers the built-in refiners, the listed ones enabled; the page mode to run them in. */
-export function configureRefiners(enabled: readonly string[]): RefineMode {
-	clearRefiners();
+/**
+ * The built-in refiners, the listed ones enabled, and the page mode to run
+ * them in. Each caller keeps its own (TRACE 6.0 B2): nothing global changes.
+ */
+export function builtinRefiners(enabled: readonly string[]): { refiners: RefinerSet; mode: RefineMode } {
 	const on = new Set(enabled);
-	for (const r of BUILTIN_REFINERS) registerRefiner(r, { enabled: on.has(r.id) });
-	return on.size ? 'on' : 'off';
+	return { refiners: makeRefinerSet(BUILTIN_REFINERS.map(refiner => ({ refiner, enabled: on.has(refiner.id) }))), mode: on.size ? 'on' : 'off' };
 }

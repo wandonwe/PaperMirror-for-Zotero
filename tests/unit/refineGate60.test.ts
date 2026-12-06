@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyProposal, checkProposal } from '../../src/reader/refine/gate';
-import { clearRefiners, enabledRefinerSignature, registerRefiner, runRefiners } from '../../src/reader/refine/registry';
+import { makeRefinerSet, refinerSignature, runRefiners } from '../../src/reader/refine/registry';
 import { nullRefiner } from '../../src/reader/refine/nullRefiner';
 import type { RefineInput, Refiner, RefineProposal, Rect } from '../../src/reader/refine/types';
 import type { SourceBlock } from '../../src/types/models';
@@ -117,30 +117,27 @@ test('6 boundary: no line rectangles, or a line outside its runs or the page', (
 const splitter: Refiner = { id: 'split-b1', version: 1, applies: () => true, refine: () => split() };
 
 test('7 enabled · shadow never changes the blocks; on applies only an enabled refiner', () => {
-	clearRefiners();
-	registerRefiner(splitter);
-	const shadow = runRefiners(input(), 'shadow');
+	const shadowOnly = makeRefinerSet([{ refiner: splitter }]);
+	const shadow = runRefiners(input(), 'shadow', shadowOnly);
 	assert.deepEqual(shadow.blocks.map(b => b.id), ['b0', 'b1', 'b2']);
 	assert.equal(shadow.diagnostics[0]!.outcome, 'shadow-passed');
-	const disabled = runRefiners(input(), 'on');
+	const disabled = runRefiners(input(), 'on', shadowOnly);
 	assert.deepEqual(disabled.blocks.map(b => b.id), ['b0', 'b1', 'b2'], 'a disabled refiner stays shadow-only');
-	registerRefiner(splitter, { enabled: true });
-	const on = runRefiners(input(), 'on');
+	const enabled = makeRefinerSet([{ refiner: splitter, enabled: true }]);
+	const on = runRefiners(input(), 'on', enabled);
 	assert.deepEqual(on.blocks.map(b => b.id), ['b0', 'b1a', 'b1b', 'b2']);
 	assert.equal(on.diagnostics[0]!.outcome, 'applied');
-	assert.equal(enabledRefinerSignature(), 'split-b1@1');
+	assert.equal(refinerSignature(enabled), 'split-b1@1');
 	// A rejected proposal is never applied, even when enabled.
-	registerRefiner({ ...splitter, refine: () => ({ ...split(), blocks: split().blocks.slice(0, 1) }) }, { enabled: true });
-	const rejected = runRefiners(input(), 'on');
+	const lossy = makeRefinerSet([{ refiner: { ...splitter, refine: () => ({ ...split(), blocks: split().blocks.slice(0, 1) }) }, enabled: true }]);
+	const rejected = runRefiners(input(), 'on', lossy);
 	assert.deepEqual(rejected.blocks.map(b => b.id), ['b0', 'b1', 'b2']);
 	assert.equal(rejected.diagnostics[0]!.outcome, 'rejected');
-	assert.throws(() => registerRefiner({ ...splitter, version: 0 }));
-	clearRefiners();
+	assert.throws(() => makeRefinerSet([{ refiner: { ...splitter, version: 0 } }]));
 });
 
 test('C4 · the null refiner runs the whole chain and changes nothing on a real page', () => {
-	clearRefiners();
-	registerRefiner(nullRefiner, { enabled: true });
+	const refiners = makeRefinerSet([{ refiner: nullRefiner, enabled: true }]);
 	const items = Array.from({ length: 30 }, (_, i) => ({
 		text: `line ${i} of the paragraph text that runs on.`,
 		rect: [70, 700 - i * 11.5, 520, 709.5 - i * 11.5] as Rect,
@@ -148,9 +145,8 @@ test('C4 · the null refiner runs the whole chain and changes nothing on a real 
 	}));
 	const ctx = { pageIndex: 0, includeReferences: true, referencesAlreadyStarted: false, bodyFontSize: 9.5 };
 	const off = structureSpanPage({ items, pageWidth: 595, pageHeight: 794 }, ctx);
-	const on = structureSpanPage({ items, pageWidth: 595, pageHeight: 794 }, { ...ctx, refine: 'on' });
+	const on = structureSpanPage({ items, pageWidth: 595, pageHeight: 794 }, { ...ctx, refine: 'on', refiners });
 	assert.deepEqual(on.blocks, off.blocks);
 	assert.equal(on.refine?.[0]?.outcome, 'no-change');
 	assert.equal(off.refine, undefined);
-	clearRefiners();
 });

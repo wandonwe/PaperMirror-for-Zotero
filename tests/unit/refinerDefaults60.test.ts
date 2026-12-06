@@ -8,16 +8,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { configureRefiners, DEFAULT_REFINERS, parseRefinerList } from '../../src/reader/refine/builtin';
-import { clearRefiners, enabledRefinerSignature } from '../../src/reader/refine/registry';
+import { builtinRefiners, DEFAULT_REFINERS, parseRefinerList } from '../../src/reader/refine/builtin';
+import { refinerSignature } from '../../src/reader/refine/registry';
 
 test('table-spill and rotated-table run by default; figure-labels does not', () => {
 	assert.deepEqual([...DEFAULT_REFINERS].sort(), ['rotated-table', 'table-spill']);
-	assert.equal(configureRefiners(parseRefinerList(DEFAULT_REFINERS.join(','))), 'on');
-	assert.match(enabledRefinerSignature(), /rotated-table@\d/);
-	assert.match(enabledRefinerSignature(), /table-spill@\d/);
-	assert.doesNotMatch(enabledRefinerSignature(), /figure-labels/);
-	clearRefiners();
+	const { refiners, mode } = builtinRefiners(parseRefinerList(DEFAULT_REFINERS.join(',')));
+	assert.equal(mode, 'on');
+	assert.match(refinerSignature(refiners), /rotated-table@\d/);
+	assert.match(refinerSignature(refiners), /table-spill@\d/);
+	assert.doesNotMatch(refinerSignature(refiners), /figure-labels/);
 });
 
 test('the shipped preference default is the same list', () => {
@@ -28,7 +28,7 @@ test('the shipped preference default is the same list', () => {
 });
 
 test('an empty preference turns every refiner off', () => {
-	assert.equal(configureRefiners(parseRefinerList('')), 'off');
-	assert.equal(enabledRefinerSignature(), '');
-	clearRefiners();
+	const { refiners, mode } = builtinRefiners(parseRefinerList(''));
+	assert.equal(mode, 'off');
+	assert.equal(refinerSignature(refiners), '');
 });
