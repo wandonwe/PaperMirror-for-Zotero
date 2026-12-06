@@ -31,7 +31,7 @@ import { prelabelPage } from '../../src/eval/prelabel';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
 import { builtinRefiners } from '../../src/reader/refine/builtin';
-import { evalConfigFromArgs, type EvalConfig } from '../../src/eval/config';
+import { evalConfigFromArgs, withoutVs, type EvalConfig } from '../../src/eval/config';
 import { bootstrap, pool, type DocScore, type Metric } from '../../src/eval/bootstrap';
 import { NO_REFINERS, refinerSignature, type RefinerSet } from '../../src/reader/refine/registry';
 import type { RefineMode } from '../../src/reader/refine/types';
@@ -46,7 +46,7 @@ const BLIND = process.argv.includes('--blind');
  * Pre-labels (`--prelabel`) keep the rules-only, image-free pipeline the
  * annotation started from, so the annotators' starting point does not move.
  */
-const CONFIG = evalConfigFromArgs(process.argv);
+const CONFIG = evalConfigFromArgs(withoutVs(process.argv));
 /** `--vs "<flags>"`: score the same documents a second way and report the paired difference. */
 const VS = arg('vs') !== undefined ? evalConfigFromArgs(arg('vs')!.split(/\s+/).filter(Boolean)) : undefined;
 let REFINE: RefineMode = 'off', IMAGES = true, REFINERS: RefinerSet = NO_REFINERS;

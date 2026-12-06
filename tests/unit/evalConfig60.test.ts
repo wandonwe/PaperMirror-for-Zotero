@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evalConfigFromArgs } from '../../src/eval/config';
+import { evalConfigFromArgs, withoutVs } from '../../src/eval/config';
 import { DEFAULT_REFINERS } from '../../src/reader/refine/builtin';
 
 test('no flags: as the plugin runs', () => {
@@ -22,4 +22,11 @@ test('flags turn parts off or name the refiners', () => {
 test('the older spelling still works', () => {
 	assert.deepEqual(evalConfigFromArgs(['--refine', 'on', '--enable-rotated-table']).refiners, ['rotated-table']);
 	assert.equal(evalConfigFromArgs(['--refine', 'shadow', '--enable-table-spill']).shadow, true);
+});
+
+test('a single flag given to --vs is not read as the main configuration', () => {
+	const argv = ['node', 'eval.mjs', '--gold', 'g', '--vs', '--rules-only'];
+	assert.deepEqual(evalConfigFromArgs(withoutVs(argv)).refiners, [...DEFAULT_REFINERS], 'the main run keeps the default refiners');
+	assert.deepEqual(withoutVs(argv), ['node', 'eval.mjs', '--gold', 'g']);
+	assert.deepEqual(withoutVs(['a', '--no-images']), ['a', '--no-images']);
 });
