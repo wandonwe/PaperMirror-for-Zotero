@@ -2,7 +2,7 @@
 	"version": 1,
 	"seed": 60,
 	"perDoc": 8,
-	"note": "Document ids, layout tags and page numbers only. Dev pages are annotated and scored openly; blind pages are scored with --blind only.",
+	"note": "Document ids, layout tags and page numbers only. Dev pages are annotated and scored openly; validation pages are scored with --validation only (called the blind set until TRACE 6.0).",
 	"dev": [
 		{
 			"doc": "2609",
@@ -181,7 +181,7 @@
 			"pages": [1, 2, 3, 5, 9, 12, 13, 14]
 		}
 	],
-	"blind": [
+	"validation": [
 		{
 			"doc": "2638",
 			"tags": {
@@ -457,7 +457,7 @@
 			"citation": "numeric-superscript:12 numeric-bracket:4",
 			"language": "en:16"
 		},
-		"blind": {
+		"validation": {
 			"documents": 24,
 			"pages": 177,
 			"columns": "1:3 2:21",

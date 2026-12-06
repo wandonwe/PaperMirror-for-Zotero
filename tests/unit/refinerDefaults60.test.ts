@@ -1,5 +1,5 @@
 /**
- * TRACE 6.0 · after the blind set (2026-12-06) the table-range and rotated-table
+ * TRACE 6.0 · after the validation set (then "blind set", 2026-12-06) the table-range and rotated-table
  * refiners run by default; figure labels stay off until the annotations agree
  * that labels inside a figure are content. The shipped preference default and
  * the code's fallback name the same list; an empty preference turns all off.

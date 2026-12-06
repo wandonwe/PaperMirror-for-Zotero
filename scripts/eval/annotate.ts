@@ -2,7 +2,7 @@
  * TRACE P1.3 · local correction tool for gold pages (docs/eval/SPEC.md §6).
  *
  *   node scripts/eval/annotate.mjs --pdfs <dir> --cache <corpus output dir> --gold <dir>
- *        [--manifest docs/eval/sample-v1.json --set dev|blind] [--retest <dir> --share 0.1] [--port 4317]
+ *        [--manifest docs/eval/sample-v1.json --set dev|validation] [--retest <dir> --share 0.1] [--port 4317]
  *
  * Opens http://127.0.0.1:4317 . The page renders each PDF page with the repo's
  * own pdf.js, draws the extracted runs coloured by gold block, and saves the
@@ -77,7 +77,9 @@ function queue(): Item[] {
 	const manifest = arg('manifest');
 	if (manifest) {
 		const m = JSON.parse(readFileSync(manifest, 'utf8')) as Record<string, { doc: string; pages: number[] }[]>;
-		return (m[arg('set') ?? 'dev'] ?? []).flatMap(e => e.pages.map(page => ({ doc: e.doc, page })));
+		// 'blind' was the validation set's name until 6.0.
+		const set = arg('set') === 'blind' ? 'validation' : arg('set') ?? 'dev';
+		return (m[set] ?? []).flatMap(e => e.pages.map(page => ({ doc: e.doc, page })));
 	}
 	return readdirSync(goldDir!).filter(f => f.endsWith('.gold.json')).map(f => {
 		const m = /^(.+)-p(\d+)\.gold\.json$/.exec(f)!;

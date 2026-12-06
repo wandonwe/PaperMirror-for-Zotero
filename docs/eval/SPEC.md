@@ -131,11 +131,14 @@ node scripts/eval/eval.mjs --prelabel 3200:640,641 --pdfs <PDF目录> --cache <�
 # 打分(开发集):逐页明细 + 汇总
 node scripts/eval/eval.mjs --gold <标注目录> --pdfs <PDF目录> --cache <语料输出目录> [--report out.json]
 
-# 打分(盲测集):只打印汇总,不出逐页、逐篇信息
-node scripts/eval/eval.mjs --gold <盲测目录> --pdfs <PDF目录> --cache <语料输出目录> --blind
+# 打分(验证集,原盲测集):只打印汇总,不出逐页、逐篇信息(--blind 仍可用)
+node scripts/eval/eval.mjs --gold <验证集目录> --pdfs <PDF目录> --cache <语料输出目录> --validation
+
+# 按版式标签分组(publisher、columns、length、citation);验证集上不足 3 篇的组合并,合并后仍不足 3 篇的不显示
+node scripts/eval/eval.mjs --gold <标注目录> --pdfs <PDF目录> --cache <语料输出目录> --by publisher
 
 # 按规范复查图内标注:只列出"被标成 figure-text 或 stray、但读起来像词"的已保存页
-node scripts/eval/annotate.mjs --pdfs <PDF目录> --cache <语料输出目录> --gold <标注目录> --manifest docs/eval/sample-v1.json --set blind --review figure-labels
+node scripts/eval/annotate.mjs --pdfs <PDF目录> --cache <语料输出目录> --gold <标注目录> --manifest docs/eval/sample-v1.json --set validation --review figure-labels
 
 # 重测一致性:抽 10% 已校正页,从预标注重新开始,存到另一个目录;再比较两次标注
 node scripts/eval/annotate.mjs --pdfs <PDF目录> --cache <语料输出目录> --gold <标注目录> --retest <重测目录>
@@ -156,18 +159,32 @@ node scripts/eval/eval.mjs --gold <标注目录> --agree <空白重测目录> --
 2. 逐块校正,完成后改为 `corrected`。校正时只看页面,不看插件译文。
 3. **重测一致性**:全部标完至少 7 天后,随机抽 10% 的页,在看不到旧标注的情况下重标,与旧标注按 §4 打分;块 F1、边界 F1 都要 ≥ 0.9。不达标就先修这份规范(多半是段界或浮动元素顺序的规则不够清楚)。从 6.0 起重测从空白开始(`--blank`),同时量出预标注的锚定程度。
 4. **工具审查**:Claude 列出标注与插件输出差异最大的地方请你确认,只为发现漏标和手误,不替你改答案。确认过的页改为 `reviewed`。
-5. 盲测集的标注文件放在仓库外;评测只用 `--blind`。
+5. 验证集的标注文件放在仓库外;评测只用 `--validation`。
 
 ## 7. 样本(`docs/eval/sample-v1.json`)
 
 由 `node scripts/eval/sample.mjs --cache <语料输出目录>` 生成,可复现(固定种子)。只含文献编号、版式标签和页码。
 
-- 计划里点名的已知故障文献(P2、P3 要针对它们改规则)全部进开发集;其余文献按"栏数 × 篇幅"分层,开发 / 盲测约 40 / 60。
+- 计划里点名的已知故障文献(P2、P3 要针对它们改规则)全部进开发集;其余文献按"栏数 × 篇幅"分层,开发 / 验证约 40 / 60。
 - 每篇取 8 页:第 1 页、一页含表格的页、最多两页低置信度页、一页中置信度页、第一页参考文献,其余按种子随机补足;已知故障页一定在内。
-- 当前:开发集 16 篇 128 页,盲测集 24 篇 177 页(见文件中的 `coverage`)。
+- 当前:开发集 16 篇 128 页,验证集 24 篇 177 页(见文件中的 `coverage`)。
 
 **覆盖缺口**:现有 40 篇全部是英文,也没有作者–年份式引用。计划要求按语言和引用格式分层,需要再补约 20 篇(中文论文、作者–年份引用的论文;最好是开放许可的,可同时用于 P1.8 的 CI)。补齐后生成 `sample-v2.json`,已标注的页不受影响。
 
-## 8. 版本
+### 7.1 三个集合(TRACE 6.0 起)
+
+| 集合 | 能看什么 | 用途 |
+| --- | --- | --- |
+| 开发集 | 逐页、逐篇 | 调规则、查错 |
+| 验证集(原"盲测集") | 只看总分和 ≥3 篇的分组 | 决定是否默认打开、防止只在开发集上变好 |
+| 封存集(lockbox) | 发布前只跑一次 | 6.0 发布前的最终确认 |
+
+改名的原因:盲测集的总分已经参与过决策(比如图内标签精查器保持关闭),它对后续决定已经不"盲"了(外部审核 3.6)。真正没被看过的是封存集:约 20 篇新论文,由用户提供,标注放在仓库外,6.0 发布前只评一次,结果只用来确认,不再拿来调规则。
+
+## 8. 规则要有多篇文献支持
+
+一条规则改动(新规则、改阈值、精查器打开)要在**至少 3 篇文献**上起作用,才算有依据。语料对比最后一行打印 `document support: N pages in M documents`;`eval --vs` 对每个指标列出变好、变差、不变的文献数。只作用于 1–2 篇的改动,PR 里写明为什么这样是对的(比如只有这几篇有这种版式,且规则条件足够窄,不会误触别的文献)。这一条防的是把规则调成只认识开发集里的某一篇(外部审核 3.7)。
+
+## 9. 版本
 
 规范有改动时升 `schema` 版本号(`papermirror.gold/2`),并写明旧标注怎么迁移。
