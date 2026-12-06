@@ -180,7 +180,11 @@ export function structureDocument(spans: DocSpans, observe: (extracted: Extracte
 		// Copied first: callers must see the runs as extracted, whatever the pipeline does to its input.
 		const extracted = page.items.map(i => ({ text: i.text, rect: [...i.rect] as [number, number, number, number] }));
 		const images = spans.images?.[pageIndex];
-		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids, ...(images?.length ? { obstacles: images } : {}), ...(options.refine ? { refine: options.refine, refiners: options.refiners } : {}) });
+		// TRACE 6.0 (C2): the plugin hands every painted segment to the legend pass
+		// (textExtractor: legendSegmentsPdf); the tools did not, so chart legends
+		// were scored as the plugin never builds them.
+		const legends = segs ? { legendSegmentsPdf: segs } : {};
+		const result = structureSpanPage(NO_ORIGIN ? { ...page, origin: undefined } : page, { ...contextFor(pageIndex, style, started), ...grids, ...legends, ...(images?.length ? { obstacles: images } : {}), ...(options.refine ? { refine: options.refine, refiners: options.refiners } : {}) });
 		started ||= result.referencesStarted;
 		observe(extracted, pageIndex, result);
 	});
@@ -199,7 +203,7 @@ export function pageJobs(spans: DocSpans): { doc: string; pageIndex: number; run
 			? { grid: borderGrid(segs, { pageHeight: page.pageHeight }), grids: borderGrids(segs, { pageHeight: page.pageHeight }) }
 			: {};
 		const images = spans.images?.[pageIndex];
-		const context = { ...contextFor(pageIndex, style, false), ...grids, ...(images?.length ? { obstacles: images } : {}) };
+		const context = { ...contextFor(pageIndex, style, false), ...grids, ...(segs ? { legendSegmentsPdf: segs } : {}), ...(images?.length ? { obstacles: images } : {}) };
 		return { doc: spans.doc, pageIndex, runs: page.items.length, run: () => structureSpanPage(page, context) };
 	});
 }
