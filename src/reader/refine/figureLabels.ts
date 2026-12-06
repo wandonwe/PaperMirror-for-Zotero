@@ -15,7 +15,7 @@
  * the original.
  */
 import type { SourceBlock } from '../../types/models';
-import type { RefineInput, RefineProposal, RefineRun, Refiner, Rect } from './types';
+import type { RefineInput, RefineProposal, RefineRun, SingleRefiner, Rect } from './types';
 
 /** A word of three letters or more; numbers, single letters and "1A" are not labels. */
 const WORD = /\p{L}{3,}/u;
@@ -181,7 +181,7 @@ export function firstBelow(page: readonly SourceBlock[], labels: readonly Source
 	})?.id;
 }
 
-export const figureLabelRefiner: Refiner = {
+export const figureLabelRefiner: SingleRefiner = {
 	id: 'figure-labels',
 	version: 1,
 	applies: input => (input.drops ?? []).some(d => d.reason === 'inside-image'),

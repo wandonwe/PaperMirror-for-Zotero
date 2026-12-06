@@ -3,9 +3,9 @@
  * block and proposes it back unchanged, so the whole chain — registry, gate,
  * diagnostics — runs on every page while the output stays byte-identical.
  */
-import type { Refiner } from './types';
+import type { SingleRefiner } from './types';
 
-export const nullRefiner: Refiner = {
+export const nullRefiner: SingleRefiner = {
 	id: 'null',
 	version: 1,
 	applies: input => input.blocks.length > 0,

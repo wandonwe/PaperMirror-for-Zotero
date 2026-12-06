@@ -11,7 +11,7 @@
  * heading. It runs only where confidence reports a table-range fault.
  */
 import type { SourceBlock } from '../../types/models';
-import type { RefineInput, RefineProposal, Refiner, Rect } from './types';
+import type { RefineInput, RefineProposal, SingleRefiner, Rect } from './types';
 
 const WORDS = /\p{L}{2,}/gu;
 
@@ -54,7 +54,7 @@ function joinLines(lines: string[]): string {
 	return text;
 }
 
-export const tableSpillRefiner: Refiner = {
+export const tableSpillRefiner: SingleRefiner = {
 	id: 'table-spill',
 	// 2: the restored blocks own their body column (B1), so cached pages built with 1 are rebuilt.
 	version: 2,

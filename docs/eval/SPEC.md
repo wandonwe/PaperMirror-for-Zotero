@@ -137,6 +137,9 @@ node scripts/eval/eval.mjs --gold <验证集目录> --pdfs <PDF目录> --cache <
 # 按版式标签分组(publisher、columns、length、citation);验证集上不足 3 篇的组合并,合并后仍不足 3 篇的不显示
 node scripts/eval/eval.mjs --gold <标注目录> --pdfs <PDF目录> --cache <语料输出目录> --by publisher
 
+# 类型混淆:每种金标类型被认成了什么(只有汇总,验证集也可用)
+node scripts/eval/eval.mjs --gold <标注目录> --pdfs <PDF目录> --cache <语料输出目录> --confusion
+
 # 按规范复查图内标注:只列出"被标成 figure-text 或 stray、但读起来像词"的已保存页
 node scripts/eval/annotate.mjs --pdfs <PDF目录> --cache <语料输出目录> --gold <标注目录> --manifest docs/eval/sample-v1.json --set validation --review figure-labels
 
