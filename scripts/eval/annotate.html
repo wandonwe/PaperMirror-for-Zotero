@@ -1156,7 +1156,8 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 
 const q = await (await fetch('/api/queue')).json();
 queue = q.items;
-if (q.retest) document.title = '结构标注 · 重测';
+if (q.retest) document.title = q.blank ? '结构标注 · 空白重测' : '结构标注 · 重测';
+else if (q.blank) document.title = '结构标注 · 空白起标';
 if (!queue.length) {
 	$('where').textContent = '队列为空';
 }
