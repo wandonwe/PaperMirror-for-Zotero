@@ -19,7 +19,7 @@ import type { SourceBlock } from '../../types/models';
 import type { SpanItem } from '../spanTypes';
 import { structureSpanPage } from '../pagePipeline';
 import { ROTATED_TABLE_MIN_CHARS } from '../spanBlockBuilder';
-import type { RefineInput, RefineProposal, RefineRun, Refiner, Rect } from './types';
+import type { RefineInput, RefineProposal, RefineRun, SingleRefiner, Rect } from './types';
 
 export type Turn = 90 | 270;
 
@@ -156,7 +156,7 @@ export function rotatedTableBlocks(input: RefineInput): SourceBlock[] | null {
 	return blocks.length ? blocks.map((b, i) => turnBlock(b, f.back, turn, input.pageIndex, i, f.height, input.pageHeight)) : null;
 }
 
-export const rotatedTableRefiner: Refiner = {
+export const rotatedTableRefiner: SingleRefiner = {
 	id: 'rotated-table',
 	version: 2,
 	applies: input => rotatedRuns(input).reduce((n, r) => n + r.text.replace(/\s+/g, '').length, 0) >= ROTATED_TABLE_MIN_CHARS,

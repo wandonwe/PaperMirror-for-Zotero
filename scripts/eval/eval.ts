@@ -2,7 +2,7 @@
  * TRACE P1.2 · structure evaluation against gold pages (docs/eval/SPEC.md).
  *
  *   node scripts/eval/eval.mjs --gold <dir> --pdfs <dir> --cache <dir> [--validation] [--report <file>]
- *        [--by publisher|columns|length|citation [--manifest docs/eval/sample-v1.json]]
+ *        [--by publisher|columns|length|citation [--manifest docs/eval/sample-v1.json]] [--confusion]
  *        [--rules-only] [--no-images] [--refiners a,b]   (default: as the plugin runs)
  *   node scripts/eval/eval.mjs --gold <dir> --agree <retest dir> --pdfs <dir> --cache <dir>
  *   node scripts/eval/eval.mjs --prelabel <doc>:<page>[,<page>…] --pdfs <dir> --cache <dir> --out <dir>
@@ -50,6 +50,7 @@ function arg(name: string): string | undefined {
 }
 const BLIND = process.argv.includes('--validation') || process.argv.includes('--blind');
 const BY = arg('by');
+const CONFUSION = process.argv.includes('--confusion');
 /**
  * TRACE 6.0 (A1): scored as the plugin runs by default (src/eval/config.ts).
  * Pre-labels (`--prelabel`) keep the rules-only, image-free pipeline the
@@ -201,6 +202,24 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 			const f = m === 'proseTau' ? t3 : pct;
 			const dir = directionByDocument(perDoc, perDocVs, m, m === 'contaminationRate');
 			console.log(`  ${m}: ${f(base[m] as number)} -> ${f(s[m] as number)}  Δ ${sign((s[m] as number) - (base[m] as number), f)} [${sign(d[m]![0], f)}, ${sign(d[m]![1], f)}]   documents better ${dir.better}, worse ${dir.worse}, same ${dir.same}`);
+		}
+	}
+	if (CONFUSION) {
+		// TRACE 6.0 (C2): what each gold type was predicted as, over all gold blocks. Totals only, so it is allowed on the validation set.
+		const rows = new Map<string, Map<string, number>>();
+		for (const d of perDoc) {
+			for (const p of d.pages) {
+				for (const [g, preds] of Object.entries(p.typesAll)) {
+					const row = rows.get(g) ?? new Map<string, number>();
+					for (const [t, n] of Object.entries(preds)) row.set(t, (row.get(t) ?? 0) + n);
+					rows.set(g, row);
+				}
+			}
+		}
+		console.log('type confusion (gold → predicted, blocks):');
+		for (const [g, row] of [...rows].sort((a, b) => a[0] < b[0] ? -1 : 1)) {
+			const total = [...row.values()].reduce((x, y) => x + y, 0);
+			console.log(`  ${g} (${total}): ${[...row].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n}`).join(', ')}`);
 		}
 	}
 	if (BY) {

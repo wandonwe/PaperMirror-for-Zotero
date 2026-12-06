@@ -28,6 +28,8 @@ export interface RefineInput {
 	confidence: StructureConfidence;
 	/** Runs the rules left out on purpose, with the reason (first reason per run). */
 	drops?: readonly { sid: number; reason: string }[];
+	/** TRACE 6.0 (C2): the page's painted line segments [x1, y1, x2, y2], user space (the plugin's legend segments). */
+	segments?: readonly Rect[];
 }
 
 export interface RefineProposal {
@@ -52,6 +54,16 @@ export interface Refiner {
 	version: number;
 	/** A cheap test on the rules' output: only pages it accepts are refined. */
 	applies(input: RefineInput): boolean;
+	/**
+	 * One proposal, or several disjoint ones (TRACE 6.0 C2: a figure's labels
+	 * interleaved in reading order with blocks it must not take). Each is gated on
+	 * its own, against the blocks as the earlier ones left them.
+	 */
+	refine(input: RefineInput): RefineProposal | readonly RefineProposal[] | null;
+}
+
+/** A refiner that always answers with one proposal (or none). */
+export interface SingleRefiner extends Refiner {
 	refine(input: RefineInput): RefineProposal | null;
 }
 

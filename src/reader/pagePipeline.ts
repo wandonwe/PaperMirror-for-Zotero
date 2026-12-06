@@ -144,7 +144,8 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 			})),
 			blocks: built.blocks,
 			confidence,
-			drops
+			drops,
+			...(context.legendSegmentsPdf?.length ? { segments: context.legendSegmentsPdf as Rect[] } : {})
 		},
 		mode,
 		context.refiners ?? NO_REFINERS

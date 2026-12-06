@@ -12,7 +12,7 @@
  */
 import type { SourceBlock } from '../../types/models';
 import { applyProposal, checkProposal, replacedBlocks } from './gate';
-import type { RefineDiagnostic, RefineInput, RefineMode, Refiner } from './types';
+import type { RefineDiagnostic, RefineInput, RefineMode, RefineOutcome, RefineProposal, Refiner } from './types';
 
 export interface RefinerEntry {
 	readonly refiner: Refiner;
@@ -97,30 +97,31 @@ export function runRefiners(input: RefineInput, mode: RefineMode, set: RefinerSe
 			});
 			continue;
 		}
-		const replaced = proposal ? replacedBlocks(current, proposal) : [];
-		const counts = { scope: proposal?.scope.length ?? 0, replaced: replaced.length, proposed: proposal?.blocks.length ?? 0 };
-		if (!proposal || same(replaced, proposal.blocks)) {
-			diagnostics.push({
-				...base,
-				outcome: 'no-change',
-				violations: [],
-				...counts,
-				ms: now() - started,
-				...(proposal?.note ? { note: proposal.note } : {})
-			});
-			continue;
+		const proposals = (proposal === null || proposal === undefined ? [] : Array.isArray(proposal) ? proposal : [proposal]) as RefineProposal[];
+		const counts = { scope: 0, replaced: 0, proposed: 0 };
+		const violations: string[] = [], notes: string[] = [];
+		let passed = 0, applied = 0;
+		// Each proposal goes through the whole gate on its own; one refused leaves the others as they are.
+		for (const [k, p] of proposals.entries()) {
+			const replaced = replacedBlocks(current, p);
+			if (p.note) notes.push(p.note);
+			if (same(replaced, p.blocks)) continue;
+			counts.scope += p.scope.length;
+			counts.replaced += replaced.length;
+			counts.proposed += p.blocks.length;
+			const v = checkProposal(current, p);
+			if (v.length) {
+				violations.push(...(proposals.length > 1 ? v.map(x => `#${k + 1} ${x}`) : v));
+				continue;
+			}
+			passed++;
+			if (mode === 'on' && enabled) {
+				current = { ...current, blocks: applyProposal(current, p) };
+				applied++;
+			}
 		}
-		const violations = checkProposal(current, proposal);
-		const apply = !violations.length && mode === 'on' && enabled;
-		diagnostics.push({
-			...base,
-			outcome: violations.length ? 'rejected' : apply ? 'applied' : 'shadow-passed',
-			violations,
-			...counts,
-			ms: now() - started,
-			...(proposal.note ? { note: proposal.note } : {})
-		});
-		if (apply) current = { ...current, blocks: applyProposal(current, proposal) };
+		const outcome: RefineOutcome = applied ? 'applied' : passed ? 'shadow-passed' : violations.length ? 'rejected' : 'no-change';
+		diagnostics.push({ ...base, outcome, violations, ...counts, ms: now() - started, ...(notes.length ? { note: notes.join('; ') } : {}) });
 	}
 	return { blocks: [...current.blocks], diagnostics };
 }
