@@ -7,7 +7,8 @@
  * Reads the corpus tool's outputs (spans/, confidence/) and writes a manifest
  * of document ids, layout tags and page numbers — no text. Documents named in
  * the plan as known failures go to the dev set (the rules will be tuned on
- * them); the rest are split dev/blind 40/60 within layout × length strata.
+ * them); the rest are split dev/validation 40/60 within layout × length strata
+ * (the validation set was called the blind set until TRACE 6.0).
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -102,7 +103,7 @@ const profile = docs.map(doc => {
 	};
 });
 
-// Dev / blind split.
+// Dev / validation split.
 const dev = new Set(Object.keys(KNOWN).filter(d => docs.includes(d)));
 const strata = new Map();
 for (const p of profile) {
@@ -112,7 +113,7 @@ for (const p of profile) {
 }
 const target = Math.round(docs.length * 0.4);
 // Seeded order within each stratum; round-robin over strata so each gives the dev
-// set about its share, and every stratum keeps at least one blind document.
+// set about its share, and every stratum keeps at least one validation document.
 const queues = [...strata.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, group]) =>
 	[...group].sort((a, b) => hash(`${SEED}:${a.doc}`) - hash(`${SEED}:${b.doc}`))
 );
@@ -147,14 +148,15 @@ const manifest = {
 	version: 1,
 	seed: SEED,
 	perDoc: PER_DOC,
-	note: 'Document ids, layout tags and page numbers only. Dev pages are annotated and scored openly; blind pages are scored with --blind only.',
+	note:
+		'Document ids, layout tags and page numbers only. Dev pages are annotated and scored openly; validation pages are scored with --validation only (called the blind set until TRACE 6.0).',
 	dev: profile.filter(p => dev.has(p.doc)).map(entry),
-	blind: profile.filter(p => !dev.has(p.doc)).map(entry)
+	validation: profile.filter(p => !dev.has(p.doc)).map(entry)
 };
 const count = list => list.reduce((n, e) => n + e.pages.length, 0);
 const cover = (list, k) => Object.entries(list.reduce((m, e) => ({ ...m, [e.tags[k]]: (m[e.tags[k]] ?? 0) + 1 }), {})).map(([v, n]) => `${v}:${n}`).join(' ');
 manifest.coverage = Object.fromEntries(
-	['dev', 'blind'].map(
+	['dev', 'validation'].map(
 		s => [s, {
 			documents: manifest[s].length,
 			pages: count(manifest[s]),

@@ -1,7 +1,8 @@
 /**
  * TRACE P1.2 · structure evaluation against gold pages (docs/eval/SPEC.md).
  *
- *   node scripts/eval/eval.mjs --gold <dir> --pdfs <dir> --cache <dir> [--blind] [--report <file>]
+ *   node scripts/eval/eval.mjs --gold <dir> --pdfs <dir> --cache <dir> [--validation] [--report <file>]
+ *        [--by publisher|columns|length|citation [--manifest docs/eval/sample-v1.json]]
  *        [--rules-only] [--no-images] [--refiners a,b]   (default: as the plugin runs)
  *   node scripts/eval/eval.mjs --gold <dir> --agree <retest dir> --pdfs <dir> --cache <dir>
  *   node scripts/eval/eval.mjs --prelabel <doc>:<page>[,<page>…] --pdfs <dir> --cache <dir> --out <dir>
@@ -10,8 +11,14 @@
  * corpus tool (scripts/corpus/docPipeline.ts, border grids included), scores the
  * gold pages and prints the summary. `--cache` is a corpus output directory: the
  * extracted runs are read from <cache>/spans and <cache>/edges (and written there
- * on a miss). With `--blind` only the totals are printed — no page, no document,
- * no per-page file — so a blind set can be scored without being looked at.
+ * on a miss). With `--validation` only the totals are printed — no page, no
+ * document, no per-page file — so the validation set can be scored without being
+ * looked at. (It was called the blind set until 6.0; `--blind` still works. Its
+ * totals have informed decisions, so it is no longer blind: a held-out set that
+ * nothing is decided on is the lockbox, SPEC.md §7.1.)
+ *
+ * `--by <tag>` breaks the scores down by a manifest tag. On the validation set
+ * groups under 3 documents are pooled, and a pool still under 3 is withheld.
  *
  * `--agree` scores a re-annotation (test–retest) against the first one: the
  * pages present in both directories, the retest standing in for the pipeline.
@@ -33,6 +40,7 @@ import type { PageStructure } from '../../src/reader/pagePipeline';
 import { builtinRefiners } from '../../src/reader/refine/builtin';
 import { evalConfigFromArgs, withoutVs, type EvalConfig } from '../../src/eval/config';
 import { bootstrap, pool, type DocScore, type Metric } from '../../src/eval/bootstrap';
+import { directionByDocument, groupByTag, manifestTags, MIN_SUPPORT_DOCS } from '../../src/eval/governance';
 import { NO_REFINERS, refinerSignature, type RefinerSet } from '../../src/reader/refine/registry';
 import type { RefineMode } from '../../src/reader/refine/types';
 
@@ -40,7 +48,8 @@ function arg(name: string): string | undefined {
 	const i = process.argv.indexOf(`--${name}`);
 	return i >= 0 ? process.argv[i + 1] : undefined;
 }
-const BLIND = process.argv.includes('--blind');
+const BLIND = process.argv.includes('--validation') || process.argv.includes('--blind');
+const BY = arg('by');
 /**
  * TRACE 6.0 (A1): scored as the plugin runs by default (src/eval/config.ts).
  * Pre-labels (`--prelabel`) keep the rules-only, image-free pipeline the
@@ -167,7 +176,7 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 	}
 	const s = summarize(scores, links);
 	console.log(`\nconfig: ${evalConfig()}`);
-	console.log(`${BLIND ? 'blind set' : 'gold set'}: ${s.pages} pages scored${invalid ? `, ${invalid} invalid (not scored)` : ''}; status ${JSON.stringify(status)}`);
+	console.log(`${BLIND ? 'validation set' : 'gold set'}: ${s.pages} pages scored${invalid ? `, ${invalid} invalid (not scored)` : ''}; status ${JSON.stringify(status)}`);
 	console.log(`  block F1 ${pct(s.blockF1)}   exact blocks ${pct(s.exactBlockRate)}   boundary F1 ${pct(s.boundaryF1)}`);
 	console.log(`  type macro-F1 ${pct(s.typeMacroF1)}   translate decision ${pct(s.translateAccuracy)}`);
 	console.log(`  reading order τ ${s.kendallTau.toFixed(3)}   continuation link F1 ${pct(s.linkF1)}`);
@@ -190,11 +199,22 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 		console.log(`difference against --vs "${arg('vs')}" (paired by document, 95% interval):`);
 		for (const m of KEY) {
 			const f = m === 'proseTau' ? t3 : pct;
-			console.log(`  ${m}: ${f(base[m] as number)} -> ${f(s[m] as number)}  Δ ${sign((s[m] as number) - (base[m] as number), f)} [${sign(d[m]![0], f)}, ${sign(d[m]![1], f)}]`);
+			const dir = directionByDocument(perDoc, perDocVs, m, m === 'contaminationRate');
+			console.log(`  ${m}: ${f(base[m] as number)} -> ${f(s[m] as number)}  Δ ${sign((s[m] as number) - (base[m] as number), f)} [${sign(d[m]![0], f)}, ${sign(d[m]![1], f)}]   documents better ${dir.better}, worse ${dir.worse}, same ${dir.same}`);
 		}
 	}
+	if (BY) {
+		const tags = manifestTags(JSON.parse(readFileSync(arg('manifest') ?? 'docs/eval/sample-v1.json', 'utf8')), BY);
+		const { groups, withheld } = groupByTag(perDoc, doc => tags.get(doc), BLIND ? MIN_SUPPORT_DOCS : 1);
+		console.log(`by ${BY}${BLIND ? ` (groups under ${MIN_SUPPORT_DOCS} documents pooled)` : ''}:`);
+		for (const g of groups) {
+			const x = g.summary;
+			console.log(`  ${g.label}: ${g.docs} doc${g.docs === 1 ? "" : "s"}, ${g.pages} pages   block F1 ${pct(x.blockF1)}   prose τ ${x.proseTau.toFixed(3)}   type F1 ${pct(x.typeMacroF1All)}   table F1 ${pct(x.tableF1)}   links ${pct(x.linkF1)}`);
+		}
+		if (withheld) console.log(`  (${withheld} document${withheld === 1 ? '' : 's'} in groups too small to show)`);
+	}
 	const report = arg('report');
-	if (report) writeFileSync(report, JSON.stringify(BLIND ? { blind: true, summary: s, invalid } : { summary: s, links, invalid, pages: scores }, null, 1));
+	if (report) writeFileSync(report, JSON.stringify(BLIND ? { validation: true, summary: s, invalid } : { summary: s, links, invalid, pages: scores }, null, 1));
 }
 
 async function agree(goldDir: string, retestDir: string, pdfDir: string, cache: string): Promise<void> {

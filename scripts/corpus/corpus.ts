@@ -30,6 +30,7 @@ import { auditConservation, auditSpanIds } from '../../src/reader/conservationAu
 import { validatePageIR } from '../../src/ir/documentIR';
 import { pageJobs, readEdges, readImages, readSpans, structureDocument, type DocSpans } from './docPipeline';
 import { makeRefinerSet } from '../../src/reader/refine/registry';
+import { docSupport } from '../../src/eval/governance';
 import { nullRefiner } from '../../src/reader/refine/nullRefiner';
 import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
 import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
@@ -243,6 +244,7 @@ async function main(): Promise<void> {
 	const levels: Record<string, number> = { high: 0, medium: 0, low: 0 };
 	const pdfs = readdirSync(pdfDir).filter(f => /\.pdf$/i.test(f) && (!only || f.replace(/\.pdf$/i, '') === only)).sort();
 	let changedPages = 0, totalPages = 0;
+	const changedByDoc = new Map<string, number>();
 	const summary: string[] = [];
 	const allConservation: PageConservation[] = [];
 	const baseConservation: PageConservation[] = [];
@@ -284,9 +286,12 @@ async function main(): Promise<void> {
 			for (const l of lines) console.log(l);
 		}
 		changedPages += docChanged;
+		changedByDoc.set(spans.doc, docChanged);
 		summary.push(`${spans.doc}: ${docChanged}/${prints.length} pages changed`);
 	}
 	console.log(`\n${pdfs.length} documents, ${totalPages} pages${compareDir ? `, ${changedPages} changed` : ''}`);
+	// TRACE 6.0 (A3): a rule change should act on several papers, not one (SPEC.md §8).
+	if (compareDir) console.log(docSupport(changedByDoc).line);
 	if (REFINE) console.log(`refine (${REFINE}): ${[...refineTally].map(([k, n]) => `${k} ${n}`).join(', ')}`);
 	const t = conservationTotals(allConservation);
 	console.log(`conservation: ${t.spans} spans, ${t.unowned} unowned (${t.unownedChars} chars), ${t.multiplyOwned} multiply owned, ${t.irPages} pages with IR violations`);
