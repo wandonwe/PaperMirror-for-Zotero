@@ -27,6 +27,32 @@ export interface PageScore {
 	conservation: { contentChars: number; lostChars: number; noiseChars: number };
 	/** gold block id → predicted block id, for document-level link scoring. */
 	matches: Record<string, string>;
+	/**
+	 * TRACE 6.0 (A2), added beside the original counts (external review 3.1–3.5).
+	 * charBlocks: block matching weighted by visible characters (gold / predicted
+	 * weight, and the weight of the matched gold / predicted blocks).
+	 * boundaryKept: boundaries between runs the plugin kept — a dropped run is
+	 * lost text (lostChars), not a correct cut.
+	 * proseOrder / tableOrder: Kendall pairs among matched non-table blocks and
+	 * among matched table cells, apart: a table of 120 cells has 7140 pairs, a
+	 * page of six paragraphs 15, so pooled together the cells decide τ.
+	 * typesAll: gold type → predicted type over ALL gold blocks ('(missed)' when
+	 * unmatched); predOnly: predicted type of unmatched predicted blocks.
+	 * contamination: characters a predicted block holds from another zone
+	 * (body, table, caption, figure label, formula) than most of its text.
+	 */
+	charBlocks: { gold: number; pred: number; matchedGold: number; matchedPred: number };
+	boundaryKept: { tp: number; fp: number; fn: number };
+	proseOrder: { concordant: number; discordant: number };
+	tableOrder: { concordant: number; discordant: number };
+	typesAll: Record<string, Record<string, number>>;
+	predOnly: Record<string, number>;
+	contamination: { chars: number; mixed: number };
+}
+
+/** The zone a gold block belongs to, for contamination (body text, a table, a caption, a figure, a formula). */
+export function goldZone(type: string): string {
+	return type === 'table' ? 'table' : type === 'caption' ? 'caption' : type === 'figure-label' ? 'figure' : type === 'formula' ? 'formula' : 'body';
 }
 
 /** Visible characters of a run; whitespace-only runs weigh nothing. */
@@ -124,7 +150,7 @@ export function scorePage(gold: GoldPage, runs: readonly Run[], blocks: readonly
 
 	// Boundaries between consecutive content runs in gold reading order.
 	const sequence = gold.blocks.flatMap((b, gi) => [...b.spans].filter(s => w(s) > 0).sort((a, c) => a - c).map(s => ({ s, gi })));
-	const boundary = { tp: 0, fp: 0, fn: 0 };
+	const boundary = { tp: 0, fp: 0, fn: 0 }, boundaryKept = { tp: 0, fp: 0, fn: 0 };
 	for (let i = 1; i < sequence.length; i++) {
 		const a = sequence[i - 1]!, b = sequence[i]!;
 		const goldCut = a.gi !== b.gi;
@@ -133,6 +159,15 @@ export function scorePage(gold: GoldPage, runs: readonly Run[], blocks: readonly
 		if (goldCut && predCut) boundary.tp++;
 		else if (predCut) boundary.fp++;
 		else if (goldCut) boundary.fn++;
+	}
+	// Over the runs the plugin kept, consecutive in gold order: a dropped run is lost text, not a cut.
+	const kept = sequence.filter(x => predOf.has(x.s));
+	for (let i = 1; i < kept.length; i++) {
+		const a = kept[i - 1]!, b = kept[i]!;
+		const goldCut = a.gi !== b.gi, predCut = predOf.get(a.s) !== predOf.get(b.s);
+		if (goldCut && predCut) boundaryKept.tp++;
+		else if (predCut) boundaryKept.fp++;
+		else if (goldCut) boundaryKept.fn++;
 	}
 
 	const types: Record<string, Record<string, number>> = {};
@@ -153,6 +188,43 @@ export function scorePage(gold: GoldPage, runs: readonly Run[], blocks: readonly
 			if (matched[i]![1] < matched[j]![1]) order.concordant++;
 			else order.discordant++;
 		}
+	}
+	const kendall = (pairs: [number, number][]) => {
+		const o = { concordant: 0, discordant: 0 };
+		for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) pairs[i]![1] < pairs[j]![1] ? o.concordant++ : o.discordant++;
+		return o;
+	};
+	const proseOrder = kendall(matched.filter(([gi]) => gold.blocks[gi]!.type !== 'table'));
+	const tableOrder = kendall(matched.filter(([gi]) => gold.blocks[gi]!.type === 'table'));
+
+	const typesAll: Record<string, Record<string, number>> = {};
+	gold.blocks.forEach((g, gi) => {
+		const pi = gMatch.get(gi);
+		const pt = pi === undefined ? '(missed)' : predictedType(pred[pi]!);
+		(typesAll[g.type] ??= {})[pt] = (typesAll[g.type]![pt] ?? 0) + 1;
+	});
+	const predOnly: Record<string, number> = {};
+	for (const pi of predIdx) if (!pMatch.has(pi)) predOnly[predictedType(pred[pi]!)] = (predOnly[predictedType(pred[pi]!)] ?? 0) + 1;
+
+	const charBlocks = {
+		gold: goldWeight.reduce((a, b) => a + b, 0),
+		pred: predIdx.reduce((n, pi) => n + predWeight[pi]!, 0),
+		matchedGold: [...gMatch.keys()].reduce((n, gi) => n + goldWeight[gi]!, 0),
+		matchedPred: [...gMatch.values()].reduce((n, pi) => n + predWeight[pi]!, 0)
+	};
+
+	const contamination = { chars: 0, mixed: 0 };
+	for (const pi of predIdx) {
+		const byZone = new Map<string, number>();
+		for (const s of predContent[pi]!) {
+			const gi = goldOf.get(s);
+			if (gi === undefined) continue;
+			const z = goldZone(gold.blocks[gi]!.type);
+			byZone.set(z, (byZone.get(z) ?? 0) + w(s));
+		}
+		const total = [...byZone.values()].reduce((a, b) => a + b, 0);
+		contamination.chars += total;
+		contamination.mixed += total - Math.max(0, ...byZone.values());
 	}
 
 	// Tables: gold table regions against predicted tables (cells grouped by table id).
@@ -210,7 +282,14 @@ export function scorePage(gold: GoldPage, runs: readonly Run[], blocks: readonly
 		tables,
 		ownership,
 		conservation,
-		matches
+		matches,
+		charBlocks,
+		boundaryKept,
+		proseOrder,
+		tableOrder,
+		typesAll,
+		predOnly,
+		contamination
 	};
 }
 
@@ -231,6 +310,10 @@ export interface LinkScore {
 	tp: number;
 	fp: number;
 	fn: number;
+	/** TRACE 6.0 (A2): gold links counted as held only because both ends sit in one predicted block. */
+	merged?: number;
+	/** Predicted links with an end outside the annotated pages: not judged (sampled pages are not contiguous). */
+	unjudged?: number;
 }
 
 /**
@@ -279,7 +362,7 @@ export function scoreLinks(gold: readonly GoldPage[], pred: ReadonlyMap<number, 
 		const page = Number(m[1]);
 		return { page, block: gold.find(g => g.page === page)?.blocks.find(b => b.id === m[2]) };
 	};
-	let tp = 0, fn = 0;
+	let tp = 0, fn = 0, merged = 0;
 	for (const key of goldSet) {
 		const [a, b] = key.split('>') as [string, string];
 		const A = goldBlock(a), B = goldBlock(b);
@@ -289,20 +372,25 @@ export function scoreLinks(gold: readonly GoldPage[], pred: ReadonlyMap<number, 
 		}
 		const oa = predOwner.get(`${A.page}:${byRank(A.page, A.block.spans, true)}`);
 		const ob = predOwner.get(`${B.page}:${byRank(B.page, B.block.spans, false)}`);
-		if (oa && ob && (oa === ob || predSet.has(`${oa}>${ob}`))) tp++;
-		else fn++;
+		if (oa && ob && (oa === ob || predSet.has(`${oa}>${ob}`))) {
+			tp++;
+			if (oa === ob) merged++;
+		} else fn++;
 	}
-	let fp = 0;
+	let fp = 0, unjudged = 0;
 	for (const key of predSet) {
 		const [p, q] = key.split('>') as [string, string];
 		const P = predBlock.get(p), Q = predBlock.get(q);
-		if (!P || !Q) continue;
+		if (!P || !Q) {
+			if (P || Q) unjudged++;
+			continue;
+		}
 		const tail = byRank(P.page, P.spans, true), head = byRank(Q.page, Q.spans, false);
 		if (tail === undefined || head === undefined) continue;
 		const A = goldOwner.get(`${P.page}:${tail}`)!, B = goldOwner.get(`${Q.page}:${head}`)!;
 		if (A !== B && !goldSet.has(`${A}>${B}`)) fp++;
 	}
-	return { tp, fp, fn };
+	return { tp, fp, fn, merged, unjudged };
 }
 
 const f1 = (tp: number, fp: number, fn: number) => (2 * tp + fp + fn ? (2 * tp) / (2 * tp + fp + fn) : 1);
@@ -321,6 +409,24 @@ export interface Summary {
 	ownership: number;
 	lostCharRate: number;
 	noiseChars: number;
+	// TRACE 6.0 (A2): added beside the original metrics.
+	/** Block F1 with blocks weighted by their visible characters. */
+	blockF1Chars: number;
+	/** Boundary F1 over runs the plugin kept (dropped runs count only as lost). */
+	boundaryKeptF1: number;
+	/** Reading order among matched non-table blocks: τ per page, averaged over the pages that have a pair. */
+	proseTau: number;
+	/** Reading order among matched table cells, pooled. */
+	tableTau: number;
+	/** Type macro-F1 over every gold type present, unmatched gold blocks as misses and unmatched predicted blocks as false. */
+	typeMacroF1All: number;
+	tablePrecision: number;
+	tableF1: number;
+	/** Share of matched content characters a predicted block holds from another zone than most of its text. */
+	contaminationRate: number;
+	/** Gold links held only because both ends sit in one predicted block; predicted links not judged. */
+	linkMerged: number;
+	linkUnjudged: number;
 }
 
 export function summarize(scores: readonly PageScore[], links: LinkScore = { tp: 0, fp: 0, fn: 0 }): Summary {
@@ -353,7 +459,43 @@ export function summarize(scores: readonly PageScore[], links: LinkScore = { tp:
 		tableMeanIoU: tablesGold ? sum(s => s.tables.iouSum) / tablesGold : 1,
 		ownership: sum(s => s.ownership.chars) ? sum(s => s.ownership.correct) / sum(s => s.ownership.chars) : 1,
 		lostCharRate: contentChars ? sum(s => s.conservation.lostChars) / contentChars : 0,
-		noiseChars: sum(s => s.conservation.noiseChars)
+		noiseChars: sum(s => s.conservation.noiseChars),
+		...extendedSummary(scores, links)
+	};
+}
+
+function extendedSummary(scores: readonly PageScore[], links: LinkScore) {
+	const sum = (pick: (s: PageScore) => number) => scores.reduce((n, s) => n + pick(s), 0);
+	const cg = sum(s => s.charBlocks.gold), cp = sum(s => s.charBlocks.pred);
+	const recall = cg ? sum(s => s.charBlocks.matchedGold) / cg : 1, precision = cp ? sum(s => s.charBlocks.matchedPred) / cp : 1;
+	const tau = (o: { concordant: number; discordant: number }) => (o.concordant - o.discordant) / (o.concordant + o.discordant);
+	const prosePages = scores.filter(s => s.proseOrder.concordant + s.proseOrder.discordant > 0);
+	const tc = sum(s => s.tableOrder.concordant), td = sum(s => s.tableOrder.discordant);
+	const all: Record<string, Record<string, number>> = {}, only: Record<string, number> = {};
+	for (const s of scores) {
+		for (const [g, row] of Object.entries(s.typesAll)) for (const [p, n] of Object.entries(row)) (all[g] ??= {})[p] = (all[g]![p] ?? 0) + n;
+		for (const [p, n] of Object.entries(s.predOnly)) only[p] = (only[p] ?? 0) + n;
+	}
+	const classes = GOLD_TYPES.filter(t => Object.values(all[t] ?? {}).some(n => n > 0));
+	const typeF1s = classes.map(t => {
+		const tp = all[t]?.[t] ?? 0;
+		const fn = Object.entries(all[t] ?? {}).reduce((n, [p, c]) => n + (p === t ? 0 : c), 0);
+		const fp = Object.entries(all).reduce((n, [g, r]) => n + (g === t ? 0 : r[t] ?? 0), 0) + (only[t] ?? 0);
+		return f1(tp, fp, fn);
+	});
+	const tablesGold = sum(s => s.tables.gold), tablesPred = sum(s => s.tables.pred), tablesMatched = sum(s => s.tables.matched);
+	const cc = sum(s => s.contamination.chars);
+	return {
+		blockF1Chars: precision + recall ? (2 * precision * recall) / (precision + recall) : 0,
+		boundaryKeptF1: f1(sum(s => s.boundaryKept.tp), sum(s => s.boundaryKept.fp), sum(s => s.boundaryKept.fn)),
+		proseTau: prosePages.length ? prosePages.reduce((n, s) => n + tau(s.proseOrder), 0) / prosePages.length : 1,
+		tableTau: tc + td ? (tc - td) / (tc + td) : 1,
+		typeMacroF1All: typeF1s.length ? typeF1s.reduce((a, b) => a + b, 0) / typeF1s.length : 1,
+		tablePrecision: tablesPred ? tablesMatched / tablesPred : 1,
+		tableF1: f1(tablesMatched, tablesPred - tablesMatched, tablesGold - tablesMatched),
+		contaminationRate: cc ? sum(s => s.contamination.mixed) / cc : 0,
+		linkMerged: links.merged ?? 0,
+		linkUnjudged: links.unjudged ?? 0
 	};
 }
 
