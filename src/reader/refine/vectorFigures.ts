@@ -67,22 +67,46 @@ function hasAxes(segs: readonly Rect[]): boolean {
 	const ends = (s: Rect) => [[s[0], s[1]], [s[2], s[3]]] as const;
 	const corner = v.some(a => h.some(b => ends(a).some(p => ends(b).some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 3))));
 	if (!corner) return false;
-	let ticks = 0;
+	// A tick touches its axis at one end and nothing at the other: a cell rectangle's
+	// short side touches a rule at both ends (3244 p14, a 2×2 table drawn as filled
+	// cells). Ticks are evenly spaced along their axis. Some are only 1.3 pt (3085).
+	const horizontals = segs.filter(s => Math.abs(s[3] - s[1]) < 0.5 && Math.abs(s[2] - s[0]) > 8);
+	const verticals = segs.filter(s => Math.abs(s[2] - s[0]) < 0.5 && Math.abs(s[3] - s[1]) > 8);
+	const onH = (x: number, y: number) =>
+		horizontals.some(a => Math.abs(y - a[1]) <= 0.5 && x >= Math.min(a[0], a[2]) - 0.5 && x <= Math.max(a[0], a[2]) + 0.5);
+	const onV = (x: number, y: number) => verticals.some(a => Math.abs(x - a[0]) <= 0.5 && y >= Math.min(a[1], a[3]) - 0.5 && y <= Math.max(a[1], a[3]) + 0.5);
+	const along = new Map<string, number[]>();
 	for (const s of segs) {
 		const l = len(s);
-		if (l < 1.5 || l > 8) continue;
+		if (l < 1 || l > 8) continue;
 		const vertical = Math.abs(s[2] - s[0]) < 0.5, horizontal = Math.abs(s[3] - s[1]) < 0.5;
-		// A vertical tick touching a horizontal axis, or a horizontal tick touching a vertical axis.
-		if (
-			vertical &&
-			h.some(a => Math.min(Math.abs(s[1] - a[1]), Math.abs(s[3] - a[1])) <= 1.5 && s[0] >= Math.min(a[0], a[2]) - 1 && s[0] <= Math.max(a[0], a[2]) + 1)
-		) ticks++;
-		else if (
-			horizontal &&
-			v.some(a => Math.min(Math.abs(s[0] - a[0]), Math.abs(s[2] - a[0])) <= 1.5 && s[1] >= Math.min(a[1], a[3]) - 1 && s[1] <= Math.max(a[1], a[3]) + 1)
-		) ticks++;
+		if (vertical) {
+			const axis = h.find(a =>
+				Math.min(Math.abs(s[1] - a[1]), Math.abs(s[3] - a[1])) <= 1.5 && s[0] >= Math.min(a[0], a[2]) - 1 && s[0] <= Math.max(a[0], a[2]) + 1
+			);
+			if (!axis || (onH(s[0], s[1]) && onH(s[0], s[3]))) continue;
+			const k = `h${h.indexOf(axis)}`;
+			(along.get(k) ?? along.set(k, []).get(k)!).push(s[0]);
+		}
+		else if (horizontal) {
+			const axis = v.find(a =>
+				Math.min(Math.abs(s[0] - a[0]), Math.abs(s[2] - a[0])) <= 1.5 && s[1] >= Math.min(a[1], a[3]) - 1 && s[1] <= Math.max(a[1], a[3]) + 1
+			);
+			if (!axis || (onV(s[0], s[1]) && onV(s[2], s[1]))) continue;
+			const k = `v${v.indexOf(axis)}`;
+			(along.get(k) ?? along.set(k, []).get(k)!).push(s[1]);
+		}
 	}
-	return ticks >= 3;
+	return [...along.values()].some(evenlySpaced);
+}
+
+/** At least 3 positions (deduplicated) whose gaps agree within 10%. */
+export function evenlySpaced(positions: readonly number[]): boolean {
+	const p = [...new Set(positions.map(x => Math.round(x * 10) / 10))].sort((a, b) => a - b);
+	if (p.length < 3) return false;
+	const gaps = p.slice(1).map((x, i) => x - p[i]!);
+	const sorted = [...gaps].sort((a, b) => a - b), median = sorted[sorted.length >> 1]!;
+	return median >= 1 && gaps.filter(g => Math.abs(g - median) <= median * 0.1).length >= 2;
 }
 
 /** The figures drawn on a page, from its painted segments (user space). */
