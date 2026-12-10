@@ -103,3 +103,24 @@ test('several proposals: each is gated on its own', () => {
 test('vector-figures is not on by default', () => {
 	assert.ok(!DEFAULT_REFINERS.includes('vector-figures'));
 });
+
+test('a table drawn as filled cells has no ticks; 1.3 pt ticks still count (3244 p14, 3085 p5)', async () => {
+	const { evenlySpaced } = await import('../../src/reader/refine/vectorFigures');
+	const rect = (x0: number, y0: number, x1: number, y1: number): Rect[] => [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
+	// 2×2 table as cell rectangles, with 6 pt header strips: the strips' short sides touch rules at both ends.
+	const table = [
+		...rect(312, 719, 427, 776),
+		...rect(427, 749, 553, 776),
+		...rect(427, 719, 553, 749),
+		...rect(312, 719, 427, 725),
+		...rect(427, 749, 553, 755),
+		...rect(427, 719, 553, 725)
+	];
+	assert.deepEqual(figureZones(table, 612), []);
+	// Axes box with 1.3 pt inward ticks every 13.3 pt.
+	const axes: Rect[] = [[242, 552, 375, 552], [242, 552, 242, 658]];
+	for (let k = 0; k <= 8; k++) axes.push([242 + k * 13.3, 552, 242 + k * 13.3, 553.3], [242, 552 + k * 10.5, 243.3, 552 + k * 10.5]);
+	assert.deepEqual(figureZones(axes, 612).map(z => z.evidence), ['axes']);
+	assert.equal(evenlySpaced([1, 2, 3]), true);
+	assert.equal(evenlySpaced([1, 2, 7]), false);
+});

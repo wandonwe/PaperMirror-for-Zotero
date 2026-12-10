@@ -1,0 +1,258 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3085",
+	"page": 6,
+	"extraction": {
+		"runs": 255,
+		"fingerprint": "fnv1a:255:a6ce9d64"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b2",
+			"type": "caption",
+			"spans": [38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58],
+			"translate": true
+		},
+		{
+			"id": "b33",
+			"type": "figure-label",
+			"spans": [23, 26, 29, 32, 35],
+			"translate": true
+		},
+		{
+			"id": "b34",
+			"type": "figure-label",
+			"spans": [11],
+			"translate": true
+		},
+		{
+			"id": "b3",
+			"type": "paragraph",
+			"spans": [59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72],
+			"translate": true
+		},
+		{
+			"id": "b31",
+			"type": "formula",
+			"spans": [73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98],
+			"translate": false
+		},
+		{
+			"id": "b32",
+			"type": "paragraph",
+			"spans": [99, 100, 101, 102, 103, 104, 105, 106, 107, 108],
+			"translate": true
+		},
+		{
+			"id": "b46",
+			"type": "formula",
+			"spans": [120],
+			"translate": false
+		},
+		{
+			"id": "b47",
+			"type": "formula",
+			"spans": [109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126],
+			"translate": false
+		},
+		{
+			"id": "b48",
+			"type": "formula",
+			"spans": [127],
+			"translate": false
+		},
+		{
+			"id": "b49",
+			"type": "table",
+			"spans": [128],
+			"translate": true
+		},
+		{
+			"id": "b50",
+			"type": "formula",
+			"spans": [133],
+			"translate": false
+		},
+		{
+			"id": "b51",
+			"type": "formula",
+			"spans": [129, 130, 131, 132, 134],
+			"translate": false
+		},
+		{
+			"id": "b54",
+			"type": "formula",
+			"spans": [140],
+			"translate": false
+		},
+		{
+			"id": "b55",
+			"type": "formula",
+			"spans": [153, 154, 155, 156],
+			"translate": false
+		},
+		{
+			"id": "b52",
+			"type": "formula",
+			"spans": [160, 162, 163],
+			"translate": false
+		},
+		{
+			"id": "b53",
+			"type": "formula",
+			"spans": [175],
+			"translate": false
+		},
+		{
+			"id": "b56",
+			"type": "formula",
+			"spans": [135, 136, 137, 138, 139, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152],
+			"translate": false
+		},
+		{
+			"id": "b58",
+			"type": "formula",
+			"spans": [157, 158, 159, 161],
+			"translate": false
+		},
+		{
+			"id": "b57",
+			"type": "formula",
+			"spans": [164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174],
+			"translate": false
+		},
+		{
+			"id": "b59",
+			"type": "table",
+			"spans": [176, 177, 178],
+			"translate": true
+		},
+		{
+			"id": "b60",
+			"type": "formula",
+			"spans": [183],
+			"translate": false
+		},
+		{
+			"id": "b61",
+			"type": "formula",
+			"spans": [179, 180, 181, 182, 184],
+			"translate": false
+		},
+		{
+			"id": "b65",
+			"type": "formula",
+			"spans": [190],
+			"translate": false
+		},
+		{
+			"id": "b66",
+			"type": "formula",
+			"spans": [198, 199, 200, 201],
+			"translate": false
+		},
+		{
+			"id": "b62",
+			"type": "formula",
+			"spans": [205, 207, 208],
+			"translate": false
+		},
+		{
+			"id": "b63",
+			"type": "formula",
+			"spans": [215],
+			"translate": false
+		},
+		{
+			"id": "b64",
+			"type": "formula",
+			"spans": [216],
+			"translate": false
+		},
+		{
+			"id": "b67",
+			"type": "formula",
+			"spans": [185, 186, 187, 188, 189, 191, 192, 193, 194, 195, 196, 197],
+			"translate": false
+		},
+		{
+			"id": "b69",
+			"type": "formula",
+			"spans": [202, 203, 204, 206],
+			"translate": false
+		},
+		{
+			"id": "b68",
+			"type": "formula",
+			"spans": [209, 210, 211, 212, 213, 214],
+			"translate": false
+		},
+		{
+			"id": "b4",
+			"type": "paragraph",
+			"spans": [217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233],
+			"translate": true
+		},
+		{
+			"id": "b5",
+			"type": "heading",
+			"spans": [234],
+			"translate": true
+		},
+		{
+			"id": "b6",
+			"type": "heading",
+			"spans": [235],
+			"translate": true
+		},
+		{
+			"id": "b7",
+			"type": "paragraph",
+			"spans": [236, 237, 238, 239, 240, 241, 242, 243],
+			"translate": true
+		}
+	],
+	"regions": [
+		{
+			"id": "f1",
+			"kind": "figure",
+			"bbox": [236.7, 541.2, 379.3, 661.2]
+		},
+		{
+			"id": "e1",
+			"kind": "formula",
+			"bbox": [214.7, 412.6, 390, 440.6]
+		},
+		{
+			"id": "e2",
+			"kind": "formula",
+			"bbox": [235.3, 361.2, 367.3, 383.2]
+		},
+		{
+			"id": "e3",
+			"kind": "formula",
+			"bbox": [152, 310.6, 436.7, 342.6]
+		},
+		{
+			"id": "e4",
+			"kind": "formula",
+			"bbox": [177.3, 251.9, 430, 292.6]
+		}
+	],
+	"ignore": [
+		{
+			"reason": "stray",
+			"spans": [244]
+		},
+		{
+			"reason": "furniture",
+			"spans": [245, 246, 247, 248, 249, 250, 251, 252, 253, 254]
+		},
+		{
+			"reason": "figure-text",
+			"spans": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 27, 28, 30, 31, 33, 34, 36, 37]
+		}
+	],
+	"annotatedAt": "2026-12-10T14:52:53.076Z"
+}
