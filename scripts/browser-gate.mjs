@@ -1,6 +1,6 @@
 // Browser gate: real layout and real text rasterisation of the placement code.
 //
-//   node scripts/browser-gate.mjs [--browser firefox|chromium] [--dpr 2]
+//   node scripts/browser-gate.mjs [--browser firefox|chromium|webkit] [--dpr 2]
 //        [--bleed 0.0625] [--tie 0.05] [--no-pixels] [--out DIR]
 //        [--min-committed N] [--max-clipped-pixels N]   fail below / above these
 //        [--enforce-floors] [--enforce-suite]           fail on any scene below its floor /
