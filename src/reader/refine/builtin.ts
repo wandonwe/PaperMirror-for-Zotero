@@ -9,15 +9,18 @@ import { makeRefinerSet, type RefinerSet } from './registry';
 import { figureLabelRefiner } from './figureLabels';
 import { rotatedTableRefiner } from './rotatedTable';
 import { tableSpillRefiner } from './tableSpill';
+import { vectorFigureRefiner } from './vectorFigures';
 import type { RefineMode, Refiner } from './types';
 
-export const BUILTIN_REFINERS: readonly Refiner[] = [tableSpillRefiner, rotatedTableRefiner, figureLabelRefiner];
+// vector-figures first: a plot read as a table must not be "fixed" as a table before it is recognised as a figure.
+export const BUILTIN_REFINERS: readonly Refiner[] = [vectorFigureRefiner, tableSpillRefiner, rotatedTableRefiner, figureLabelRefiner];
 
 /**
  * On by default (6.0, user decision 2026-12-06 after the validation set, then called the blind set):
  * - table-spill: dev table recall 61.3 -> 71.0%; validation set small gain, nothing worse.
  * - rotated-table: dev block F1 +6.7, lost characters 1.4 -> 0%; device-accepted
  *   (2897 p15, 3386 p9); the validation set has no sideways table and is unchanged.
+ * vector-figures (C2) is off: shadow diagnostics first (TRACE 6.0 week 3).
  * figure-labels stays off until the dev and validation annotations agree that labels
  * inside a figure are content.
  */

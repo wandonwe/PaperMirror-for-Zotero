@@ -35,6 +35,7 @@ import { nullRefiner } from '../../src/reader/refine/nullRefiner';
 import { tableSpillRefiner } from '../../src/reader/refine/tableSpill';
 import { rotatedTableRefiner } from '../../src/reader/refine/rotatedTable';
 import { figureLabelRefiner } from '../../src/reader/refine/figureLabels';
+import { vectorFigureRefiner } from '../../src/reader/refine/vectorFigures';
 
 const EDGES = process.argv.includes('--edges');
 /** TRACE B1: image rectangles as obstacles, as the plugin has them (cached in <out>/images/). */
@@ -50,7 +51,8 @@ const REFINERS = makeRefinerSet(REFINE ?
 		{ refiner: nullRefiner, enabled: true },
 		{ refiner: tableSpillRefiner, enabled: process.argv.includes('--enable-table-spill') },
 		{ refiner: rotatedTableRefiner, enabled: process.argv.includes('--enable-rotated-table') },
-		{ refiner: figureLabelRefiner, enabled: process.argv.includes('--enable-figure-labels') }
+		{ refiner: figureLabelRefiner, enabled: process.argv.includes('--enable-figure-labels') },
+		{ refiner: vectorFigureRefiner, enabled: process.argv.includes('--enable-vector-figures') }
 	] :
 	[]);
 const paragraphCount = (text: string): number => text.split(/\n\s*\n/).filter(x => x.trim()).length;
