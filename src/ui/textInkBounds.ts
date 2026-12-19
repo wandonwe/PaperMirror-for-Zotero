@@ -42,6 +42,18 @@ export function deviceFontBox(ascent: number, descent: number, rectHeight: numbe
 }
 
 /**
+ * TRACE 6.0 (iOS M0.5): the font box layout used when it is the font's own,
+ * unrounded box (WebKit), or undefined. `ascent` / `descent` come from the
+ * canvas at FONT_BOX_REFERENCE_PX, scaled by `unit` (font px / reference px),
+ * so each carries up to half a unit of rounding. A layout box within 0.02 px
+ * plus that rounding of their sum was laid out with them.
+ */
+export function unroundedFontBox(ascent: number, descent: number, rectHeight: number, unit: number): { ascent: number; descent: number } | undefined {
+	if (![ascent, descent, rectHeight, unit].every(Number.isFinite) || ascent <= 0 || descent < 0 || rectHeight <= 0 || unit <= 0) return undefined;
+	return Math.abs(ascent + descent - rectHeight) <= 0.02 + unit ? { ascent, descent } : undefined;
+}
+
+/**
  * Where clip-relative upright coordinates sit on the device pixel grid:
  * absolute = origin + sign * relative, in CSS px; `ratio` is devicePixelRatio.
  */
@@ -327,17 +339,49 @@ export function inkBleedOf(node: Element): number {
 export function maxInkBleed(fontPx: number): number {
 	return Math.min(3, Math.max(0, fontPx * 0.2));
 }
+/** TRACE 6.0 (iOS M0.5): set where a bleed is painted by a taller box (no overflow-clip-margin). */
+export const INK_BLEED_BOX_ATTR = 'data-pm-ink-bleed-box';
 export function setInkBleed(node: HTMLElement, px: number): void {
+	const boxed = node.hasAttribute?.(INK_BLEED_BOX_ATTR);
 	if (px > 0) {
+		if (inkBleedPaints(node) && !boxed) {
+			node.setAttribute(INK_BLEED_ATTR, px.toFixed(2));
+			node.style.overflow = 'clip';
+			node.style.setProperty('overflow-clip-margin', `${px.toFixed(2)}px`);
+			return;
+		}
+		// TRACE 6.0 (iOS M0.5): WebKit has no overflow-clip-margin. The box grows
+		// by the bleed with padding below the text, so the text stays where it is
+		// and the clip edge moves down; the strip was checked to be blank.
+		if (!boxed) {
+			node.setAttribute(INK_BLEED_BOX_ATTR, JSON.stringify({ padding: node.style.paddingBottom ?? '', height: node.style.height ?? '' }));
+		}
+		const saved = JSON.parse(node.getAttribute(INK_BLEED_BOX_ATTR)!) as { padding: string; height: string };
 		node.setAttribute(INK_BLEED_ATTR, px.toFixed(2));
-		node.style.overflow = 'clip';
-		node.style.setProperty('overflow-clip-margin', `${px.toFixed(2)}px`);
+		node.style.paddingBottom = saved.padding ? `calc(${saved.padding} + ${px.toFixed(2)}px)` : `${px.toFixed(2)}px`;
+		if (/px$/.test(saved.height)) node.style.height = `${(parseFloat(saved.height) + px).toFixed(2)}px`;
+	} else if (boxed) {
+		const saved = JSON.parse(node.getAttribute(INK_BLEED_BOX_ATTR)!) as { padding: string; height: string };
+		node.style.paddingBottom = saved.padding;
+		node.style.height = saved.height;
+		node.removeAttribute(INK_BLEED_BOX_ATTR);
+		node.removeAttribute(INK_BLEED_ATTR);
 	} else if (node.hasAttribute(INK_BLEED_ATTR)) {
 		node.removeAttribute(INK_BLEED_ATTR);
 		node.style.overflow = 'hidden';
 		node.style.removeProperty('overflow-clip-margin');
 	}
 }
+/**
+ * TRACE 6.0 (iOS M0.5): whether the engine paints overflow-clip-margin (Gecko
+ * since Firefox 102; not WebKit, which clips at the box edge). When the engine
+ * cannot be asked, as before: yes. Otherwise setInkBleed grows the box.
+ */
+export function inkBleedPaints(node: Element): boolean {
+	const css = (node.ownerDocument?.defaultView as { CSS?: { supports?(property: string, value: string): boolean } } | null | undefined)?.CSS;
+	return typeof css?.supports === 'function' ? css.supports('overflow-clip-margin', '1px') : true;
+}
+
 /**
  * Try the smallest bleed that lets every glyph's bottom ink fit (pure policy
  * over the guard). Only a bottom-only failure qualifies; `stripFree(px)` must
@@ -412,7 +456,8 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 		);
 		// 5.0: a descender bleed granted by the layout (data-pm-ink-bleed, painted
 		// through overflow-clip-margin) moves the effective bottom clip edge.
-		const bleed = inkBleedOf(node);
+		// A boxed bleed (WebKit) is already inside the box's own edge.
+		const bleed = node.hasAttribute?.(INK_BLEED_BOX_ATTR) ? 0 : inkBleedOf(node);
 		const baseClip = uprightVerticalBounds(clientClip, clientClip, rotation);
 		const clip = bleed > 0 ? { ...baseClip, bottom: baseClip.bottom + bleed } : baseClip;
 		const upright = (rect: DOMRect): VerticalBounds => uprightVerticalBounds(rect, clientClip, rotation);
@@ -450,7 +495,7 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 				const glyph = glyphs[start]!;
 				if (!glyph.trim()) return true;
 				let measured: InkMetrics | undefined;
-				let reference: { ascent: number; descent: number } | undefined;
+				let reference: { ascent: number; descent: number; unit: number } | undefined;
 				if (ctx && style) {
 					const m = ctx.measureText(glyph);
 					measured = {
@@ -464,7 +509,7 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 						const realFont = ctx.font;
 						ctx.font = `${style.fontStyle} ${style.fontWeight} ${FONT_BOX_REFERENCE_PX}px ${style.fontFamily}`;
 						const r = ctx.measureText(glyph), k = fontPx / FONT_BOX_REFERENCE_PX;
-						reference = { ascent: r.fontBoundingBoxAscent * k, descent: r.fontBoundingBoxDescent * k };
+						reference = { ascent: r.fontBoundingBoxAscent * k, descent: r.fontBoundingBoxDescent * k, unit: k };
 						ctx.font = realFont;
 					}
 				}
@@ -476,9 +521,19 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 					// layout provably used substituted. Substituting it everywhere passed six
 					// more blocks on device but gave one unconfirmed 1 px reading; not taken.
 					const consistent = !!measured && Math.abs(measured.fontBoundingBoxAscent + measured.fontBoundingBoxDescent - (box.bottom - box.top)) <= 1;
-					const exact = measured && reference && !consistent
-						? deviceFontBox(reference.ascent, reference.descent, box.bottom - box.top, axis.ratio)
+					// TRACE 6.0 (iOS M0.5): WebKit lays text out with the font's unrounded
+					// box (PingFang SC: 1.4 em, baseline 0.34 em above its bottom) while the
+					// canvas font box is rounded to whole pixels, so the check above passes
+					// with a baseline up to 0.4 px off. When the layout box is the unrounded
+					// one, that box decides the baseline. Gecko rounds ascent and descent
+					// on their own, so it never takes this branch unless both agree.
+					const unrounded = measured && reference
+						? unroundedFontBox(reference.ascent, reference.descent, box.bottom - box.top, reference.unit)
 						: undefined;
+					const exact = unrounded ??
+						(measured && reference && !consistent
+							? deviceFontBox(reference.ascent, reference.descent, box.bottom - box.top, axis.ratio)
+							: undefined);
 					const metrics = measured && exact ? { ...measured, fontBoundingBoxAscent: exact.ascent, fontBoundingBoxDescent: exact.descent } : measured;
 					// Both contracts must hold: the 4.7 outline check (unchanged in every
 					// engine) and the device-raster check that Gecko actually paints.
