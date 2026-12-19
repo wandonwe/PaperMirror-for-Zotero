@@ -3,6 +3,7 @@
  * Debug messages are emitted only when the debugLogging pref is on.
  * Full document text / translations are never logged by default.
  */
+import { platform } from '../platform';
 
 import { sanitize } from '../security/logSanitizer';
 
@@ -57,13 +58,12 @@ function emit(level: 'debug' | 'warn' | 'error', module: string, message: string
 	}
 	line = sanitize(line);
 	try {
-		if (typeof Zotero !== 'undefined') {
-			if (level === 'error') {
-				Zotero.logError(line);
-			}
-			else {
-				Zotero.debug(line, level === 'warn' ? 2 : 5);
-			}
+		// TRACE 6.0 (iOS M1a): through the platform; Zotero.logError / Zotero.debug in the plugin.
+		if (level === 'error') {
+			platform().log.error(line);
+		}
+		else {
+			platform().log.debug(line, level === 'warn' ? 2 : 5);
 		}
 	}
 	catch {

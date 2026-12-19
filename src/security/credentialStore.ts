@@ -1,6 +1,7 @@
 /**
- * API-key storage. Primary backend: Mozilla Login Manager (Services.logins),
- * so keys live in the platform credential store, not in plain prefs.
+ * API-key storage. Primary backend: the platform credential store (Zotero:
+ * Mozilla Login Manager; iOS: the Keychain — TRACE 6.0 iOS M1a), so keys live
+ * there, not in plain prefs.
  * Fallback: a pref value (only when the Login Manager is unavailable),
  * clearly marked and never logged.
  */
@@ -8,13 +9,15 @@
 import * as logger from '../utils/logger';
 import { registerSecret } from './logSanitizer';
 import { getPref, setPref, clearPref } from '../utils/prefs';
+import { platform, type SecretBackend } from '../platform';
 
 const MODULE = 'credentialStore';
-const ORIGIN = 'chrome://zotero-bilingual-reader';
-const REALM = 'PaperMirror API key';
 
-function loginInfoContract(): any {
-	return Components.classes['@mozilla.org/login-manager/loginInfo;1'].createInstance(Components.interfaces.nsILoginInfo);
+/** The platform store; none (a stripped environment) behaves like an unavailable Login Manager. */
+function store(): SecretBackend {
+	const s = platform().secrets;
+	if (!s) throw new Error('no credential store on this platform');
+	return s;
 }
 
 /**
@@ -61,7 +64,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 async function findLogin(providerId: string): Promise<any | null> {
-	const logins = await withTimeout(Services.logins.searchLoginsAsync({ origin: ORIGIN, httpRealm: REALM }), LOGIN_LOOKUP_TIMEOUT_MS);
+	const logins = await withTimeout(store().search(), LOGIN_LOOKUP_TIMEOUT_MS);
 	return logins.find((l: any) => l.username === providerId) ?? null;
 }
 
@@ -142,7 +145,7 @@ export async function providersWithSavedKeys(): Promise<Set<string>> {
 		// 损坏的回退首选项不影响菜单
 	}
 	try {
-		const logins = await withTimeout(Services.logins.searchLoginsAsync({ origin: ORIGIN, httpRealm: REALM }), LOGIN_LOOKUP_TIMEOUT_MS);
+		const logins = await withTimeout(store().search(), LOGIN_LOOKUP_TIMEOUT_MS);
 		for (const login of logins as { username?: string; password?: string }[]) {
 			if (login.username && login.password) {
 				out.add(login.username);
@@ -186,7 +189,7 @@ export async function setApiKey(providerId: string, apiKey: string): Promise<Api
 		const existing = await findLogin(providerId);
 		if (!apiKey) {
 			if (existing) {
-				Services.logins.removeLogin(existing);
+				store().remove(existing);
 			}
 			// 明文回退副本一并清 (2.0.7, 审核 P2-7): 密钥曾因凭据库不可用落进
 			// apiKeyFallback,凭据库恢复后用户清空密钥走到这里 —— 此前直接
@@ -196,14 +199,10 @@ export async function setApiKey(providerId: string, apiKey: string): Promise<Api
 			return 'removed';
 		}
 		if (existing) {
-			const updated = loginInfoContract();
-			updated.init(ORIGIN, null, REALM, providerId, apiKey, '', '');
-			Services.logins.modifyLogin(existing, updated);
+			store().modify(existing, providerId, apiKey);
 		}
 		else {
-			const login = loginInfoContract();
-			login.init(ORIGIN, null, REALM, providerId, apiKey, '', '');
-			await Services.logins.addLoginAsync(login);
+			await store().add(providerId, apiKey);
 		}
 		// Successful secure storage: make sure no fallback copy remains
 		clearFallbackKey(providerId);
