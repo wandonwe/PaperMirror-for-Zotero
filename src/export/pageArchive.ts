@@ -1,3 +1,4 @@
+import { platform } from '../platform';
 import type { SourceBlock } from '../types/models';
 import type { CorpusPageRecord } from './corpusJsonl';
 import { fnv1a64 } from '../cache/cacheSchema';
@@ -58,7 +59,7 @@ export class PageArchive {
 // cache boundary before any plaintext is written, including atomic temp files.
 async function restrictPermissions(path: string, mode: number): Promise<void> {
 	try {
-		await (IOUtils as unknown as { setPermissions?(path: string, mode: number): Promise<void> }).setPermissions?.(path, mode);
+		await platform().files.setPermissions(path, mode);
 	}
 	catch { /* POSIX modes may be unavailable on Windows; retain platform ACLs. */ }
 }
@@ -66,28 +67,25 @@ export function temporaryPageArchive(): PageArchive {
 	let dir: string | undefined;
 	const directory = async (): Promise<string> => {
 		if (!dir) {
-			dir = PathUtils.join(
-				(PathUtils as unknown as { tempDir: string }).tempDir,
-				`papermirror-pages-${Date.now()}-${Math.random().toString(36).slice(2)}`
-			);
+			dir = platform().paths.join(platform().paths.tempDir, `papermirror-pages-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 		}
-		await IOUtils.makeDirectory(dir, { ignoreExisting: true });
+		await platform().files.makeDirectory(dir, { ignoreExisting: true });
 		await restrictPermissions(dir, 0o700);
 		return dir;
 	};
 	return new PageArchive({
 		async write(page, text) {
 			const d = await directory();
-			const path = PathUtils.join(d, `${page}.json`);
-			await IOUtils.writeUTF8(path, text, { tmpPath: path + '.tmp' });
+			const path = platform().paths.join(d, `${page}.json`);
+			await platform().files.writeUTF8(path, text, { tmpPath: path + '.tmp' });
 			await restrictPermissions(path, 0o600);
 		},
 		async read(page) {
 			if (!dir) throw Error('archive-not-created');
-			return IOUtils.readUTF8(PathUtils.join(dir, `${page}.json`));
+			return platform().files.readUTF8(platform().paths.join(dir, `${page}.json`));
 		},
 		async close() {
-			if (dir) await IOUtils.remove(dir, { recursive: true, ignoreAbsent: true });
+			if (dir) await platform().files.remove(dir, { recursive: true, ignoreAbsent: true });
 		}
 	});
 }

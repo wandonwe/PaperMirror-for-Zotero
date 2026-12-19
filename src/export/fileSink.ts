@@ -24,17 +24,10 @@
  * 第一行之前先建目录并**确认目标文件不存在**,之后每行只管追加。
  */
 
+import { platform } from '../platform';
 import * as logger from '../utils/logger';
 import { ExportStageError, type JsonlSink } from './jsonlWriter';
 import { getString } from '../utils/l10n';
-
-declare const IOUtils: {
-	write(path: string, data: Uint8Array, options?: { mode?: string }): Promise<number>;
-	exists(path: string): Promise<boolean>;
-	makeDirectory(path: string, options?: { createAncestors?: boolean; ignoreExisting?: boolean }): Promise<void>;
-	remove(path: string, options?: { ignoreAbsent?: boolean }): Promise<void>;
-};
-declare const PathUtils: { join(...parts: string[]): string; parent(path: string): string | null };
 
 const MODULE = 'exportFileSink';
 
@@ -61,7 +54,7 @@ export class FileJsonlSink implements JsonlSink {
 	 * 磁盘上一个文件都没有。
 	 */
 	async append(line: string): Promise<void> {
-		await IOUtils.write(this.path, this.encoder.encode(line), { mode: this.started ? 'append' : 'create' });
+		await platform().files.write(this.path, this.encoder.encode(line), { mode: this.started ? 'append' : 'create' });
 		this.started = true;
 	}
 
@@ -74,7 +67,7 @@ export class FileJsonlSink implements JsonlSink {
 			return;
 		}
 		try {
-			await IOUtils.remove(this.path, { ignoreAbsent: true });
+			await platform().files.remove(this.path, { ignoreAbsent: true });
 		}
 		catch (e) {
 			logger.debug(MODULE, 'could not remove the partial export file', e);
@@ -199,12 +192,12 @@ export async function uniquePathIn(dir: string, fileName: string, limit = 50): P
 	const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
 	const ext = dot > 0 ? fileName.slice(dot) : '';
 	for (let n = 1; n <= limit; n++) {
-		const candidate = PathUtils.join(dir, n === 1 ? fileName : `${stem}_${n}${ext}`);
-		if (!(await IOUtils.exists(candidate))) {
+		const candidate = platform().paths.join(dir, n === 1 ? fileName : `${stem}_${n}${ext}`);
+		if (!(await platform().files.exists(candidate))) {
 			return candidate;
 		}
 	}
-	return PathUtils.join(dir, `${stem}_${Date.now()}${ext}`);
+	return platform().paths.join(dir, `${stem}_${Date.now()}${ext}`);
 }
 
 /**
@@ -212,21 +205,21 @@ export async function uniquePathIn(dir: string, fileName: string, limit = 50): P
  * 但**我们的语义是绝不覆盖** —— 覆盖掉的可能是上一次导出的唯一一份证据。
  */
 export async function ensureNoOverwrite(path: string): Promise<string> {
-	if (!(await IOUtils.exists(path))) {
+	if (!(await platform().files.exists(path))) {
 		return path;
 	}
-	const dir = PathUtils.parent(path);
+	const dir = platform().paths.parent(path);
 	const name = path.slice((dir?.length ?? -1) + 1);
 	return dir ? uniquePathIn(dir, name) : path;
 }
 
 /** 落盘前把目录建出来。目标文件必须**不存在** —— 追加写到旧文件上会拼出两份。 */
 export async function prepareTarget(path: string): Promise<void> {
-	const dir = PathUtils.parent(path);
+	const dir = platform().paths.parent(path);
 	if (dir) {
-		await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
+		await platform().files.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
 	}
-	if (await IOUtils.exists(path)) {
+	if (await platform().files.exists(path)) {
 		// 走到这里说明避让逻辑被绕过了 —— 宁可不导出,也不把两份内容拼在一个文件里。
 		throw new ExportStageError('prepare', 'refusing to append to an existing export file');
 	}

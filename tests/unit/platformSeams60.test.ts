@@ -26,6 +26,8 @@ function testPlatform() {
 			modify: (e, username, password) => Object.assign(e, { username, password }),
 			remove: e => void saved.splice(saved.indexOf(e), 1)
 		},
+		files: undefined as never,
+		paths: undefined as never,
 		http: {
 			request: async (method, url, init) => {
 				calls.push({ method, url, body: init.body });

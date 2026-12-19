@@ -64,11 +64,45 @@ export interface HttpTransport {
 	): Promise<HttpResult>;
 }
 
+/**
+ * Files (TRACE 6.0 iOS M1b): the IOUtils calls the cache, the page archive and
+ * the exports make, with the same names and options. Zotero: IOUtils itself;
+ * iOS: the app container through the bridge.
+ */
+export interface FileStore {
+	exists(path: string): Promise<boolean>;
+	read(path: string): Promise<Uint8Array>;
+	readJSON(path: string): Promise<unknown>;
+	readUTF8(path: string): Promise<string>;
+	write(path: string, data: Uint8Array, options?: { mode?: 'create' | 'append' | 'overwrite'; tmpPath?: string }): Promise<number>;
+	writeJSON(path: string, value: unknown, options?: { tmpPath?: string }): Promise<number>;
+	writeUTF8(path: string, text: string, options?: { tmpPath?: string }): Promise<number>;
+	remove(path: string, options?: { recursive?: boolean; ignoreAbsent?: boolean }): Promise<void>;
+	makeDirectory(path: string, options?: { createAncestors?: boolean; ignoreExisting?: boolean }): Promise<void>;
+	getChildren(path: string): Promise<string[]>;
+	/** Undefined where the platform cannot stat (callers already degrade). */
+	stat(path: string): Promise<{ size?: number; lastModified?: number; type?: string } | undefined>;
+	/** A no-op where the platform has no POSIX permissions. */
+	setPermissions(path: string, mode: number): Promise<void>;
+}
+
+/** Paths (PathUtils), plus where the app keeps its data and temporary files. */
+export interface PathStore {
+	join(...parts: string[]): string;
+	parent(path: string): string | null;
+	filename(path: string): string;
+	readonly tempDir: string;
+	/** Zotero: Zotero.DataDirectory.dir; iOS: the app's Application Support. */
+	dataDir(): string;
+}
+
 export interface Platform {
 	id: 'zotero' | 'ios' | 'test';
 	prefs: PrefStore;
 	log: LogSink;
 	secrets: SecretBackend | null;
+	files: FileStore;
+	paths: PathStore;
 	http?: HttpTransport;
 }
 
