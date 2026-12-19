@@ -38,9 +38,9 @@ test('文本层就绪必须无条件等,不许被 "已经有 span 了" 短路掉
 	const src = read('src/reader/textExtractor.ts');
 	const start = src.indexOf('private async extractFromTextLayer');
 	const body = src.slice(start, src.indexOf('\n\tprivate async loadFullText', start));
-	assert.ok(/await adapter\.waitForTextLayer\(this\.reader, pageIndex\);/.test(body), '必须调用就绪等待');
+	assert.ok(/await readerPages\(\)\.waitForTextLayer\(this\.reader, pageIndex\);/.test(body), '必须调用就绪等待');
 	assert.ok(
-		!/if \(!adapter\.hasRenderedTextLayer\([\s\S]{0,80}await adapter\.waitForTextLayer/.test(body),
+		!/if \(!readerPages\(\)\.hasRenderedTextLayer\([\s\S]{0,80}await readerPages\(\)\.waitForTextLayer/.test(body),
 		'不许用 hasRenderedTextLayer(= span 数>0) 把就绪等待短路掉 —— 那正是"层还在长"的情形,' + '2.8.13 的稳定判据就是为它加的,短路等于把它绕开了'
 	);
 });
@@ -124,11 +124,11 @@ test('路径 1 已移除:抽取不再调 getPageData,只有 diagnose 还探它 (
 	// DataCloneError。所有结构规则、精查器、评测与验收都建在 text-content 的 run 上。
 	const src = read('src/reader/textExtractor.ts');
 	const fn = src.slice(src.indexOf('private async extractPageUncached('), src.indexOf('async extractRenderedPage'));
-	assert.ok(fn.length > 0 && !/(adapter|this)\.getPageData\(/.test(fn), '抽取路径里不许再调 getPageData');
+	assert.ok(fn.length > 0 && !/(adapter|this|readerPages\(\))\.getPageData\(/.test(fn), '抽取路径里不许再调 getPageData');
 	const prime = src.slice(src.indexOf('async prime()'), src.indexOf('\n\t}\n', src.indexOf('async prime()')));
 	assert.ok(!/getPageData\(/.test(prime), 'prime 只读文本层');
 	const diagnose = src.slice(src.indexOf('async diagnose(pageIndex'), src.indexOf('ensureDocumentStyle('));
-	assert.ok(/adapter\.getPageData/.test(diagnose), 'diagnose 仍然探路径 1,平台修好时能看见');
+	assert.ok(/readerPages\(\)\.getPageData/.test(diagnose), 'diagnose 仍然探路径 1,平台修好时能看见');
 });
 
 test('两个探针都是同步的,不发 RPC (2.9.6)', () => {

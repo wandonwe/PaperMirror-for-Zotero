@@ -8,6 +8,11 @@
  * plugin and its tests behave exactly as before.
  */
 
+import type { PageSource } from '../reader/pageSource';
+import type { PickerHandle } from '../export/picker';
+
+export type { PageSource };
+
 /** Preferences under the plugin's namespace; full keys (`bilingualReader.<key>`). */
 export interface PrefStore {
 	get(fullKey: string): unknown;
@@ -96,13 +101,27 @@ export interface PathStore {
 	dataDir(): string;
 }
 
+/** Clipboard and save dialog (TRACE 6.0 iOS M1b). Errors are the caller's to catch, as before. */
+export interface PlatformUI {
+	copyText(text: string): void;
+	/** A save dialog for `fileName`, or null when the platform cannot show one. */
+	savePicker(fileName: string, title: string, win: unknown, debug?: (message: string, error: unknown) => void): PickerHandle | null;
+}
+
 export interface Platform {
 	id: 'zotero' | 'ios' | 'test';
 	prefs: PrefStore;
 	log: LogSink;
 	secrets: SecretBackend | null;
+	ui: PlatformUI;
 	files: FileStore;
 	paths: PathStore;
+	/**
+	 * Absent in Zotero: textExtractor and pdfOverlay then use zoteroReaderAdapter,
+	 * which they import (the adapter imports the logger, so the Zotero platform
+	 * importing it would be a cycle). The iOS app supplies its PDF.js pages.
+	 */
+	reader?: PageSource;
 	http?: HttpTransport;
 }
 

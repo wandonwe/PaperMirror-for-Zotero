@@ -52,20 +52,7 @@ import { writeCorpusJsonl, type CorpusExportResult } from '../export/corpusJsonl
 import { writeDiagnosticsJsonl, ExportStageError } from '../export/diagnosticsJsonl';
 import { exportFileName, type ExportKind } from '../export/exportNaming';
 import { pluginVersion } from '../export/pluginVersion';
-import {
-	FileJsonlSink,
-	pickSavePath,
-	prepareTarget,
-	ensureNoOverwrite,
-	uniquePathIn,
-	revealFile,
-	stageLabel,
-	pickerPath,
-	MODE_SAVE,
-	RETURN_OK,
-	RETURN_REPLACE,
-	type PickerHandle
-} from '../export/fileSink';
+import { FileJsonlSink, pickSavePath, prepareTarget, ensureNoOverwrite, uniquePathIn, revealFile, stageLabel, type PickerHandle } from '../export/fileSink';
 import { parseGlossaryJSON, serializeGlossary, dedupeLearnedTerms } from '../translation/glossary';
 import { parseProviderProfiles, effectiveProviderConfig } from '../translation/providerProfiles';
 import type { GlossaryRule, ProviderSettings, SourceBlock, TranslatedBlock, TranslationRequest, TranslationResponse } from '../types/models';
@@ -3077,7 +3064,7 @@ export class ReaderSession {
 			pageNumber: this.lastExplanation.pageNumber
 		});
 		try {
-			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(text);
+			platform().ui.copyText(text);
 			this.flashNotice(getString('papermirror-toast-copied'));
 		}
 		catch (e) {
@@ -3314,6 +3301,11 @@ export class ReaderSession {
 	 * 对话框拉不起来时**弹一次询问**再写备用目录 —— 绝不自动把含全文的语料
 	 * 写到用户没点头的地方。
 	 */
+	/** The platform's save dialog (Zotero: src/platform/zotero.ts), logging through this session. */
+	private createSavePicker(fileName: string, title: string, win: unknown): PickerHandle | null {
+		return platform().ui.savePicker(fileName, title, win, (m, e) => logger.debug(MODULE, m, e));
+	}
+
 	private async resolveSavePath(fileName: string, kind: ExportKind): Promise<string | null> {
 		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
 		const fallbackDir = ((): string | null => {
@@ -3366,107 +3358,6 @@ export class ReaderSession {
 			return null;
 		}
 		return uniquePathIn(target.suggestedDir, fileName);
-	}
-
-	/**
-	 * 拉起保存对话框的三级尝试 (2.8.8 真机修正)。
-	 *
-	 * 2.8.8 首版只走裸 `nsIFilePicker.init(window, …)`,在真机上直接落到了"无法打开
-	 * 保存对话框"的回落分支 —— **Firefox 111+ 起 `init()` 的第一个参数是
-	 * BrowsingContext,不是 window**,传错就抛。Zotero 7 自带的 `FilePicker` 包装
-	 * 正是为了抹平这件事,所以把它放在第一位:
-	 *
-	 *   1. `chrome://zotero/content/modules/filePicker.mjs` 的 `FilePicker`
-	 *      (`show()` 返回 Promise;`file` 直接就是路径字符串);
-	 *   2. 裸 `nsIFilePicker` + **BrowsingContext**;
-	 *   3. 裸 `nsIFilePicker` + window(更老的 Zotero)。
-	 *
-	 * 三条都不成才回落到"询问备用目录" —— 那条分支仍然保留,平台再变也不会变成
-	 * "默默写到某个地方"。
-	 */
-	private createSavePicker(fileName: string, title: string, win: unknown): PickerHandle | null {
-		const zoteroPicker = ((): PickerHandle | null => {
-			try {
-				const mod = (ChromeUtils as unknown as { importESModule(url: string): Record<string, unknown> }).importESModule(
-					'chrome://zotero/content/modules/filePicker.mjs'
-				);
-				const Ctor = mod.FilePicker as
-					(new() => {
-						init(win: unknown, title: string, mode: number): void;
-						appendFilter(title: string, filter: string): void;
-						defaultString: string;
-						show(): Promise<number>;
-						file: unknown;
-						modeSave?: number;
-						returnOK?: number;
-						returnReplace?: number;
-					}) |
-					undefined;
-				if (!Ctor) {
-					return null;
-				}
-				const fp = new Ctor();
-				fp.init(win, title, fp.modeSave ?? MODE_SAVE);
-				fp.appendFilter('JSON Lines', '*.jsonl');
-				fp.defaultString = fileName;
-				return {
-					// 判"成功"而不是判"取消": 常量取不到时(包装没暴露 returnCancel
-					// 就是这种情况)未知取值会被当成 ok,于是取消也走进了后面的读路径,
-					// 而那一步一抛就被算成"没有对话框" —— 2.8.9 真机上的原样。
-					show: async () => {
-						const result = await fp.show();
-						return result === (fp.returnOK ?? RETURN_OK) || result === (fp.returnReplace ?? RETURN_REPLACE) ? 'ok' : 'cancel';
-					},
-					path: () => pickerPath(fp.file)
-				};
-			}
-			catch (e) {
-				logger.debug(MODULE, 'Zotero FilePicker unavailable', e);
-				return null;
-			}
-		})();
-		if (zoteroPicker) {
-			return zoteroPicker;
-		}
-
-		const raw = Components.classes['@mozilla.org/filepicker;1']?.createInstance(Components.interfaces.nsIFilePicker) as {
-			init(parent: unknown, title: string, mode: number): void;
-			appendFilter(title: string, filter: string): void;
-			defaultString: string;
-			open(cb: (result: number) => void): void;
-			file: unknown;
-			modeSave?: number;
-			returnOK?: number;
-			returnReplace?: number;
-		} | undefined;
-		if (!raw) {
-			return null;
-		}
-		// Firefox 111+ 要 BrowsingContext;更老的要 window。两个都试,谁不抛用谁。
-		const parents = [(win as { browsingContext?: unknown } | null)?.browsingContext, win].filter(p => p !== undefined && p !== null);
-		let initialised = false;
-		for (const parent of parents) {
-			try {
-				raw.init(parent, title, raw.modeSave ?? MODE_SAVE);
-				initialised = true;
-				break;
-			}
-			catch (e) {
-				logger.debug(MODULE, 'nsIFilePicker.init rejected this parent', e);
-			}
-		}
-		if (!initialised) {
-			return null;
-		}
-		raw.appendFilter('JSON Lines', '*.jsonl');
-		raw.defaultString = fileName;
-		return {
-			show: async () => {
-				const result = await new Promise<number>(resolve => raw.open(resolve));
-				return result === (raw.returnOK ?? RETURN_OK) || result === (raw.returnReplace ?? RETURN_REPLACE) ? 'ok' : 'cancel';
-			},
-			path: () => pickerPath(raw.file)
-		};
 	}
 
 	/** `Zotero.File.reveal` 不一定存在 —— 拿不到就返回 undefined,由调用方回落到路径提示。 */
@@ -3697,9 +3588,7 @@ export class ReaderSession {
 				render: this.pane?.renderMetrics() ?? null,
 				cacheWrites: cacheManager.cacheWriteStats()
 			};
-			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(
-				JSON.stringify(payload, null, 2)
-			);
+			platform().ui.copyText(JSON.stringify(payload, null, 2));
 			this.flashNotice(getString('papermirror-notice-diagnostics-copied'));
 		}
 		catch (e) {
@@ -3728,9 +3617,7 @@ export class ReaderSession {
 				note: 'CONTAINS SOURCE TEXT of the current page (layout corpus for regression tests).',
 				currentPageCorpus: corpus
 			};
-			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(
-				JSON.stringify(payload, null, 2)
-			);
+			platform().ui.copyText(JSON.stringify(payload, null, 2));
 			this.flashNotice(getString('papermirror-notice-corpus-copied'));
 		}
 		catch (e) {
@@ -3749,7 +3636,7 @@ export class ReaderSession {
 	private copyTermsTsv(terms: { source: string; target: string }[]): void {
 		try {
 			const tsv = terms.map(t => `${t.source}\t${t.target}`).join('\n');
-			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(tsv);
+			platform().ui.copyText(tsv);
 			this.flashNotice(getString('papermirror-notice-terms-copied', { count: terms.length }));
 		}
 		catch (e) {

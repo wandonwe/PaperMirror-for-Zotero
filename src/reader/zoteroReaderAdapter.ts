@@ -33,7 +33,26 @@ import { canonicalPagePoint, pageQuarterTurn, type PageQuarterTurn } from './ove
  * ============================================================================
  */
 
-import type { PageData } from '../types/models';
+import type {
+	ReaderLike,
+	RawPageInfo,
+	TextContentApiState,
+	FullTextInfo,
+	PageViewHandle,
+	TextLayerItem,
+	TextLayerPage,
+	ImageBackgroundDiagnostics
+} from './pageSource';
+export type {
+	ReaderLike,
+	RawPageInfo,
+	TextContentApiState,
+	FullTextInfo,
+	PageViewHandle,
+	TextLayerItem,
+	TextLayerPage,
+	ImageBackgroundDiagnostics
+} from './pageSource';
 import { PaperMirrorError } from '../types/models';
 import * as logger from '../utils/logger';
 import { imageRectsFromOperatorList, isFaintPageBackground } from './imageObstacles';
@@ -53,18 +72,6 @@ export function lastEdgeScanStats(): SegmentScanStats | null {
 const MODULE = 'readerAdapter';
 
 /** Loose type for a ReaderInstance (ReaderTab). */
-export interface ReaderLike {
-	itemID?: number;
-	tabID?: string;
-	type?: string;
-	_item?: ZoteroItem;
-	_iframe?: any;
-	_iframeWindow?: Window & { document: Document };
-	_internalReader?: any;
-	_tabContainer?: any;
-	_window?: any;
-	navigate?: (location: unknown) => void;
-}
 
 export function getAllReaders(): ReaderLike[] {
 	try {
@@ -382,12 +389,6 @@ export async function repairTextLayerSymbols(reader: ReaderLike, pageIndex: numb
 	};
 }
 
-export interface RawPageInfo {
-	pageData: PageData;
-	pageWidth: number;
-	pageHeight: number;
-}
-
 /**
  * 路径 1(`pdfDocument.getPageData`)到底断在哪一环 (2.9.6)。
  *
@@ -437,7 +438,6 @@ export function probePageDataApi(reader: ReaderLike): PageDataApiState {
  *
  * 同步、不发 RPC:只看函数在不在。
  */
-export type TextContentApiState = 'available' | 'no-pdfdocument' | 'no-getpage' | 'unreachable';
 
 /**
  * 一个 `getTextContent()` 条目 → PDF 用户空间的轴对齐包围盒 (2.9.7) — pure。
@@ -797,13 +797,6 @@ export async function getPageData(reader: ReaderLike, pageIndex: number): Promis
 	return { pageData: { chars: copied, viewBox: pageData.viewBox, pageLabel: pageData.pageLabel }, pageWidth, pageHeight };
 }
 
-export interface FullTextInfo {
-	/** Whole-document plain text. NOTE: Zotero does NOT insert page delimiters. */
-	text: string;
-	extractedPages: number;
-	totalPages: number;
-}
-
 /**
  * Fallback text extraction without coordinates via the public-ish
  * Zotero.PDFWorker.getFullText.
@@ -841,22 +834,6 @@ export async function getFullTextInfo(itemID: number): Promise<FullTextInfo> {
  * the app depends on. Zotero paints annotations on a <canvas>; our overlay is
  * a sibling DOM layer inside page.div and does not collide with it.
  * ------------------------------------------------------------------------ */
-
-export interface PageViewHandle {
-	/** The .page element PDF.js renders into. */
-	div: HTMLElement;
-	/** Converts PDF coordinates to CSS pixels within `div`. */
-	toCss(xPdf: number, yPdf: number): [number, number];
-	/** Document of the inner PDF.js iframe (for creating nodes/styles). */
-	doc: Document;
-	/** Reader's additional rotation, relative to the PDF's intrinsic turn. */
-	rotation: PageQuarterTurn;
-	/** The affine viewport mapping, for same-size rotation/crop invalidation. */
-	viewportKey: string;
-	/** Unrounded viewport size; clientWidth/clientHeight lose subpixel zoom. */
-	viewportWidth: number;
-	viewportHeight: number;
-}
 
 /** Canonical bitmap orientation; viewer-only turns must not change this. */
 export function getPageIntrinsicRotation(reader: ReaderLike, pageIndex: number): PageQuarterTurn {
@@ -939,35 +916,6 @@ function operatorListOnce(page: { getOperatorList?: () => Promise<unknown> }): P
 		}, 30000);
 	}
 	return pending;
-}
-
-export interface TextLayerItem {
-	text: string;
-	/** PDF.js font identity when the layer exposes it; CSS generic families are not identities. */
-	fontName?: string;
-	/** [x1, y1, x2, y2] in raw PDF coordinates (origin bottom-left). */
-	rect: [number, number, number, number];
-	fontSize?: number;
-	/** 5.1: the run is set in a bold face (from the embedded font's PostScript name). */
-	bold?: boolean;
-}
-
-export interface TextLayerPage {
-	fontRepair?: {
-		controlRuns: number;
-		resolvedFonts: number;
-		encodingFonts: number;
-		remainingRuns: number;
-		error: string;
-		symbolGlyphs?: number;
-		symbolFonts?: number;
-		weights?: string;
-	};
-	items: TextLayerItem[];
-	pageWidth: number;
-	pageHeight: number;
-	/** 5.2 (审核 B-N2): crop box origin [view[0], view[1]] when not (0, 0); items stay in user space. */
-	origin?: [number, number];
 }
 
 /** Crop box origin of a pdf.js view box, or undefined at (0, 0). */
@@ -1432,16 +1380,6 @@ export function getAllPageSizes(reader: ReaderLike): { width: number; height: nu
  * promises are never awaited. Returns null when the operator list cannot be
  * had (caller falls back to the luminance grid).
  */
-export interface ImageBackgroundDiagnostics {
-	repeatedRefs: number;
-	candidates: number;
-	pending: number;
-	missingRef: number;
-	nonRepeated: number;
-	sampled: number;
-	excluded: number;
-	errors: string[];
-}
 const imageBackgroundDiagnostics = new WeakMap<object, Map<number, ImageBackgroundDiagnostics>>();
 export function getImageBackgroundDiagnostics(reader: ReaderLike, pageIndex: number): ImageBackgroundDiagnostics | undefined {
 	return imageBackgroundDiagnostics.get(reader)?.get(pageIndex);

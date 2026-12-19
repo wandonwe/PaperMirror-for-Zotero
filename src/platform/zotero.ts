@@ -5,6 +5,7 @@
  * Zotero.* / Services.* / Components.*.
  */
 import type { Platform, SecretBackend, SecretEntry } from './platform';
+import { MODE_SAVE, pickerPath, RETURN_OK, RETURN_REPLACE, type PickerHandle } from '../export/picker';
 
 const ORIGIN = 'chrome://zotero-bilingual-reader';
 const REALM = 'PaperMirror API key';
@@ -28,6 +29,107 @@ const loginManager: SecretBackend<SecretEntry & Record<string, unknown>> = {
 	remove: existing => Services.logins.removeLogin(existing)
 };
 
+/**
+ * 拉起保存对话框的三级尝试 (2.8.8 真机修正)。
+ *
+ * 2.8.8 首版只走裸 `nsIFilePicker.init(window, …)`,在真机上直接落到了"无法打开
+ * 保存对话框"的回落分支 —— **Firefox 111+ 起 `init()` 的第一个参数是
+ * BrowsingContext,不是 window**,传错就抛。Zotero 7 自带的 `FilePicker` 包装
+ * 正是为了抹平这件事,所以把它放在第一位:
+ *
+ *   1. `chrome://zotero/content/modules/filePicker.mjs` 的 `FilePicker`
+ *      (`show()` 返回 Promise;`file` 直接就是路径字符串);
+ *   2. 裸 `nsIFilePicker` + **BrowsingContext**;
+ *   3. 裸 `nsIFilePicker` + window(更老的 Zotero)。
+ *
+ * 三条都不成才回落到"询问备用目录" —— 那条分支仍然保留,平台再变也不会变成
+ * "默默写到某个地方"。
+ */
+function zoteroSavePicker(fileName: string, title: string, win: unknown, debug: (message: string, error: unknown) => void = () => {}): PickerHandle | null {
+	const zoteroPicker = ((): PickerHandle | null => {
+		try {
+			const mod = (ChromeUtils as unknown as { importESModule(url: string): Record<string, unknown> }).importESModule(
+				'chrome://zotero/content/modules/filePicker.mjs'
+			);
+			const Ctor = mod.FilePicker as
+				(new() => {
+					init(win: unknown, title: string, mode: number): void;
+					appendFilter(title: string, filter: string): void;
+					defaultString: string;
+					show(): Promise<number>;
+					file: unknown;
+					modeSave?: number;
+					returnOK?: number;
+					returnReplace?: number;
+				}) |
+				undefined;
+			if (!Ctor) {
+				return null;
+			}
+			const fp = new Ctor();
+			fp.init(win, title, fp.modeSave ?? MODE_SAVE);
+			fp.appendFilter('JSON Lines', '*.jsonl');
+			fp.defaultString = fileName;
+			return {
+				// 判"成功"而不是判"取消": 常量取不到时(包装没暴露 returnCancel
+				// 就是这种情况)未知取值会被当成 ok,于是取消也走进了后面的读路径,
+				// 而那一步一抛就被算成"没有对话框" —— 2.8.9 真机上的原样。
+				show: async () => {
+					const result = await fp.show();
+					return result === (fp.returnOK ?? RETURN_OK) || result === (fp.returnReplace ?? RETURN_REPLACE) ? 'ok' : 'cancel';
+				},
+				path: () => pickerPath(fp.file)
+			};
+		}
+		catch (e) {
+			debug('Zotero FilePicker unavailable', e);
+			return null;
+		}
+	})();
+	if (zoteroPicker) {
+		return zoteroPicker;
+	}
+
+	const raw = Components.classes['@mozilla.org/filepicker;1']?.createInstance(Components.interfaces.nsIFilePicker) as {
+		init(parent: unknown, title: string, mode: number): void;
+		appendFilter(title: string, filter: string): void;
+		defaultString: string;
+		open(cb: (result: number) => void): void;
+		file: unknown;
+		modeSave?: number;
+		returnOK?: number;
+		returnReplace?: number;
+	} | undefined;
+	if (!raw) {
+		return null;
+	}
+	// Firefox 111+ 要 BrowsingContext;更老的要 window。两个都试,谁不抛用谁。
+	const parents = [(win as { browsingContext?: unknown } | null)?.browsingContext, win].filter(p => p !== undefined && p !== null);
+	let initialised = false;
+	for (const parent of parents) {
+		try {
+			raw.init(parent, title, raw.modeSave ?? MODE_SAVE);
+			initialised = true;
+			break;
+		}
+		catch (e) {
+			debug('nsIFilePicker.init rejected this parent', e);
+		}
+	}
+	if (!initialised) {
+		return null;
+	}
+	raw.appendFilter('JSON Lines', '*.jsonl');
+	raw.defaultString = fileName;
+	return {
+		show: async () => {
+			const result = await new Promise<number>(resolve => raw.open(resolve));
+			return result === (raw.returnOK ?? RETURN_OK) || result === (raw.returnReplace ?? RETURN_REPLACE) ? 'ok' : 'cancel';
+		},
+		path: () => pickerPath(raw.file)
+	};
+}
+
 export function zoteroPlatform(): Platform {
 	return {
 		id: 'zotero',
@@ -47,6 +149,10 @@ export function zoteroPlatform(): Platform {
 			}
 		},
 		secrets: loginManager,
+		ui: {
+			copyText: text => Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(text),
+			savePicker: zoteroSavePicker
+		},
 		// Each call reads IOUtils / PathUtils when it runs, as the modules did (tests swap in fakes).
 		files: {
 			exists: path => IOUtils.exists(path),
