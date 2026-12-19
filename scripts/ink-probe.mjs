@@ -11,20 +11,22 @@ const FONT = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans C
 const SIZES = [6, 7, 8, 9, 10.5, 12];
 const TEXTS = ['血管内取栓后', '知识空白与未来研究', 'IVT后 gjpqy', '4. 对于BP'];
 const OFFSETS = [0, 0.25, 0.5, 0.75];
+const LINE_HEIGHTS = [1, 1.15, 1.5];
 const browser = await playwright[browserName].launch();
 const page = await browser.newPage({ deviceScaleFactor: dpr, viewport: { width: 900, height: 900 } });
 console.log('PROBE engine', JSON.stringify({ browser: browserName, version: browser.version(), dpr }));
-for (const size of SIZES) for (const text of TEXTS) for (const off of OFFSETS) {
-  await page.setContent(`<!doctype html><body style="margin:0;background:#fff"><div id=b style="position:absolute;left:20.3px;top:${40 + off}px;font-family:${FONT.replace(/"/g, "'")};font-size:${size}px;line-height:1.5;white-space:nowrap;color:#000;overflow:visible">${text}</div></body>`);
+for (const lh of LINE_HEIGHTS) for (const size of SIZES) for (const text of TEXTS) for (const off of OFFSETS) {
+  await page.setContent(`<!doctype html><body style="margin:0;background:#fff"><div id=b style="position:absolute;left:20.3px;top:${40 + off}px;font-family:${FONT.replace(/"/g, "'")};font-size:${size}px;line-height:${lh};white-space:nowrap;color:#000;overflow:visible">${text}<span id=base style="display:inline-block;width:0;height:0;vertical-align:baseline"></span></div></body>`);
   const m = await page.evaluate(() => {
     const b = document.getElementById('b'), t = b.firstChild, r = document.createRange();
     r.selectNodeContents(t);
-    const rect = r.getClientRects()[0], box = b.getBoundingClientRect(), s = getComputedStyle(b);
+    const rect = r.getClientRects()[0], box = b.getBoundingClientRect(), s = getComputedStyle(b), base = document.getElementById('base').getBoundingClientRect().bottom;
     const ctx = document.createElement('canvas').getContext('2d');
     ctx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
     ctx.textBaseline = 'alphabetic';
     const mt = ctx.measureText(t.textContent);
     return {
+      base,
       box: { top: box.top, bottom: box.bottom, left: box.left, right: box.right },
       rect: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
       fontAscent: mt.fontBoundingBoxAscent, fontDescent: mt.fontBoundingBoxDescent,
@@ -46,7 +48,12 @@ for (const size of SIZES) for (const text of TEXTS) for (const off of OFFSETS) {
   const baseline = m.rect.bottom - m.fontDescent;
   const r2 = v => Math.round(v * 1000) / 1000;
   console.log('PROBE sample', JSON.stringify({
-    size, text, off,
+    lh, size, text, off,
+    // Relative to the DOM baseline (zero-size inline-block), positive = below it.
+    inkBottomVsBase: r2(css(bottom) - m.base), inkTopVsBase: r2(css(top) - m.base),
+    canvasDescent: r2(m.actualDescent), canvasAscent: r2(m.actualAscent),
+    boxBottomVsBase: r2(m.box.bottom - m.base), boxTopVsBase: r2(m.box.top - m.base),
+    rectBottomVsBase: r2(m.rect.bottom - m.base), fontDescent: r2(m.fontDescent),
     boxH: r2(m.box.bottom - m.box.top), rectH: r2(rectH), fontH: r2(fontH), consistent: Math.abs(fontH - rectH) <= 1,
     // Relative to the DOM text rect's bottom (positive = below it).
     predictedInkBottom: r2(baseline + m.actualDescent - m.rect.bottom),
