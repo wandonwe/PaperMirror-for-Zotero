@@ -36,6 +36,10 @@ function inkDiagOf(root: Element, abandoned: { id: string; reason: string }[]) {
 				},
 			font: cs.fontSize + '/' + cs.lineHeight,
 			boxH: r2(box.height),
+			gutter: node.hasAttribute('data-pm-gutter'),
+			paddingLeft: cs.paddingLeft,
+			inlinePaddingLeft: node.style.paddingLeft,
+			flowPieces: node.querySelectorAll('.pm-flow-piece').length,
 			text: (node.textContent ?? '').slice(0, 16)
 		};
 	});
