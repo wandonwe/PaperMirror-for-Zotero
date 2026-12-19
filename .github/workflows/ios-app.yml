@@ -9,7 +9,9 @@ name: iOS app
 # licensed ones fetched at run time (only counts are printed). M3a: the
 # platform self-test against a local mock server must pass every check. M3b:
 # page 1 translated through the plugin's path with the mock model, at least
-# 60% of its translatable blocks laid over the page. Screenshots are
+# 60% of its translatable blocks laid over the page. M3c: the same page again
+# after a restart comes from the cache (no request); with too-long
+# translations the app asks for shorter texts and accounts for every block. Screenshots are
 # uploaded and also printed (base64, PMSHOT lines) for reviewers without
 # artifact access.
 
@@ -158,8 +160,51 @@ jobs:
           print('PMTRANSLATE', json.dumps({'page': 1, **t, 'error_page': s.get('error')}, ensure_ascii=False), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
+          # 5. The page cache (M3c): the app opened again, same paper and settings — no request to the model.
+          BEFORE=$(curl -s http://127.0.0.1:8787/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONF" -PMTranslate 1
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          AFTER=$(curl -s http://127.0.0.1:8787/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          python3 - "$DATA/Documents/pm-status.json" "$BEFORE" "$AFTER" <<'PY' || FAILED=1
+          import json, sys
+          t = (json.load(open(sys.argv[1])).get('translation') or {}).get('1') or {}
+          ok = t.get('overlay.cached') is True and sys.argv[2] == sys.argv[3] and t.get('overlay.committed', 0) >= 5
+          print('PMCACHE', json.dumps({'requests_before': int(sys.argv[2]), 'requests_after': int(sys.argv[3]), **t}, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
           kill "$MOCK" 2>/dev/null || true
-          for shot in library reader translated; do
+
+          # 6. Too long to fit (M3c): translations three times as long; the app asks for shorter
+          #    texts (at most two rounds) and accounts for every block (placed or kept original).
+          MOCK_LONG=1 node scripts/ios/mock-server.mjs 8788 > /tmp/mock-long.log 2>&1 < /dev/null &
+          MOCKL=$!
+          sleep 1
+          CONFL='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8788\",\"model\":\"mock-long\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONFL" -PMTranslate 1
+          for i in $(seq 1 60); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/compressed.png
+          echo "PMMOCKLONG $(curl -s http://127.0.0.1:8788/stats)"
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          t = (json.load(open(sys.argv[1])).get('translation') or {}).get('1') or {}
+          rep, com, ab = t.get('overlay.replaceable', 0), t.get('overlay.committed', 0), t.get('overlay.abandoned', 0)
+          ok = t.get('status') == 'done' and t.get('overlay.compressRequests', 0) >= 1 and com + ab == rep and com >= 5
+          print('PMCOMPRESS', json.dumps(t, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          kill "$MOCKL" 2>/dev/null || true
+          for shot in library reader translated compressed; do
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
           done

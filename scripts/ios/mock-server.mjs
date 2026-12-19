@@ -9,7 +9,16 @@ import { createServer } from 'node:http';
 
 const port = Number(process.argv[2] ?? 8787);
 const WORD = '\u8bcd'; // 词
-const fake = text => text.replace(/[A-Za-z][A-Za-z'’-]*/g, WORD).replace(/(\S) (?=\S)/g, (m, a) => (a === WORD ? a : m));
+// M3c: MOCK_LONG=1 makes first translations three times as long (so some do not
+// fit); a block with "charBudget" (the plugin's shorter-text request) gets a
+// text within that budget.
+const LONG = process.env.MOCK_LONG === '1';
+const fakeOnce = text => text.replace(/[A-Za-z][A-Za-z'’-]*/g, WORD).replace(/(\S) (?=\S)/g, (m, a) => (a === WORD ? a : m));
+const fake = (text, budget) => {
+	const once = fakeOnce(text);
+	if (typeof budget === 'number' && budget > 0) return [...once].slice(0, Math.max(4, budget - 1)).join('');
+	return LONG ? `${once}${once}${once}` : once;
+};
 export const requests = [];
 
 function chat(body) {
@@ -21,12 +30,16 @@ function chat(body) {
 	} catch { /* plain request */ }
 	let answer;
 	if (payload && Array.isArray(payload.blocks)) {
-		answer = JSON.stringify({ translations: payload.blocks.map(b => ({ id: b.id, translatedText: fake(String(b.text ?? '')) })) });
+		answer = JSON.stringify({ translations: payload.blocks.map(b => ({ id: b.id, translatedText: fake(String(b.text ?? ''), b.charBudget) })) });
 	}
 	else {
 		answer = fake(payload && typeof payload.text === 'string' ? payload.text : content);
 	}
-	requests.push({ blocks: payload?.blocks?.length ?? 1, model: body.model });
+	requests.push({
+		blocks: payload?.blocks?.length ?? 1,
+		model: body.model,
+		budgeted: (payload?.blocks ?? []).filter(b => typeof b.charBudget === 'number').length
+	});
 	return {
 		id: 'mock',
 		object: 'chat.completion',
@@ -63,7 +76,15 @@ createServer((req, res) => {
 			console.log(`chat: ${requests.at(-1).blocks} block(s)`);
 			return res.end(JSON.stringify(out));
 		}
-		if (req.url === '/stats') return res.end(JSON.stringify({ chat: requests.length, blocks: requests.reduce((n, r) => n + r.blocks, 0) }));
+		if (req.url === '/stats') {
+			return res.end(
+				JSON.stringify({
+					chat: requests.length,
+					blocks: requests.reduce((n, r) => n + r.blocks, 0),
+					budgeted: requests.reduce((n, r) => n + r.budgeted, 0)
+				})
+			);
+		}
 		res.statusCode = 404;
 		res.end('not found');
 	});
