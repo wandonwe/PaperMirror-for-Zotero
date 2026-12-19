@@ -20,7 +20,7 @@ final class DocumentStore: ObservableObject {
         // CI and screenshots: `-PMOpen name.pdf` opens Documents/Library/name.pdf at launch.
         let args = arguments
         if let i = args.firstIndex(of: "-PMOpen"), i + 1 < args.count, !args[i + 1].contains("/") {
-            let url = folder.appendingPathComponent(args[i + 1])
+            let url = self.folder.appendingPathComponent(args[i + 1])
             if FileManager.default.fileExists(atPath: url.path) { opened = url }
         }
     }
