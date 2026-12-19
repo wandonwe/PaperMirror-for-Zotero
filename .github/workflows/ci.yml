@@ -31,6 +31,9 @@ jobs:
       - name: Package XPI
         run: npm run package
 
+      - name: Build web core (iOS, no Zotero)
+        run: npm run build:web
+
       - uses: actions/upload-artifact@v4
         with:
           name: xpi
