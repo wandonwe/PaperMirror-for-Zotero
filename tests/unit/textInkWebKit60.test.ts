@@ -8,7 +8,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTextInkGuard, inkBleedOf, tryInkBleed, unroundedFontBox, type InkFailure, type TextInkGuard } from '../../src/ui/textInkBounds';
+import { createTextInkGuard, inkBleedOf, setInkBleed, tryInkBleed, unroundedFontBox, type InkFailure, type TextInkGuard } from '../../src/ui/textInkBounds';
 
 const SIZE = 8, REF = 256;
 // Canvas at 256 px: PingFang SC ascent 271, descent 87 (1.0586 / 0.3398 em).
@@ -113,19 +113,36 @@ function needing(need: number): TextInkGuard {
 	return Object.assign(g, { failure: (n: HTMLElement) => failures.get(n) });
 }
 
-test('WebKit: no descender bleed is granted where overflow-clip-margin is not painted', () => {
-	// Gate (WebKit 27.2, macOS): blocks granted 0.75-1.25 px of bleed were cut at the box edge.
+test('WebKit: the descender bleed is painted by a taller box, not by overflow-clip-margin', () => {
+	// Gate (WebKit 27.2, macOS): blocks granted 0.75-1.25 px of bleed through
+	// overflow-clip-margin were cut at the box edge; WebKit does not paint it.
 	const webkit = bleedNode(false), guard = needing(1);
+	webkit.style.height = '12px';
 	guard(webkit);
-	assert.equal(tryInkBleed(webkit, guard, 7, () => true), false);
-	assert.equal(inkBleedOf(webkit), 0);
+	assert.equal(tryInkBleed(webkit, guard, 7, () => true), true);
+	const px = inkBleedOf(webkit);
+	assert.ok(px >= 1);
+	assert.equal(webkit.style['overflow-clip-margin' as never], undefined, 'not the property WebKit ignores');
 	assert.equal(webkit.style.overflow, 'hidden');
-	assert.equal(webkit.style['overflow-clip-margin' as never], undefined);
-	// Gecko paints it: granted as before; and as before when the engine cannot be asked.
+	assert.equal(webkit.style.paddingBottom, `${px.toFixed(2)}px`, 'room below the text, which stays put');
+	assert.equal(webkit.style.height, `${(12 + px).toFixed(2)}px`);
+	setInkBleed(webkit, 0);
+	assert.equal(webkit.style.paddingBottom, '');
+	assert.equal(webkit.style.height, '12px');
+	assert.equal(inkBleedOf(webkit), 0);
+	// Refused strip: rolled back to the box as it was.
+	const refused = bleedNode(false), g2 = needing(1);
+	refused.style.height = '12px';
+	g2(refused);
+	assert.equal(tryInkBleed(refused, g2, 7, () => false), false);
+	assert.equal(refused.style.height, '12px');
+	assert.equal(refused.style.paddingBottom ?? '', '');
+	// Gecko paints overflow-clip-margin: as before; and as before when the engine cannot be asked.
 	for (const node of [bleedNode(true), bleedNode(undefined)]) {
 		const g = needing(1);
 		g(node);
 		assert.equal(tryInkBleed(node, g, 7, () => true), true);
-		assert.ok(inkBleedOf(node) >= 1);
+		assert.match(String(node.style['overflow-clip-margin' as never]), /px$/);
+		assert.equal(node.style.overflow, 'clip');
 	}
 });

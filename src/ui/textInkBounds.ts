@@ -339,11 +339,33 @@ export function inkBleedOf(node: Element): number {
 export function maxInkBleed(fontPx: number): number {
 	return Math.min(3, Math.max(0, fontPx * 0.2));
 }
+/** TRACE 6.0 (iOS M0.5): set where a bleed is painted by a taller box (no overflow-clip-margin). */
+export const INK_BLEED_BOX_ATTR = 'data-pm-ink-bleed-box';
 export function setInkBleed(node: HTMLElement, px: number): void {
+	const boxed = node.hasAttribute?.(INK_BLEED_BOX_ATTR);
 	if (px > 0) {
+		if (inkBleedPaints(node) && !boxed) {
+			node.setAttribute(INK_BLEED_ATTR, px.toFixed(2));
+			node.style.overflow = 'clip';
+			node.style.setProperty('overflow-clip-margin', `${px.toFixed(2)}px`);
+			return;
+		}
+		// TRACE 6.0 (iOS M0.5): WebKit has no overflow-clip-margin. The box grows
+		// by the bleed with padding below the text, so the text stays where it is
+		// and the clip edge moves down; the strip was checked to be blank.
+		if (!boxed) {
+			node.setAttribute(INK_BLEED_BOX_ATTR, JSON.stringify({ padding: node.style.paddingBottom ?? '', height: node.style.height ?? '' }));
+		}
+		const saved = JSON.parse(node.getAttribute(INK_BLEED_BOX_ATTR)!) as { padding: string; height: string };
 		node.setAttribute(INK_BLEED_ATTR, px.toFixed(2));
-		node.style.overflow = 'clip';
-		node.style.setProperty('overflow-clip-margin', `${px.toFixed(2)}px`);
+		node.style.paddingBottom = saved.padding ? `calc(${saved.padding} + ${px.toFixed(2)}px)` : `${px.toFixed(2)}px`;
+		if (/px$/.test(saved.height)) node.style.height = `${(parseFloat(saved.height) + px).toFixed(2)}px`;
+	} else if (boxed) {
+		const saved = JSON.parse(node.getAttribute(INK_BLEED_BOX_ATTR)!) as { padding: string; height: string };
+		node.style.paddingBottom = saved.padding;
+		node.style.height = saved.height;
+		node.removeAttribute(INK_BLEED_BOX_ATTR);
+		node.removeAttribute(INK_BLEED_ATTR);
 	} else if (node.hasAttribute(INK_BLEED_ATTR)) {
 		node.removeAttribute(INK_BLEED_ATTR);
 		node.style.overflow = 'hidden';
@@ -351,9 +373,9 @@ export function setInkBleed(node: HTMLElement, px: number): void {
 	}
 }
 /**
- * TRACE 6.0 (iOS M0.5): whether the engine paints a bleed at all, i.e. supports
- * overflow-clip-margin (Gecko since Firefox 102; not WebKit). When the engine
- * cannot be asked, as before: granted.
+ * TRACE 6.0 (iOS M0.5): whether the engine paints overflow-clip-margin (Gecko
+ * since Firefox 102; not WebKit, which clips at the box edge). When the engine
+ * cannot be asked, as before: yes. Otherwise setInkBleed grows the box.
  */
 export function inkBleedPaints(node: Element): boolean {
 	const css = (node.ownerDocument?.defaultView as { CSS?: { supports?(property: string, value: string): boolean } } | null | undefined)?.CSS;
@@ -373,9 +395,6 @@ export function tryInkBleed(
 	extraNodes: HTMLElement[] = [],
 	maxPx?: number
 ): boolean {
-	// TRACE 6.0 (iOS M0.5): WebKit has no overflow-clip-margin and clips at the
-	// box edge, so a bleed would be granted but never painted.
-	if (!inkBleedPaints(node)) return false;
 	const max = maxPx ?? maxInkBleed(fontPx);
 	let px = 0;
 	for (let i = 0; i < 4; i++) {
@@ -437,7 +456,8 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 		);
 		// 5.0: a descender bleed granted by the layout (data-pm-ink-bleed, painted
 		// through overflow-clip-margin) moves the effective bottom clip edge.
-		const bleed = inkBleedOf(node);
+		// A boxed bleed (WebKit) is already inside the box's own edge.
+		const bleed = node.hasAttribute?.(INK_BLEED_BOX_ATTR) ? 0 : inkBleedOf(node);
 		const baseClip = uprightVerticalBounds(clientClip, clientClip, rotation);
 		const clip = bleed > 0 ? { ...baseClip, bottom: baseClip.bottom + bleed } : baseClip;
 		const upright = (rect: DOMRect): VerticalBounds => uprightVerticalBounds(rect, clientClip, rotation);
