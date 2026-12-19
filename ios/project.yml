@@ -37,6 +37,10 @@ targets:
         LSSupportsOpeningDocumentsInPlace: false
         UIFileSharingEnabled: true
         ITSAppUsesNonExemptEncryption: false
+        # HTTPS everywhere; plain HTTP only on the local network (a local model server).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: 用于连接你在局域网里运行的本地翻译模型（如 Ollama）。
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID)

@@ -3,3 +3,8 @@
 // build is not signed.
 PM_BUNDLE_ID = org.example.papermirror.dev
 DEVELOPMENT_TEAM =
+
+// Simulator builds are signed to run locally (no team): the Keychain needs a
+// signed app even in the simulator.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -

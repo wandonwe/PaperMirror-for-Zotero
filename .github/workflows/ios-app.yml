@@ -6,7 +6,8 @@ name: iOS app
 # each paper, all pages opened, one was drawn, there was no error, and the
 # blocks per page found in WebKit equal those of the same pipeline in Node
 # (scripts/ios/structure-counts.mjs). Papers: a synthetic one, and two openly
-# licensed ones fetched at run time (only counts are printed). Screenshots are
+# licensed ones fetched at run time (only counts are printed). M3a: the
+# platform self-test against a local mock server must pass every check. Screenshots are
 # uploaded and also printed (base64, PMSHOT lines) for reviewers without
 # artifact access.
 
@@ -14,7 +15,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [trace/6.0]
-    paths: ['ios/**', 'src/web/**', 'src/reader/**', 'src/platform/**', 'scripts/build-web.mjs', 'scripts/ios/**', '.github/workflows/ios-app.yml', 'package.json', 'package-lock.json']
+    paths: ['ios/**', 'src/web/**', 'src/reader/**', 'src/platform/**', 'src/security/**', 'src/translation/**', 'src/utils/**', 'scripts/build-web.mjs', 'scripts/ios/**', '.github/workflows/ios-app.yml', 'package.json', 'package-lock.json']
 
 jobs:
   simulator:
@@ -40,11 +41,11 @@ jobs:
           brew install xcodegen
           cd ios && xcodegen generate
 
-      - name: Build for the simulator (unsigned)
+      - name: Build for the simulator (signed to run locally)
         run: |
           cd ios
           xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -sdk iphonesimulator -configuration Debug \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 40
+            -derivedDataPath build build | tail -n 40
 
       - name: Pick an iPhone simulator
         run: |
@@ -61,7 +62,7 @@ jobs:
         run: |
           cd ios
           xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -destination "id=$UDID" \
-            -derivedDataPath build-tests CODE_SIGNING_ALLOWED=NO test | grep -E "Test Case|Executed|error:|TEST (SUCCEEDED|FAILED)" | tail -n 40
+            -derivedDataPath build-tests test | grep -E "Test Case|Executed|error:|TEST (SUCCEEDED|FAILED)" | tail -n 40
           test "${PIPESTATUS[0]}" -eq 0
 
       - name: Run in an iPhone simulator
@@ -114,6 +115,26 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
           done
+          # 3. The platform self-test (M3a): prefs, Keychain, URLSession, files, through the core.
+          # Its own log: a background node sharing this step's stdout leaves it non-blocking (EAGAIN later).
+          node scripts/ios/mock-server.mjs 8787 > /tmp/mock-server.log 2>&1 < /dev/null &
+          MOCK=$!
+          sleep 1
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMSelfTest http://127.0.0.1:8787
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('selftest') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          r = (json.load(open(sys.argv[1])).get('selftest') or {})
+          ok = bool(r) and all(v == 'ok' for v in r.values())
+          print('PMSELFTEST', json.dumps(r, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          kill "$MOCK" 2>/dev/null || true
           for shot in library reader; do
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
