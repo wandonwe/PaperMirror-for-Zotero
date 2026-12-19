@@ -3,6 +3,7 @@
  *
  *   node scripts/eval/eval.mjs --gold <dir> --pdfs <dir> --cache <dir> [--validation] [--report <file>]
  *        [--by publisher|columns|length|citation [--manifest docs/eval/sample-v1.json]] [--confusion]
+ *   node scripts/eval/eval.mjs --gold <dir> --pdfs <dir> --cache <dir> --lint [--list-to <file>]   (SPEC rule slips to review)
  *        [--rules-only] [--no-images] [--refiners a,b]   (default: as the plugin runs)
  *   node scripts/eval/eval.mjs --gold <dir> --agree <retest dir> --pdfs <dir> --cache <dir>
  *   node scripts/eval/eval.mjs --prelabel <doc>:<page>[,<page>…] --pdfs <dir> --cache <dir> --out <dir>
@@ -40,6 +41,7 @@ import type { PageStructure } from '../../src/reader/pagePipeline';
 import { builtinRefiners } from '../../src/reader/refine/builtin';
 import { evalConfigFromArgs, withoutVs, type EvalConfig } from '../../src/eval/config';
 import { bootstrap, pool, type DocScore, type Metric } from '../../src/eval/bootstrap';
+import { lintGoldPage } from '../../src/eval/lint';
 import { directionByDocument, groupByTag, manifestTags, MIN_SUPPORT_DOCS } from '../../src/eval/governance';
 import { NO_REFINERS, refinerSignature, type RefinerSet } from '../../src/reader/refine/registry';
 import type { RefineMode } from '../../src/reader/refine/types';
@@ -310,6 +312,41 @@ export async function anchoring(first: Map<string, GoldPage>, second: Map<string
 	console.log(`  reading τ    first ${a.kendallTau.toFixed(3)}   blank ${b.kendallTau.toFixed(3)}`);
 }
 
+/**
+ * TRACE 6.0 · `--lint`: candidates for review where a gold page seems to miss a
+ * SPEC rule (src/eval/lint.ts). On the validation set only the counts.
+ */
+async function lint(goldDir: string, pdfDir: string, cache: string): Promise<void> {
+	const gold = readdirSync(goldDir).filter(f => f.endsWith('.gold.json')).sort().map(f => JSON.parse(readFileSync(join(goldDir, f), 'utf8')) as GoldPage);
+	const counts: Record<string, number> = {};
+	const pages = new Set<string>();
+	for (const doc of [...new Set(gold.map(g => g.doc))]) {
+		const spans = await readSpans(join(pdfDir, `${doc}.pdf`), join(cache, 'spans'));
+		for (const g of gold.filter(x => x.doc === doc)) {
+			const runs = spans.pages[g.page - 1]?.items ?? [];
+			for (const f of lintGoldPage(g, runs)) {
+				counts[f.kind] = (counts[f.kind] ?? 0) + 1;
+				pages.add(`${doc}:${g.page}`);
+				if (!BLIND) console.log(`${doc} p${g.page}  ${f.kind}: ${f.text.slice(0, 70)}`);
+			}
+		}
+	}
+	console.log(`lint: ${pages.size} of ${gold.length} pages to review ${JSON.stringify(counts)}`);
+	if (!BLIND) console.log(`pages: ${[...pages].join(' ')}`);
+	// A manifest the annotation tool opens with --manifest <file> --set review. Written, not printed,
+	// so the validation set's pages can be listed for the annotator without anyone else seeing them.
+	const listTo = arg('list-to');
+	if (listTo) {
+		const byDoc = new Map<string, number[]>();
+		for (const k of pages) {
+			const [doc, page] = k.split(':');
+			byDoc.set(doc!, [...(byDoc.get(doc!) ?? []), Number(page)]);
+		}
+		writeFileSync(listTo, JSON.stringify({ schema: 'pm-sample/1', name: 'lint-review', review: [...byDoc].map(([doc, p]) => ({ doc, pages: p.sort((x, y) => x - y) })) }, null, 1));
+		console.log(`review list: ${listTo} (annotate --manifest ${listTo} --set review)`);
+	}
+}
+
 async function main(): Promise<void> {
 	const pdfDir = arg('pdfs'), cache = arg('cache');
 	if (!pdfDir || !cache) {
@@ -323,6 +360,7 @@ async function main(): Promise<void> {
 		console.error('--gold <dir> or --prelabel <doc>:<pages>');
 		process.exit(2);
 	}
+	if (process.argv.includes('--lint')) return lint(goldDir, pdfDir, cache);
 	const retest = arg('agree');
 	if (retest) return agree(goldDir, retest, pdfDir, cache);
 	await evaluate(goldDir, pdfDir, cache);
