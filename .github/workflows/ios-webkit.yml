@@ -31,17 +31,15 @@ jobs:
 
       - name: Install Playwright and WebKit
         run: |
-          npm i --no-save playwright
-          npx playwright install --with-deps webkit
+          npm i --no-save playwright pngjs
+          npx playwright install --with-deps webkit firefox
 
       - name: Run the gate in WebKit (report only)
         run: node scripts/browser-gate.mjs --browser webkit --dpr ${{ matrix.dpr }} --out output/ios-webkit
 
       - name: Ink probe (report only)
         run: |
-          npm i --no-save pngjs
           node scripts/ink-probe.mjs --browser webkit --dpr ${{ matrix.dpr }}
-          npx playwright install firefox
           node scripts/ink-probe.mjs --browser firefox --dpr ${{ matrix.dpr }}
 
       - uses: actions/upload-artifact@v4
