@@ -9,6 +9,7 @@
 		"typecheck": "tsc --noEmit",
 		"typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
 		"build": "node scripts/build.mjs",
+		"build:web": "node scripts/build-web.mjs",
 		"test": "npm run typecheck:tests && node scripts/test.mjs",
 		"package": "node scripts/package.mjs",
 		"verify:xpi": "node scripts/verify-xpi.mjs",
