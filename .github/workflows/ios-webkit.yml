@@ -45,6 +45,8 @@ jobs:
         run: |
           node scripts/ink-probe.mjs --browser webkit --dpr ${{ matrix.dpr }}
           node scripts/ink-probe.mjs --browser firefox --dpr ${{ matrix.dpr }}
+          node scripts/side-probe.mjs --browser webkit --dpr ${{ matrix.dpr }} --smoothing antialiased
+          node scripts/side-probe.mjs --browser firefox --dpr ${{ matrix.dpr }}
 
       - uses: actions/upload-artifact@v4
         if: always()
