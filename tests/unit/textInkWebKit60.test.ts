@@ -8,7 +8,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTextInkGuard, unroundedFontBox } from '../../src/ui/textInkBounds';
+import { createTextInkGuard, inkBleedOf, tryInkBleed, unroundedFontBox, type InkFailure, type TextInkGuard } from '../../src/ui/textInkBounds';
 
 const SIZE = 8, REF = 256;
 // Canvas at 256 px: PingFang SC ascent 271, descent 87 (1.0586 / 0.3398 em).
@@ -76,4 +76,56 @@ test('WebKit: a glyph whose top fits is not rejected (the rounded descent raised
 	// Ink top at the true baseline - 7.5 = 0.98; the old guard put it at 0.70.
 	assert.equal(webkitGuard({ top: BASELINE - 7.5 - 0.15, bottom: 20 }, { ascent: 7.5, descent: 1 }), true);
 	assert.equal(webkitGuard({ top: BASELINE - 7.5 + 0.2, bottom: 20 }, { ascent: 7.5, descent: 1 }), false);
+});
+
+/** A node in an engine whose CSS.supports answers for overflow-clip-margin. */
+function bleedNode(supportsClipMargin: boolean | undefined) {
+	const attrs = new Map<string, string>();
+	const style: Record<string, string> & { setProperty(k: string, v: string): void; removeProperty(k: string): void } = Object.assign(Object.create(null), {
+		overflow: 'hidden',
+		setProperty(this: Record<string, string>, k: string, v: string) {
+			this[k] = v;
+		},
+		removeProperty(this: Record<string, string>, k: string) {
+			delete this[k];
+		}
+	});
+	const defaultView = supportsClipMargin === undefined ? {} : { CSS: { supports: (p: string) => p === 'overflow-clip-margin' && supportsClipMargin } };
+	return {
+		style,
+		ownerDocument: { defaultView },
+		getAttribute: (k: string) => attrs.get(k) ?? null,
+		setAttribute: (k: string, v: string) => void attrs.set(k, v),
+		removeAttribute: (k: string) => void attrs.delete(k),
+		hasAttribute: (k: string) => attrs.has(k)
+	} as unknown as HTMLElement;
+}
+
+/** A guard whose glyph needs `need` px below the box, less any bleed granted. */
+function needing(need: number): TextInkGuard {
+	const failures = new WeakMap<object, InkFailure>();
+	const g = ((node: HTMLElement) => {
+		const over = need - inkBleedOf(node);
+		if (over <= 0) return failures.delete(node), true;
+		failures.set(node, { offset: 0, topOverflow: 0, bottomOverflow: over, rectTop: 0, rectBottom: 0, clipHeight: 10, font: '', metricsAvailable: true });
+		return false;
+	}) as TextInkGuard;
+	return Object.assign(g, { failure: (n: HTMLElement) => failures.get(n) });
+}
+
+test('WebKit: no descender bleed is granted where overflow-clip-margin is not painted', () => {
+	// Gate (WebKit 27.2, macOS): blocks granted 0.75-1.25 px of bleed were cut at the box edge.
+	const webkit = bleedNode(false), guard = needing(1);
+	guard(webkit);
+	assert.equal(tryInkBleed(webkit, guard, 7, () => true), false);
+	assert.equal(inkBleedOf(webkit), 0);
+	assert.equal(webkit.style.overflow, 'hidden');
+	assert.equal(webkit.style['overflow-clip-margin' as never], undefined);
+	// Gecko paints it: granted as before; and as before when the engine cannot be asked.
+	for (const node of [bleedNode(true), bleedNode(undefined)]) {
+		const g = needing(1);
+		g(node);
+		assert.equal(tryInkBleed(node, g, 7, () => true), true);
+		assert.ok(inkBleedOf(node) >= 1);
+	}
 });

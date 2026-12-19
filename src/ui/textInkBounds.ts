@@ -351,6 +351,16 @@ export function setInkBleed(node: HTMLElement, px: number): void {
 	}
 }
 /**
+ * TRACE 6.0 (iOS M0.5): whether the engine paints a bleed at all, i.e. supports
+ * overflow-clip-margin (Gecko since Firefox 102; not WebKit). When the engine
+ * cannot be asked, as before: granted.
+ */
+export function inkBleedPaints(node: Element): boolean {
+	const css = (node.ownerDocument?.defaultView as { CSS?: { supports?(property: string, value: string): boolean } } | null | undefined)?.CSS;
+	return typeof css?.supports === 'function' ? css.supports('overflow-clip-margin', '1px') : true;
+}
+
+/**
  * Try the smallest bleed that lets every glyph's bottom ink fit (pure policy
  * over the guard). Only a bottom-only failure qualifies; `stripFree(px)` must
  * confirm nothing else lives in the strip below. Rolls back on failure.
@@ -363,6 +373,9 @@ export function tryInkBleed(
 	extraNodes: HTMLElement[] = [],
 	maxPx?: number
 ): boolean {
+	// TRACE 6.0 (iOS M0.5): WebKit has no overflow-clip-margin and clips at the
+	// box edge, so a bleed would be granted but never painted.
+	if (!inkBleedPaints(node)) return false;
 	const max = maxPx ?? maxInkBleed(fontPx);
 	let px = 0;
 	for (let i = 0; i < 4; i++) {
