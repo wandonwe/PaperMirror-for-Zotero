@@ -102,7 +102,9 @@ final class ReaderState: ObservableObject {
     func record(_ message: [String: Any]) {
         switch message["type"] as? String {
         case "opened": pages = message["pages"] as? Int ?? 0
-        case "page": page = message["page"] as? Int ?? page
+        case "page":
+            page = message["page"] as? Int ?? page
+            progressLine = translation["\(page)"].flatMap { Self.describe(page: "\(page)", $0) }
         case "rendered": rendered += 1
         case "error": error = message["message"] as? String
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
@@ -111,7 +113,8 @@ final class ReaderState: ObservableObject {
             var entry = translation[page] ?? [:]
             for (k, v) in message where k != "type" && k != "page" { entry[message["type"] as? String == "overlay" ? "overlay.\(k)" : k] = v }
             translation[page] = entry
-            progressLine = Self.describe(page: page, entry)
+            // The line is about the page in view, not the page ahead that was translated last.
+            if page == "\(self.page)" || self.page == 0 { progressLine = Self.describe(page: page, entry) }
         case "structure":
             blocks = message["blocks"] as? [Int] ?? []
             blockTypes = message["types"] as? [String: Int] ?? [:]
