@@ -117,3 +117,16 @@ test('the web core extracts a page through the platform page source', async () =
 	assert.ok(asked.includes('getTextContentItems'), 'the app page source was asked');
 	assert.equal(blocks.map(b => b.sourceText).join(' ').replace(/\s+/g, ' '), lines.join(' '));
 });
+
+test('the iOS reader page (M2a) bundles PDF.js and no Zotero-only module', async () => {
+	const m =
+		await (import(pathToFileURL(resolve('scripts/build-web.mjs')).href) as Promise<
+			{ buildReaderInMemory(): Promise<{ code: string; zotero: string[]; modules: string[] }> }
+		>);
+	const r = await m.buildReaderInMemory();
+	assert.deepEqual(r.zotero, []);
+	assert.ok(r.modules.some(x => /pdfjs-dist[\\/]legacy[\\/]build[\\/]pdf\.mjs$/.test(x)), 'the legacy PDF.js build (Safari 16)');
+	assert.ok(r.code.includes('cMapUrl: "cmaps/"') || r.code.includes('cMapUrl:"cmaps/"'), 'CJK CMaps from the app bundle');
+	assert.ok(r.code.includes('standard_fonts/'), 'standard fonts from the app bundle');
+	assert.ok(!/isEvalSupported:\s*!0|isEvalSupported:\s*true/.test(r.code), 'no eval in the reader');
+});

@@ -1,0 +1,149 @@
+// TRACE 6.0 (iOS M2a): one paper. A WKWebView shows the reader page
+// (Web/reader.html, PDF.js); the page and its scripts come from the app
+// bundle and the PDF from the library, both through the pm: scheme.
+import SwiftUI
+import WebKit
+
+struct ReaderView: View {
+    let document: URL
+    @StateObject private var state = ReaderState()
+
+    var body: some View {
+        ReaderWebView(document: document, state: state)
+            .ignoresSafeArea(edges: .bottom)
+            .navigationTitle(document.deletingPathExtension().lastPathComponent)
+            .navigationBarTitleDisplayMode(.inline)
+            .overlay(alignment: .bottomTrailing) {
+                if state.pages > 0 {
+                    Text("\(state.page) / \(state.pages)")
+                        .font(.caption.monospacedDigit())
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(14)
+                        .accessibilityIdentifier("pageIndicator")
+                }
+            }
+            .overlay {
+                if let error = state.error {
+                    Text(error).font(.footnote).foregroundStyle(.red).padding().background(.background, in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+    }
+}
+
+@MainActor
+final class ReaderState: ObservableObject {
+    @Published var pages = 0
+    @Published var page = 1
+    @Published var rendered = 0
+    @Published var error: String?
+
+    /// What the reader page reported, written for CI (Documents/pm-status.json).
+    func record(_ message: [String: Any]) {
+        switch message["type"] as? String {
+        case "opened": pages = message["pages"] as? Int ?? 0
+        case "page": page = message["page"] as? Int ?? page
+        case "rendered": rendered += 1
+        case "error": error = message["message"] as? String
+        default: break
+        }
+        let status: [String: Any] = ["pages": pages, "page": page, "rendered": rendered, "error": error ?? NSNull(), "at": ISO8601DateFormatter().string(from: Date())]
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if let data = try? JSONSerialization.data(withJSONObject: status, options: [.prettyPrinted]) {
+            try? data.write(to: docs.appendingPathComponent("pm-status.json"))
+        }
+    }
+}
+
+struct ReaderWebView: UIViewRepresentable {
+    let document: URL
+    let state: ReaderState
+
+    func makeCoordinator() -> Coordinator { Coordinator(state: state) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(AppSchemeHandler(document: document), forURLScheme: AppSchemeHandler.scheme)
+        config.userContentController.add(context.coordinator, name: "pm")
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.isOpaque = false
+        view.backgroundColor = .systemGroupedBackground
+        view.scrollView.contentInsetAdjustmentBehavior = .automatic
+        #if DEBUG
+        if #available(iOS 16.4, *) { view.isInspectable = true }
+        #endif
+        let docURL = "\(AppSchemeHandler.scheme)://doc/current.pdf"
+        view.load(URLRequest(url: URL(string: "\(AppSchemeHandler.scheme)://app/reader.html#doc=\(docURL)")!))
+        return view
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "pm")
+    }
+
+    final class Coordinator: NSObject, WKScriptMessageHandler {
+        let state: ReaderState
+        init(state: ReaderState) { self.state = state }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let body = message.body as? [String: Any] else { return }
+            Task { @MainActor in self.state.record(body) }
+        }
+    }
+}
+
+/// pm://app/<file> serves the bundled reader (Web/), pm://doc/current.pdf the open paper.
+final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
+    static let scheme = "pm"
+    let document: URL
+
+    init(document: URL) { self.document = document }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url else { return task.didFailWithError(URLError(.badURL)) }
+        let file: URL?
+        switch url.host {
+        case "app":
+            // A plain file in Web/, or one in Web/cmaps or Web/standard_fonts (PDF.js data); nothing else.
+            let parts = url.path.split(separator: "/").map(String.init)
+            let allowedDirs: Set<String> = ["cmaps", "standard_fonts"]
+            if parts.contains(where: { $0.isEmpty || $0 == ".." || $0 == "." }) { file = nil }
+            else if parts.count == 1 { file = Bundle.main.url(forResource: parts[0], withExtension: nil, subdirectory: "Web") }
+            else if parts.count == 2, allowedDirs.contains(parts[0]) { file = Bundle.main.url(forResource: parts[1], withExtension: nil, subdirectory: "Web/\(parts[0])") }
+            else { file = nil }
+        case "doc":
+            file = url.path == "/current.pdf" ? document : nil
+        default:
+            file = nil
+        }
+        guard let file, let data = try? Data(contentsOf: file) else {
+            return task.didFailWithError(URLError(.fileDoesNotExist))
+        }
+        let headers = [
+            "Content-Type": Self.mimeType(for: file.pathExtension),
+            "Content-Length": String(data.count),
+            "Access-Control-Allow-Origin": "\(Self.scheme)://app",
+            "Cache-Control": "no-store"
+        ]
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+        task.didReceive(response)
+        task.didReceive(data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+
+    static func mimeType(for ext: String) -> String {
+        switch ext.lowercased() {
+        case "html": return "text/html; charset=utf-8"
+        case "js", "mjs": return "text/javascript; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "json": return "application/json"
+        case "pdf": return "application/pdf"
+        case "bcmap", "pfb", "ttf": return "application/octet-stream"
+        default: return "application/octet-stream"
+        }
+    }
+}
