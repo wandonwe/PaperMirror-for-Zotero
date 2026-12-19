@@ -41,6 +41,8 @@ const PHASES = [0, 0.25, 0.5, 0.75], THRESHOLD = 64, HALO = 3;
 // How a phase moves the pages: 'margin' relayouts them a fraction of a device
 // pixel lower, 'transform' translates them without relayout, as scrolling does.
 const phaseMode = opt('phase-mode', 'transform');
+// TRACE 6.0 (iOS M0.5): for each clipped block, what the ink guard says about it (GATE ink-diag lines).
+const inkDiag = process.argv.includes('--ink-diag');
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -226,6 +228,58 @@ async function clippedPixels(page) {
 		g.style.transform = '';
 	});
 	const blocks = [...clipped.values()];
+	if (inkDiag) {
+		for (const b of blocks.slice(0, 30)) {
+			if (!b.id) continue;
+			const d = await page.evaluate(([name, id]) => {
+				const node = document.querySelector(`[data-gate-page="${name}"] [data-pm-block="${CSS.escape(id)}"]`);
+				if (!node) return { missing: true };
+				const guard = window.__pmInkGuard(document);
+				const fits = guard(node), failure = guard.failure?.(node) ?? null;
+				const r2 = v => Math.round(v * 1000) / 1000;
+				const box = node.getBoundingClientRect(), cs = getComputedStyle(node);
+				let scale = 1;
+				for (let el = node; el; el = el.parentElement) {
+					const t = getComputedStyle(el).transform;
+					const m = t && t !== 'none' ? t.match(/matrix\(([^,]+),/) : null;
+					if (m) scale *= Number(m[1]);
+				}
+				const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+				const lines = [];
+				let t;
+				while ((t = walker.nextNode()) && lines.length < 4) {
+					if (!t.textContent.trim()) continue;
+					const range = document.createRange();
+					range.selectNodeContents(t);
+					const rects = [...range.getClientRects()];
+					const probe = document.createElement('span');
+					probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+					t.parentNode.insertBefore(probe, t.nextSibling);
+					const base = probe.getBoundingClientRect().bottom;
+					probe.remove();
+					const pcs = getComputedStyle(t.parentElement);
+					const ctx = document.createElement('canvas').getContext('2d');
+					ctx.font = `${pcs.fontStyle} ${pcs.fontWeight} ${pcs.fontSize} ${pcs.fontFamily}`;
+					const m = ctx.measureText(t.textContent);
+					ctx.font = `${pcs.fontStyle} ${pcs.fontWeight} 256px ${pcs.fontFamily}`;
+					const ref = ctx.measureText(t.textContent), k = parseFloat(pcs.fontSize) / 256;
+					const last = rects[rects.length - 1];
+					lines.push({
+						font: pcs.fontSize + '/' + pcs.lineHeight,
+						rects: rects.length,
+						lastRectH: last && r2(last.height),
+						lastRectBottomVsClip: last && r2(last.bottom - box.bottom),
+						baseVsClip: r2(base - box.bottom),
+						canvasBox: r2(m.fontBoundingBoxAscent + m.fontBoundingBoxDescent),
+						unroundedBox: r2((ref.fontBoundingBoxAscent + ref.fontBoundingBoxDescent) * k),
+						actualDescent: r2(m.actualBoundingBoxDescent)
+					});
+				}
+				return { fits, failure, scale: r2(scale), boxH: r2(box.height), overflow: cs.overflow, clipMargin: cs.overflowClipMargin ?? null, bleed: node.getAttribute('data-pm-ink-bleed'), lines };
+			}, [b.page, b.id]);
+			console.log(`GATE ink-diag ${JSON.stringify({ page: b.page, id: b.id, text: b.text, perPhase: b.perPhase, ...d })}`);
+		}
+	}
 	// Pages whose render differs between phases: if this is 0 the phases did not
 	// move the raster and the reading holds for one phase only.
 	const phaseEffective = [...renders.values()].filter(set => set.size > 1).length;
