@@ -1,9 +1,12 @@
 name: iOS app
 
-# TRACE 6.0 (iOS M2a): build the iPhone app (unsigned, simulator), start it in
-# an iPhone simulator, open a synthetic PDF and take screenshots. The reader
-# writes its status to Documents/pm-status.json; the job fails unless all
-# pages opened, at least one was drawn and there was no error. Screenshots are
+# TRACE 6.0 (iOS M2a/M2b): build the iPhone app (unsigned, simulator), start
+# it in an iPhone simulator, open papers and take screenshots. The reader
+# writes its status to Documents/pm-status.json; the job fails unless, for
+# each paper, all pages opened, one was drawn, there was no error, and the
+# blocks per page found in WebKit equal those of the same pipeline in Node
+# (scripts/ios/structure-counts.mjs). Papers: a synthetic one, and two openly
+# licensed ones fetched at run time (only counts are printed). Screenshots are
 # uploaded and also printed (base64, PMSHOT lines) for reviewers without
 # artifact access.
 
@@ -11,7 +14,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [trace/6.0]
-    paths: ['ios/**', 'src/web/**', 'scripts/build-web.mjs', 'scripts/ios/**', '.github/workflows/ios-app.yml', 'package.json', 'package-lock.json']
+    paths: ['ios/**', 'src/web/**', 'src/reader/**', 'src/platform/**', 'scripts/build-web.mjs', 'scripts/ios/**', '.github/workflows/ios-app.yml', 'package.json', 'package-lock.json']
 
 jobs:
   simulator:
@@ -75,30 +78,47 @@ jobs:
           sleep 8
           xcrun simctl io "$UDID" screenshot output/ios-app/library.png
           xcrun simctl terminate "$UDID" "$BID" || true
-          # 2. A synthetic paper opened in the reader.
+          # 2. Papers in the reader: the synthetic one, and two openly licensed papers
+          #    fetched now (not kept in the repository; only counts are printed).
           node scripts/ios/sample-pdf.mjs /tmp/sample.pdf
+          curl -fsSL --retry 2 -o /tmp/arxiv-1706.03762.pdf "https://arxiv.org/pdf/1706.03762v7" || echo "download failed: arxiv"
+          curl -fsSL --retry 2 -o /tmp/plos-pmed.0020124.pdf "https://journals.plos.org/plosmedicine/article/file?id=10.1371/journal.pmed.0020124&type=printable" || echo "download failed: plos"
           DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
           mkdir -p "$DATA/Documents/Library"
-          cp /tmp/sample.pdf "$DATA/Documents/Library/sample.pdf"
-          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf
-          for i in $(seq 1 30); do
-            sleep 2
-            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s['rendered']>=1 or s['error'] else 1)" "$DATA/Documents/pm-status.json" && break
+          FAILED=0
+          for PAPER in sample arxiv-1706.03762 plos-pmed.0020124; do
+            [ -s "/tmp/$PAPER.pdf" ] || { echo "PMCHECK $PAPER skipped (not downloaded)"; continue; }
+            head -c 5 "/tmp/$PAPER.pdf" | grep -q '%PDF' || { echo "PMCHECK $PAPER skipped (not a PDF)"; continue; }
+            cp "/tmp/$PAPER.pdf" "$DATA/Documents/Library/$PAPER.pdf"
+            rm -f "$DATA/Documents/pm-status.json"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -PMOpen "$PAPER.pdf"
+            for i in $(seq 1 90); do
+              sleep 2
+              [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('structure') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+            done
+            if [ "$PAPER" = sample ]; then
+              sleep 2
+              xcrun simctl io "$UDID" screenshot output/ios-app/reader.png
+            fi
+            node scripts/ios/structure-counts.mjs "/tmp/$PAPER.pdf" > "/tmp/$PAPER.node.json"
+            python3 - "$PAPER" "$DATA/Documents/pm-status.json" "/tmp/$PAPER.node.json" <<'PY' || FAILED=1
+          import json, sys
+          name, app, node = sys.argv[1], json.load(open(sys.argv[2])), json.load(open(sys.argv[3]))
+          st = app.get('structure') or {}
+          ok = app.get('pages') == node['pages'] and app.get('rendered', 0) >= 1 and not app.get('error') and st.get('blocks') == node['blocks']
+          diff = [i + 1 for i, (a, b) in enumerate(zip(st.get('blocks') or [], node['blocks'])) if a != b]
+          print('PMCHECK', name, json.dumps({'pages': app.get('pages'), 'rendered': app.get('rendered'), 'error': app.get('error'),
+                'webkit_blocks': sum(st.get('blocks') or []), 'node_blocks': sum(node['blocks']), 'pages_differ': diff,
+                'types_webkit': st.get('types'), 'types_node': node['types'], 'structure_ms': st.get('ms')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
           done
-          sleep 3
-          xcrun simctl io "$UDID" screenshot output/ios-app/reader.png
-          echo "PMSTATUS $(tr -d '\n' < "$DATA/Documents/pm-status.json" 2>/dev/null || echo '{}')"
           for shot in library reader; do
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
           done
-          python3 - "$DATA/Documents/pm-status.json" <<'PY'
-          import json, sys
-          s = json.load(open(sys.argv[1]))
-          ok = s.get('pages') == 3 and s.get('rendered', 0) >= 1 and not s.get('error')
-          print('reader status', s, 'OK' if ok else 'FAILED')
-          sys.exit(0 if ok else 1)
-          PY
+          exit $FAILED
 
       - uses: actions/upload-artifact@v4
         if: always()

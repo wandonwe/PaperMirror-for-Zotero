@@ -5,11 +5,21 @@
  *   pm://app/reader.html#doc=<url of the PDF>
  * and hears back through window.webkit.messageHandlers.pm:
  *   { type: 'opened', pages } · { type: 'rendered', page } · { type: 'page', page } · { type: 'error', message }
- * Translation and the structure overlay come in later steps (M2b, M3).
+ *   { type: 'structure', blocks: [per page], types, ms } (M2b)
+ * M2b: once the pages are placed, the whole document goes through the plugin's
+ * structure pipeline (src/reader/pdfDocumentStructure.ts, shared with the
+ * corpus tools), so the app finds the blocks the corpus measures.
+ * Translation and the overlay come with M3.
  */
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument, GlobalWorkerOptions, OPS, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { readDocumentEdges, readDocumentImages, readDocumentSpans, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
 
-type Message = { type: 'opened'; pages: number } | { type: 'rendered'; page: number } | { type: 'page'; page: number } | { type: 'error'; message: string };
+type Message = { type: 'opened'; pages: number } | { type: 'rendered'; page: number } | { type: 'page'; page: number } | {
+	type: 'structure';
+	blocks: number[];
+	types: Record<string, number>;
+	ms: number;
+} | { type: 'error'; message: string };
 
 function post(message: Message): void {
 	const handler = (window as unknown as { webkit?: { messageHandlers?: { pm?: { postMessage(m: unknown): void } } } }).webkit?.messageHandlers?.pm;
@@ -76,7 +86,26 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	window.addEventListener('scroll', update, { passive: true });
 	window.addEventListener('resize', update);
 	update();
+	// M2b: the structure, after the first pages are drawn (it reads every page's text and drawing).
+	window.setTimeout(() => {
+		structure(pdf).catch(e => post({ type: 'error', message: `structure: ${String((e as Error)?.message ?? e)}` }));
+	}, 300);
 	return pdf;
+}
+
+/** Blocks per page and per type, as the plugin's pipeline finds them. */
+export async function structure(pdf: PDFDocumentProxy): Promise<void> {
+	const started = performance.now();
+	const doc = pdf as unknown as PdfjsDocument, ops = OPS as unknown as Record<string, number>;
+	const spans = await readDocumentSpans('doc', doc);
+	spans.edges = await readDocumentEdges(doc, ops);
+	spans.images = await readDocumentImages(doc, ops);
+	const blocks: number[] = [], types: Record<string, number> = {};
+	structureDocumentSpans(spans, (_runs, pageIndex, result) => {
+		blocks[pageIndex] = result.blocks.length;
+		for (const b of result.blocks) types[b.type] = (types[b.type] ?? 0) + 1;
+	});
+	post({ type: 'structure', blocks, types, ms: Math.round(performance.now() - started) });
 }
 
 function start(): void {

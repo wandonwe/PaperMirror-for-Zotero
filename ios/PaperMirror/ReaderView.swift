@@ -37,6 +37,10 @@ final class ReaderState: ObservableObject {
     @Published var page = 1
     @Published var rendered = 0
     @Published var error: String?
+    /// M2b: blocks per page and per type from the structure pipeline, and how long it took.
+    @Published var blocks: [Int] = []
+    var blockTypes: [String: Int] = [:]
+    var structureMs = 0
 
     /// What the reader page reported, written for CI (Documents/pm-status.json).
     func record(_ message: [String: Any]) {
@@ -45,9 +49,14 @@ final class ReaderState: ObservableObject {
         case "page": page = message["page"] as? Int ?? page
         case "rendered": rendered += 1
         case "error": error = message["message"] as? String
+        case "structure":
+            blocks = message["blocks"] as? [Int] ?? []
+            blockTypes = message["types"] as? [String: Int] ?? [:]
+            structureMs = message["ms"] as? Int ?? 0
         default: break
         }
-        let status: [String: Any] = ["pages": pages, "page": page, "rendered": rendered, "error": error ?? NSNull(), "at": ISO8601DateFormatter().string(from: Date())]
+        var status: [String: Any] = ["pages": pages, "page": page, "rendered": rendered, "error": error ?? NSNull(), "at": ISO8601DateFormatter().string(from: Date())]
+        if !blocks.isEmpty { status["structure"] = ["blocks": blocks, "types": blockTypes, "ms": structureMs] }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         if let data = try? JSONSerialization.data(withJSONObject: status, options: [.prettyPrinted]) {
             try? data.write(to: docs.appendingPathComponent("pm-status.json"))
