@@ -74,6 +74,8 @@ export async function buildWeb() {
 	if (badReader.length) throw new Error(`Zotero-only modules in the reader bundle: ${badReader.join(', ')}`);
 	copyFileSync(join(root, 'src', 'web', 'reader.html'), join(outDir, 'reader.html'));
 	copyFileSync(join(root, 'src', 'web', 'ios.css'), join(outDir, 'ios.css'));
+	// M3b: the overlay's styles are the plugin's own.
+	copyFileSync(join(root, 'src', 'ui', 'styles', 'translationPane.css'), join(outDir, 'translationPane.css'));
 	copyFileSync(join(root, 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.worker.min.mjs'), join(outDir, 'pdf.worker.min.mjs'));
 	for (const dir of ['cmaps', 'standard_fonts']) cpSync(join(root, 'node_modules', 'pdfjs-dist', dir), join(outDir, dir), { recursive: true });
 	return { outfile, modules: Object.keys(r.metafile.inputs).length };
@@ -87,6 +89,7 @@ export function readerBuildOptions(extra = {}) {
 		format: 'esm',
 		target: 'safari16',
 		platform: 'browser',
+		loader: { '.css': 'text', '.svg': 'text', '.ftl': 'text' },
 		plugins: [stubPlugin],
 		metafile: true,
 		logLevel: 'error',
