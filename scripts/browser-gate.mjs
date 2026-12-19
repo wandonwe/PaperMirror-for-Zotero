@@ -113,7 +113,7 @@ async function open(entry, extraScript = '') {
 			};`
 			+ `window.realTranslationImages=${JSON.stringify(images)};window.pmGateTuning=${
 				JSON.stringify(tuning)
-			};${extraScript}</script><script defer src="gate.js"></script>`
+			};window.pmInkDiag=${inkDiag};${extraScript}</script><script defer src="gate.js"></script>`
 	);
 	const browser = await playwright[browserName].launch();
 	const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: dpr });
@@ -320,7 +320,8 @@ const report = { browser: browserName, dpr, tuning };
 			rows: rows.map(r => ({ scene: r.scene, page: r.page, scale: r.scale, minimum: r.minimum, committed: r.stats.committed, fail: r.fail })),
 			unplaced: rows.filter(r => r.unplaced.length).map(r =>
 				`${r.page}@${Math.round(r.scale * 100) / 100} ` + r.unplaced.map(u => `${u.id}:${u.reason}`).join(' ')
-			)
+			),
+			inkDiag: rows.flatMap(r => (r.inkDiag ?? []).map(d => ({ scene: `${r.page}@${Math.round(r.scale * 100) / 100}`, ...d })))
 		};
 		writeFileSync(join(out, `matrix-${tag}.json`), JSON.stringify(rows));
 		if (withPixels) {
@@ -347,6 +348,7 @@ console.log(`GATE engine ${JSON.stringify({ browser: browserName, version: repor
 console.log(`GATE matrix ${JSON.stringify(matrix)}`);
 if (rows) console.log(`GATE matrix-rows ${JSON.stringify(rows.map(r => `${r.scene}:${r.committed}/${r.minimum}${r.fail ? '!' : ''}`))}`);
 if (report.matrix?.unplaced) { for (const u of report.matrix.unplaced) console.log(`GATE unplaced ${u}`); }
+if (report.matrix?.inkDiag) { for (const d of report.matrix.inkDiag) console.log(`GATE unplaced-ink ${JSON.stringify(d)}`); }
 if (report.pixels) {
 	const { blocks, ...pixels } = report.pixels;
 	console.log(`GATE pixels ${JSON.stringify(pixels)}`);

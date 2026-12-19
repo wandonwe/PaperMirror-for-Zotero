@@ -3,7 +3,7 @@ import { checkOwnedRegions } from '../ownedRegions';
 import fixtures from '../../fixtures/regression/real-translations.json';
 import { buildStrictPage } from '../../../src/ui/strictPageReplacement';
 import { showUnplacedTranslations } from '../../../src/ui/unplacedTranslations';
-import { rasterGuardTuning } from '../../../src/ui/textInkBounds';
+import { createTextInkGuard, rasterGuardTuning } from '../../../src/ui/textInkBounds';
 import type { SourceBlock } from '../../../src/types/models';
 /**
  * Browser gate: lays out the real-translation fixtures at three zoom levels
@@ -13,6 +13,34 @@ import type { SourceBlock } from '../../../src/types/models';
  * Chromium rounds canvas text metrics differently. Every page stays in the
  * document so the runner can compare clipped and unclipped pixels afterwards.
  */
+function inkDiagOf(root: Element, abandoned: { id: string; reason: string }[]) {
+	const guard = createTextInkGuard(document);
+	const r2 = (v: number) => Math.round(v * 1000) / 1000;
+	return abandoned.filter(a => /glyph-bounds|ink/.test(a.reason)).slice(0, 12).map(a => {
+		const node = root.querySelector(`[data-pm-block="${CSS.escape(a.id)}"]`) as HTMLElement | null;
+		if (!node) return { id: a.id, reason: a.reason, missing: true };
+		const fits = guard(node), f = guard.failure(node), cs = getComputedStyle(node), box = node.getBoundingClientRect();
+		return {
+			id: a.id,
+			reason: a.reason,
+			fits,
+			failure: f &&
+				{
+					top: r2(f.topOverflow),
+					bottom: r2(f.bottomOverflow),
+					left: f.leftOverflow && r2(f.leftOverflow),
+					right: f.rightOverflow && r2(f.rightOverflow),
+					side: f.side,
+					glyph: (node.textContent ?? '').slice(f.offset, f.offset + 2),
+					font: f.font
+				},
+			font: cs.fontSize + '/' + cs.lineHeight,
+			boxH: r2(box.height),
+			text: (node.textContent ?? '').slice(0, 16)
+		};
+	});
+}
+
 export async function runMatrix(): Promise<unknown[]> {
 	const tuning = (window as any).pmGateTuning as { bleed?: number; tie?: number } | undefined;
 	if (tuning) {
@@ -106,7 +134,9 @@ export async function runMatrix(): Promise<unknown[]> {
 				page: f.page,
 				scale,
 				stats: p.pmStats(),
-				unplaced: abandoned.filter(a => a.reason !== 'echo').map(a => ({ id: a.id, reason: a.reason }))
+				unplaced: abandoned.filter(a => a.reason !== 'echo').map(a => ({ id: a.id, reason: a.reason })),
+				// TRACE 6.0 (iOS M0.5, gate --ink-diag): what the ink guard says about abandoned blocks as they were left.
+				...((window as unknown as { pmInkDiag?: boolean }).pmInkDiag ? { inkDiag: inkDiagOf(built.element, abandoned) } : {})
 			});
 		}
 	}
