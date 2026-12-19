@@ -275,7 +275,16 @@ async function clippedPixels(page) {
 						actualDescent: r2(m.actualBoundingBoxDescent)
 					});
 				}
-				return { fits, failure, scale: r2(scale), boxH: r2(box.height), overflow: cs.overflow, clipMargin: cs.overflowClipMargin ?? null, bleed: node.getAttribute('data-pm-ink-bleed'), lines };
+				return {
+					fits,
+					failure,
+					scale: r2(scale),
+					boxH: r2(box.height),
+					overflow: cs.overflow,
+					clipMargin: cs.overflowClipMargin ?? null,
+					bleed: node.getAttribute('data-pm-ink-bleed'),
+					lines
+				};
 			}, [b.page, b.id]);
 			console.log(`GATE ink-diag ${JSON.stringify({ page: b.page, id: b.id, text: b.text, perPhase: b.perPhase, ...d })}`);
 		}
