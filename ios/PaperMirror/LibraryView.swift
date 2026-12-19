@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct LibraryView: View {
     @EnvironmentObject private var store: DocumentStore
     @State private var importing = false
+    @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
@@ -31,11 +32,16 @@ struct LibraryView: View {
             }
             .navigationTitle("PaperMirror")
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                        .accessibilityLabel("设置")
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button { importing = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel("导入 PDF")
                 }
             }
+            .sheet(isPresented: $showSettings) { SettingsView() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
                 if case let .success(urls) = result, let url = urls.first { store.open(importing: url) }
             }

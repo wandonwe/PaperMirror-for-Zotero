@@ -7,12 +7,25 @@ import WebKit
 struct ReaderView: View {
     let document: URL
     @StateObject private var state = ReaderState()
+    @State private var showSettings = false
+    /// A new value reloads the page, which then reads the saved settings.
+    @State private var reload = UUID()
 
     var body: some View {
         ReaderWebView(document: document, state: state)
+            .id(reload)
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle(document.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        state.webView?.evaluateJavaScript("PaperMirrorReader.translate()")
+                    } label: { Label("翻译本页", systemImage: "character.bubble") }
+                    Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
+                }
+            }
+            .sheet(isPresented: $showSettings, onDismiss: { reload = UUID() }) { SettingsView() }
             .overlay(alignment: .bottomTrailing) {
                 if state.pages > 0 {
                     Text("\(state.page) / \(state.pages)")
@@ -43,6 +56,9 @@ final class ReaderState: ObservableObject {
     var structureMs = 0
     /// M3a: the platform self-test's results (CI).
     var selfTest: [String: String] = [:]
+    /// M3b: per page, the translation's progress and the overlay's placement.
+    var translation: [String: [String: Any]] = [:]
+    weak var webView: WKWebView?
 
     /// What the reader page reported, written for CI (Documents/pm-status.json).
     func record(_ message: [String: Any]) {
@@ -52,6 +68,11 @@ final class ReaderState: ObservableObject {
         case "rendered": rendered += 1
         case "error": error = message["message"] as? String
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
+        case "translation", "overlay":
+            let page = "\(message["page"] as? Int ?? 0)"
+            var entry = translation[page] ?? [:]
+            for (k, v) in message where k != "type" && k != "page" { entry[message["type"] as? String == "overlay" ? "overlay.\(k)" : k] = v }
+            translation[page] = entry
         case "structure":
             blocks = message["blocks"] as? [Int] ?? []
             blockTypes = message["types"] as? [String: Int] ?? [:]
@@ -61,6 +82,7 @@ final class ReaderState: ObservableObject {
         var status: [String: Any] = ["pages": pages, "page": page, "rendered": rendered, "error": error ?? NSNull(), "at": ISO8601DateFormatter().string(from: Date())]
         if !blocks.isEmpty { status["structure"] = ["blocks": blocks, "types": blockTypes, "ms": structureMs] }
         if !selfTest.isEmpty { status["selftest"] = selfTest }
+        if !translation.isEmpty { status["translation"] = translation }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         if let data = try? JSONSerialization.data(withJSONObject: status, options: [.prettyPrinted]) {
             try? data.write(to: docs.appendingPathComponent("pm-status.json"))
@@ -80,9 +102,21 @@ struct ReaderWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "pm")
         // M3a: the core's platform (prefs, Keychain, URLSession, files), with the prefs the page reads at once.
         let bridge = NativeBridge()
+        let args = ProcessInfo.processInfo.arguments
+        #if DEBUG
+        // CI: `-PMConfigure {"prefs":{…},"keys":{"provider":"key"}}` sets prefs and keys before the page loads.
+        if let i = args.firstIndex(of: "-PMConfigure"), i + 1 < args.count,
+           let data = args[i + 1].data(using: .utf8), let conf = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            var prefs = bridge.prefs
+            for (k, v) in conf["prefs"] as? [String: Any] ?? [:] { prefs[TranslationSettings.ns + k] = v }
+            bridge.prefs = prefs
+            for (provider, key) in conf["keys"] as? [String: String] ?? [:] { try? Keychain(service: bridge.keychainService).set(account: provider, secret: key) }
+        }
+        #endif
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: NativeBridge.name)
         config.userContentController.addUserScript(WKUserScript(source: bridge.bootScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
+        state.webView = view
         view.isOpaque = false
         view.backgroundColor = .systemGroupedBackground
         view.scrollView.contentInsetAdjustmentBehavior = .automatic
@@ -92,10 +126,13 @@ struct ReaderWebView: UIViewRepresentable {
         let docURL = "\(AppSchemeHandler.scheme)://doc/current.pdf"
         var hash = "doc=\(docURL)"
         // CI: `-PMSelfTest <mock server URL>` runs the platform self-test (src/web/selfTest.ts).
-        let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-PMSelfTest"), i + 1 < args.count,
            let mock = args[i + 1].addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
             hash += "&selftest=\(mock)"
+        }
+        // CI: `-PMTranslate <page>` translates that page once its structure is known.
+        if let i = args.firstIndex(of: "-PMTranslate"), i + 1 < args.count, let page = Int(args[i + 1]) {
+            hash += "&translate=\(page)"
         }
         view.load(URLRequest(url: URL(string: "\(AppSchemeHandler.scheme)://app/reader.html#\(hash)")!))
         return view

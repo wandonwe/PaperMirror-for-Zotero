@@ -15,7 +15,6 @@ import { hashSourceTexts, type CacheKeyParts, type SegmentContextParts } from '.
 import { buildAttachmentSelectURI, explanationToPlainText, saveExplanationNote, saveTranslationNote } from '../notes/noteService';
 import { getApiKey, providersWithSavedKeys } from '../security/credentialStore';
 import { configuredProviderIds } from '../translation/providerAvailability';
-import { registerUrlCredentials } from '../security/logSanitizer';
 import { getProvider, listProviders } from '../translation/providers/registry';
 import {
 	buildPool,
@@ -54,7 +53,8 @@ import { exportFileName, type ExportKind } from '../export/exportNaming';
 import { pluginVersion } from '../export/pluginVersion';
 import { FileJsonlSink, pickSavePath, prepareTarget, ensureNoOverwrite, uniquePathIn, revealFile, stageLabel, type PickerHandle } from '../export/fileSink';
 import { parseGlossaryJSON, serializeGlossary, dedupeLearnedTerms } from '../translation/glossary';
-import { parseProviderProfiles, effectiveProviderConfig } from '../translation/providerProfiles';
+import { parseProviderProfiles } from '../translation/providerProfiles';
+import { providerSettingsFromPrefs } from '../translation/providerSettings';
 import type { GlossaryRule, ProviderSettings, SourceBlock, TranslatedBlock, TranslationRequest, TranslationResponse } from '../types/models';
 import { PaperMirrorError } from '../types/models';
 import { TranslationPane, type PageRenderResult, type PaneStrings } from '../ui/translationPane';
@@ -1077,28 +1077,8 @@ export class ReaderSession {
 	 * model into a Gemini request was the cross-provider bleed this replaces.
 	 */
 	private async providerSettingsFor(providerId: string): Promise<ProviderSettings & { allowInsecureHTTP?: boolean }> {
-		const profiles = parseProviderProfiles(getPref<string>('providerProfiles', '{}'));
-		const { apiBaseURL, model } = effectiveProviderConfig(profiles, providerId);
-		const profile = profiles[providerId] ?? {};
-		// 注册 URL 内凭据 (2.1.0, 审核 S1): ?key=… 形式的密钥不经 getApiKey,
-		// 在这里入库让 sanitizer 精确替换能命中它(诊断/日志/回显)。
-		registerUrlCredentials(apiBaseURL);
-		registerUrlCredentials((profile.apiPath ?? '').trim());
-		const apiKey = await getApiKey(providerId);
-		return {
-			providerId,
-			apiBaseURL,
-			apiKey,
-			model,
-			timeoutMs: getPref<number>('timeoutMs', 60000),
-			customPrompt: getPref<string>('customPrompt', ''),
-			allowInsecureHTTP: getPref<boolean>('allowHTTPEndpoint', false),
-			// Advanced, opt-in per-provider params (unset → request unchanged).
-			apiPath: (profile.apiPath ?? '').trim() || undefined,
-			reasoning: profile.reasoning,
-			maxOutputTokens: profile.maxOutputTokens,
-			temperature: profile.temperature
-		};
+		// TRACE 6.0 (iOS M3b): shared with the iOS app (src/translation/providerSettings.ts).
+		return providerSettingsFromPrefs(providerId);
 	}
 
 	/** Rebuild the pool: primary + every checked extra that is actually usable. */

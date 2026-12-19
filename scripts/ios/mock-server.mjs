@@ -1,13 +1,46 @@
 // TRACE 6.0 (iOS M3a): a local HTTP server for the simulator's platform
 // self-test: GET /ping → "pong"; POST /echo → { headers, body }; GET /slow
-// answers after 5 s (to be cancelled).   node scripts/ios/mock-server.mjs [port]
+// answers after 5 s (to be cancelled). M3b: POST …/chat/completions answers
+// like an OpenAI-compatible model in the plugin's own protocol, with a stand-in
+// "translation": every Latin word becomes 词 (word); numbers, symbols and
+// citations stay, so the core's checks run for real. No real model is called.
+//   node scripts/ios/mock-server.mjs [port]
 import { createServer } from 'node:http';
 
 const port = Number(process.argv[2] ?? 8787);
+const WORD = '\u8bcd'; // 词
+const fake = text => text.replace(/[A-Za-z][A-Za-z'’-]*/g, WORD).replace(/(\S) (?=\S)/g, (m, a) => (a === WORD ? a : m));
+export const requests = [];
+
+function chat(body) {
+	const messages = body.messages ?? [];
+	const content = String(messages.at(-1)?.content ?? '');
+	let payload = null;
+	try {
+		payload = JSON.parse(content);
+	} catch { /* plain request */ }
+	let answer;
+	if (payload && Array.isArray(payload.blocks)) {
+		answer = JSON.stringify({ translations: payload.blocks.map(b => ({ id: b.id, translatedText: fake(String(b.text ?? '')) })) });
+	}
+	else {
+		answer = fake(payload && typeof payload.text === 'string' ? payload.text : content);
+	}
+	requests.push({ blocks: payload?.blocks?.length ?? 1, model: body.model });
+	return {
+		id: 'mock',
+		object: 'chat.completion',
+		model: body.model,
+		choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: answer } }],
+		usage: { prompt_tokens: content.length, completion_tokens: answer.length, total_tokens: content.length + answer.length }
+	};
+}
+
 createServer((req, res) => {
 	let body = '';
 	req.on('data', c => (body += c));
 	req.on('end', () => {
+		const raw = body;
 		if (req.url === '/ping') return res.end('pong');
 		if (req.url === '/echo') {
 			res.setHeader('Content-Type', 'application/json');
@@ -20,6 +53,17 @@ createServer((req, res) => {
 			return res.end(JSON.stringify({ headers: req.headers, body: parsed }));
 		}
 		if (req.url === '/slow') return setTimeout(() => res.end('late'), 5000);
+		if (req.method === 'POST' && /\/chat\/completions$/.test(req.url ?? '')) {
+			res.setHeader('Content-Type', 'application/json');
+			let body = {};
+			try {
+				body = JSON.parse(raw);
+			} catch { /* empty */ }
+			const out = chat(body);
+			console.log(`chat: ${requests.at(-1).blocks} block(s)`);
+			return res.end(JSON.stringify(out));
+		}
+		if (req.url === '/stats') return res.end(JSON.stringify({ chat: requests.length, blocks: requests.reduce((n, r) => n + r.blocks, 0) }));
 		res.statusCode = 404;
 		res.end('not found');
 	});

@@ -15,6 +15,11 @@ import { getDocument, GlobalWorkerOptions, OPS, type PDFDocumentProxy } from 'pd
 import { setPlatform } from '../platform';
 import { iosPlatform, type Boot } from './iosPlatform';
 import { selfTest } from './selfTest';
+import { buildStrictPage } from '../ui/strictPageReplacement';
+import { displayTranslations, type PageTranslationState } from '../translation/translationManager';
+import { createTranslation } from './translateSession';
+import type { PageStructure } from '../reader/pagePipeline';
+import type { PdfRect } from '../reader/imageObstacles';
 import { readDocumentEdges, readDocumentImages, readDocumentSpans, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
 
 type Message =
@@ -23,6 +28,8 @@ type Message =
 	| { type: 'page'; page: number }
 	| { type: 'structure'; blocks: number[]; types: Record<string, number>; ms: number }
 	| { type: 'selftest'; results: Record<string, string> }
+	| { type: 'translation'; page: number; status: string; translated: number; blocks: number; error?: string }
+	| { type: 'overlay'; page: number; replaceable: number; committed: number; abandoned: number; ms: number }
 	| { type: 'error'; message: string };
 
 function post(message: Message): void {
@@ -43,7 +50,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	post({ type: 'opened', pages: pdf.numPages });
 	const width = root.clientWidth || window.innerWidth;
 	const ratio = Math.max(1, window.devicePixelRatio || 1);
-	const slots: { el: HTMLElement; page: number; drawn: boolean }[] = [];
+	const slots: Slot[] = [];
 	// Every page gets its place first (sized from page 1, corrected when drawn), so scrolling is stable.
 	const first = await pdf.getPage(1);
 	const base = first.getViewport({ scale: 1 });
@@ -55,9 +62,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		el.style.marginBottom = `${GAP}px`;
 		root.appendChild(el);
 		slots.push({ el, page: i, drawn: false });
+		el.style.position = 'relative';
 	}
-	const draw = async (slot: { el: HTMLElement; page: number; drawn: boolean }): Promise<void> => {
-		if (slot.drawn) return;
+	const draw = (slot: Slot): Promise<void> => (slot.drawing ??= drawSlot(slot));
+	const drawSlot = async (slot: Slot): Promise<void> => {
 		slot.drawn = true;
 		try {
 			const page = await pdf.getPage(slot.page);
@@ -70,9 +78,12 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			slot.el.style.height = `${viewport.height}px`;
 			slot.el.replaceChildren(canvas);
 			await page.render({ canvasContext: canvas.getContext('2d')!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined }).promise;
+			slot.canvas = canvas;
+			slot.viewport = viewport;
 			post({ type: 'rendered', page: slot.page });
 		} catch (e) {
 			slot.drawn = false;
+			slot.drawing = undefined;
 			post({ type: 'error', message: `page ${slot.page}: ${String((e as Error)?.message ?? e)}` });
 		}
 	};
@@ -91,25 +102,113 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	window.addEventListener('resize', update);
 	update();
 	// M2b: the structure, after the first pages are drawn (it reads every page's text and drawing).
-	window.setTimeout(() => {
-		structure(pdf).catch(e => post({ type: 'error', message: `structure: ${String((e as Error)?.message ?? e)}` }));
-	}, 300);
+	const structured = new Promise<Structured>((resolve, reject) => {
+		window.setTimeout(() => structure(pdf).then(resolve, reject), 300);
+	});
+	structured.catch(e => post({ type: 'error', message: `structure: ${String((e as Error)?.message ?? e)}` }));
+	// M3b: translation on request (the app's Translate button), laid over the page.
+	const manager = createTranslation({
+		pageCount: pdf.numPages,
+		title: String(((await pdf.getMetadata().catch(() => null))?.info as { Title?: string } | undefined)?.Title ?? ''),
+		blocksFor: async pageIndex => (await structured).pages[pageIndex]?.blocks ?? [],
+		onPage: state => {
+			post({
+				type: 'translation',
+				page: state.pageIndex + 1,
+				status: state.status,
+				translated: state.translations.size,
+				blocks: state.blocks.length,
+				...(state.error ? { error: state.error.code } : {})
+			});
+			if (state.status === 'done' && state.translations.size) void overlay(state);
+		}
+	});
+	const overlay = async (state: PageTranslationState): Promise<void> => {
+		const slot = slots[state.pageIndex];
+		if (!slot) return;
+		await draw(slot);
+		if (!slot.canvas || !slot.viewport) return;
+		const started = performance.now(), viewport = slot.viewport;
+		const images = (await structured).images[state.pageIndex];
+		const built = buildStrictPage(document, {
+			blocks: state.blocks,
+			translations: displayTranslations(state),
+			pageIndex: state.pageIndex,
+			render: {
+				canvas: slot.canvas,
+				viewportWidth: viewport.width,
+				viewportHeight: viewport.height,
+				scale: viewport.scale,
+				toViewport: (x, y) => viewport.convertToViewportPoint(x, y) as [number, number]
+			},
+			imageRectsPdf: images,
+			final: true
+		});
+		if (!built) return;
+		built.element.style.position = 'absolute';
+		built.element.style.left = '0';
+		built.element.style.top = '0';
+		slot.el.querySelector('.pm-repage')?.remove();
+		slot.el.appendChild(built.element);
+		// As the browser gate does: measure, widen into blank space, shrink a little, keep the rest original.
+		const p = built.element as unknown as StrictElement;
+		const initial = p.pmSettleStrict(true), expanded = p.pmExpandFit(initial.map(b => b.id));
+		p.pmRevert(p.pmShrinkFit(expanded));
+		const stats = p.pmStats();
+		post({
+			type: 'overlay',
+			page: state.pageIndex + 1,
+			replaceable: stats.replaceable,
+			committed: stats.committed,
+			abandoned: stats.abandoned,
+			ms: Math.round(performance.now() - started)
+		});
+	};
+	// CI: translate=<page> in the hash translates that page once its structure is known.
+	const asked = Number(new URLSearchParams(location.hash.slice(1)).get('translate'));
+	if (asked > 0) void structured.then(() => manager.ensurePage(asked - 1, 0, { foreground: true }));
+	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = {
+		/** Translates a page (1-based; default: the one in view). */
+		translate: (page?: number) => void manager.ensurePage((page ?? current ?? 1) - 1, 0, { foreground: true })
+	};
 	return pdf;
 }
 
-/** Blocks per page and per type, as the plugin's pipeline finds them. */
-export async function structure(pdf: PDFDocumentProxy): Promise<void> {
+interface Slot {
+	el: HTMLElement;
+	page: number;
+	drawn: boolean;
+	drawing?: Promise<void>;
+	canvas?: HTMLCanvasElement;
+	viewport?: { width: number; height: number; scale: number; convertToViewportPoint(x: number, y: number): number[] };
+}
+interface StrictElement {
+	pmSettleStrict(final: boolean): { id: string }[];
+	pmExpandFit(ids: string[]): { id: string }[];
+	pmShrinkFit(unfit: { id: string }[]): string[];
+	pmRevert(ids: string[]): void;
+	pmStats(): { replaceable: number; committed: number; abandoned: number };
+}
+interface Structured {
+	pages: PageStructure[];
+	images: PdfRect[][];
+}
+
+/** Blocks per page and per type, as the plugin's pipeline finds them; the pages' structures for translation. */
+export async function structure(pdf: PDFDocumentProxy): Promise<Structured> {
 	const started = performance.now();
 	const doc = pdf as unknown as PdfjsDocument, ops = OPS as unknown as Record<string, number>;
 	const spans = await readDocumentSpans('doc', doc);
 	spans.edges = await readDocumentEdges(doc, ops);
 	spans.images = await readDocumentImages(doc, ops);
-	const blocks: number[] = [], types: Record<string, number> = {};
+	const blocks: number[] = [], types: Record<string, number> = {}, pages: PageStructure[] = [];
 	structureDocumentSpans(spans, (_runs, pageIndex, result) => {
+		pages[pageIndex] = result;
 		blocks[pageIndex] = result.blocks.length;
 		for (const b of result.blocks) types[b.type] = (types[b.type] ?? 0) + 1;
 	});
 	post({ type: 'structure', blocks, types, ms: Math.round(performance.now() - started) });
+	return { pages, images: spans.images };
 }
 
 function start(): void {
