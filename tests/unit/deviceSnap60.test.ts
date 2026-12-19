@@ -67,3 +67,17 @@ test('snapped layout: the side check counts the faint fringe Firefox tolerates',
 	assert.equal(paintedSideOverhang(alpha, width, height, origin, 5, SIDE_INK_ALPHA).left, 0);
 	assert.equal(paintedSideOverhang(alpha, width, height, origin, 5, SNAPPED_SIDE_INK_ALPHA).left, 1);
 });
+
+test('a snapped box gets one device pixel of room on the left, never past the page edge', async () => {
+	const { withLeftGutter, GUTTER_ATTR, GUTTER_PROPERTY } = await import('../../src/ui/deviceSnap');
+	const box = { left: 102.5, top: 10, width: 133, height: 33 };
+	assert.deepEqual(withLeftGutter(box, 2), { left: 102, top: 10, width: 133.5, height: 33 }, 'right edge and height unchanged');
+	const third = withLeftGutter({ left: 50, top: 0, width: 10, height: 5 }, 3)!;
+	assert.ok(Math.abs(third.left - (50 - 1 / 3)) < 1e-9 && Math.abs(third.left + third.width - 60) < 1e-9);
+	assert.equal(withLeftGutter({ left: 0.2, top: 0, width: 10, height: 5 }, 3), undefined, 'no room at the page edge');
+	assert.equal(withLeftGutter(box, 0), undefined, 'not snapped: no gutter');
+	// The padding that keeps the text in place is a stylesheet rule of ios.css only.
+	const ios = readFileSync(resolve('src/web/ios.css'), 'utf8');
+	assert.match(ios, new RegExp(`\\[${GUTTER_ATTR}\\][\\s\\S]*?\\{[^}]*box-sizing:\\s*border-box;[^}]*padding-left:\\s*var\\(${GUTTER_PROPERTY}`));
+	assert.ok(!readFileSync(resolve('src/ui/styles/translationPane.css'), 'utf8').includes(GUTTER_ATTR));
+});

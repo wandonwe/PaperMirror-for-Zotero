@@ -40,3 +40,20 @@ export function snapBoxInward<T extends PixelBox>(box: T, ratio: number): T {
 	// A box narrower than a device pixel stays as it is.
 	return right > left ? { ...box, left, width: right - left } : box;
 }
+
+/** TRACE 6.0 (iOS M0.5): attribute and property for the one-device-pixel room left of the text (ios.css). */
+export const GUTTER_ATTR = 'data-pm-gutter';
+export const GUTTER_PROPERTY = '--pm-gutter';
+
+/**
+ * The box one device pixel wider on the left, or undefined where the page edge
+ * leaves no room (pure). With padding of that pixel (ios.css), the text stays
+ * where it was and a line-start glyph's ink reaching up to a device pixel past
+ * its origin is not cut: WebKit paints those a little past where the canvas
+ * measures them (gate, dpr 3).
+ */
+export function withLeftGutter<T extends PixelBox>(box: T, ratio: number): T | undefined {
+	if (!(ratio > 0)) return undefined;
+	const gutter = 1 / ratio;
+	return box.left - gutter >= -1e-6 ? { ...box, left: Math.max(0, box.left - gutter), width: box.width + gutter } : undefined;
+}

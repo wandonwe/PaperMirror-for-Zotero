@@ -50,7 +50,7 @@ import {
 } from './layoutSafety';
 import { parseStyledSegments } from '../reader/styleRuns';
 import { inkFor, localPaper, pixelBox, rectToPixels, samplePaper, type PixelBox } from './translatedPageView';
-import { deviceSnapRatio, snapBoxInward } from './deviceSnap';
+import { deviceSnapRatio, GUTTER_ATTR, GUTTER_PROPERTY, snapBoxInward, withLeftGutter } from './deviceSnap';
 import { bodyAnchorPt, parseFactor } from './pageLayout';
 import { getPref } from '../utils/prefs';
 import { getString } from '../utils/l10n';
@@ -1268,7 +1268,18 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			)
 			: undefined;
 		const unsnapped = flowBoxes ? fullSourceBox : imageSafeBox(region, imageBoxes);
-		const box = unsnapped && snapBoxInward(unsnapped, snapRatio);
+		let box = unsnapped && snapBoxInward(unsnapped, snapRatio);
+		// TRACE 6.0 (iOS M0.5): one device pixel of room left of the text on a
+		// snapped page (deviceSnap.ts), the box and every flow piece alike.
+		let gutter = false;
+		if (box && snapRatio > 0 && !block.textTurn) {
+			const wide = withLeftGutter(box, snapRatio), pieces = flowBoxes?.map(b => withLeftGutter(b, snapRatio));
+			if (wide && !(pieces ?? []).some(b => !b)) {
+				box = wide;
+				if (flowBoxes && pieces) flowBoxes.splice(0, flowBoxes.length, ...(pieces as PixelBox[]));
+				gutter = true;
+			}
+		}
 		if (!box) {
 			skipped.push({ id: block.id, reason: 'image' });
 			imageExcluded++;
@@ -1300,6 +1311,10 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		node.style.left = `${box.left}px`;
 		node.style.top = `${box.top}px`;
 		node.style.width = `${box.width}px`;
+		if (gutter) {
+			node.setAttribute(GUTTER_ATTR, '');
+			node.style.setProperty(GUTTER_PROPERTY, `${1 / snapRatio}px`);
+		}
 		// FIXED height + hidden overflow: pure safety net — a block that
 		// cannot pass the measure gate is never revealed at all.
 		node.style.height = `${box.height}px`;
@@ -1460,6 +1475,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 						const child = doc.createElementNS(HTML_NS, 'div') as HTMLElement;
 						child.className = 'pm-flow-piece';
 						child.style.pointerEvents = 'auto';
+						if (item.node.hasAttribute(GUTTER_ATTR)) child.setAttribute(GUTTER_ATTR, '');
 						Object.assign(child.style, {
 							position: 'absolute',
 							left: `${b.left - item.box.left}px`,
