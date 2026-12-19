@@ -130,6 +130,31 @@ function zoteroSavePicker(fileName: string, title: string, win: unknown, debug: 
 	};
 }
 
+interface PromptService {
+	confirm?(parent: unknown, title: string, text: string): boolean;
+	confirmEx?(
+		parent: unknown,
+		title: string,
+		text: string,
+		flags: number,
+		b0: string | null,
+		b1: string | null,
+		b2: string | null,
+		check: string | null,
+		state: { value: boolean }
+	): number;
+}
+
+/** Zotero's main window, read when asked; null when there is none. */
+function mainWin(): unknown {
+	return typeof Zotero === 'undefined' ? null : (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
+}
+
+/** Services.prompt, read when asked (tests swap it in and out). */
+function promptService(): PromptService | undefined {
+	return typeof Services === 'undefined' ? undefined : (Services as unknown as { prompt?: PromptService }).prompt;
+}
+
 export function zoteroPlatform(): Platform {
 	return {
 		id: 'zotero',
@@ -151,7 +176,52 @@ export function zoteroPlatform(): Platform {
 		secrets: loginManager,
 		ui: {
 			copyText: text => Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(text),
-			savePicker: zoteroSavePicker
+			savePicker: zoteroSavePicker,
+			mainWindow: () => mainWin(),
+			confirm: (title, text, parent) => {
+				const prompt = promptService();
+				if (!prompt?.confirm) return undefined;
+				try {
+					return prompt.confirm(parent === undefined ? mainWin() : parent, title, text) === true;
+				}
+				catch {
+					return false;
+				}
+			},
+			choose: (title, text, buttons, parent) => {
+				const prompt = promptService();
+				const win = parent === undefined ? mainWin() : parent;
+				const last = buttons.length - 1;
+				try {
+					if (prompt?.confirmEx) {
+						// BUTTON_TITLE_IS_STRING (127) in each button's position: << 0 / 8 / 16.
+						const IS_STRING = 127;
+						const flags = buttons.reduce((f, _b, i) => f | (IS_STRING << (8 * i)), 0);
+						return prompt.confirmEx(win, title, text, flags, buttons[0] ?? null, buttons[1] ?? null, buttons[2] ?? null, null, { value: false });
+					}
+					if (prompt?.confirm) return prompt.confirm(win, title, text) ? 0 : last;
+				}
+				catch {
+					return last;
+				}
+				return undefined;
+			},
+			// Read when asked: `Zotero.File.reveal` is not always there, and then there is no reveal.
+			get reveal() {
+				const file = typeof Zotero === 'undefined' ? undefined : (Zotero as unknown as { File?: { reveal?(path: string): void } }).File;
+				return typeof file?.reveal === 'function' ? (path: string) => file.reveal!(path) : undefined;
+			},
+			openSettings: () =>
+				(Zotero as unknown as { Utilities: { Internal: { openPreferences?: (pane: string) => void } } }).Utilities.Internal.openPreferences?.(
+					'papermirror-prefpane'
+				)
+		},
+		library: {
+			importAttachment: async (file, options) => {
+				await (Zotero as unknown as {
+					Attachments: { importFromFile(options: { file: string; parentItemID?: number; title?: string }): Promise<unknown> };
+				}).Attachments.importFromFile({ file, ...options });
+			}
 		},
 		// Each call reads IOUtils / PathUtils when it runs, as the modules did (tests swap in fakes).
 		files: {

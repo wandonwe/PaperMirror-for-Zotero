@@ -2490,10 +2490,9 @@ export class ReaderSession {
 						await platform().files.setPermissions(tmp, 0o600);
 					}
 					catch { /* 权限收紧尽力而为 */ }
-					await (Zotero as unknown as {
-						Attachments: { importFromFile(options: { file: string; parentItemID?: number; title?: string }): Promise<unknown> };
-					}).Attachments.importFromFile({
-						file: tmp,
+					const library = platform().library;
+					if (!library) throw new Error('no reference library on this platform');
+					await library.importAttachment(tmp, {
 						parentItemID: parentID,
 						title: getString(suffix === 'mono' ? 'papermirror-attachment-mono' : 'papermirror-attachment-bilingual', { name: stem })
 					});
@@ -2789,8 +2788,7 @@ export class ReaderSession {
 		// 5.2 (审核 D-02): the text says what happens — the shared segment store is
 		// not deleted, but no segment is taken from it for this document. A prompt
 		// that cannot be shown no longer means yes.
-		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
-		if (confirmDestructive(win, getString('papermirror-confirm-retranslate-title'), getString('papermirror-confirm-retranslate'))) {
+		if (confirmDestructive(platform().ui.mainWindow(), getString('papermirror-confirm-retranslate-title'), getString('papermirror-confirm-retranslate'))) {
 			void this.retranslateAll();
 		}
 	}
@@ -3281,18 +3279,18 @@ export class ReaderSession {
 
 	/** 语料的隐私确认。**弹不出对话框就不导出** —— 含全文的文件不能默默写出去。 */
 	private confirmCorpusPrivacy(): boolean {
-		const prompt = (Services as unknown as { prompt?: { confirm(parent: unknown, title: string, text: string): boolean } }).prompt;
-		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
-		if (!prompt?.confirm) {
-			this.flashNotice(getString('papermirror-notice-corpus-no-dialog'));
-			return false;
-		}
+		let answer: boolean | undefined;
 		try {
-			return prompt.confirm(win, getString('papermirror-confirm-corpus-title'), getString('papermirror-confirm-corpus'));
+			answer = platform().ui.confirm(getString('papermirror-confirm-corpus-title'), getString('papermirror-confirm-corpus'));
 		}
 		catch {
 			return false;
 		}
+		if (answer === undefined) {
+			this.flashNotice(getString('papermirror-notice-corpus-no-dialog'));
+			return false;
+		}
+		return answer;
 	}
 
 	/**
@@ -3307,10 +3305,10 @@ export class ReaderSession {
 	}
 
 	private async resolveSavePath(fileName: string, kind: ExportKind): Promise<string | null> {
-		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
+		const win = platform().ui.mainWindow();
 		const fallbackDir = ((): string | null => {
 			try {
-				return (Zotero as unknown as { DataDirectory?: { dir: string } }).DataDirectory?.dir ?? null;
+				return platform().paths.dataDir() || null;
 			}
 			catch {
 				return null;
@@ -3340,13 +3338,12 @@ export class ReaderSession {
 			this.flashNotice(getString('papermirror-notice-no-save-dialog'));
 			return null;
 		}
-		const prompt = (Services as unknown as { prompt?: { confirm(parent: unknown, title: string, text: string): boolean } }).prompt;
 		const agreed = ((): boolean => {
 			try {
-				return prompt?.confirm(
-					win,
+				return platform().ui.confirm(
 					getString('papermirror-confirm-no-save-dialog-title'),
-					getString('papermirror-confirm-no-save-dialog', { dir: target.suggestedDir })
+					getString('papermirror-confirm-no-save-dialog', { dir: target.suggestedDir }),
+					win
 				) === true;
 			}
 			catch {
@@ -3360,10 +3357,10 @@ export class ReaderSession {
 		return uniquePathIn(target.suggestedDir, fileName);
 	}
 
-	/** `Zotero.File.reveal` 不一定存在 —— 拿不到就返回 undefined,由调用方回落到路径提示。 */
+	/** The platform's "show in file manager" (Zotero: `Zotero.File.reveal`); undefined → the caller falls back to telling the path. */
 	private revealFn(): ((path: string) => void) | undefined {
-		const file = (Zotero as unknown as { File?: { reveal?(path: string): void } }).File;
-		return typeof file?.reveal === 'function' ? (path: string) => file.reveal!(path) : undefined;
+		const ui = platform().ui;
+		return typeof ui.reveal === 'function' ? (path: string) => ui.reveal!(path) : undefined;
 	}
 
 	/**
@@ -3662,35 +3659,18 @@ export class ReaderSession {
 		const existing = parseGlossaryJSON(existingJson);
 		// 去重: 先对既有词汇表,再对本篇自身(纯函数,单测覆盖)。
 		const fresh = dedupeLearnedTerms(existing, terms);
-		const prompt =
-			(Services as unknown as {
-				prompt?: {
-					confirm(parent: unknown, title: string, text: string): boolean;
-					confirmEx?(
-						parent: unknown,
-						title: string,
-						text: string,
-						flags: number,
-						b0: string | null,
-						b1: string | null,
-						b2: string | null,
-						check: string | null,
-						state: { value: boolean }
-					): number;
-				};
-			}).prompt;
-		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
+		const ui = platform().ui;
 		if (!fresh.length) {
 			// 全部已在词汇表 → 提供撤销上次保存(若有)。
-			if (this.glossaryUndo && prompt?.confirm) {
-				const undo = this.glossaryUndo;
-				if (
-					prompt.confirm(
-						win,
-						getString('papermirror-confirm-terms-undo-title'),
-						getString('papermirror-confirm-terms-undo', { count: terms.length, added: undo.added })
-					)
-				) {
+			const undo = this.glossaryUndo;
+			const undoAnswer = undo
+				? ui.confirm(
+					getString('papermirror-confirm-terms-undo-title'),
+					getString('papermirror-confirm-terms-undo', { count: terms.length, added: undo.added })
+				)
+				: undefined;
+			if (undo && undoAnswer !== undefined) {
+				if (undoAnswer) {
 					setPref('glossaryGlobal', undo.json);
 					this.glossaryUndo = null;
 					this.flashNotice(getString('papermirror-notice-terms-undone', { added: undo.added }));
@@ -3712,24 +3692,12 @@ export class ReaderSession {
 			+ `\n${getString('papermirror-terms-preview-note')}`;
 		let choice = 0; // 0=保存 1=仅复制TSV 2=取消
 		try {
-			if (prompt?.confirmEx) {
-				// STD flags: (BUTTON_TITLE_IS_STRING=127) 每键位 <<0/8/16。
-				const IS_STRING = 127;
-				choice = prompt.confirmEx(
-					win,
-					getString('papermirror-terms-dialog-title'),
-					text,
-					IS_STRING | (IS_STRING << 8) | (IS_STRING << 16),
+			choice =
+				ui.choose(getString('papermirror-terms-dialog-title'), text, [
 					getString('papermirror-terms-save'),
 					getString('papermirror-terms-copy-tsv'),
-					getString('papermirror-cancel'),
-					null,
-					{ value: false }
-				);
-			}
-			else if (prompt?.confirm) {
-				choice = prompt.confirm(win, getString('papermirror-terms-dialog-title'), text) ? 0 : 2;
-			}
+					getString('papermirror-cancel')
+				]) ?? 0;
 		}
 		catch {
 			choice = 2; // 无法弹框时不做破坏性动作
@@ -3813,9 +3781,7 @@ export class ReaderSession {
 
 	private openSettings(): void {
 		try {
-			(Zotero as unknown as { Utilities: { Internal: { openPreferences?: (pane: string) => void } } }).Utilities.Internal.openPreferences?.(
-				'papermirror-prefpane'
-			);
+			platform().ui.openSettings();
 		}
 		catch (e) {
 			logger.warn(MODULE, 'openSettings failed', e);
