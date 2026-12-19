@@ -1,0 +1,45 @@
+name: iOS WebKit
+
+# TRACE 6.0 (iOS, M0.5): the browser gate in WebKit, the engine of the iOS
+# app's WKWebView, on macOS (PingFang SC, as on iPhone). dpr 3 is the iPhone's
+# pixel density. Report only: the numbers are printed as GATE lines and
+# uploaded; the Zotero gate (browser-gate.yml) is unchanged. M0.5 is done when
+# WebKit shows no clipped pixel and as many blocks as the enforced Firefox job.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [trace/6.0]
+
+jobs:
+  webkit:
+    strategy:
+      fail-fast: false
+      matrix:
+        dpr: [2, 3]
+    runs-on: macos-latest
+    name: webkit (macos, dpr ${{ matrix.dpr }})
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Playwright and WebKit
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps webkit
+
+      - name: Run the gate in WebKit (report only)
+        run: node scripts/browser-gate.mjs --browser webkit --dpr ${{ matrix.dpr }} --out output/ios-webkit
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-webkit-dpr${{ matrix.dpr }}
+          path: output/ios-webkit
+          if-no-files-found: warn
