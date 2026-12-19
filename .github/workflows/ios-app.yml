@@ -116,7 +116,9 @@ jobs:
           PY
           done
           # 3. The platform self-test (M3a): prefs, Keychain, URLSession, files, through the core.
-          node scripts/ios/mock-server.mjs 8787 &
+          # Its own log: a background node sharing this step's stdout leaves it non-blocking (EAGAIN later).
+          node scripts/ios/mock-server.mjs 8787 > /tmp/mock-server.log 2>&1 < /dev/null &
+          MOCK=$!
           sleep 1
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
@@ -132,6 +134,7 @@ jobs:
           print('PMSELFTEST', json.dumps(r, ensure_ascii=False), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
+          kill "$MOCK" 2>/dev/null || true
           for shot in library reader; do
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
