@@ -11,7 +11,9 @@ name: iOS app
 # page 1 translated through the plugin's path with the mock model, at least
 # 60% of its translatable blocks laid over the page. M3c: the same page again
 # after a restart comes from the cache (no request); with too-long
-# translations the app asks for shorter texts and accounts for every block. Screenshots are
+# translations the app asks for shorter texts and accounts for every block.
+# M4: the Release build for devices compiles, carries the privacy manifest and
+# the icon, and has none of the CI hooks. Screenshots are
 # uploaded and also printed (base64, PMSHOT lines) for reviewers without
 # artifact access.
 
@@ -50,6 +52,21 @@ jobs:
           cd ios
           xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -sdk iphonesimulator -configuration Debug \
             -derivedDataPath build build | tail -n 40
+
+      - name: Release build for devices (unsigned; M4 checks)
+        run: |
+          cd ios
+          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-release \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 20
+          APP=build-release/Build/Products/Release-iphoneos/PaperMirror.app
+          test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
+          test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
+          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open)|pm-status.json'; then
+            echo "::error::CI hooks found in the Release binary"; exit 1
+          fi
+          plutil -lint "$APP/PrivacyInfo.xcprivacy"
+          echo "PMRELEASE OK $(du -sh "$APP" | cut -f1)"
 
       - name: Pick an iPhone simulator
         run: |

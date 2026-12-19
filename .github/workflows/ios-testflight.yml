@@ -1,0 +1,123 @@
+name: iOS TestFlight
+
+# TRACE 6.0 (iOS M4): archive the iPhone app (Release), sign it automatically
+# and upload it to App Store Connect for TestFlight. Started by hand only.
+#
+# Set up by the repository owner (the agent never handles the key):
+#   Variables (Settings → Secrets and variables → Actions → Variables):
+#     PM_BUNDLE_ID   the app's Bundle ID, as registered in App Store Connect
+#     PM_TEAM_ID     the Apple Developer Team ID (10 characters)
+#     PM_APP_NAME    the name under the icon (optional; default PaperMirror)
+#   Secrets:
+#     ASC_KEY_ID     App Store Connect API key ID
+#     ASC_ISSUER_ID  its issuer ID
+#     ASC_KEY_P8     the .p8 file's contents (role App Manager)
+# The build number is the run number, so every upload is new.
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to App Store Connect (off = archive and export only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: macos-latest
+    name: Archive and upload
+    env:
+      PM_BUNDLE_ID: ${{ vars.PM_BUNDLE_ID }}
+      PM_TEAM_ID: ${{ vars.PM_TEAM_ID }}
+      PM_APP_NAME: ${{ vars.PM_APP_NAME || 'PaperMirror' }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: Settings are in place
+        run: |
+          missing=""
+          for v in PM_BUNDLE_ID PM_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then echo "::error::missing:$missing (see the comment at the top of this workflow)"; exit 1; fi
+          case "$PM_BUNDLE_ID" in org.example.*) echo "::error::PM_BUNDLE_ID is still the placeholder"; exit 1;; esac
+          echo "Bundle ID $PM_BUNDLE_ID, team $PM_TEAM_ID, name $PM_APP_NAME, build ${{ github.run_number }}"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Web part (core, reader, PDF.js)
+        run: |
+          npm run build:web
+          rm -rf ios/Web && cp -R build/web ios/Web
+
+      - name: Xcode project (XcodeGen)
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: App Store Connect key (temporary file)
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          chmod 600 "$KEY"
+          echo "ASC_KEY_PATH=$KEY" >> "$GITHUB_ENV"
+
+      - name: Archive (Release, signed automatically)
+        run: |
+          cd ios
+          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/PaperMirror.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            PM_BUNDLE_ID="$PM_BUNDLE_ID" PM_APP_NAME="$PM_APP_NAME" DEVELOPMENT_TEAM="$PM_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            archive | tail -n 60
+
+      - name: The store build has no test hooks
+        run: |
+          APP="$RUNNER_TEMP/PaperMirror.xcarchive/Products/Applications/PaperMirror.app"
+          test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
+          test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
+          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open)|pm-status.json'; then
+            echo "::error::CI hooks found in the Release binary"; exit 1
+          fi
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleDisplayName' -c 'Print :CFBundleVersion' "$APP/Info.plist"
+
+      - name: Export and upload
+        run: |
+          DEST=export
+          [ "${{ inputs.upload }}" = "true" ] && DEST=upload
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$DEST</string>
+            <key>teamID</key><string>$PM_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/PaperMirror.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | tail -n 40
+          echo "Done: $DEST (build ${{ github.run_number }})"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

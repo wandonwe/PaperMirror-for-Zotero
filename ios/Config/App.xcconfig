@@ -2,7 +2,11 @@
 // owner before TestFlight (M4); until then a placeholder, and the simulator
 // build is not signed.
 PM_BUNDLE_ID = org.example.papermirror.dev
+PM_APP_NAME = PaperMirror
 DEVELOPMENT_TEAM =
+// The TestFlight build (.github/workflows/ios-testflight.yml) sets PM_BUNDLE_ID,
+// PM_APP_NAME and DEVELOPMENT_TEAM from the repository's variables and signs
+// automatically with the App Store Connect key in its secrets.
 
 // Simulator builds are signed to run locally (no team): the Keychain needs a
 // signed app even in the simulator.
