@@ -2,8 +2,8 @@
  * TRACE 6.0 (iOS M1b) · the shared core reaches Zotero / Gecko only through
  * src/platform. Only the files below may name Zotero.*, Services.*, IOUtils.*,
  * PathUtils.*, Components.*, ChromeUtils.*, Zotero_Tabs or wrappedJSObject.
- * They are the Zotero app layer, the Zotero reader's page source, and the
- * session (until M1c); nothing may be added without a reason.
+ * They are the Zotero app layer and the Zotero reader's page source; nothing
+ * may be added without a reason.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,9 +22,7 @@ const ZOTERO_ONLY = new Set([
 	'src/notes/noteService.ts',
 	'src/reader/readerToolbar.ts',
 	// The Zotero reader's page source (the core reaches it as a PageSource; iOS brings its own).
-	'src/reader/zoteroReaderAdapter.ts',
-	// Not moved yet (M1c): the session still asks Zotero for the main window and data directory.
-	'src/reader/readerSession.ts'
+	'src/reader/zoteroReaderAdapter.ts'
 ]);
 
 // Any bare reference to the globals, also through a cast: `(Zotero as unknown as { … }).getMainWindow()`.

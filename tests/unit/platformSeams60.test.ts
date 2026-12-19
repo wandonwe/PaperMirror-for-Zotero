@@ -11,6 +11,9 @@ import * as logger from '../../src/utils/logger';
 import { clearKeyCache, getApiKey, setApiKey } from '../../src/security/credentialStore';
 import { requestJSON } from '../../src/translation/providers/httpClient';
 import { ReaderSession } from '../../src/reader/readerSession';
+import { confirmDestructive } from '../../src/utils/confirmDestructive';
+import { getString } from '../../src/utils/l10n';
+import { zoteroPlatform } from '../../src/platform/zotero';
 
 function testPlatform() {
 	const prefs = new Map<string, unknown>();
@@ -18,6 +21,8 @@ function testPlatform() {
 	const saved: SecretEntry[] = [];
 	const calls: { method: string; url: string; body: string | null }[] = [];
 	const copied: string[] = [];
+	const asked: string[] = [];
+	const answer: { value: boolean | undefined; choice: number | undefined } = { value: true, choice: undefined };
 	const pickers: { fileName: string; title: string; win: unknown; logs: boolean }[] = [];
 	const p: Platform = {
 		id: 'test',
@@ -34,7 +39,17 @@ function testPlatform() {
 			savePicker: (fileName, title, win, debug) => {
 				pickers.push({ fileName, title, win, logs: typeof debug === 'function' });
 				return { show: async () => 'ok', path: () => '/test/' + fileName };
-			}
+			},
+			mainWindow: () => null,
+			confirm: (title, text) => {
+				asked.push(title);
+				return answer.value;
+			},
+			choose: title => {
+				asked.push(title);
+				return answer.choice;
+			},
+			openSettings: () => void asked.push('settings')
 		},
 		files: undefined as never,
 		paths: undefined as never,
@@ -45,7 +60,7 @@ function testPlatform() {
 			}
 		}
 	};
-	return { p, prefs, lines, saved, calls, copied, pickers };
+	return { p, prefs, lines, saved, calls, copied, pickers, asked, answer };
 }
 
 test('preferences and logs go to the platform', () => {
@@ -175,5 +190,80 @@ test('the session copies and opens save dialogs through the platform', async () 
 	}
 	finally {
 		setPlatform(null);
+	}
+});
+
+test('dialogs, settings and the library go through the platform (iOS M1c)', async () => {
+	const t = testPlatform();
+	setPlatform(t.p);
+	try {
+		// A destructive action asks through the platform; no dialog means no.
+		assert.equal(confirmDestructive(null, 'Delete?', 'gone'), true);
+		t.answer.value = false;
+		assert.equal(confirmDestructive(null, 'Delete?', 'gone'), false);
+		t.answer.value = undefined;
+		assert.equal(confirmDestructive(null, 'Delete?', 'gone'), false, 'a question that cannot be asked is a no');
+		assert.deepEqual(t.asked, ['Delete?', 'Delete?', 'Delete?']);
+
+		const notices: string[] = [];
+		const session = Object.assign(Object.create(ReaderSession.prototype), { flashNotice: (m: string) => void notices.push(m) }) as {
+			confirmCorpusPrivacy(): boolean;
+			openSettings(): void;
+			revealFn(): ((path: string) => void) | undefined;
+		};
+		// The corpus holds full page text: without a dialog it is not written.
+		assert.equal(session.confirmCorpusPrivacy(), false);
+		assert.deepEqual(notices, [getString('papermirror-notice-corpus-no-dialog')]);
+		t.answer.value = true;
+		assert.equal(session.confirmCorpusPrivacy(), true);
+
+		session.openSettings();
+		assert.equal(t.asked.at(-1), 'settings');
+		assert.equal(session.revealFn(), undefined, 'no file manager → the caller tells the path');
+		const shown: string[] = [];
+		t.p.ui.reveal = path => void shown.push(path);
+		session.revealFn()?.('/out/a.pdf');
+		assert.deepEqual(shown, ['/out/a.pdf']);
+	}
+	finally {
+		setPlatform(null);
+	}
+});
+
+test('the Zotero dialogs keep the old prompt behaviour (iOS M1c)', () => {
+	const g = globalThis as Record<string, unknown>;
+	const before = { Services: g.Services, Zotero: g.Zotero };
+	const ui = zoteroPlatform().ui;
+	try {
+		delete g.Services;
+		g.Zotero = { getMainWindow: () => 'main' };
+		assert.equal(ui.confirm('t', 'x'), undefined, 'no prompt service → no dialog');
+		assert.equal(ui.choose('t', 'x', ['a', 'b', 'c']), undefined);
+
+		const seen: unknown[][] = [];
+		g.Services = {
+			prompt: { confirm: (...a: unknown[]) => (seen.push(['confirm', ...a]), true), confirmEx: (...a: unknown[]) => (seen.push(['confirmEx', ...a]), 1) }
+		};
+		assert.equal(ui.confirm('t', 'x'), true);
+		assert.equal(ui.confirm('t', 'x', null), true);
+		assert.equal(ui.choose('t', 'x', ['Save', 'Copy', 'Cancel']), 1);
+		assert.deepEqual(seen[0], ['confirm', 'main', 't', 'x'], 'parented to the main window by default');
+		assert.deepEqual(seen[1], ['confirm', null, 't', 'x'], 'an explicit null parent stays null');
+		assert.deepEqual(seen[2]!.slice(0, 8), ['confirmEx', 'main', 't', 'x', 127 | (127 << 8) | (127 << 16), 'Save', 'Copy', 'Cancel']);
+
+		g.Services = { prompt: { confirm: () => false } };
+		assert.equal(ui.choose('t', 'x', ['Save', 'Copy', 'Cancel']), 2, 'without confirmEx: no → the last button');
+		g.Services = {
+			prompt: {
+				confirm: () => {
+					throw new Error('x');
+				}
+			}
+		};
+		assert.equal(ui.confirm('t', 'x'), false, 'a dialog that fails is a no');
+		assert.equal(ui.choose('t', 'x', ['Save', 'Copy', 'Cancel']), 2, 'a dialog that fails picks the last (cancel) button');
+	}
+	finally {
+		for (const [k, v] of Object.entries(before)) if (v === undefined) delete g[k]; else g[k] = v;
 	}
 });

@@ -106,6 +106,21 @@ export interface PlatformUI {
 	copyText(text: string): void;
 	/** A save dialog for `fileName`, or null when the platform cannot show one. */
 	savePicker(fileName: string, title: string, win: unknown, debug?: (message: string, error: unknown) => void): PickerHandle | null;
+	/** The window dialogs are parented to, or null. */
+	mainWindow(): unknown;
+	/** A yes / no question. undefined: no dialog can be shown here — callers treat that as no. */
+	confirm(title: string, text: string, parent?: unknown): boolean | undefined;
+	/** A question with two or three labelled buttons: the index picked, or undefined when no dialog can be shown. */
+	choose(title: string, text: string, buttons: readonly string[], parent?: unknown): number | undefined;
+	/** Shows a file in the system file manager; absent where there is none. */
+	reveal?(path: string): void;
+	/** Opens the plugin's settings. */
+	openSettings(): void;
+}
+
+/** The reference library the reader belongs to (Zotero); absent on iOS. */
+export interface LibraryStore {
+	importAttachment(file: string, options: { parentItemID?: number; title?: string }): Promise<void>;
 }
 
 export interface Platform {
@@ -114,6 +129,7 @@ export interface Platform {
 	log: LogSink;
 	secrets: SecretBackend | null;
 	ui: PlatformUI;
+	library?: LibraryStore;
 	files: FileStore;
 	paths: PathStore;
 	/**
