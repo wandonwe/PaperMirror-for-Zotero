@@ -12,14 +12,18 @@
  * Translation and the overlay come with M3.
  */
 import { getDocument, GlobalWorkerOptions, OPS, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { setPlatform } from '../platform';
+import { iosPlatform, type Boot } from './iosPlatform';
+import { selfTest } from './selfTest';
 import { readDocumentEdges, readDocumentImages, readDocumentSpans, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
 
-type Message = { type: 'opened'; pages: number } | { type: 'rendered'; page: number } | { type: 'page'; page: number } | {
-	type: 'structure';
-	blocks: number[];
-	types: Record<string, number>;
-	ms: number;
-} | { type: 'error'; message: string };
+type Message =
+	| { type: 'opened'; pages: number }
+	| { type: 'rendered'; page: number }
+	| { type: 'page'; page: number }
+	| { type: 'structure'; blocks: number[]; types: Record<string, number>; ms: number }
+	| { type: 'selftest'; results: Record<string, string> }
+	| { type: 'error'; message: string };
 
 function post(message: Message): void {
 	const handler = (window as unknown as { webkit?: { messageHandlers?: { pm?: { postMessage(m: unknown): void } } } }).webkit?.messageHandlers?.pm;
@@ -109,7 +113,15 @@ export async function structure(pdf: PDFDocumentProxy): Promise<void> {
 }
 
 function start(): void {
-	const doc = new URLSearchParams(location.hash.slice(1)).get('doc');
+	// M3a: the app's platform (prefs, Keychain, URLSession, files), before any core code runs.
+	const boot = (window as unknown as { __pmBoot?: Boot }).__pmBoot;
+	if (boot) setPlatform(iosPlatform(boot));
+	const params = new URLSearchParams(location.hash.slice(1));
+	const mock = params.get('selftest');
+	if (boot && mock) {
+		selfTest(mock).then(results => post({ type: 'selftest', results }), e => post({ type: 'error', message: `selftest: ${String(e)}` }));
+	}
+	const doc = params.get('doc');
 	const root = document.getElementById('pages');
 	if (!doc || !root) {
 		post({ type: 'error', message: 'no document' });

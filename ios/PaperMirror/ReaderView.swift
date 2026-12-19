@@ -41,6 +41,8 @@ final class ReaderState: ObservableObject {
     @Published var blocks: [Int] = []
     var blockTypes: [String: Int] = [:]
     var structureMs = 0
+    /// M3a: the platform self-test's results (CI).
+    var selfTest: [String: String] = [:]
 
     /// What the reader page reported, written for CI (Documents/pm-status.json).
     func record(_ message: [String: Any]) {
@@ -49,6 +51,7 @@ final class ReaderState: ObservableObject {
         case "page": page = message["page"] as? Int ?? page
         case "rendered": rendered += 1
         case "error": error = message["message"] as? String
+        case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
         case "structure":
             blocks = message["blocks"] as? [Int] ?? []
             blockTypes = message["types"] as? [String: Int] ?? [:]
@@ -57,6 +60,7 @@ final class ReaderState: ObservableObject {
         }
         var status: [String: Any] = ["pages": pages, "page": page, "rendered": rendered, "error": error ?? NSNull(), "at": ISO8601DateFormatter().string(from: Date())]
         if !blocks.isEmpty { status["structure"] = ["blocks": blocks, "types": blockTypes, "ms": structureMs] }
+        if !selfTest.isEmpty { status["selftest"] = selfTest }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         if let data = try? JSONSerialization.data(withJSONObject: status, options: [.prettyPrinted]) {
             try? data.write(to: docs.appendingPathComponent("pm-status.json"))
@@ -74,6 +78,10 @@ struct ReaderWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(AppSchemeHandler(document: document), forURLScheme: AppSchemeHandler.scheme)
         config.userContentController.add(context.coordinator, name: "pm")
+        // M3a: the core's platform (prefs, Keychain, URLSession, files), with the prefs the page reads at once.
+        let bridge = NativeBridge()
+        config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: NativeBridge.name)
+        config.userContentController.addUserScript(WKUserScript(source: bridge.bootScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
         view.backgroundColor = .systemGroupedBackground
@@ -82,7 +90,14 @@ struct ReaderWebView: UIViewRepresentable {
         if #available(iOS 16.4, *) { view.isInspectable = true }
         #endif
         let docURL = "\(AppSchemeHandler.scheme)://doc/current.pdf"
-        view.load(URLRequest(url: URL(string: "\(AppSchemeHandler.scheme)://app/reader.html#doc=\(docURL)")!))
+        var hash = "doc=\(docURL)"
+        // CI: `-PMSelfTest <mock server URL>` runs the platform self-test (src/web/selfTest.ts).
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-PMSelfTest"), i + 1 < args.count,
+           let mock = args[i + 1].addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            hash += "&selftest=\(mock)"
+        }
+        view.load(URLRequest(url: URL(string: "\(AppSchemeHandler.scheme)://app/reader.html#\(hash)")!))
         return view
     }
 
@@ -90,6 +105,7 @@ struct ReaderWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "pm")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: NativeBridge.name, contentWorld: .page)
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
