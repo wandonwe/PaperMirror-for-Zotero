@@ -57,6 +57,11 @@ struct TranslationSettings {
         get { pref("provider") as? String ?? "openai" }
         nonmutating set { setPref("provider", newValue) }
     }
+    /// The plugin's autoPrefetch: after the first Translate in a paper, pages are translated as they come into view.
+    var translateWhileReading: Bool {
+        get { pref("autoPrefetch") as? Bool ?? true }
+        nonmutating set { setPref("autoPrefetch", newValue) }
+    }
     var targetLanguage: String {
         get { pref("targetLanguage") as? String ?? "zh-CN" }
         nonmutating set { setPref("targetLanguage", newValue) }
@@ -97,6 +102,7 @@ struct SettingsView: View {
     @State private var key = ""
     @State private var hasKey = false
     @State private var target = "zh-CN"
+    @State private var whileReading = true
     @State private var error: String?
 
     private var option: ProviderOption { Providers.all.first { $0.id == provider } ?? Providers.all[0] }
@@ -124,6 +130,9 @@ struct SettingsView: View {
                         }
                     } header: { Text("API 密钥") } footer: { Text("密钥只存在本机钥匙串里，只发给你选的服务商。") }
                 }
+                Section {
+                    Toggle("边读边译", isOn: $whileReading)
+                } footer: { Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，不会重复收费。") }
                 Section("译文语言") {
                     Picker("目标语言", selection: $target) {
                         Text("简体中文").tag("zh-CN")
@@ -147,6 +156,7 @@ struct SettingsView: View {
     private func load() {
         provider = settings.provider
         target = settings.targetLanguage
+        whileReading = settings.translateWhileReading
         loadProvider()
     }
 
@@ -161,6 +171,7 @@ struct SettingsView: View {
     private func save() {
         settings.provider = provider
         settings.targetLanguage = target
+        settings.translateWhileReading = whileReading
         settings.setProfile(provider, baseURL: baseURL, model: model)
         do {
             if !key.isEmpty { try settings.setKey(provider, key) }

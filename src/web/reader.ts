@@ -17,7 +17,9 @@ import { iosPlatform, type Boot } from './iosPlatform';
 import { selfTest } from './selfTest';
 import { buildStrictPage } from '../ui/strictPageReplacement';
 import { displayTranslations, type PageTranslationState } from '../translation/translationManager';
-import { createTranslation } from './translateSession';
+import { createTranslation, providerId } from './translateSession';
+import { placePage } from './placement';
+import { getPref } from '../utils/prefs';
 import type { PageStructure } from '../reader/pagePipeline';
 import type { PdfRect } from '../reader/imageObstacles';
 import { readDocumentEdges, readDocumentImages, readDocumentSpans, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
@@ -29,7 +31,17 @@ type Message =
 	| { type: 'structure'; blocks: number[]; types: Record<string, number>; ms: number }
 	| { type: 'selftest'; results: Record<string, string> }
 	| { type: 'translation'; page: number; status: string; translated: number; blocks: number; error?: string }
-	| { type: 'overlay'; page: number; replaceable: number; committed: number; abandoned: number; ms: number }
+	| {
+		type: 'overlay';
+		page: number;
+		replaceable: number;
+		committed: number;
+		abandoned: number;
+		ms: number;
+		compressRequests: number;
+		compressedBlocks: number;
+		cached: boolean;
+	}
 	| { type: 'error'; message: string };
 
 function post(message: Message): void {
@@ -107,11 +119,17 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	});
 	structured.catch(e => post({ type: 'error', message: `structure: ${String((e as Error)?.message ?? e)}` }));
 	// M3b: translation on request (the app's Translate button), laid over the page.
+	// M3c: "translate while reading" (the plugin's autoPrefetch): the page in view, then the next ones.
+	const auto = getPref<boolean>('autoPrefetch', true);
+	const fromCache = new Set<number>();
 	const manager = createTranslation({
+		docKey: pdf.fingerprints?.[0] ?? `pages-${pdf.numPages}`,
+		prefetch: auto,
 		pageCount: pdf.numPages,
 		title: String(((await pdf.getMetadata().catch(() => null))?.info as { Title?: string } | undefined)?.Title ?? ''),
 		blocksFor: async pageIndex => (await structured).pages[pageIndex]?.blocks ?? [],
 		onPage: state => {
+			if (state.fromCache) fromCache.add(state.pageIndex);
 			post({
 				type: 'translation',
 				page: state.pageIndex + 1,
@@ -150,26 +168,34 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		built.element.style.top = '0';
 		slot.el.querySelector('.pm-repage')?.remove();
 		slot.el.appendChild(built.element);
-		// As the browser gate does: measure, widen into blank space, shrink a little, keep the rest original.
-		const p = built.element as unknown as StrictElement;
-		const initial = p.pmSettleStrict(true), expanded = p.pmExpandFit(initial.map(b => b.id));
-		p.pmRevert(p.pmShrinkFit(expanded));
-		const stats = p.pmStats();
-		post({
-			type: 'overlay',
-			page: state.pageIndex + 1,
-			replaceable: stats.replaceable,
-			committed: stats.committed,
-			abandoned: stats.abandoned,
-			ms: Math.round(performance.now() - started)
-		});
+		// M3c: the plugin's order — widen, shrink, ask for a shorter text (two rounds), else keep the original.
+		const element = built.element;
+		const stats = await placePage(element, state.pageIndex, manager, providerId(), () => element.isConnected);
+		if (!stats) return;
+		post({ type: 'overlay', page: state.pageIndex + 1, ...stats, ms: Math.round(performance.now() - started), cached: fromCache.has(state.pageIndex) });
 	};
+	// M3c: translating while reading follows the page in view — once the reader
+	// has asked for a translation in this paper (opening one costs nothing).
+	let reading = false;
+	const start = (page: number): void => {
+		reading = auto;
+		void structured.then(() => manager.ensurePage(page - 1, 0, { foreground: true }));
+	};
+	if (auto) {
+		let last = 0;
+		window.addEventListener('scroll', () => {
+			if (reading && current && current !== last) {
+				last = current;
+				void structured.then(() => manager.ensurePage(current - 1, 0, { foreground: true }));
+			}
+		}, { passive: true });
+	}
 	// CI: translate=<page> in the hash translates that page once its structure is known.
 	const asked = Number(new URLSearchParams(location.hash.slice(1)).get('translate'));
-	if (asked > 0) void structured.then(() => manager.ensurePage(asked - 1, 0, { foreground: true }));
+	if (asked > 0) start(asked);
 	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = {
 		/** Translates a page (1-based; default: the one in view). */
-		translate: (page?: number) => void manager.ensurePage((page ?? current ?? 1) - 1, 0, { foreground: true })
+		translate: (page?: number) => start(page ?? (current || 1))
 	};
 	return pdf;
 }
@@ -181,13 +207,6 @@ interface Slot {
 	drawing?: Promise<void>;
 	canvas?: HTMLCanvasElement;
 	viewport?: { width: number; height: number; scale: number; convertToViewportPoint(x: number, y: number): number[] };
-}
-interface StrictElement {
-	pmSettleStrict(final: boolean): { id: string }[];
-	pmExpandFit(ids: string[]): { id: string }[];
-	pmShrinkFit(unfit: { id: string }[]): string[];
-	pmRevert(ids: string[]): void;
-	pmStats(): { replaceable: number; committed: number; abandoned: number };
 }
 interface Structured {
 	pages: PageStructure[];

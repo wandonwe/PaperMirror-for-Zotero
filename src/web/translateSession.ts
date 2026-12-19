@@ -5,7 +5,10 @@
  * timeouts), providerSettingsFromPrefs (each provider's Base URL, model, key)
  * and ContinuationUnitStore. Only the host side is the app's: blocks come from
  * the shared structure pipeline, settings from the app's prefs and Keychain.
- * The page cache (M3c) is not kept yet: a page is translated when asked.
+ * M3c: the plugin's cache too — whole pages and sentence units, keyed as the
+ * plugin keys them (cacheIdentity.ts: document, provider, model, settings,
+ * languages, prompt version, source text), written through platform().files
+ * into the app's data folder. A page translated once is never paid for again.
  */
 import { TranslationManager, type PageTranslationState } from '../translation/translationManager';
 import { sendTranslationRequest } from '../reader/requestExit';
@@ -13,11 +16,19 @@ import { providerSettingsFromPrefs } from '../translation/providerSettings';
 import { ContinuationUnitStore } from '../translation/continuationUnitStore';
 import { defaultTargetFor, SourceLanguageLatch } from '../utils/languageDetector';
 import { getPref } from '../utils/prefs';
-import type { SourceBlock } from '../types/models';
+import type { ProviderSettings, SourceBlock, TranslatedBlock } from '../types/models';
+import * as cacheManager from '../cache/cacheManager';
+import { configIdentityOf, pageCacheKeyParts, segmentContextParts, type IdentityInput } from '../reader/cacheIdentity';
+import { contextualSourceText } from '../translation/sourceContinuity';
+import { PROMPT_VERSION } from '../translation/promptBuilder';
 
 export interface SessionHost {
 	pageCount: number;
 	title: string;
+	/** The document's identity for the cache (PDF.js fingerprint). */
+	docKey: string;
+	/** Translate the pages after the one asked for, ahead of the reader (M3c). */
+	prefetch?: boolean;
 	/** The page's blocks from the structure pipeline (waits for it). */
 	blocksFor(pageIndex: number): Promise<SourceBlock[]>;
 	onPage(state: PageTranslationState): void;
@@ -29,6 +40,32 @@ export const providerId = (): string => getPref<string>('provider', 'openai');
 export function createTranslation(host: SessionHost): TranslationManager {
 	const units = new ContinuationUnitStore();
 	const latch = new SourceLanguageLatch();
+	const languages = (sample: string) => {
+		const prefSource = getPref<string>('sourceLanguage', 'auto'), prefTarget = getPref<string>('targetLanguage', 'auto');
+		const source = prefSource !== 'auto' ? prefSource : latch.resolve(sample);
+		const target = prefTarget !== 'auto' ? prefTarget : defaultTargetFor(/^zh(?:-|$)/i.test(source) ? 'zh' : source === 'en' ? 'en' : 'other');
+		return { source, target };
+	};
+	const identity = (settings: ProviderSettings): IdentityInput => ({
+		attachmentKey: `ios:${host.docKey}`,
+		fileHash: host.docKey,
+		settings: { ...settings, model: settings.model ?? '' },
+		config: configIdentityOf({
+			customPrompt: getPref<string>('customPrompt', ''),
+			glossary: getPref<string>('glossaryGlobal', '[]'),
+			noTranslate: String(getPref<string>('noTranslateList', '') ?? '')
+		}),
+		useContext: getPref<boolean>('useContext', true),
+		promptVersion: PROMPT_VERSION
+	});
+	const pageKey = async (pageIndex: number, blocks: SourceBlock[]) =>
+		pageCacheKeyParts({
+			...identity(await providerSettingsFromPrefs(providerId())),
+			pageIndex,
+			languages: languages(blocks.map(b => b.sourceText).join('\n').slice(0, 2000)),
+			texts: blocks.map(contextualSourceText)
+		});
+	const segments = async () => segmentContextParts(identity(await providerSettingsFromPrefs(providerId())));
 	return new TranslationManager(
 		{
 			extractPage: pageIndex => host.blocksFor(pageIndex),
@@ -46,21 +83,33 @@ export function createTranslation(host: SessionHost): TranslationManager {
 								translateRaw,
 								sig,
 								`ios:${settings.providerId}:${settings.model ?? ''}:${req.sourceLanguage}>${req.targetLanguage}`,
-								{ onProgress: h?.onProgress }
+								{
+									onProgress: h?.onProgress,
+									// Sentence units in the plugin's segment store, as the plugin keeps them.
+									readUnit: async key => {
+										const stored = (await cacheManager.readSegments(await segments(), [key])).get(key);
+										if (!stored) return null;
+										try {
+											const parsed: unknown = JSON.parse(stored);
+											return Array.isArray(parsed) && parsed.every(t => typeof t === 'string') ? parsed as string[] : null;
+										}
+										catch {
+											return null;
+										}
+									},
+									writeUnit: async (key, translations) => {
+										await cacheManager.writeSegments(await segments(), [{ hash: key, translatedText: JSON.stringify(translations) }]);
+									}
+								}
 							)
 					},
 					request,
 					signal,
 					hooks
 				),
-			readCache: async () => null,
-			writeCache: async () => {},
-			getLanguages: sample => {
-				const prefSource = getPref<string>('sourceLanguage', 'auto'), prefTarget = getPref<string>('targetLanguage', 'auto');
-				const source = prefSource !== 'auto' ? prefSource : latch.resolve(sample);
-				const target = prefTarget !== 'auto' ? prefTarget : defaultTargetFor(/^zh(?:-|$)/i.test(source) ? 'zh' : source === 'en' ? 'en' : 'other');
-				return { source, target };
-			},
+			readCache: async (pageIndex, blocks): Promise<TranslatedBlock[] | null> => cacheManager.readPage(await pageKey(pageIndex, blocks)),
+			writeCache: async (pageIndex, blocks, translations) => cacheManager.writePage(await pageKey(pageIndex, blocks), translations, providerId()),
+			getLanguages: languages,
 			getDocumentTitle: () => host.title,
 			getGlossary: () => [],
 			getNoTranslate: () => [],
@@ -68,7 +117,7 @@ export function createTranslation(host: SessionHost): TranslationManager {
 			pageCount: () => host.pageCount
 		},
 		{ onPageUpdate: state => host.onPage(state) },
-		// Pages are translated when the reader asks; no prefetch yet (M3c).
-		{ prefetch: false }
+		// M3c: with "translate while reading" the pages after the one in view follow.
+		{ prefetch: host.prefetch === true }
 	);
 }

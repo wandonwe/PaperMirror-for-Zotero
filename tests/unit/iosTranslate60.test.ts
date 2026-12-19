@@ -9,8 +9,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
+import * as fsp from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import type { FileStore } from '../../src/platform';
 import { setPlatform, type Platform } from '../../src/platform';
 import { createTranslation } from '../../src/web/translateSession';
 import { readDocumentEdges, readDocumentImages, readDocumentSpans, structureDocumentSpans, type PdfjsDocument } from '../../src/reader/pdfDocumentStructure';
@@ -42,7 +45,29 @@ async function structuredSample(): Promise<PageStructure[]> {
 	return pages;
 }
 
-function testPlatform(port: number): Platform {
+/** Real files under a temp folder, as the app's container would hold them. */
+function diskFiles(): FileStore {
+	const exists = (p: string) => fsp.access(p).then(() => true, () => false);
+	return {
+		exists,
+		read: async p => new Uint8Array(await fsp.readFile(p)),
+		readJSON: async p => JSON.parse(await fsp.readFile(p, 'utf8')),
+		readUTF8: p => fsp.readFile(p, 'utf8'),
+		write: async (p, data) => (await fsp.mkdir(dirname(p), { recursive: true }), await fsp.writeFile(p, data), data.length),
+		writeJSON: async (p, v) => (await fsp.mkdir(dirname(p), { recursive: true }), await fsp.writeFile(p, JSON.stringify(v)), 0),
+		writeUTF8: async (p, t) => (await fsp.mkdir(dirname(p), { recursive: true }), await fsp.writeFile(p, t), t.length),
+		remove: (p, o) => fsp.rm(p, { recursive: !!o?.recursive, force: true }),
+		makeDirectory: p => fsp.mkdir(p, { recursive: true }).then(() => {}),
+		getChildren: async p => (await fsp.readdir(p).catch(() => [])).map(n => join(p, n)),
+		stat: async p => {
+			const st = await fsp.stat(p).catch(() => null);
+			return st ? { size: st.size, lastModified: st.mtimeMs, type: st.isDirectory() ? 'directory' : 'regular' } : undefined;
+		},
+		setPermissions: async () => {}
+	} as FileStore;
+}
+
+function testPlatform(port: number, dataDir?: string): Platform {
 	const prefs = new Map<string, unknown>([
 		['bilingualReader.provider', 'ollama'],
 		['bilingualReader.providerProfiles', JSON.stringify({ ollama: { apiBaseUrl: `http://127.0.0.1:${port}`, model: 'mock' } })],
@@ -67,8 +92,16 @@ function testPlatform(port: number): Platform {
 			}
 		},
 		ui: undefined as never,
-		files: undefined as never,
-		paths: undefined as never
+		files: dataDir ? diskFiles() : undefined as never,
+		paths: (dataDir
+			? {
+				join: (...p: string[]) => join(...p),
+				parent: (p: string) => dirname(p),
+				filename: (p: string) => p.slice(p.lastIndexOf('/') + 1),
+				tempDir: dataDir,
+				dataDir: () => dataDir
+			}
+			: undefined) as never
 	};
 }
 
@@ -76,12 +109,13 @@ test('a page is translated in the app path: structure, manager, provider, mock m
 	const port = 8790 + Math.floor(Math.random() * 100);
 	const server = spawn(process.execPath, [resolve('scripts/ios/mock-server.mjs'), String(port)], { stdio: ['ignore', 'pipe', 'ignore'] });
 	await new Promise<void>(r => server.stdout!.once('data', () => r()));
-	setPlatform(testPlatform(port));
+	setPlatform(testPlatform(port, mkdtempSync(join(tmpdir(), 'pm-tr-data-'))));
 	try {
 		const pages = await structuredSample();
 		const states: PageTranslationState[] = [];
 		const done = new Promise<PageTranslationState>((resolveDone, reject) => {
 			const manager = createTranslation({
+				docKey: 'sample',
 				pageCount: pages.length,
 				title: 'sample',
 				blocksFor: async i => pages[i]!.blocks,
@@ -100,6 +134,58 @@ test('a page is translated in the app path: structure, manager, provider, mock m
 		assert.match(state.translations.get(heading.id)!, /^1\. \u8bcd/, 'the stand-in translation, numbering kept');
 		const stats = JSON.parse(execFileSync('curl', ['-s', `http://127.0.0.1:${port}/stats`]).toString()) as { chat: number; blocks: number };
 		assert.ok(stats.chat >= 1, 'the mock model was asked');
+	}
+	finally {
+		setPlatform(null);
+		server.kill();
+	}
+});
+
+test('a page translated once comes from the cache the next time, without asking the model (M3c)', async () => {
+	const port = 8890 + Math.floor(Math.random() * 100);
+	const server = spawn(process.execPath, [resolve('scripts/ios/mock-server.mjs'), String(port)], { stdio: ['ignore', 'pipe', 'ignore'] });
+	await new Promise<void>(r => server.stdout!.once('data', () => r()));
+	const dataDir = mkdtempSync(join(tmpdir(), 'pm-cache-'));
+	setPlatform(testPlatform(port, dataDir));
+	const chats = async () => ((await (await fetch(`http://127.0.0.1:${port}/stats`)).json()) as { chat: number }).chat;
+	const translateOnce = (pages: PageStructure[]) =>
+		new Promise<PageTranslationState>((resolveDone, reject) => {
+			const manager = createTranslation({
+				docKey: 'sample-fingerprint',
+				pageCount: pages.length,
+				title: 'sample',
+				blocksFor: async i => pages[i]!.blocks,
+				onPage: state => {
+					if (state.status === 'done') {
+						resolveDone(state);
+					}
+					if (state.status === 'error') {
+						reject(new Error(`page error: ${state.error?.code}`));
+					}
+				}
+			});
+			void manager.ensurePage(0, 0, { foreground: true });
+		});
+	try {
+		const pages = await structuredSample();
+		const first = await translateOnce(pages);
+		// The page shows before its cache write starts; the next session comes after it.
+		const pageFiles = async () =>
+			(await fsp.readdir(dataDir, { recursive: true })).filter(f =>
+				/page-.*\.json$|\/p\d+.*\.json$|\.json$/.test(String(f)) && !/segments/.test(String(f))
+			);
+		for (let i = 0; i < 100 && !(await pageFiles()).length; i++) await new Promise(r => setTimeout(r, 50));
+		const asked = await chats();
+		assert.ok(asked >= 1 && !first.fromCache);
+		// A new session (the app opened again): same paper, same settings.
+		const second = await translateOnce(pages);
+		assert.equal(await chats(), asked, 'no request to the model the second time');
+		assert.ok(second.fromCache, 'served from the page cache');
+		// The page rows as the plugin caches them: every block of the page has its translation.
+		assert.deepEqual([...second.translations.keys()].sort(), [...first.translations.keys()].sort());
+		assert.ok([...second.translations.values()].every(t => t.includes('\u8bcd')));
+		const files = await fsp.readdir(dataDir, { recursive: true });
+		assert.ok(files.some(f => /\.json$/.test(String(f))), 'written as files in the data folder');
 	}
 	finally {
 		setPlatform(null);

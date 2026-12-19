@@ -36,6 +36,16 @@ struct ReaderView: View {
                         .accessibilityIdentifier("pageIndicator")
                 }
             }
+            .overlay(alignment: .top) {
+                if let line = state.progressLine {
+                    Text(line)
+                        .font(.footnote)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.top, 8)
+                        .accessibilityIdentifier("translationProgress")
+                }
+            }
             .overlay {
                 if let error = state.error {
                     Text(error).font(.footnote).foregroundStyle(.red).padding().background(.background, in: RoundedRectangle(cornerRadius: 8))
@@ -58,13 +68,43 @@ final class ReaderState: ObservableObject {
     var selfTest: [String: String] = [:]
     /// M3b: per page, the translation's progress and the overlay's placement.
     var translation: [String: [String: Any]] = [:]
+    /// M3c: one line about the page in view: translating, done (and what stayed original), or why not.
+    @Published var progressLine: String?
     weak var webView: WKWebView?
+
+    static func describe(page: String, _ e: [String: Any]) -> String? {
+        if let code = e["error"] as? String {
+            switch code {
+            case "NO_API_KEY": return "第 \(page) 页没译：请先在设置里填写 API 密钥"
+            case "HTTP_INSECURE": return "第 \(page) 页没译：这个地址不能用明文 HTTP"
+            case "RATE_LIMITED": return "第 \(page) 页：服务商限流，稍后再试"
+            case "INVALID_API_KEY": return "第 \(page) 页没译：API 密钥无效"
+            case "INVALID_MODEL": return "第 \(page) 页没译：服务商不认这个模型"
+            case "QUOTA_EXCEEDED": return "第 \(page) 页没译：服务商额度用完了"
+            case "NETWORK", "TIMEOUT": return "第 \(page) 页没译：连不上服务商"
+            case "NO_TEXT_LAYER": return "第 \(page) 页没有文字层（可能是扫描件）"
+            default: return "第 \(page) 页没译（\(code)）"
+            }
+        }
+        if let committed = e["overlay.committed"] as? Int, let replaceable = e["overlay.replaceable"] as? Int {
+            let kept = max(0, replaceable - committed)
+            return kept > 0 ? "第 \(page) 页已译 · \(kept) 处保留原文" : "第 \(page) 页已译"
+        }
+        switch e["status"] as? String {
+        case "done": return "第 \(page) 页排版中…"
+        case "error": return "第 \(page) 页没译"
+        case .some: return "正在翻译第 \(page) 页…"
+        default: return nil
+        }
+    }
 
     /// What the reader page reported, written for CI (Documents/pm-status.json).
     func record(_ message: [String: Any]) {
         switch message["type"] as? String {
         case "opened": pages = message["pages"] as? Int ?? 0
-        case "page": page = message["page"] as? Int ?? page
+        case "page":
+            page = message["page"] as? Int ?? page
+            progressLine = translation["\(page)"].flatMap { Self.describe(page: "\(page)", $0) }
         case "rendered": rendered += 1
         case "error": error = message["message"] as? String
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
@@ -73,6 +113,8 @@ final class ReaderState: ObservableObject {
             var entry = translation[page] ?? [:]
             for (k, v) in message where k != "type" && k != "page" { entry[message["type"] as? String == "overlay" ? "overlay.\(k)" : k] = v }
             translation[page] = entry
+            // The line is about the page in view, not the page ahead that was translated last.
+            if page == "\(self.page)" || self.page == 0 { progressLine = Self.describe(page: page, entry) }
         case "structure":
             blocks = message["blocks"] as? [Int] ?? []
             blockTypes = message["types"] as? [String: Int] ?? [:]
