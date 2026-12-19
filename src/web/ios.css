@@ -1,0 +1,13 @@
+/*
+ * TRACE 6.0 (iOS M0.5): styles the iOS app adds on top of translationPane.css.
+ *
+ * iOS draws text with plain grayscale antialiasing; macOS WebKit by default
+ * also "smooths" (darkens) glyph stems, painting ink a fraction of a pixel
+ * past the outline the ink guard measures on a canvas. The iOS WebKit gate
+ * (macOS) loads this file so it renders text as the iPhone does; on iOS
+ * itself the property changes nothing.
+ */
+.pm-repage-block,
+.pm-repage-block .pm-flow-piece {
+	-webkit-font-smoothing: antialiased;
+}

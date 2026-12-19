@@ -39,7 +39,7 @@ jobs:
           npx playwright install --with-deps webkit firefox
 
       - name: Run the gate in WebKit (report only)
-        run: node scripts/browser-gate.mjs --browser webkit --dpr ${{ matrix.dpr }} --phase-mode ${{ matrix.phase }} --out output/ios-webkit --ink-diag
+        run: node scripts/browser-gate.mjs --browser webkit --dpr ${{ matrix.dpr }} --phase-mode ${{ matrix.phase }} --extra-css src/web/ios.css --out output/ios-webkit --ink-diag
 
       - name: Ink probe (report only)
         run: |

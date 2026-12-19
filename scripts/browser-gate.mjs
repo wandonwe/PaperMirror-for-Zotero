@@ -1,7 +1,7 @@
 // Browser gate: real layout and real text rasterisation of the placement code.
 //
 //   node scripts/browser-gate.mjs [--browser firefox|chromium|webkit] [--dpr 2]
-//        [--bleed 0.0625] [--tie 0.05] [--no-pixels] [--out DIR]
+//        [--bleed 0.0625] [--tie 0.05] [--no-pixels] [--out DIR] [--extra-css a.css,b.css]
 //        [--min-committed N] [--max-clipped-pixels N]   fail below / above these
 //        [--enforce-floors] [--enforce-suite]           fail on any scene below its floor /
 //                                                       any failed browser check (allowlist:
@@ -43,6 +43,8 @@ const PHASES = [0, 0.25, 0.5, 0.75], THRESHOLD = 64, HALO = 3;
 const phaseMode = opt('phase-mode', 'transform');
 // TRACE 6.0 (iOS M0.5): for each clipped block, what the ink guard says about it (GATE ink-diag lines).
 const inkDiag = process.argv.includes('--ink-diag');
+// TRACE 6.0 (iOS M0.5): extra stylesheets after translationPane.css (the iOS WebKit gate adds src/web/ios.css).
+const extraCss = (opt('extra-css', '') || '').split(',').filter(Boolean);
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -107,7 +109,8 @@ async function open(entry, extraScript = '') {
 	);
 	writeFileSync(
 		join(tmp, 'gate.html'),
-		'<!doctype html><meta charset="utf-8"><style>' + readFileSync(join(root, 'src/ui/styles/translationPane.css'), 'utf8') + '</style><script>'
+		'<!doctype html><meta charset="utf-8"><style>' + readFileSync(join(root, 'src/ui/styles/translationPane.css'), 'utf8')
+			+ extraCss.map(f => readFileSync(join(root, f), 'utf8')).join('\n') + '</style><script>'
 			+ `window.escPanelImage=${JSON.stringify(data('esc2024-p8-panels.png'))};window.captionFixtureImage=${
 				JSON.stringify(data('simohamed2021-p4.png'))
 			};`
