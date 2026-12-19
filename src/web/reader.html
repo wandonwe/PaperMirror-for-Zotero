@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- TRACE 6.0 (iOS M2a): the reader page; scripts/build-web.mjs copies it to build/web/. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' pm:; script-src 'self' pm:; worker-src 'self' pm: blob:; img-src 'self' pm: data: blob:; style-src 'self' pm: 'unsafe-inline'; connect-src 'self' pm:">
+<link rel="stylesheet" href="ios.css">
+<style>
+	html, body { margin: 0; background: #e9e9ec; -webkit-text-size-adjust: 100%; }
+	#pages { padding: 8px 0 env(safe-area-inset-bottom); }
+	.pm-ios-page { background: #fff; box-shadow: 0 0.5px 2px rgba(0, 0, 0, .18); overflow: hidden; }
+	@media (prefers-color-scheme: dark) { html, body { background: #1c1c1e; } }
+</style>
+</head>
+<body>
+<div id="pages"></div>
+<script type="module" src="reader.js"></script>
+</body>
+</html>

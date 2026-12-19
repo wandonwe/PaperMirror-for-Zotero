@@ -1,12 +1,13 @@
 /**
  * Build the web core bundle (TRACE 6.0, iOS M1c): build/web/papermirror-core.js,
+ * plus (M2a) the app's reader page: reader.html, reader.js, ios.css and the PDF.js worker,
  * an IIFE that sets globalThis.PaperMirrorCore, for the iOS app's WKWebView.
  * The Zotero platform and the Zotero reader adapter are swapped for the stubs in
  * src/web/; any other Zotero-only module that gets in fails the build.
  * Run it after the plugin build: scripts/build.mjs clears build/.
  */
 import { build } from 'esbuild';
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -61,12 +62,43 @@ export async function buildWebInMemory() {
 }
 
 export async function buildWeb() {
-	const outfile = join(root, 'build', 'web', 'papermirror-core.js');
-	mkdirSync(dirname(outfile), { recursive: true });
+	const outDir = join(root, 'build', 'web');
+	const outfile = join(outDir, 'papermirror-core.js');
+	mkdirSync(outDir, { recursive: true });
 	const r = await build(webBuildOptions({ outfile }));
 	const bad = zoteroModules(r.metafile);
 	if (bad.length) throw new Error(`Zotero-only modules in the web bundle: ${bad.join(', ')}`);
+	// TRACE 6.0 (iOS M2a): the reader page of the app (PDF.js), its stylesheets and the PDF.js worker.
+	const reader = await build(readerBuildOptions({ outfile: join(outDir, 'reader.js') }));
+	const badReader = zoteroModules(reader.metafile);
+	if (badReader.length) throw new Error(`Zotero-only modules in the reader bundle: ${badReader.join(', ')}`);
+	copyFileSync(join(root, 'src', 'web', 'reader.html'), join(outDir, 'reader.html'));
+	copyFileSync(join(root, 'src', 'web', 'ios.css'), join(outDir, 'ios.css'));
+	copyFileSync(join(root, 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.worker.min.mjs'), join(outDir, 'pdf.worker.min.mjs'));
+	for (const dir of ['cmaps', 'standard_fonts']) cpSync(join(root, 'node_modules', 'pdfjs-dist', dir), join(outDir, dir), { recursive: true });
 	return { outfile, modules: Object.keys(r.metafile.inputs).length };
+}
+
+/** The app's reader page script (M2a): ESM for WKWebView, PDF.js bundled in. */
+export function readerBuildOptions(extra = {}) {
+	return {
+		entryPoints: [join(root, 'src', 'web', 'reader.ts')],
+		bundle: true,
+		format: 'esm',
+		target: 'safari16',
+		platform: 'browser',
+		plugins: [stubPlugin],
+		metafile: true,
+		logLevel: 'error',
+		banner: { js: '/* PaperMirror iOS reader — generated bundle; sources in src/web/ (AGPL-3.0); PDF.js (Apache-2.0) */' },
+		...extra
+	};
+}
+
+/** The reader bundle built in memory, for the tests. */
+export async function buildReaderInMemory() {
+	const r = await build(readerBuildOptions({ write: false, outfile: 'reader.js' }));
+	return { code: r.outputFiles[0].text, modules: Object.keys(r.metafile.inputs), zotero: zoteroModules(r.metafile) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

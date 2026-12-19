@@ -1,0 +1,93 @@
+/**
+ * TRACE 6.0 (iOS M2a): the reader page of the iOS app's WKWebView. PDF.js
+ * draws the pages, one under the other at the width of the screen, each only
+ * when it comes near the view. The app loads
+ *   pm://app/reader.html#doc=<url of the PDF>
+ * and hears back through window.webkit.messageHandlers.pm:
+ *   { type: 'opened', pages } · { type: 'rendered', page } · { type: 'page', page } · { type: 'error', message }
+ * Translation and the structure overlay come in later steps (M2b, M3).
+ */
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+
+type Message = { type: 'opened'; pages: number } | { type: 'rendered'; page: number } | { type: 'page'; page: number } | { type: 'error'; message: string };
+
+function post(message: Message): void {
+	const handler = (window as unknown as { webkit?: { messageHandlers?: { pm?: { postMessage(m: unknown): void } } } }).webkit?.messageHandlers?.pm;
+	if (handler) handler.postMessage(message);
+	else console.log('pm', JSON.stringify(message));
+}
+
+/** Pages are drawn when within this many screen heights of the view. */
+const NEAR = 1.5;
+/** Gap between pages, CSS px. */
+const GAP = 8;
+
+export async function openDocument(url: string, root: HTMLElement): Promise<PDFDocumentProxy> {
+	GlobalWorkerOptions.workerSrc = 'pdf.worker.min.mjs';
+	// CJK encodings and the 14 standard fonts come with the app (Web/cmaps, Web/standard_fonts).
+	const pdf = await getDocument({ url, isEvalSupported: false, cMapUrl: 'cmaps/', cMapPacked: true, standardFontDataUrl: 'standard_fonts/' }).promise;
+	post({ type: 'opened', pages: pdf.numPages });
+	const width = root.clientWidth || window.innerWidth;
+	const ratio = Math.max(1, window.devicePixelRatio || 1);
+	const slots: { el: HTMLElement; page: number; drawn: boolean }[] = [];
+	// Every page gets its place first (sized from page 1, corrected when drawn), so scrolling is stable.
+	const first = await pdf.getPage(1);
+	const base = first.getViewport({ scale: 1 });
+	for (let i = 1; i <= pdf.numPages; i++) {
+		const el = document.createElement('div');
+		el.className = 'pm-ios-page';
+		el.setAttribute('data-page', String(i));
+		el.style.height = `${Math.round((width / base.width) * base.height)}px`;
+		el.style.marginBottom = `${GAP}px`;
+		root.appendChild(el);
+		slots.push({ el, page: i, drawn: false });
+	}
+	const draw = async (slot: { el: HTMLElement; page: number; drawn: boolean }): Promise<void> => {
+		if (slot.drawn) return;
+		slot.drawn = true;
+		try {
+			const page = await pdf.getPage(slot.page);
+			const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+			const canvas = document.createElement('canvas');
+			canvas.width = Math.floor(viewport.width * ratio);
+			canvas.height = Math.floor(viewport.height * ratio);
+			canvas.style.width = `${viewport.width}px`;
+			canvas.style.height = `${viewport.height}px`;
+			slot.el.style.height = `${viewport.height}px`;
+			slot.el.replaceChildren(canvas);
+			await page.render({ canvasContext: canvas.getContext('2d')!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined }).promise;
+			post({ type: 'rendered', page: slot.page });
+		} catch (e) {
+			slot.drawn = false;
+			post({ type: 'error', message: `page ${slot.page}: ${String((e as Error)?.message ?? e)}` });
+		}
+	};
+	let current = 0;
+	const update = (): void => {
+		const top = window.scrollY, bottom = top + window.innerHeight, margin = window.innerHeight * NEAR;
+		for (const slot of slots) {
+			const r = slot.el.offsetTop, h = slot.el.offsetHeight;
+			if (r + h >= top - margin && r <= bottom + margin) void draw(slot);
+		}
+		const middle = top + window.innerHeight / 2;
+		const at = slots.find(s => s.el.offsetTop + s.el.offsetHeight + GAP > middle)?.page ?? 1;
+		if (at !== current) post({ type: 'page', page: current = at });
+	};
+	window.addEventListener('scroll', update, { passive: true });
+	window.addEventListener('resize', update);
+	update();
+	return pdf;
+}
+
+function start(): void {
+	const doc = new URLSearchParams(location.hash.slice(1)).get('doc');
+	const root = document.getElementById('pages');
+	if (!doc || !root) {
+		post({ type: 'error', message: 'no document' });
+		return;
+	}
+	openDocument(doc, root).catch(e => post({ type: 'error', message: String((e as Error)?.message ?? e) }));
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else start();

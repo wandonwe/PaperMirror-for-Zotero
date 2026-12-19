@@ -1,0 +1,70 @@
+# TRACE 6.0 (iOS M2a): the iPhone app. Generate the Xcode project with
+#   brew install xcodegen && (cd ios && xcodegen generate)
+# after `npm run build:web` and copying build/web/ to ios/Web/ (CI: .github/workflows/ios-app.yml).
+name: PaperMirror
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
+targets:
+  PaperMirror:
+    type: application
+    platform: iOS
+    sources:
+      - path: PaperMirror
+      - path: Web
+        type: folder
+        buildPhase: resources
+    info:
+      path: PaperMirror/Info.plist
+      properties:
+        CFBundleDisplayName: PaperMirror
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # PDFs reach the app from the Files app (import) and from "Open in…" / the share sheet (a copy).
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+        LSSupportsOpeningDocumentsInPlace: false
+        UIFileSharingEnabled: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID)
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        ENABLE_PREVIEWS: NO
+  PaperMirrorTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PaperMirrorTests
+    dependencies:
+      - target: PaperMirror
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID).tests
+        SWIFT_VERSION: "5.0"
+schemes:
+  PaperMirror:
+    build:
+      targets:
+        PaperMirror: all
+        PaperMirrorTests: [test]
+    test:
+      config: Debug
+      targets:
+        - PaperMirrorTests
