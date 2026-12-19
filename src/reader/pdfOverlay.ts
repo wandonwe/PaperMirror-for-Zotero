@@ -37,6 +37,10 @@ import type { SourceBlock } from '../types/models';
 import * as logger from '../utils/logger';
 import { groupLineRects, rectToCssBox, type PdfRect } from './overlayLayout';
 import * as adapter from './zoteroReaderAdapter';
+import { platform, type PageSource } from '../platform';
+
+/** The reader's pages: the platform's (iOS), else Zotero's reader (TRACE 6.0 iOS M1b). */
+const readerPages = (): PageSource => platform().reader ?? adapter;
 import type { ReaderLike } from './zoteroReaderAdapter';
 import { overlayGeometry, type OverlayGeometry } from './overlayGeometry';
 import { StatusCapsule, CAPSULE_CSS, capsuleStateFor, type OverlayProgress, type OverlayPhase } from '../ui/statusCapsule';
@@ -175,11 +179,12 @@ export class PdfOverlay {
 		this.reader = reader;
 		this.statusCapsule = new StatusCapsule(
 			() => {
-				const doc = adapter.getPageView(this.reader, adapter.getCurrentPageIndex(this.reader))?.doc ?? adapter.getPageView(this.reader, 0)?.doc;
+				const doc = readerPages().getPageView(this.reader, readerPages().getCurrentPageIndex(this.reader))?.doc ??
+					readerPages().getPageView(this.reader, 0)?.doc;
 				return doc?.body ? { doc, container: doc.body } : null;
 			},
 			options,
-			() => adapter.injectPdfStyle(this.reader, STYLE_ID, OVERLAY_CSS)
+			() => readerPages().injectPdfStyle(this.reader, STYLE_ID, OVERLAY_CSS)
 		);
 	}
 
@@ -209,8 +214,8 @@ export class PdfOverlay {
 			this.paperColour.clear();
 			// 严格页的样式表与面板同源 (3.1.0):.pm-repage* 规则全部按类名限定,
 			// 注入 PDF.js 文档不会碰到它自己的任何东西。
-			adapter.injectPdfStyle(this.reader, REPAGE_STYLE_ID, paneCSS);
-			adapter.injectPdfStyle(this.reader, STYLE_ID, OVERLAY_CSS);
+			readerPages().injectPdfStyle(this.reader, REPAGE_STYLE_ID, paneCSS);
+			readerPages().injectPdfStyle(this.reader, STYLE_ID, OVERLAY_CSS);
 			this.subscribe();
 			this.scheduleRedraw();
 		}
@@ -247,7 +252,7 @@ export class PdfOverlay {
 	setPeekOnHover(enabled: boolean): void {
 		this.peekOnHover = enabled;
 		try {
-			const doc = adapter.getPageView(this.reader, 0)?.doc;
+			const doc = readerPages().getPageView(this.reader, 0)?.doc;
 			doc?.querySelectorAll(`.${LAYER_CLASS}`).forEach((node) => {
 				node.setAttribute('data-pm-peekhover', String(enabled));
 			});
@@ -261,7 +266,7 @@ export class PdfOverlay {
 	setDisplayMode(mode: OverlayDisplayMode): void {
 		this.displayMode = mode;
 		try {
-			const doc = adapter.getPageView(this.reader, 0)?.doc;
+			const doc = readerPages().getPageView(this.reader, 0)?.doc;
 			doc?.querySelectorAll(`.${LAYER_CLASS}`).forEach((node) => {
 				node.setAttribute('data-pm-mode', mode);
 			});
@@ -301,21 +306,21 @@ export class PdfOverlay {
 			// div, so it scrolls with the page for free — subscribing to
 			// `updateviewarea` meant a full re-measure of every box on every
 			// scroll frame, for no visible benefit.
-			this.disposeEvents = adapter.onPdfRenderEvents(this.reader, (pageIndex) => {
+			this.disposeEvents = readerPages().onPdfRenderEvents(this.reader, (pageIndex) => {
 				// Cancel before another async fitting step can commit using the old
 				// orientation. A 180-degree turn keeps the same page dimensions.
 				for (const [index, pending] of this.inFlightGeometry) {
 					if (pageIndex !== null && pageIndex !== index) continue;
-					const latest = adapter.getPageView(this.reader, index);
+					const latest = readerPages().getPageView(this.reader, index);
 					if (!latest || latest.div !== pending.div || this.geometryOf(latest).signature !== pending.signature) {
 						this.inFlight.get(index)?.abort();
 					}
 				}
 				this.scheduleRedraw(pageIndex ?? undefined);
-			}, adapter.PDF_GEOMETRY_EVENTS);
+			}, readerPages().PDF_GEOMETRY_EVENTS);
 		}
 		if (!this.peekHandler) {
-			const doc = adapter.getPageView(this.reader, 0)?.doc ?? null;
+			const doc = readerPages().getPageView(this.reader, 0)?.doc ?? null;
 			if (doc) {
 				this.peekDoc = doc;
 				this.peekHandler = (event: KeyboardEvent) => {
@@ -332,7 +337,7 @@ export class PdfOverlay {
 	/** Alt held → hide the overlay so the original can be selected/annotated. */
 	private setPeek(on: boolean): void {
 		for (const pageIndex of this.pages.keys()) {
-			const view = adapter.getPageView(this.reader, pageIndex);
+			const view = readerPages().getPageView(this.reader, pageIndex);
 			if (!view) {
 				continue;
 			}
@@ -386,7 +391,7 @@ export class PdfOverlay {
 	private applyPaperColour(layer: HTMLElement, pageIndex: number): void {
 		let colour = this.paperColour.get(pageIndex);
 		if (colour === undefined) {
-			const sampled = adapter.getPageBackground(this.reader, pageIndex);
+			const sampled = readerPages().getPageBackground(this.reader, pageIndex);
 			// Do NOT cache a miss: the canvas may simply not be painted yet,
 			// and we want the real colour on the next redraw.
 			if (sampled) {
@@ -405,7 +410,7 @@ export class PdfOverlay {
 	}
 
 	private removeLayer(pageIndex: number): void {
-		const view = adapter.getPageView(this.reader, pageIndex);
+		const view = readerPages().getPageView(this.reader, pageIndex);
 		if (!view) {
 			return;
 		}
@@ -446,7 +451,7 @@ export class PdfOverlay {
 	 */
 	private drawPage(pageIndex: number): void {
 		const data = this.pages.get(pageIndex);
-		const view = adapter.getPageView(this.reader, pageIndex);
+		const view = readerPages().getPageView(this.reader, pageIndex);
 		if (!data || !view || !this.renderer) {
 			return;
 		}
@@ -497,7 +502,7 @@ export class PdfOverlay {
 			// The node may have been swapped by PDF.js during the render; only
 			// commit to a page div that is still live, else reschedule onto the
 			// fresh one instead of leaving a layer on a node about to be discarded.
-			const latest = adapter.getPageView(this.reader, pageIndex);
+			const latest = readerPages().getPageView(this.reader, pageIndex);
 			if (!latest || latest.div !== view.div || !view.div.isConnected || this.geometryOf(latest).signature !== signature) {
 				layer.remove();
 				this.drawnSignature.delete(pageIndex);
@@ -577,7 +582,7 @@ export class PdfOverlay {
 	 */
 	verifyCoordinates(pageIndex: number): string {
 		const data = this.pages.get(pageIndex);
-		const view = adapter.getPageView(this.reader, pageIndex);
+		const view = readerPages().getPageView(this.reader, pageIndex);
 		if (!view) {
 			return `Page ${pageIndex + 1} is not rendered.`;
 		}
@@ -647,13 +652,13 @@ export class PdfOverlay {
 		for (const pageIndex of this.pages.keys()) {
 			this.removeLayer(pageIndex);
 		}
-		for (const pageIndex of adapter.getRenderedPageIndexes(this.reader)) {
+		for (const pageIndex of readerPages().getRenderedPageIndexes(this.reader)) {
 			this.removeLayer(pageIndex);
 		}
 		this.drawnSignature.clear();
 		this.statusCapsule.remove();
-		adapter.removePdfStyle(this.reader, STYLE_ID);
-		adapter.removePdfStyle(this.reader, REPAGE_STYLE_ID);
+		readerPages().removePdfStyle(this.reader, STYLE_ID);
+		readerPages().removePdfStyle(this.reader, REPAGE_STYLE_ID);
 	}
 
 	destroy(): void {

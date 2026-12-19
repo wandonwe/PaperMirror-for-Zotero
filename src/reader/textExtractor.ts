@@ -10,7 +10,7 @@ import { getPref } from '../utils/prefs';
  * Three independent paths are tried in order, because each can fail on its own
  * for reasons that have nothing to do with the PDF actually lacking text:
  *
- *   1. (removed in TRACE 6.0, B3) adapter.getPageData(), the PDF.js fork's
+ *   1. (removed in TRACE 6.0, B3) readerPages().getPageData(), the PDF.js fork's
  *      char stream. On device it failed on every page (Zotero 10.0.9, 54/54
  *      pages of 18 papers, DataCloneError — docs/4.10-clone-diagnosis.md), and
  *      every structure rule, refiner, evaluation and acceptance run is built on
@@ -36,6 +36,10 @@ import { structureSpanPage } from './pagePipeline';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from './documentStyle';
 import { borderGrid, borderGrids, columnOfX, rowOfTop, type BorderGrid } from './tableBorders';
 import * as adapter from './zoteroReaderAdapter';
+import { platform, type PageSource } from '../platform';
+
+/** The reader's pages: the platform's (iOS), else Zotero's reader (TRACE 6.0 iOS M1b). */
+const readerPages = (): PageSource => platform().reader ?? adapter;
 import type { ReaderLike } from './zoteroReaderAdapter';
 import { validatePageIR, type PageParser } from '../ir/documentIR';
 import { normalizeItems } from './pageOrigin';
@@ -301,7 +305,7 @@ export class TextExtractor implements PageParser {
 	 * 「文本层只对渲染着的页存在」就有了从根上绕开的办法。同步,不发 RPC。
 	 */
 	textContentApiState(): string {
-		return adapter.probeTextContentApi(this.reader);
+		return readerPages().probeTextContentApi(this.reader);
 	}
 
 	constructor(reader: ReaderLike, options: { includeReferences: boolean; noTranslate?: () => string[] }) {
@@ -369,7 +373,7 @@ export class TextExtractor implements PageParser {
 		}
 		let rects: [number, number, number, number][] = [];
 		try {
-			const got = await withTimeout(adapter.getImageRectsPdf(this.reader, pageIndex), 2500, 'getImageRectsPdf');
+			const got = await withTimeout(readerPages().getImageRectsPdf(this.reader, pageIndex), 2500, 'getImageRectsPdf');
 			rects = got ?? [];
 		}
 		catch {
@@ -379,7 +383,7 @@ export class TextExtractor implements PageParser {
 		const phases = this.phasesByPage.get(pageIndex);
 		if (phases) {
 			phases.imageRects = rects.length;
-			phases.imageBackground = adapter.getImageBackgroundDiagnostics(this.reader, pageIndex);
+			phases.imageBackground = readerPages().getImageBackgroundDiagnostics(this.reader, pageIndex);
 		}
 		return rects;
 	}
@@ -405,7 +409,7 @@ export class TextExtractor implements PageParser {
 		let segCount = 0;
 		let pathsReady = false;
 		try {
-			const segs = await withTimeout(adapter.getPageEdgesPdf(this.reader, pageIndex), 3000, 'getPageEdgesPdf');
+			const segs = await withTimeout(readerPages().getPageEdgesPdf(this.reader, pageIndex), 3000, 'getPageEdgesPdf');
 			segCount = segs?.length ?? 0;
 			pathsReady = Array.isArray(segs);
 			if (pathsReady) this.legendSegments.set(pageIndex, segs!);
@@ -423,7 +427,7 @@ export class TextExtractor implements PageParser {
 		if (phases) {
 			phases.gridMs = (phases.gridMs ?? 0) + (Date.now() - started);
 			phases.edgeSegments = segCount;
-			const scan = adapter.lastEdgeScanStats();
+			const scan = readerPages().lastEdgeScanStats();
 			if (scan) {
 				phases.edgeOps = scan.ops;
 				phases.edgeByCode = scan.byCode;
@@ -599,7 +603,7 @@ export class TextExtractor implements PageParser {
 		// 永久标成"已完成、无可译内容",用户翻到那一页时一个字都没译,也不会
 		// 重试。真机 19 页里有 6 页栽在这上面 —— 而导出时那几页重解析出了
 		// 12–14 个块、约 200 个 span,证明文字一直都在。
-		if (!adapter.textLayerExists(this.reader, pageIndex)) {
+		if (!readerPages().textLayerExists(this.reader, pageIndex)) {
 			throw new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-text-layer-not-rendered', { page: pageIndex + 1 }), {
 				retryable: true
 			});
@@ -673,12 +677,12 @@ export class TextExtractor implements PageParser {
 			// 代价是已就绪的页多付一次采样(约 100 ms)—— 与实测 0.8–2.6 秒的抽取
 			// 等待相比是噪声,而少抽半页是用户直接看得见的错。
 			const waitStartedAt = Date.now();
-			await adapter.waitForTextLayer(this.reader, pageIndex);
+			await readerPages().waitForTextLayer(this.reader, pageIndex);
 			const phases = this.phasesByPage.get(pageIndex);
 			if (phases) {
 				phases.textLayerWaitMs = (phases.textLayerWaitMs ?? 0) + (Date.now() - waitStartedAt);
 			}
-			const page = await adapter.repairTextLayerSymbols(this.reader, pageIndex, adapter.getTextLayerItems(this.reader, pageIndex));
+			const page = await readerPages().repairTextLayerSymbols(this.reader, pageIndex, readerPages().getTextLayerItems(this.reader, pageIndex));
 
 			const grid = page ? await this.gridFor(pageIndex, page.pageHeight) : null;
 			return this.blocksFromSpanPage(pageIndex, page, obstacles, 'the text layer', grid);
@@ -699,7 +703,7 @@ export class TextExtractor implements PageParser {
 	 */
 	private async extractFromTextContent(pageIndex: number, obstacles: [number, number, number, number][] = []): Promise<SourceBlock[] | null> {
 		try {
-			const page = await adapter.getTextContentItems(
+			const page = await readerPages().getTextContentItems(
 				this.reader,
 				pageIndex,
 				reason => this.noteOutcome(this.textContentOutcome, this.textContentNoted, pageIndex, reason)
@@ -807,7 +811,7 @@ export class TextExtractor implements PageParser {
 			return null;
 		}
 		try {
-			this.fullText = await withTimeout(adapter.getFullTextInfo(itemID), PAGE_DATA_TIMEOUT_MS * 2, 'PDFWorker.getFullText');
+			this.fullText = await withTimeout(readerPages().getFullTextInfo(itemID), PAGE_DATA_TIMEOUT_MS * 2, 'PDFWorker.getFullText');
 			return this.fullText;
 		}
 		catch (e) {
@@ -829,7 +833,7 @@ export class TextExtractor implements PageParser {
 		if (!info || !info.text.trim()) {
 			return '';
 		}
-		const pageCount = info.totalPages || adapter.getPageCount(this.reader);
+		const pageCount = info.totalPages || readerPages().getPageCount(this.reader);
 		if (pageCount <= 1) {
 			return pageIndex === 0 ? info.text : '';
 		}
@@ -846,11 +850,11 @@ export class TextExtractor implements PageParser {
 		if (info && info.text.trim().length > 0) {
 			return true;
 		}
-		const count = adapter.getPageCount(this.reader);
+		const count = readerPages().getPageCount(this.reader);
 		const samples = [0, Math.floor(count / 2), count - 1].filter(p => p >= 0 && p < count && p !== originPage).filter((p, i, a) => a.indexOf(p) === i)
 			.slice(0, 2);
 		for (const page of samples) {
-			if (adapter.hasRenderedTextLayer(this.reader, page)) {
+			if (readerPages().hasRenderedTextLayer(this.reader, page)) {
 				return true;
 			}
 		}
@@ -861,7 +865,11 @@ export class TextExtractor implements PageParser {
 	async diagnose(pageIndex: number): Promise<PathReport[]> {
 		const reports: PathReport[] = [];
 		try {
-			const { pageData, pageWidth, pageHeight } = await withTimeout(adapter.getPageData(this.reader, pageIndex), PAGE_DATA_TIMEOUT_MS, 'getPageData');
+			const { pageData, pageWidth, pageHeight } = await withTimeout(
+				readerPages().getPageData(this.reader, pageIndex),
+				PAGE_DATA_TIMEOUT_MS,
+				'getPageData'
+			);
 			reports.push({
 				path: 'getPageData',
 				ok: pageData.chars.length > 0,
@@ -872,8 +880,8 @@ export class TextExtractor implements PageParser {
 			reports.push({ path: 'getPageData', ok: false, detail: e instanceof Error ? e.message : String(e) });
 		}
 		try {
-			const rendered = adapter.hasRenderedTextLayer(this.reader, pageIndex);
-			const page = adapter.getTextLayerItems(this.reader, pageIndex);
+			const rendered = readerPages().hasRenderedTextLayer(this.reader, pageIndex);
+			const page = readerPages().getTextLayerItems(this.reader, pageIndex);
 			reports.push({
 				path: 'textLayerDOM',
 				ok: !!page && page.items.length > 0,
@@ -909,7 +917,7 @@ export class TextExtractor implements PageParser {
 		const startedAt = Date.now();
 		this.documentStylePromise = (async () => {
 			try {
-				const count = adapter.getPageCount(this.reader);
+				const count = readerPages().getPageCount(this.reader);
 				if (!count) throw new Error(`page count ${count}`);
 				// 5.1: over DOCUMENT_STYLE_SAMPLE pages, read a sample instead of giving up.
 				const indices = documentStyleSample(count);
@@ -918,7 +926,7 @@ export class TextExtractor implements PageParser {
 				const worker = async (): Promise<void> => {
 					while (next < indices.length) {
 						const k = next++;
-						pages[k] = (await adapter.getTextContentItemsLight(this.reader, indices[k]!)) ?? { items: [], pageWidth: 612, pageHeight: 792 };
+						pages[k] = (await readerPages().getTextContentItemsLight(this.reader, indices[k]!)) ?? { items: [], pageWidth: 612, pageHeight: 792 };
 					}
 				};
 				await Promise.all(Array.from({ length: Math.min(4, indices.length) }, worker));
@@ -981,9 +989,9 @@ export class TextExtractor implements PageParser {
 			return;
 		}
 		// TRACE 6.0 (B3): from the text layer only; the fork's char stream is gone.
-		const pageIndex = adapter.getCurrentPageIndex(this.reader);
+		const pageIndex = readerPages().getCurrentPageIndex(this.reader);
 		try {
-			const page = adapter.getTextLayerItems(this.reader, pageIndex);
+			const page = readerPages().getTextLayerItems(this.reader, pageIndex);
 			const sizes = (page?.items ?? []).map(i => i.fontSize ?? 0).filter(s => s > 0).sort((a, b) => a - b);
 			if (sizes.length) {
 				this.bodyFontSize = sizes[Math.floor(sizes.length / 2)] ?? 0;

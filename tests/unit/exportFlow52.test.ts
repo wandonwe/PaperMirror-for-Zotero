@@ -1,5 +1,6 @@
 /**
- * 导出流程的行为测试 (5.2, 审核 AH-3)。
+ * 导出流程的行为测试 (5.2, 审核 AH-3)。保存对话框本身 6.0 起在 Zotero 平台层
+ * (src/platform/zotero.ts),会话经 platform().ui.savePicker 调用它。
  *
  * 取代 exportFileSink.test.ts 里两条读 readerSession.ts 源码的结构闸:
  * 「保存对话框三级尝试的顺序」与「导出流程的四条规矩」。这里直接调用
@@ -11,6 +12,7 @@ import assert from 'node:assert/strict';
 import { ReaderSession } from '../../src/reader/readerSession';
 import { ExportStageError } from '../../src/export/diagnosticsJsonl';
 import { getString } from '../../src/utils/l10n';
+import { zoteroPlatform } from '../../src/platform/zotero';
 
 type G = Record<string, unknown>;
 const g = globalThis as G;
@@ -92,7 +94,7 @@ test('保存对话框: Zotero 的 FilePicker 包装优先,拿到就用,不碰裸
 		Components: rawComponents(made)
 	});
 	try {
-		const picker = session().createSavePicker('x.jsonl', 't', {});
+		const picker = zoteroPlatform().ui.savePicker('x.jsonl', 't', {});
 		assert.ok(picker);
 		assert.equal(await picker.show(), 'ok');
 		assert.equal(picker.path(), '/picked/zotero.jsonl', '包装给的就是路径字符串');
@@ -117,7 +119,7 @@ test('保存对话框: 包装不可用时,裸 nsIFilePicker 先试 BrowsingConte
 	try {
 		RawPicker.parents = [];
 		RawPicker.accepts = p => p === bc;
-		const picker = session().createSavePicker('x.jsonl', 't', win);
+		const picker = zoteroPlatform().ui.savePicker('x.jsonl', 't', win);
 		assert.ok(picker);
 		assert.deepEqual(RawPicker.parents, [bc], 'Firefox 111+ 要 BrowsingContext —— 先试它');
 		assert.equal(picker.path(), '/picked/raw.jsonl', 'nsIFile 形态也认');
@@ -130,11 +132,11 @@ test('保存对话框: 包装不可用时,裸 nsIFilePicker 先试 BrowsingConte
 
 		RawPicker.parents = [];
 		RawPicker.accepts = p => p === win;
-		assert.ok(session().createSavePicker('x.jsonl', 't', win));
+		assert.ok(zoteroPlatform().ui.savePicker('x.jsonl', 't', win));
 		assert.deepEqual(RawPicker.parents, [bc, win], 'BrowsingContext 被拒再退到 window');
 
 		RawPicker.accepts = () => false;
-		assert.equal(session().createSavePicker('x.jsonl', 't', win), null, '三条都不成如实返回 null');
+		assert.equal(zoteroPlatform().ui.savePicker('x.jsonl', 't', win), null, '三条都不成如实返回 null');
 	}
 	finally {
 		restore();

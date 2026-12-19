@@ -2,8 +2,8 @@
  * TRACE 6.0 (iOS M1b) · the shared core reaches Zotero / Gecko only through
  * src/platform. Only the files below may name Zotero.*, Services.*, IOUtils.*,
  * PathUtils.*, Components.*, ChromeUtils.*, Zotero_Tabs or wrappedJSObject.
- * They are the Zotero app layer, or core files not moved yet; each later step
- * of the iOS work removes entries, and nothing may be added without a reason.
+ * They are the Zotero app layer, the Zotero reader's page source, and the
+ * session (until M1c); nothing may be added without a reason.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,12 +21,15 @@ const ZOTERO_ONLY = new Set([
 	'src/preferences/preferences.ts',
 	'src/notes/noteService.ts',
 	'src/reader/readerToolbar.ts',
-	// Not moved yet (M1b, next): the reader's page source and the session that drives it.
+	// The Zotero reader's page source (the core reaches it as a PageSource; iOS brings its own).
 	'src/reader/zoteroReaderAdapter.ts',
+	// Not moved yet (M1c): the session still asks Zotero for the main window and data directory.
 	'src/reader/readerSession.ts'
 ]);
 
-const GLOBALS = /\b(?:Zotero|Services|IOUtils|PathUtils|Components|ChromeUtils)\.|\bZotero_Tabs\b|\bwrappedJSObject\b/;
+// Any bare reference to the globals, also through a cast: `(Zotero as unknown as { … }).getMainWindow()`.
+// Guarded probes such as `(globalThis as …).Zotero?.HTTP` (and their type keys) are left out: they fall back when absent.
+const GLOBALS = /(?<![.\w$])(?<![{,;]\s*)(?:Zotero|Services|IOUtils|PathUtils|Components|ChromeUtils|Zotero_Tabs)\b|\bwrappedJSObject\b/;
 
 function files(dir: string): string[] {
 	return readdirSync(dir).flatMap(name => {

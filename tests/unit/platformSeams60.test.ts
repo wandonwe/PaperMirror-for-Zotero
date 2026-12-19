@@ -10,12 +10,15 @@ import { getPref, setPref } from '../../src/utils/prefs';
 import * as logger from '../../src/utils/logger';
 import { clearKeyCache, getApiKey, setApiKey } from '../../src/security/credentialStore';
 import { requestJSON } from '../../src/translation/providers/httpClient';
+import { ReaderSession } from '../../src/reader/readerSession';
 
 function testPlatform() {
 	const prefs = new Map<string, unknown>();
 	const lines: string[] = [];
 	const saved: SecretEntry[] = [];
 	const calls: { method: string; url: string; body: string | null }[] = [];
+	const copied: string[] = [];
+	const pickers: { fileName: string; title: string; win: unknown; logs: boolean }[] = [];
 	const p: Platform = {
 		id: 'test',
 		prefs: { get: k => prefs.get(k), set: (k, v) => void prefs.set(k, v), clear: k => void prefs.delete(k), observe: () => 'x', unobserve: () => {} },
@@ -26,6 +29,13 @@ function testPlatform() {
 			modify: (e, username, password) => Object.assign(e, { username, password }),
 			remove: e => void saved.splice(saved.indexOf(e), 1)
 		},
+		ui: {
+			copyText: text => void copied.push(text),
+			savePicker: (fileName, title, win, debug) => {
+				pickers.push({ fileName, title, win, logs: typeof debug === 'function' });
+				return { show: async () => 'ok', path: () => '/test/' + fileName };
+			}
+		},
 		files: undefined as never,
 		paths: undefined as never,
 		http: {
@@ -35,7 +45,7 @@ function testPlatform() {
 			}
 		}
 	};
-	return { p, prefs, lines, saved, calls };
+	return { p, prefs, lines, saved, calls, copied, pickers };
 }
 
 test('preferences and logs go to the platform', () => {
@@ -102,6 +112,66 @@ test('HTTP goes through the platform transport when it has one', async () => {
 			(e: { code?: string; retryable?: boolean }) => e.code === 'NETWORK' && e.retryable === true,
 			'status 0 is a retryable network error, as on the Zotero path'
 		);
+	}
+	finally {
+		setPlatform(null);
+	}
+});
+
+test('text extraction reads pages through the platform page source when it has one (iOS M1b)', async () => {
+	const zotero = await import('../../src/reader/zoteroReaderAdapter');
+	const { TextExtractor } = await import('../../src/reader/textExtractor');
+	const t = testPlatform();
+	const mine = ['Lines served by the platform page source.', 'Not by the Zotero reader underneath.'];
+	const page = {
+		items: mine.map((text, i) => ({ text, rect: [70, 680 - 14 * i, 350, 690 - 14 * i] as [number, number, number, number], fontSize: 10 })),
+		pageWidth: 612,
+		pageHeight: 792
+	};
+	let served = 0;
+	// The PDF underneath holds other text: reading it directly would show up.
+	const pdfDocument = {
+		numPages: 1,
+		getPage: async () => ({
+			view: [0, 0, 612, 792],
+			getTextContent: async () => ({ items: [{ str: 'Zotero reader text', width: 100, transform: [10, 0, 0, 10, 70, 680] }] }),
+			getOperatorList: async () => ({ fnArray: [], argsArray: [] })
+		})
+	};
+	const reader = { _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument } } } } };
+	setPlatform({
+		...t.p,
+		http: undefined,
+		prefs: { ...t.p.prefs, get: () => undefined },
+		reader: { ...zotero, getTextContentItems: async () => (served++, page), getTextContentItemsLight: async () => page, getTextLayerItems: () => null }
+	});
+	try {
+		const blocks = await new TextExtractor(reader, { includeReferences: true }).extractPage(0);
+		assert.ok(served > 0, 'the platform page source was asked');
+		assert.equal(blocks.map(b => b.sourceText).join(' ').replace(/\s+/g, ' '), mine.join(' '));
+	}
+	finally {
+		setPlatform(null);
+	}
+});
+
+test('the session copies and opens save dialogs through the platform', async () => {
+	const t = testPlatform();
+	setPlatform(t.p);
+	try {
+		const notices: string[] = [];
+		const session = Object.assign(Object.create(ReaderSession.prototype), { flashNotice: (m: string) => void notices.push(m) }) as {
+			copyTermsTsv(terms: { source: string; target: string }[]): void;
+			createSavePicker(fileName: string, title: string, win: unknown): { show(): Promise<string>; path(): string | null } | null;
+		};
+		session.copyTermsTsv([{ source: 'attention', target: '注意力' }]);
+		assert.deepEqual(t.copied, ['attention\t注意力']);
+		assert.equal(notices.length, 1, 'the copy is confirmed to the reader');
+
+		const win = { kind: 'window' };
+		const picker = session.createSavePicker('corpus.jsonl', 'Save', win);
+		assert.deepEqual(t.pickers, [{ fileName: 'corpus.jsonl', title: 'Save', win, logs: true }], 'the picker gets the session logger');
+		assert.equal(picker?.path(), '/test/corpus.jsonl');
 	}
 	finally {
 		setPlatform(null);
