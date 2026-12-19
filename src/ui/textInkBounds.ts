@@ -1,3 +1,4 @@
+import { deviceSnapRatio } from './deviceSnap';
 /** Scroll height includes font whitespace; clipping must instead protect glyph ink. */
 export interface VerticalBounds {
 	top: number;
@@ -221,6 +222,8 @@ export const SIDE_OVERSAMPLE = 4;
  * of that is left as margin. Firefox gate on macOS, fixture page 22: at 0.25
  * two of three faint left-edge losses remained. */
 export const SIDE_OVERHANG_TOLERANCE_DEVICE_PX = 0.125;
+/** TRACE 6.0 (iOS M0.5): with blocks on the device grid, a quarter-covered column counts (the gate's own loss threshold). */
+export const SNAPPED_SIDE_INK_ALPHA = 64;
 
 /**
  * Glyphs designed inside their em box: CJK ideographs, kana, hangul and their
@@ -271,10 +274,17 @@ export function paintedSideOverhang(
  * phases: a page scrolls vertically, and its horizontal position only changes
  * with a relayout, which runs this check again.
  */
-export function horizontalInkOverflow(inkLeft: number, inkRight: number, clipLeft: number, clipRight: number, ratio: number): { left: number; right: number } {
+export function horizontalInkOverflow(
+	inkLeft: number,
+	inkRight: number,
+	clipLeft: number,
+	clipRight: number,
+	ratio: number,
+	tolerance = SIDE_OVERHANG_TOLERANCE_DEVICE_PX
+): { left: number; right: number } {
 	const r = validRatio(ratio);
 	const left = Math.round(clipLeft * r) - inkLeft * r, right = inkRight * r - Math.round(clipRight * r);
-	return { left: left > SIDE_OVERHANG_TOLERANCE_DEVICE_PX ? left / r : 0, right: right > SIDE_OVERHANG_TOLERANCE_DEVICE_PX ? right / r : 0 };
+	return { left: left > tolerance ? left / r : 0, right: right > tolerance ? right / r : 0 };
 }
 
 export interface InkFailure {
@@ -417,6 +427,13 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 	const ctx = canvas.getContext('2d');
 	const failures = new WeakMap<HTMLElement, InkFailure>();
 	const overhangs = new Map<string, { left: number; right: number }>();
+	// TRACE 6.0 (iOS M0.5): where blocks sit on the device grid (the iOS
+	// stylesheet asks for it, deviceSnap.ts), the side check counts the faint
+	// fringe too: WebKit paints line-start glyphs a little wider than Firefox,
+	// whose gate the 4.10.1 values were tuned on.
+	const snapped = deviceSnapRatio(doc) > 0;
+	const sideAlpha = snapped ? SNAPPED_SIDE_INK_ALPHA : SIDE_INK_ALPHA;
+	const sideTolerance = snapped ? 0 : SIDE_OVERHANG_TOLERANCE_DEVICE_PX;
 	// Paint the glyph and read where its ink really is. Any failure (no canvas,
 	// a test double, a tainted read) leaves the glyph unchecked, as before 4.10.
 	let sideCanvas: HTMLCanvasElement | undefined, sideCtx: CanvasRenderingContext2D | null | undefined;
@@ -441,7 +458,7 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 			sideCtx.fillText(glyph, pad / zoom, size * 2);
 			const data = sideCtx.getImageData(0, 0, width, height).data, alpha = new Uint8Array(width * height);
 			for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3]!;
-			const cols = paintedSideOverhang(alpha, width, height, pad, pad + Math.round(advance * zoom));
+			const cols = paintedSideOverhang(alpha, width, height, pad, pad + Math.round(advance * zoom), sideAlpha);
 			return { left: cols.left / zoom, right: cols.right / zoom };
 		} catch {
 			return unknownSide;
@@ -577,13 +594,20 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 					}
 					// The clip can move at most half a device pixel into the box, so ink
 					// that starts further inside than that can never be reached.
-					const reach = (0.5 - SIDE_OVERHANG_TOLERANCE_DEVICE_PX) / ratio;
+					const reach = (0.5 - sideTolerance) / ratio;
 					if (side.left <= -reach && side.right <= -reach) continue;
 					range.setStart(text, offsets[i]!);
 					range.setEnd(text, offsets[i + 1]!);
 					for (const rect of Array.from(range.getClientRects())) {
 						if (rect.width <= 0) continue;
-						const over = horizontalInkOverflow(rect.left - side.left, rect.right + side.right, clientClip.left, clientClip.right, ratio);
+						const over = horizontalInkOverflow(
+							rect.left - side.left,
+							rect.right + side.right,
+							clientClip.left,
+							clientClip.right,
+							ratio,
+							sideTolerance
+						);
 						if (over.left <= worst.left && over.right <= worst.right) continue;
 						if (!worst.left && !worst.right) {
 							worst.at = {

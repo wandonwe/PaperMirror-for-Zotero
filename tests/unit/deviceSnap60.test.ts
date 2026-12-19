@@ -52,3 +52,18 @@ test('only a page that asks for it snaps: the iOS stylesheet does, Zotero does n
 	const zotero = readFileSync(resolve('src/ui/styles/translationPane.css'), 'utf8');
 	assert.ok(!zotero.includes(SNAP_PROPERTY), 'the Zotero stylesheet does not');
 });
+
+test('snapped layout: the side check counts the faint fringe Firefox tolerates', async () => {
+	const { horizontalInkOverflow, paintedSideOverhang, SIDE_INK_ALPHA, SNAPPED_SIDE_INK_ALPHA, SIDE_OVERHANG_TOLERANCE_DEVICE_PX } = await import(
+		'../../src/ui/textInkBounds'
+	);
+	// A line-start glyph whose ink reaches 0.1 device px left of a box on the grid (dpr 3).
+	const r = 3, clipLeft = 100, inkLeft = clipLeft - 0.1 / r;
+	assert.equal(horizontalInkOverflow(inkLeft, 120, clipLeft, 200, r).left, 0, 'Firefox values: within the 0.125 tolerance');
+	assert.ok(horizontalInkOverflow(inkLeft, 120, clipLeft, 200, r, 0).left > 0, 'snapped: any ink outside counts');
+	assert.equal(SIDE_OVERHANG_TOLERANCE_DEVICE_PX, 0.125);
+	// A column a third covered (alpha 85) left of the origin: below half, above a quarter.
+	const width = 6, height = 1, origin = 2, alpha = [0, 85, 255, 255, 255, 0];
+	assert.equal(paintedSideOverhang(alpha, width, height, origin, 5, SIDE_INK_ALPHA).left, 0);
+	assert.equal(paintedSideOverhang(alpha, width, height, origin, 5, SNAPPED_SIDE_INK_ALPHA).left, 1);
+});
