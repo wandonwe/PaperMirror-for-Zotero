@@ -60,7 +60,8 @@ test('snapped layout: the side check counts the faint fringe Firefox tolerates',
 	// A line-start glyph whose ink reaches 0.1 device px left of a box on the grid (dpr 3).
 	const r = 3, clipLeft = 100, inkLeft = clipLeft - 0.1 / r;
 	assert.equal(horizontalInkOverflow(inkLeft, 120, clipLeft, 200, r).left, 0, 'Firefox values: within the 0.125 tolerance');
-	assert.ok(horizontalInkOverflow(inkLeft, 120, clipLeft, 200, r, 0).left > 0, 'snapped: any ink outside counts');
+	assert.ok(horizontalInkOverflow(inkLeft, 120, clipLeft, 200, r, 0.05).left > 0, 'snapped: ink outside counts beyond layout rounding');
+	assert.equal(horizontalInkOverflow(clipLeft - 0.015 / r, 120, clipLeft, 200, r, 0.05).left, 0, 'layout rounding (0.015 device px) does not');
 	assert.equal(SIDE_OVERHANG_TOLERANCE_DEVICE_PX, 0.125);
 	// A column a third covered (alpha 85) left of the origin: below half, above a quarter.
 	const width = 6, height = 1, origin = 2, alpha = [0, 85, 255, 255, 255, 0];

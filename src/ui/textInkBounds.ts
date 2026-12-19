@@ -224,6 +224,8 @@ export const SIDE_OVERSAMPLE = 4;
 export const SIDE_OVERHANG_TOLERANCE_DEVICE_PX = 0.125;
 /** TRACE 6.0 (iOS M0.5): with blocks on the device grid, a quarter-covered column counts (the gate's own loss threshold). */
 export const SNAPPED_SIDE_INK_ALPHA = 64;
+/** …and only layout rounding (gate: 0.015 device px) is tolerated. */
+export const SNAPPED_SIDE_TOLERANCE_DEVICE_PX = 0.05;
 
 /**
  * Glyphs designed inside their em box: CJK ideographs, kana, hangul and their
@@ -433,7 +435,7 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 	// whose gate the 4.10.1 values were tuned on.
 	const snapped = deviceSnapRatio(doc) > 0;
 	const sideAlpha = snapped ? SNAPPED_SIDE_INK_ALPHA : SIDE_INK_ALPHA;
-	const sideTolerance = snapped ? 0 : SIDE_OVERHANG_TOLERANCE_DEVICE_PX;
+	const sideTolerance = snapped ? SNAPPED_SIDE_TOLERANCE_DEVICE_PX : SIDE_OVERHANG_TOLERANCE_DEVICE_PX;
 	// Paint the glyph and read where its ink really is. Any failure (no canvas,
 	// a test double, a tainted read) leaves the glyph unchecked, as before 4.10.
 	let sideCanvas: HTMLCanvasElement | undefined, sideCtx: CanvasRenderingContext2D | null | undefined;
