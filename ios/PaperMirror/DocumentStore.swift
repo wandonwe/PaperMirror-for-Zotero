@@ -11,14 +11,15 @@ final class DocumentStore: ObservableObject {
 
     let folder: URL
 
-    init() {
+    /// `folder` and `arguments` are for tests; the app uses Documents/Library and its launch arguments.
+    init(folder: URL? = nil, arguments: [String] = ProcessInfo.processInfo.arguments) {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        folder = docs.appendingPathComponent("Library", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        self.folder = folder ?? docs.appendingPathComponent("Library", isDirectory: true)
+        try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
         reload()
         // CI and screenshots: `-PMOpen name.pdf` opens Documents/Library/name.pdf at launch.
-        let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-PMOpen"), i + 1 < args.count {
+        let args = arguments
+        if let i = args.firstIndex(of: "-PMOpen"), i + 1 < args.count, !args[i + 1].contains("/") {
             let url = folder.appendingPathComponent(args[i + 1])
             if FileManager.default.fileExists(atPath: url.path) { opened = url }
         }

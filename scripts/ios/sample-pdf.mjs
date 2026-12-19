@@ -49,12 +49,15 @@ for (let p = 0; p < 3; p++) {
 	for (let c = 0; c < 2; c++) {
 		let y = top;
 		const x = M + c * (COL + GUT);
-		const sections = p === 2 && c === 1 ? ['References'] : [['Introduction', 'Methods'], ['Results', 'Discussion'], ['Limitations', 'Conclusion']][p];
-		for (const [s, heading] of (Array.isArray(sections) ? sections : [sections]).entries()) {
-			page.drawText(`${p * 2 + s + 1}. ${heading}`, { x, y: y - 12, size: 11, font: bold });
+		const sections = [[['Introduction'], ['Methods']], [['Results'], ['Discussion']], [['Conclusion'], ['References']]][p][c];
+		// Text stops above the footer; what does not fit is left out.
+		const room = () => y > M + 24;
+		for (const [s, heading] of sections.entries()) {
+			if (!room()) break;
+			page.drawText(`${p * 2 + c + 1}. ${heading}`, { x, y: y - 12, size: 11, font: bold });
 			y -= 22;
 			if (heading === 'References') {
-				for (let r = 1; r <= 12; r++) {
+				for (let r = 1; r <= 12 && room(); r++) {
 					for (const l of wrap(
 						`${r}. Author A, Author B. A title of a cited work about page layout, part ${r}. J Test Doc. 20${10 + r};${r}:1-${r + 8}.`,
 						font,
@@ -68,15 +71,16 @@ for (let p = 0; p < 3; p++) {
 				}
 				continue;
 			}
-			for (let k = 0; k < 3; k++) {
+			for (let k = 0; k < (p === 1 && c === 0 ? 3 : 6) && room(); k++) {
 				const para = sentences.slice(k % 3, k % 3 + 4).join(' ');
 				for (const l of wrap(para, font, 10, COL)) {
+					if (!room()) break;
 					page.drawText(l, { x, y: y - 10, size: 10, font });
 					y -= 12.5;
 				}
 				y -= 6;
 			}
-			if (p === 1 && c === 0 && s === 0) {
+			if (p === 1 && c === 0 && s === 0 && y > M + 110) {
 				// A small ruled table.
 				const rows = [['Measure', 'Value'], ['Blocks placed', '421'], ['Glyphs cut', '0'], ['Draw time (ms)', '38']];
 				page.drawLine({ start: { x, y: y - 2 }, end: { x: x + COL, y: y - 2 }, thickness: 0.8, color: rgb(0, 0, 0) });

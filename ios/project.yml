@@ -46,3 +46,25 @@ targets:
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1
         ENABLE_PREVIEWS: NO
+  PaperMirrorTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PaperMirrorTests
+    dependencies:
+      - target: PaperMirror
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID).tests
+        SWIFT_VERSION: "5.0"
+schemes:
+  PaperMirror:
+    build:
+      targets:
+        PaperMirror: all
+        PaperMirrorTests: [test]
+    test:
+      config: Debug
+      targets:
+        - PaperMirrorTests

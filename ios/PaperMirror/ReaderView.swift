@@ -103,21 +103,7 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return task.didFailWithError(URLError(.badURL)) }
-        let file: URL?
-        switch url.host {
-        case "app":
-            // A plain file in Web/, or one in Web/cmaps or Web/standard_fonts (PDF.js data); nothing else.
-            let parts = url.path.split(separator: "/").map(String.init)
-            let allowedDirs: Set<String> = ["cmaps", "standard_fonts"]
-            if parts.contains(where: { $0.isEmpty || $0 == ".." || $0 == "." }) { file = nil }
-            else if parts.count == 1 { file = Bundle.main.url(forResource: parts[0], withExtension: nil, subdirectory: "Web") }
-            else if parts.count == 2, allowedDirs.contains(parts[0]) { file = Bundle.main.url(forResource: parts[1], withExtension: nil, subdirectory: "Web/\(parts[0])") }
-            else { file = nil }
-        case "doc":
-            file = url.path == "/current.pdf" ? document : nil
-        default:
-            file = nil
-        }
+        let file = Self.file(for: url, document: document)
         guard let file, let data = try? Data(contentsOf: file) else {
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
@@ -134,6 +120,24 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+
+    /// The file a pm: URL may serve, or nil: a plain file in the bundle's Web/,
+    /// one in Web/cmaps or Web/standard_fonts (PDF.js data), or the open paper.
+    static func file(for url: URL, document: URL, bundle: Bundle = .main) -> URL? {
+        switch url.host {
+        case "app":
+            let parts = url.path.split(separator: "/", omittingEmptySubsequences: false).dropFirst().map(String.init)
+            let allowedDirs: Set<String> = ["cmaps", "standard_fonts"]
+            if parts.isEmpty || parts.contains(where: { $0.isEmpty || $0 == ".." || $0 == "." || $0.contains("\\") }) { return nil }
+            if parts.count == 1 { return bundle.url(forResource: parts[0], withExtension: nil, subdirectory: "Web") }
+            if parts.count == 2, allowedDirs.contains(parts[0]) { return bundle.url(forResource: parts[1], withExtension: nil, subdirectory: "Web/\(parts[0])") }
+            return nil
+        case "doc":
+            return url.path == "/current.pdf" ? document : nil
+        default:
+            return nil
+        }
+    }
 
     static func mimeType(for ext: String) -> String {
         switch ext.lowercased() {

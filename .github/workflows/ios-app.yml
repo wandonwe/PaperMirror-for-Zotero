@@ -43,18 +43,29 @@ jobs:
           xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -sdk iphonesimulator -configuration Debug \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 40
 
-      - name: Run in an iPhone simulator
+      - name: Pick an iPhone simulator
         run: |
-          set -euo pipefail
-          APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
-          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
           phones=[x for rt,xs in d.items() if 'iOS' in rt for x in xs if x['name'].startswith('iPhone') and 'SE' not in x['name']]
           phones.sort(key=lambda x:x['name'])
           print(phones[-1]['udid'])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$UDID" || true
+
+      - name: Unit tests (XCTest, in the simulator)
+        run: |
+          cd ios
+          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -destination "id=$UDID" \
+            -derivedDataPath build-tests CODE_SIGNING_ALLOWED=NO test | grep -E "Test Case|Executed|error:|TEST (SUCCEEDED|FAILED)" | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Run in an iPhone simulator
+        run: |
+          set -euo pipefail
+          APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
