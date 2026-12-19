@@ -42,6 +42,18 @@ export function deviceFontBox(ascent: number, descent: number, rectHeight: numbe
 }
 
 /**
+ * TRACE 6.0 (iOS M0.5): the font box layout used when it is the font's own,
+ * unrounded box (WebKit), or undefined. `ascent` / `descent` come from the
+ * canvas at FONT_BOX_REFERENCE_PX, scaled by `unit` (font px / reference px),
+ * so each carries up to half a unit of rounding. A layout box within 0.02 px
+ * plus that rounding of their sum was laid out with them.
+ */
+export function unroundedFontBox(ascent: number, descent: number, rectHeight: number, unit: number): { ascent: number; descent: number } | undefined {
+	if (![ascent, descent, rectHeight, unit].every(Number.isFinite) || ascent <= 0 || descent < 0 || rectHeight <= 0 || unit <= 0) return undefined;
+	return Math.abs(ascent + descent - rectHeight) <= 0.02 + unit ? { ascent, descent } : undefined;
+}
+
+/**
  * Where clip-relative upright coordinates sit on the device pixel grid:
  * absolute = origin + sign * relative, in CSS px; `ratio` is devicePixelRatio.
  */
@@ -450,7 +462,7 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 				const glyph = glyphs[start]!;
 				if (!glyph.trim()) return true;
 				let measured: InkMetrics | undefined;
-				let reference: { ascent: number; descent: number } | undefined;
+				let reference: { ascent: number; descent: number; unit: number } | undefined;
 				if (ctx && style) {
 					const m = ctx.measureText(glyph);
 					measured = {
@@ -464,7 +476,7 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 						const realFont = ctx.font;
 						ctx.font = `${style.fontStyle} ${style.fontWeight} ${FONT_BOX_REFERENCE_PX}px ${style.fontFamily}`;
 						const r = ctx.measureText(glyph), k = fontPx / FONT_BOX_REFERENCE_PX;
-						reference = { ascent: r.fontBoundingBoxAscent * k, descent: r.fontBoundingBoxDescent * k };
+						reference = { ascent: r.fontBoundingBoxAscent * k, descent: r.fontBoundingBoxDescent * k, unit: k };
 						ctx.font = realFont;
 					}
 				}
@@ -476,9 +488,19 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 					// layout provably used substituted. Substituting it everywhere passed six
 					// more blocks on device but gave one unconfirmed 1 px reading; not taken.
 					const consistent = !!measured && Math.abs(measured.fontBoundingBoxAscent + measured.fontBoundingBoxDescent - (box.bottom - box.top)) <= 1;
-					const exact = measured && reference && !consistent
-						? deviceFontBox(reference.ascent, reference.descent, box.bottom - box.top, axis.ratio)
+					// TRACE 6.0 (iOS M0.5): WebKit lays text out with the font's unrounded
+					// box (PingFang SC: 1.4 em, baseline 0.34 em above its bottom) while the
+					// canvas font box is rounded to whole pixels, so the check above passes
+					// with a baseline up to 0.4 px off. When the layout box is the unrounded
+					// one, that box decides the baseline. Gecko rounds ascent and descent
+					// on their own, so it never takes this branch unless both agree.
+					const unrounded = measured && reference
+						? unroundedFontBox(reference.ascent, reference.descent, box.bottom - box.top, reference.unit)
 						: undefined;
+					const exact = unrounded ??
+						(measured && reference && !consistent
+							? deviceFontBox(reference.ascent, reference.descent, box.bottom - box.top, axis.ratio)
+							: undefined);
 					const metrics = measured && exact ? { ...measured, fontBoundingBoxAscent: exact.ascent, fontBoundingBoxDescent: exact.descent } : measured;
 					// Both contracts must hold: the 4.7 outline check (unchanged in every
 					// engine) and the device-raster check that Gecko actually paints.
