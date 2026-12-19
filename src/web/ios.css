@@ -11,3 +11,10 @@
 .pm-repage-block .pm-flow-piece {
 	-webkit-font-smoothing: antialiased;
 }
+
+/* Block edges on whole device pixels (src/ui/deviceSnap.ts): a line-start
+   glyph is never cut by a clip edge drawn on the device grid. The iOS shell
+   places each page on the device grid. */
+:root {
+	--pm-snap-device-x: 1;
+}

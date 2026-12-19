@@ -327,6 +327,17 @@ const report = { browser: browserName, dpr, tuning };
 			inkDiag: rows.flatMap(r => (r.inkDiag ?? []).map(d => ({ scene: `${r.page}@${Math.round(r.scale * 100) / 100}`, ...d })))
 		};
 		writeFileSync(join(out, `matrix-${tag}.json`), JSON.stringify(rows));
+		// TRACE 6.0 (iOS M0.5): do the pages sit on the device grid (block snapping assumes so)?
+		if (inkDiag) {
+			report.pageGrid = await page.evaluate(() => {
+				const r = devicePixelRatio,
+					off = [...document.querySelectorAll('.pm-repage')].map(p => {
+						const x = p.getBoundingClientRect().left * r;
+						return Math.round(Math.abs(x - Math.round(x)) * 1000) / 1000;
+					});
+				return { pages: off.length, offGrid: off.filter(v => v > 0.001).length, maxOffDevicePx: Math.max(0, ...off) };
+			});
+		}
 		if (withPixels) {
 			report.pixels = await clippedPixels(page);
 			writeFileSync(join(out, `pixels-${tag}.json`), JSON.stringify(report.pixels));
@@ -352,6 +363,7 @@ console.log(`GATE matrix ${JSON.stringify(matrix)}`);
 if (rows) console.log(`GATE matrix-rows ${JSON.stringify(rows.map(r => `${r.scene}:${r.committed}/${r.minimum}${r.fail ? '!' : ''}`))}`);
 if (report.matrix?.unplaced) { for (const u of report.matrix.unplaced) console.log(`GATE unplaced ${u}`); }
 if (report.matrix?.inkDiag) { for (const d of report.matrix.inkDiag) console.log(`GATE unplaced-ink ${JSON.stringify(d)}`); }
+if (report.pageGrid) console.log(`GATE page-grid ${JSON.stringify(report.pageGrid)}`);
 if (report.pixels) {
 	const { blocks, ...pixels } = report.pixels;
 	console.log(`GATE pixels ${JSON.stringify(pixels)}`);

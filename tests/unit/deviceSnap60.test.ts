@@ -1,0 +1,54 @@
+/**
+ * TRACE 6.0 (iOS M0.5, part 2): block edges on whole device pixels, asked for
+ * by the iOS stylesheet only (src/ui/deviceSnap.ts).
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { deviceSnapRatio, SNAP_PROPERTY, snapBoxInward } from '../../src/ui/deviceSnap';
+
+test('edges move inward to whole device pixels; a box never grows', () => {
+	// A reference entry at x 102.3, 133.52 wide, at dpr 2 (gate, WebKit).
+	const box = { left: 102.3, top: 10, width: 133.52, height: 33 };
+	const snapped = snapBoxInward(box, 2);
+	assert.equal(snapped.left, 102.5);
+	assert.equal(snapped.left + snapped.width, 235.5);
+	assert.equal(snapped.top, 10);
+	assert.equal(snapped.height, 33);
+	for (const ratio of [1, 2, 3]) {
+		for (const left of [0, 0.1, 0.25, 0.5, 0.75, 1 / 3, 2 / 3, 50.875]) {
+			const b = { left, top: 0, width: 40.37, height: 9 };
+			const s = snapBoxInward(b, ratio);
+			assert.ok(s.left >= b.left - 1e-9 && s.left + s.width <= b.left + b.width + 1e-9, 'inside the original box');
+			assert.ok(b.width - s.width < 2 / ratio + 1e-9, 'loses less than one device pixel a side');
+			assert.ok(Math.abs(s.left * ratio - Math.round(s.left * ratio)) < 1e-6, 'left on the grid');
+			assert.ok(Math.abs((s.left + s.width) * ratio - Math.round((s.left + s.width) * ratio)) < 1e-6, 'right on the grid');
+		}
+	}
+	// Already on the grid: unchanged. Narrower than a device pixel: unchanged.
+	assert.deepEqual(snapBoxInward({ left: 10.5, top: 0, width: 20, height: 5 }, 2), { left: 10.5, top: 0, width: 20, height: 5 });
+	assert.deepEqual(snapBoxInward({ left: 10.1, top: 0, width: 0.2, height: 5 }, 2), { left: 10.1, top: 0, width: 0.2, height: 5 });
+	assert.deepEqual(snapBoxInward({ left: 10.1, top: 0, width: 20, height: 5 }, 0), { left: 10.1, top: 0, width: 20, height: 5 }, 'off: unchanged');
+});
+
+const docWith = (property: string | undefined, devicePixelRatio = 2) =>
+	({
+		documentElement: {},
+		defaultView: {
+			devicePixelRatio,
+			getComputedStyle: () => ({ getPropertyValue: (p: string) => (p === SNAP_PROPERTY && property !== undefined ? property : '') })
+		}
+	}) as unknown as Document;
+
+test('only a page that asks for it snaps: the iOS stylesheet does, Zotero does not', () => {
+	assert.equal(deviceSnapRatio(docWith(' 1')), 2);
+	assert.equal(deviceSnapRatio(docWith('1', 3)), 3);
+	assert.equal(deviceSnapRatio(docWith(undefined)), 0, 'Zotero: no property, layout unchanged');
+	assert.equal(deviceSnapRatio(docWith('0')), 0);
+	assert.equal(deviceSnapRatio({ documentElement: {}, defaultView: null } as unknown as Document), 0);
+	const ios = readFileSync(resolve('src/web/ios.css'), 'utf8');
+	assert.match(ios, new RegExp(`:root\\s*\\{[^}]*${SNAP_PROPERTY}:\\s*1`), 'ios.css asks for it');
+	const zotero = readFileSync(resolve('src/ui/styles/translationPane.css'), 'utf8');
+	assert.ok(!zotero.includes(SNAP_PROPERTY), 'the Zotero stylesheet does not');
+});
