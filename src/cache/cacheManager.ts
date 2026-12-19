@@ -4,6 +4,7 @@
  * IOUtils tmpPath). Cache entries never contain API keys.
  */
 
+import { platform } from '../platform';
 import type { TranslatedBlock } from '../types/models';
 import * as logger from '../utils/logger';
 import {
@@ -64,7 +65,7 @@ function enqueueWrite(path: string, job: () => Promise<void>): Promise<void> {
  */
 async function chmodBestEffort(path: string, mode: number): Promise<void> {
 	try {
-		await (IOUtils as unknown as { setPermissions?(p: string, permissions: number): Promise<void> }).setPermissions?.(path, mode);
+		await platform().files.setPermissions(path, mode);
 	}
 	catch {
 		// 权限收紧尽力而为
@@ -72,23 +73,23 @@ async function chmodBestEffort(path: string, mode: number): Promise<void> {
 }
 
 export function cacheRootDir(): string {
-	return PathUtils.join(Zotero.DataDirectory.dir, 'bilingual-reader', 'cache');
+	return platform().paths.join(platform().paths.dataDir(), 'bilingual-reader', 'cache');
 }
 
 function pagePath(parts: CacheKeyParts): string {
-	return PathUtils.join(cacheRootDir(), attachmentDirName(parts.attachmentKey, parts.fileHash), pageFileName(parts));
+	return platform().paths.join(cacheRootDir(), attachmentDirName(parts.attachmentKey, parts.fileHash), pageFileName(parts));
 }
 
 export async function readPage(parts: CacheKeyParts): Promise<TranslatedBlock[] | null> {
 	const path = pagePath(parts);
 	try {
-		if (!(await IOUtils.exists(path))) {
+		if (!(await platform().files.exists(path))) {
 			return null;
 		}
-		const data = await IOUtils.readJSON(path);
+		const data = await platform().files.readJSON(path);
 		if (!isValidCachedPage(data, parts)) {
-			logger.warn(MODULE, `Corrupt or mismatched cache entry removed: ${PathUtils.filename(path)}`);
-			await IOUtils.remove(path, { ignoreAbsent: true });
+			logger.warn(MODULE, `Corrupt or mismatched cache entry removed: ${platform().paths.filename(path)}`);
+			await platform().files.remove(path, { ignoreAbsent: true });
 			return null;
 		}
 		return data.translations;
@@ -99,7 +100,7 @@ export async function readPage(parts: CacheKeyParts): Promise<TranslatedBlock[] 
 		// 文件下次读取很可能是好的。
 		if ((e as Error)?.name === 'SyntaxError') {
 			try {
-				await IOUtils.remove(path, { ignoreAbsent: true });
+				await platform().files.remove(path, { ignoreAbsent: true });
 			}
 			catch {
 				// ignore
@@ -163,7 +164,7 @@ function serializedBytes(text: string): number {
 
 export async function writePage(parts: CacheKeyParts, translations: TranslatedBlock[], producedBy?: string): Promise<boolean> {
 	const path = pagePath(parts);
-	const dir = PathUtils.parent(path);
+	const dir = platform().paths.parent(path);
 	const entry: CachedPage & { producedBy?: string } = {
 		schemaVersion: CACHE_SCHEMA_VERSION,
 		key: parts,
@@ -182,11 +183,11 @@ export async function writePage(parts: CacheKeyParts, translations: TranslatedBl
 		try {
 			if (generation !== clearGeneration) return; // cleared meanwhile (D-05)
 			if (dir) {
-				await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
+				await platform().files.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
 				await chmodBestEffort(dir, 0o700);
 			}
 			// Atomic: write to tmp file, then rename over the target.
-			await IOUtils.writeJSON(path, entry, { tmpPath: path + '.tmp' });
+			await platform().files.writeJSON(path, entry, { tmpPath: path + '.tmp' });
 			await chmodBestEffort(path, 0o600);
 			persisted = true;
 			// 2.8.4: 只记次数/字节/耗时,不记路径也不记内容。
@@ -212,12 +213,12 @@ export async function writePage(parts: CacheKeyParts, translations: TranslatedBl
  * (确认框如实说明);「清除全部缓存」照常全清(共享目录在缓存根下)。
  */
 function segmentsPath(parts: SegmentContextParts): string {
-	return PathUtils.join(cacheRootDir(), 'shared-segments', segmentsFileName(parts));
+	return platform().paths.join(cacheRootDir(), 'shared-segments', segmentsFileName(parts));
 }
 
 /** 旧 per-attachment 段落库路径 —— 只读回退(迁移期命中存量)。 */
 function legacySegmentsPath(parts: SegmentContextParts): string {
-	return PathUtils.join(cacheRootDir(), attachmentDirName(parts.attachmentKey, parts.fileHash), segmentsFileName(parts));
+	return platform().paths.join(cacheRootDir(), attachmentDirName(parts.attachmentKey, parts.fileHash), segmentsFileName(parts));
 }
 
 /**
@@ -327,16 +328,13 @@ let statStampWarned = false;
 
 async function statStamp(path: string): Promise<string | null> {
 	try {
-		const st = await (IOUtils as unknown as { stat?(p: string): Promise<{ size?: number; lastModified?: number }> }).stat?.(path);
+		const st = await platform().files.stat(path);
 		if (typeof st?.size === 'number' && typeof st?.lastModified === 'number') {
 			return `${st.size}:${st.lastModified}`;
 		}
 		if (!statStampWarned) {
 			statStampWarned = true;
-			logger.warn(
-				MODULE,
-				'IOUtils.stat gave no size/lastModified — the parsed segment-store cache is disabled, every page will re-parse the whole store'
-			);
+			logger.warn(MODULE, 'file stat gave no size/lastModified — the parsed segment-store cache is disabled, every page will re-parse the whole store');
 		}
 	}
 	catch {
@@ -370,7 +368,7 @@ async function loadSegmentStore(path: string, context: string): Promise<StoreLoa
 	}
 	let exists: boolean;
 	try {
-		exists = await IOUtils.exists(path);
+		exists = await platform().files.exists(path);
 	}
 	catch {
 		return { kind: 'error' };
@@ -381,7 +379,7 @@ async function loadSegmentStore(path: string, context: string): Promise<StoreLoa
 	}
 	let data: unknown;
 	try {
-		data = await IOUtils.readJSON(path);
+		data = await platform().files.readJSON(path);
 	}
 	catch (e) {
 		if ((e as Error)?.name === 'SyntaxError') {
@@ -420,7 +418,7 @@ async function flushSegments(path: string): Promise<void> {
 	}
 	pendingSegments.delete(path);
 	const { context, entries, resolve } = p;
-	const dir = PathUtils.parent(path);
+	const dir = platform().paths.parent(path);
 	const generation = clearGeneration;
 	await enqueueWrite(path, async () => {
 		if (generation !== clearGeneration) return; // cleared before this flush ran (D-05)
@@ -458,10 +456,10 @@ async function flushSegments(path: string): Promise<void> {
 			// The merge base was read before a clear that happened while we waited.
 			if (generation !== clearGeneration) return;
 			if (dir) {
-				await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
+				await platform().files.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
 				await chmodBestEffort(dir, 0o700);
 			}
-			await IOUtils.writeJSON(path, entry, { tmpPath: path + '.tmp' });
+			await platform().files.writeJSON(path, entry, { tmpPath: path + '.tmp' });
 			await chmodBestEffort(path, 0o600);
 			// 2.8.4: 段落库是整库重写 —— 这里的字节数就是"每写一条段落要重写
 			// 多大一坨"。分片值不值得做,先看这个数字。
@@ -528,7 +526,7 @@ export async function readSegments(parts: SegmentContextParts, hashes: string[])
 			const loaded = await loadSegmentStore(storePath, context);
 			if (loaded.kind === 'invalid' && removeInvalid) {
 				storeCache.delete(storePath);
-				await IOUtils.remove(storePath, { ignoreAbsent: true });
+				await platform().files.remove(storePath, { ignoreAbsent: true });
 				return;
 			}
 			if (loaded.kind !== 'hit') {
@@ -602,14 +600,14 @@ export async function clearAttachmentAllVersions(attachmentKey: string): Promise
 	dropPendingSegments(); // 跨版本清理: 保守丢弃全部未落盘 pending
 	dropStoreCache();
 	try {
-		if (!(await IOUtils.exists(root))) {
+		if (!(await platform().files.exists(root))) {
 			return;
 		}
-		const children = await IOUtils.getChildren(root);
+		const children = await platform().files.getChildren(root);
 		const prefix = attachmentKey.replace(/[^a-zA-Z0-9._-]/g, '_') + '-';
 		for (const child of children) {
-			if (PathUtils.filename(child).startsWith(prefix)) {
-				await IOUtils.remove(child, { recursive: true, ignoreAbsent: true });
+			if (platform().paths.filename(child).startsWith(prefix)) {
+				await platform().files.remove(child, { recursive: true, ignoreAbsent: true });
 			}
 		}
 	}
@@ -624,7 +622,7 @@ export async function clearAll(): Promise<void> {
 	dropStoreCache();
 	// A write already past its generation check finishes first, then everything goes.
 	await Promise.all([...writeQueues.values()]);
-	await IOUtils.remove(cacheRootDir(), { recursive: true, ignoreAbsent: true });
+	await platform().files.remove(cacheRootDir(), { recursive: true, ignoreAbsent: true });
 	dropStoreCache();
 }
 
@@ -644,13 +642,13 @@ export async function sweepStaleCacheFiles(): Promise<number> {
 	let removed = 0;
 	try {
 		const root = cacheRootDir();
-		if (!(await IOUtils.exists(root))) {
+		if (!(await platform().files.exists(root))) {
 			return 0;
 		}
-		for (const dir of await IOUtils.getChildren(root)) {
+		for (const dir of await platform().files.getChildren(root)) {
 			let children: string[];
 			try {
-				children = await IOUtils.getChildren(dir);
+				children = await platform().files.getChildren(dir);
 			}
 			catch {
 				continue; // a file at root level, or unreadable — skip
@@ -662,10 +660,10 @@ export async function sweepStaleCacheFiles(): Promise<number> {
 				// 可能已经打开文档开始翻译,新鲜的 tmp 可能是正在进行的原子写。
 				if (file.endsWith('.json.tmp')) {
 					try {
-						const stat = await IOUtils.stat(file);
+						const stat = (await platform().files.stat(file))!;
 						const age = Date.now() - (stat.lastModified ?? 0);
 						if (age > 5 * 60 * 1000) {
-							await IOUtils.remove(file, { ignoreAbsent: true });
+							await platform().files.remove(file, { ignoreAbsent: true });
 							removed++;
 						}
 					}
@@ -676,9 +674,9 @@ export async function sweepStaleCacheFiles(): Promise<number> {
 					continue;
 				}
 				try {
-					const data = await IOUtils.readJSON(file) as { schemaVersion?: number } | null;
+					const data = await platform().files.readJSON(file) as { schemaVersion?: number } | null;
 					if (!data || data.schemaVersion !== CACHE_SCHEMA_VERSION) {
-						await IOUtils.remove(file, { ignoreAbsent: true });
+						await platform().files.remove(file, { ignoreAbsent: true });
 						removed++;
 					}
 				}
@@ -689,11 +687,11 @@ export async function sweepStaleCacheFiles(): Promise<number> {
 					// 当前版本缓存 —— 旧逻辑一律删除,启动时一次磁盘抖动就能把
 					// 整个缓存清空,代价是所有文档全量重译。
 					if ((e as Error)?.name === 'SyntaxError') {
-						await IOUtils.remove(file, { ignoreAbsent: true }).catch(() => {/* ignore */});
+						await platform().files.remove(file, { ignoreAbsent: true }).catch(() => {/* ignore */});
 						removed++;
 					}
 					else {
-						logger.warn(MODULE, `Schema sweep: read failed, keeping file (${PathUtils.filename(file)})`, e);
+						logger.warn(MODULE, `Schema sweep: read failed, keeping file (${platform().paths.filename(file)})`, e);
 					}
 				}
 			}
@@ -714,20 +712,20 @@ export async function totalSizeBytes(): Promise<number> {
 	const root = cacheRootDir();
 	let total = 0;
 	try {
-		if (!(await IOUtils.exists(root))) {
+		if (!(await platform().files.exists(root))) {
 			return 0;
 		}
 		const stack = [root];
 		while (stack.length) {
 			const dir = stack.pop()!;
-			for (const child of await IOUtils.getChildren(dir)) {
+			for (const child of await platform().files.getChildren(dir)) {
 				try {
-					const stat = await IOUtils.stat(child);
+					const stat = (await platform().files.stat(child))!;
 					if (stat.type === 'directory') {
 						stack.push(child);
 					}
 					else {
-						total += stat.size;
+						total += stat.size!;
 					}
 				}
 				catch {

@@ -46,6 +46,32 @@ export function zoteroPlatform(): Platform {
 				if (typeof Zotero !== 'undefined') Zotero.debug(line, level);
 			}
 		},
-		secrets: loginManager
+		secrets: loginManager,
+		// Each call reads IOUtils / PathUtils when it runs, as the modules did (tests swap in fakes).
+		files: {
+			exists: path => IOUtils.exists(path),
+			read: path => IOUtils.read(path),
+			readJSON: path => IOUtils.readJSON(path),
+			readUTF8: path => IOUtils.readUTF8(path),
+			write: (path, data, options) => IOUtils.write(path, data, options),
+			writeJSON: (path, value, options) => IOUtils.writeJSON(path, value, options),
+			writeUTF8: (path, text, options) => IOUtils.writeUTF8(path, text, options),
+			remove: (path, options) => IOUtils.remove(path, options),
+			makeDirectory: (path, options) => IOUtils.makeDirectory(path, options),
+			getChildren: path => IOUtils.getChildren(path),
+			stat: async path => (IOUtils as unknown as { stat?(p: string): Promise<{ size?: number; lastModified?: number; type?: string }> }).stat?.(path),
+			setPermissions: async (path, mode) => {
+				await (IOUtils as unknown as { setPermissions?(p: string, m: number): Promise<void> }).setPermissions?.(path, mode);
+			}
+		},
+		paths: {
+			join: (...parts) => PathUtils.join(...parts),
+			parent: path => PathUtils.parent(path),
+			filename: path => PathUtils.filename(path),
+			get tempDir() {
+				return (PathUtils as unknown as { tempDir: string }).tempDir;
+			},
+			dataDir: () => Zotero.DataDirectory.dir
+		}
 	};
 }

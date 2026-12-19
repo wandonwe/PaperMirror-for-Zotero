@@ -9,4 +9,4 @@ import { zoteroPlatform } from './zotero';
 setDefaultPlatform(zoteroPlatform);
 
 export { platform, setPlatform } from './platform';
-export type { HttpResult, HttpTransport, LogSink, Platform, PrefStore, SecretBackend, SecretEntry } from './platform';
+export type { FileStore, HttpResult, HttpTransport, LogSink, PathStore, Platform, PrefStore, SecretBackend, SecretEntry } from './platform';

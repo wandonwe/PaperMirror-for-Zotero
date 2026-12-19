@@ -1,3 +1,4 @@
+import { platform } from '../platform';
 import { contextualSourceText } from '../translation/sourceContinuity';
 import { ContinuationUnitStore } from '../translation/continuationUnitStore';
 import { sourceBlockAtPoint } from './sourceBlockAtPoint';
@@ -2469,7 +2470,7 @@ export class ReaderSession {
 				this.pushExport('failed', { message: `${getString('papermirror-export-failed')}: ${getString('papermirror-error-pdf-missing')}` });
 				return;
 			}
-			const bytes = new Uint8Array(await IOUtils.read(String(filePath)));
+			const bytes = new Uint8Array(await platform().files.read(String(filePath)));
 			// 导出恒走内置生成 (2.1.6): 零配置、无外部依赖、无网络面。此前的
 			// 「完整 PDF 服务模式」(BabelDOC 本地 HTTP 桥接)连同其令牌/握手安全面
 			// 一并移除 —— 无界面、少人用,且带来一整套本地服务攻击面。
@@ -2495,11 +2496,11 @@ export class ReaderSession {
 						return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 					}
 				})();
-				const tmp = PathUtils.join((PathUtils as unknown as { tempDir: string }).tempDir, `${stem}.${suffix}.${rand}.pdf`);
+				const tmp = platform().paths.join(platform().paths.tempDir, `${stem}.${suffix}.${rand}.pdf`);
 				try {
-					await IOUtils.write(tmp, data);
+					await platform().files.write(tmp, data);
 					try {
-						await (IOUtils as unknown as { setPermissions?(path: string, permissions: number): Promise<void> }).setPermissions?.(tmp, 0o600);
+						await platform().files.setPermissions(tmp, 0o600);
 					}
 					catch { /* 权限收紧尽力而为 */ }
 					await (Zotero as unknown as {
@@ -2514,7 +2515,7 @@ export class ReaderSession {
 					// A failed write/import can still leave a complete private PDF.
 					// Clean it on every outcome, including attachment import failure.
 					try {
-						await IOUtils.remove(tmp, { ignoreAbsent: true });
+						await platform().files.remove(tmp, { ignoreAbsent: true });
 					}
 					catch { /* temp cleanup is best-effort */ }
 				}
