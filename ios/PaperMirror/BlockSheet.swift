@@ -56,7 +56,7 @@ struct BlockSheet: View {
                 retranslating = true
                 retranslate()
             } label: {
-                if retranslating { ProgressView() } else { Label("重译此段", systemImage: "arrow.clockwise") }
+                if retranslating { ProgressView() } else { Label("重译此段", systemImage: "arrow.clockwise").lineLimit(1).minimumScaleFactor(0.8) }
             }
             .pmGlassButton()
             .disabled(retranslating || block.kind == .original)
@@ -70,6 +70,8 @@ struct BlockSheet: View {
                 .pmGlassButton()
         }
         .controlSize(.regular)
+        .lineLimit(1)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 20).padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background(.bar)
