@@ -112,7 +112,7 @@ private struct Passage: View {
 
 /// M5b: numbers, percentages and ranges stand out, so a value in the translation can be matched with the original.
 enum NumberMarks {
-    static let pattern = try! NSRegularExpression(pattern: #"[-+±]?\d+(?:[.,]\d+)*(?:\s?[–—~-]\s?\d+(?:[.,]\d+)*)?\s?(?:%|‰)?"#)
+    static let pattern = try! NSRegularExpression(pattern: #"[-+±]?\d+(?:[.,]\d+)*(?:\s?[–—~-]\s?\d+(?:[.,]\d+)*)?(?:\s?[%‰])?"#)
 
     static func ranges(in text: String) -> [Range<String.Index>] {
         pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text) }
