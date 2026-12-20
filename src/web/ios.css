@@ -34,3 +34,13 @@
 .pm-show-original .pm-repage {
 	visibility: hidden;
 }
+
+/* M5b: the reader's own double tap (zoom to a column) and hold (the original
+   in place): no browser double-tap zoom, no text-selection callout on hold;
+   pinch-zoom stays. Only in the app's reader page (the WebKit gate loads this file too). */
+html.pm-app body {
+	touch-action: manipulation;
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}

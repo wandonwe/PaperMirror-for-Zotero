@@ -12,5 +12,6 @@ import type { StructureOptions } from '../reader/pdfDocumentStructure';
 export function structureOptions(): StructureOptions & { enabled: string[] } {
 	const enabled = parseRefinerList(getPref('refiners', DEFAULT_REFINERS.join(',')));
 	const { refiners, mode } = builtinRefiners(enabled);
-	return { refine: mode, refiners, enabled };
+	// M5b: "translate references" as in the plugin (TextExtractor includeReferences).
+	return { refine: mode, refiners, enabled, includeReferences: getPref<boolean>('translateReferences', true) !== false };
 }

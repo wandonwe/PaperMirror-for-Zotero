@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FileStore } from '../../src/platform';
 import { setPlatform, type Platform } from '../../src/platform';
+import { runProbe } from '../../src/web/probe';
 import { createTranslation } from '../../src/web/translateSession';
 import { readDocumentEdges, readDocumentImages, readDocumentSpans, structureDocumentSpans, type PdfjsDocument } from '../../src/reader/pdfDocumentStructure';
 import type { PageStructure } from '../../src/reader/pagePipeline';
@@ -224,6 +225,23 @@ test('the glossary and the no-translate list reach the model, as the cache ident
 		const all = sent.join('\n');
 		assert.match(all, /\\u9605\\u8bfb\\u8f85\\u52a9|\u9605\u8bfb\u8f85\u52a9/, 'the glossary target is in the prompt');
 		assert.match(all, /zoom levels/, 'the no-translate term is named in the prompt');
+	}
+	finally {
+		setPlatform(null);
+		server.kill();
+	}
+});
+
+test('M5b: Test connection runs the plugin test with the fields as typed: the mock answers; a closed port does not', async () => {
+	const port = 9100 + Math.floor(Math.random() * 100);
+	const server = spawn(process.execPath, [resolve('scripts/ios/mock-server.mjs'), String(port)], { stdio: ['ignore', 'pipe', 'ignore'] });
+	await new Promise<void>(r => server.stdout!.once('data', () => r()));
+	setPlatform(testPlatform(port));
+	try {
+		const good = await runProbe({ providerId: 'ollama', apiBaseURL: `http://127.0.0.1:${port}`, model: 'mock' });
+		assert.equal(good.ok, true, JSON.stringify(good));
+		const bad = await runProbe({ providerId: 'ollama', apiBaseURL: 'http://127.0.0.1:1', model: 'mock' });
+		assert.equal(bad.ok, false);
 	}
 	finally {
 		setPlatform(null);

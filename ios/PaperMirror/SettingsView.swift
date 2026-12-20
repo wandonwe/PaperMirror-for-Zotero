@@ -58,6 +58,11 @@ struct TranslationSettings {
         nonmutating set { setPref("provider", newValue) }
     }
     /// The plugin's autoPrefetch: after the first Translate in a paper, pages are translated as they come into view.
+    /// M5b: the plugin's translateReferences (the references section is translated too); read when a paper opens.
+    var translateReferences: Bool {
+        get { pref("translateReferences") as? Bool ?? true }
+        nonmutating set { setPref("translateReferences", newValue) }
+    }
     var translateWhileReading: Bool {
         get { pref("autoPrefetch") as? Bool ?? true }
         nonmutating set { setPref("autoPrefetch", newValue) }
@@ -107,12 +112,14 @@ struct SettingsSnapshot: Equatable {
     let provider: String
     let target: String
     let whileReading: Bool
+    let references: Bool
     let profiles: [String: [String: String]]
 
     @MainActor init(_ settings: TranslationSettings) {
         provider = settings.provider
         target = settings.targetLanguage
         whileReading = settings.translateWhileReading
+        references = settings.translateReferences
         profiles = settings.profilesNormalized
     }
 }
@@ -146,6 +153,9 @@ struct SettingsView: View {
     @State private var hasKey = false
     @State private var target = "zh-CN"
     @State private var whileReading = true
+    @State private var references = true
+    /// M5b: "Test connection".
+    @StateObject private var tester = ConnectionTester()
     @State private var error: String?
 
     private var option: ProviderOption { Providers.all.first { $0.id == provider } ?? Providers.all[0] }
@@ -184,6 +194,29 @@ struct SettingsView: View {
                             .multilineTextAlignment(.trailing)
                     } label: { Label { Text("模型") } icon: { SettingsIcon(symbol: "cpu", color: .purple) } }
                 } header: { Text("翻译服务") }
+                // M5b: the plugin's own connection test, with the fields as typed.
+                Section {
+                    Button { Task { await tester.run(provider: provider, baseURL: baseURL, model: model, typedKey: key) } } label: {
+                        HStack {
+                            Label { Text("测试连接") } icon: { SettingsIcon(symbol: "bolt.horizontal.fill", color: .teal) }
+                            Spacer()
+                            switch tester.state {
+                            case .idle: EmptyView()
+                            case .running: ProgressView()
+                            case let .finished(result):
+                                if result.ok {
+                                    Label { Text(verbatim: "\(result.ms) ms") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                                } else {
+                                    Label { Text(verbatim: result.detail ?? "") } icon: { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red) }
+                                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                    .disabled(tester.state == .running || (option.needsKey && !hasKey && key.isEmpty))
+                    .accessibilityIdentifier("testConnection")
+                }
                 if option.needsKey {
                     Section {
                         LabeledContent {
@@ -202,6 +235,7 @@ struct SettingsView: View {
                 }
                 Section {
                     Toggle(isOn: $whileReading) { Label { Text("边读边译") } icon: { SettingsIcon(symbol: "book.fill", color: .green) } }
+                    Toggle(isOn: $references) { Label { Text("翻译参考文献") } icon: { SettingsIcon(symbol: "text.book.closed.fill", color: .brown) } }
                     Picker(selection: $target) {
                         Text("简体中文").tag("zh-CN")
                         Text("繁體中文").tag("zh-TW")
@@ -222,6 +256,7 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.fontWeight(.semibold) }
             }
             .onAppear(perform: load)
+            .onDisappear { tester.cancel() }
             .onChange(of: provider) { next in
                 // M5a: switching providers keeps what was typed for the one left.
                 if !shownProvider.isEmpty, shownProvider != next { drafts[shownProvider] = ProviderDraft(baseURL: baseURL, model: model, key: key) }
@@ -249,6 +284,7 @@ struct SettingsView: View {
         provider = settings.provider
         target = settings.targetLanguage
         whileReading = settings.translateWhileReading
+        references = settings.translateReferences
         loadProvider()
     }
 
@@ -272,6 +308,7 @@ struct SettingsView: View {
         settings.provider = provider
         settings.targetLanguage = target
         settings.translateWhileReading = whileReading
+        settings.translateReferences = references
         do {
             // Every provider edited in this visit, not only the one shown.
             for (id, draft) in drafts {
@@ -287,5 +324,23 @@ struct SettingsView: View {
         } catch {
             self.error = String(localized: "密钥没能存进钥匙串：\(error.localizedDescription)")
         }
+    }
+}
+
+/// M5b: the state of "Test connection".
+@MainActor
+final class ConnectionTester: ObservableObject {
+    enum State: Equatable { case idle, running, finished(ConnectionProbe.Result) }
+    @Published var state: State = .idle
+    private let probe = ConnectionProbe()
+
+    func run(provider: String, baseURL: String, model: String, typedKey: String) async {
+        state = .running
+        state = .finished(await probe.run(provider: provider, baseURL: baseURL, model: model, typedKey: typedKey))
+    }
+
+    func cancel() {
+        probe.cancel()
+        if state == .running { state = .idle }
     }
 }

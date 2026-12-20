@@ -26,6 +26,9 @@ import type { PageStructure } from '../reader/pagePipeline';
 import type { PdfRect } from '../reader/imageObstacles';
 import { readDocumentOnce, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
 import { structureOptions } from './structureOptions';
+import { explainPassage, exportTranslatedPdf, meaningfulTitle } from './readerActions';
+import { platform } from '../platform';
+import { runProbe, type Probe } from './probe';
 
 type Message =
 	| { type: 'opened'; pages: number }
@@ -48,6 +51,14 @@ type Message =
 	| TapMessage
 	| { type: 'relayout'; width: number }
 	| { type: 'scrolltest' | 'resizetest'; [k: string]: unknown }
+	| { type: 'probe'; ok: boolean; ms: number; httpStatus?: number; code?: string; message?: string }
+	| { type: 'chrome'; hidden: boolean }
+	| { type: 'haptic' }
+	| { type: 'zoom'; x: number; y: number; width: number; height: number }
+	| { type: 'title'; title: string }
+	| { type: 'explanation'; id: string; sections?: { label: string; text: string }[]; error?: string }
+	| { type: 'retranslated'; id: string; ok: boolean }
+	| { type: 'exported'; path?: string; pages?: number; kept?: number; error?: string }
 	| { type: 'error'; message: string };
 
 function post(message: Message): void {
@@ -65,6 +76,7 @@ const GAP = 8;
 
 export async function openDocument(url: string, root: HTMLElement): Promise<PDFDocumentProxy> {
 	GlobalWorkerOptions.workerSrc = 'pdf.worker.min.mjs';
+	document.documentElement.classList.add('pm-app');
 	// CJK encodings and the 14 standard fonts come with the app (Web/cmaps, Web/standard_fonts).
 	const pdf = await getDocument({ url, isEvalSupported: false, cMapUrl: 'cmaps/', cMapPacked: true, standardFontDataUrl: 'standard_fonts/' }).promise;
 	post({ type: 'opened', pages: pdf.numPages });
@@ -152,7 +164,43 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const middle = top + window.innerHeight / 2;
 		const at = slots.find(s => s.el.offsetTop + s.el.offsetHeight + GAP > middle)?.page ?? 1;
 		if (at !== current) post({ type: 'page', page: current = at });
+		// M5b: reading down (40 pt or more) tucks the bars away; scrolling up, or the top, brings them back.
+		// The bars going or coming change the view's height and shift the scroll position by their
+		// height: that shift is not the reader scrolling (else the bars would flicker back at once).
+		if (window.innerHeight !== chromeViewHeight || performance.now() - chromeToggled < 450) {
+			chromeViewHeight = window.innerHeight;
+			chromeFrom = top;
+			return;
+		}
+		const dy = top - chromeFrom;
+		// Only a finger brings the bars back (dragging, or the glide after it): the view moving by
+		// itself (insets settling, a jump to a page) is not the reader asking for them.
+		const byFinger = touching || performance.now() - touchEnded < 1200;
+		if (top < 10 || (dy < -12 && byFinger)) {
+			chromeFrom = top;
+			if (chromeHidden) {
+				chromeToggled = performance.now();
+				post({ type: 'chrome', hidden: chromeHidden = false });
+			}
+		}
+		else if (dy > 40) {
+			chromeFrom = top;
+			if (!chromeHidden) {
+				chromeToggled = performance.now();
+				post({ type: 'chrome', hidden: chromeHidden = true });
+			}
+		}
+		else if (chromeHidden && dy > 0) chromeFrom = top;
 	};
+	let chromeFrom = 0, chromeHidden = false, chromeToggled = 0, chromeViewHeight = window.innerHeight;
+	let touching = false, touchEnded = 0;
+	window.addEventListener('touchstart', () => (touching = true), { passive: true });
+	const touchUp = (): void => {
+		touching = false;
+		touchEnded = performance.now();
+	};
+	window.addEventListener('touchend', touchUp, { passive: true });
+	window.addEventListener('touchcancel', touchUp, { passive: true });
 	window.addEventListener('scroll', update, { passive: true });
 	// M5a: a new width (rotation, split view): every page takes the new width — the one in
 	// view stays where it was — and is drawn again when near, its translation laid over again
@@ -187,6 +235,13 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		window.setTimeout(() => structure(pdf).then(resolve, reject), 300);
 	});
 	structured.catch(e => post({ type: 'error', message: `structure: ${String((e as Error)?.message ?? e)}` }));
+	// M5b: the paper's title for the library: its metadata title when it reads like one,
+	// else the first title block on page 1 (once structured).
+	const title = meaningfulTitle(String(((await pdf.getMetadata().catch(() => null))?.info as { Title?: string } | undefined)?.Title ?? ''));
+	void structured.then(s => {
+		const found = title || meaningfulTitle(s.pages[0]?.blocks.find(b => b.type === 'title')?.sourceText ?? '');
+		if (found) post({ type: 'title', title: found });
+	}).catch(() => {});
 	// M3b: translation on request (the app's Translate button), laid over the page.
 	// M3c: "translate while reading" (the plugin's autoPrefetch): the page in view, then the next ones.
 	const auto = getPref<boolean>('autoPrefetch', true);
@@ -195,7 +250,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		docKey: pdf.fingerprints?.[0] ?? `pages-${pdf.numPages}`,
 		prefetch: auto,
 		pageCount: pdf.numPages,
-		title: String(((await pdf.getMetadata().catch(() => null))?.info as { Title?: string } | undefined)?.Title ?? ''),
+		title,
 		blocksFor: async pageIndex => (await structured).pages[pageIndex]?.blocks ?? [],
 		onPage: state => {
 			if (state.fromCache) fromCache.add(state.pageIndex);
@@ -210,13 +265,33 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			if (state.status === 'done' && state.translations.size) void overlay(state);
 		}
 	});
+	let exportTest = !!new URLSearchParams(location.hash.slice(1)).get('exporttest');
 	let resizeTest = new URLSearchParams(location.hash.slice(1)).get('resizetest') ? 1 : 0;
 	let tapPage = Number(new URLSearchParams(location.hash.slice(1)).get('tapblock')) || 0;
 	// M4c: a tap on a paragraph shows its original in place and in the app's sheet.
-	const unpeek = listenForTaps(root, (pageIndex, id) => {
-		const block = ownerBlock(shownStates.get(pageIndex)?.blocks ?? [], id);
-		return block ? { text: block.sourceText, type: block.type } : undefined;
-	}, post);
+	const unpeek = listenForTaps(
+		root,
+		(pageIndex, id) => {
+			const block = ownerBlock(shownStates.get(pageIndex)?.blocks ?? [], id);
+			return block ? { text: block.sourceText, type: block.type } : undefined;
+		},
+		post,
+		{
+			// M5b: hold to see the original (with a light tap of feedback), double tap to zoom to the
+			// column, two fingers held for every page's original; a tap moves the paragraph up first.
+			doubleTapMs: 260,
+			onHold: () => post({ type: 'haptic' }),
+			onDoubleTap: box => post({ type: 'zoom', ...box }),
+			showOriginal: on => root.classList.toggle('pm-show-original', on),
+			scrollIntoUpperHalf: async node => {
+				const r = node.getBoundingClientRect();
+				const delta = r.top + Math.min(r.height, window.innerHeight * 0.4) / 2 - window.innerHeight * 0.28;
+				if (Math.abs(delta) < 24) return;
+				window.scrollBy({ top: delta, behavior: 'smooth' });
+				await new Promise(done => setTimeout(done, 320));
+			}
+		}
+	);
 	/** Lays a translated page over its drawing. `restore`: shown before, so fitted from memory, without asking for shorter texts. */
 	const overlay = async (state: PageTranslationState, restore = false): Promise<void> => {
 		shownStates.set(state.pageIndex, state);
@@ -261,6 +336,11 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			cached: fromCache.has(state.pageIndex),
 			...(restore ? { restored: true } : {})
 		});
+		// CI (M5b): `exporttest=1` exports the translated PDF once page 1 is laid over.
+		if (exportTest && !restore) {
+			exportTest = false;
+			void (window as unknown as { PaperMirrorReader: { exportPdf(): Promise<void> } }).PaperMirrorReader.exportPdf();
+		}
 		// CI (M5a): `resizetest=1` — the view narrows (as on rotation); the page and its translation must follow.
 		if (resizeTest === 1 && !restore) {
 			resizeTest = 2;
@@ -281,6 +361,18 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				await new Promise(r => setTimeout(r, 300));
 				const r = node.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
 				document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+				// CI (M5b): `explaintest=1` — the card's "Explain" on the paragraph tapped.
+				if (new URLSearchParams(location.hash.slice(1)).get('explaintest')) {
+					const id = node.getAttribute('data-pm-block') ?? '';
+					setTimeout(
+						() =>
+							void (window as unknown as { PaperMirrorReader: { explain(p: number, id: string): Promise<void> } }).PaperMirrorReader.explain(
+								state.pageIndex + 1,
+								id
+							),
+						900
+					);
+				}
 			}
 		}
 	};
@@ -318,6 +410,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				most = Math.max(most, canvases.length);
 				pixels = Math.max(pixels, canvases.reduce((n, c) => n + c.width * c.height, 0));
 			}
+			window.scrollTo(0, document.documentElement.scrollHeight);
+			update();
+			await new Promise(r => setTimeout(r, 300));
 			await Promise.all(slots.map(s => s.drawing));
 			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, maxMegapixels: Math.round(pixels / 1e5) / 10, last: current });
 		})();
@@ -333,7 +428,37 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			root.classList.toggle('pm-show-original', on);
 		},
 		/** M4d: the page slider — scrolls to a page (1-based). */
-		goTo: (page: number) => slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el.scrollIntoView({ block: 'start' })
+		goTo: (page: number) => slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el.scrollIntoView({ block: 'start' }),
+		/** M5b: the sheet's "Explain" — the plugin's deep explanation of the paragraph's original. */
+		explain: async (page: number, id: string) => {
+			const block = ownerBlock(shownStates.get(page - 1)?.blocks ?? (await structured).pages[page - 1]?.blocks ?? [], id);
+			try {
+				if (!block) throw new Error('NO_BLOCK');
+				post({ type: 'explanation', id, sections: await explainPassage(block.sourceText, title) });
+			}
+			catch (e) {
+				post({ type: 'explanation', id, error: String((e as { code?: string })?.code ?? (e as Error)?.message ?? e) });
+			}
+		},
+		/** M5b: the sheet's "Translate again" — this paragraph only, then laid over the page again. */
+		retranslate: async (page: number, id: string) => {
+			const ok = await manager.retranslateBlock(page - 1, id.replace(/::p\d+$/, ''), { foreground: true }).catch(() => false);
+			post({ type: 'retranslated', id, ok });
+		},
+		/** M5b: the translated PDF (the plugin's exporter): every translated page, written to the app's temporary folder. */
+		exportPdf: async () => {
+			try {
+				const source = new Uint8Array(await (await fetch(url)).arrayBuffer());
+				const out = await exportTranslatedPdf(source, shownStates.values());
+				const name = decodeURIComponent(url.split('/').pop() ?? 'paper.pdf').replace(/\.pdf$/i, '');
+				const path = platform().paths.join(platform().paths.tempDir, `${name} (translated).pdf`);
+				await platform().files.write(path, out.bytes, { mode: 'overwrite' });
+				post({ type: 'exported', path, pages: out.pages, kept: out.kept });
+			}
+			catch (e) {
+				post({ type: 'exported', error: String((e as Error)?.message ?? e) });
+			}
+		}
 	};
 	return pdf;
 }
@@ -385,6 +510,12 @@ function start(): void {
 	if (boot) setPlatform(iosPlatform(boot));
 	// M4b: the page's own strings in the app's language (a browser: its own).
 	applyAppLocale(boot?.locale ?? navigator.language);
+	// M5b: the settings' "Test connection": the plugin's own test, then nothing else.
+	const probe = (window as unknown as { __pmProbe?: Probe }).__pmProbe;
+	if (boot && probe) {
+		void runProbe(probe).then(result => post({ type: 'probe', ...result }));
+		return;
+	}
 	const params = new URLSearchParams(location.hash.slice(1));
 	const mock = params.get('selftest');
 	if (boot && mock) {
