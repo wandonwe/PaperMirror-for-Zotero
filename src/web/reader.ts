@@ -173,7 +173,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			return;
 		}
 		const dy = top - chromeFrom;
-		if (top < 10 || dy < -12) {
+		// Only a finger brings the bars back (dragging, or the glide after it): the view moving by
+		// itself (insets settling, a jump to a page) is not the reader asking for them.
+		const byFinger = touching || performance.now() - touchEnded < 1200;
+		if (top < 10 || (dy < -12 && byFinger)) {
 			chromeFrom = top;
 			if (chromeHidden) {
 				chromeToggled = performance.now();
@@ -190,6 +193,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		else if (chromeHidden && dy > 0) chromeFrom = top;
 	};
 	let chromeFrom = 0, chromeHidden = false, chromeToggled = 0, chromeViewHeight = window.innerHeight;
+	let touching = false, touchEnded = 0;
+	window.addEventListener('touchstart', () => (touching = true), { passive: true });
+	const touchUp = (): void => {
+		touching = false;
+		touchEnded = performance.now();
+	};
+	window.addEventListener('touchend', touchUp, { passive: true });
+	window.addEventListener('touchcancel', touchUp, { passive: true });
 	window.addEventListener('scroll', update, { passive: true });
 	// M5a: a new width (rotation, split view): every page takes the new width — the one in
 	// view stays where it was — and is drawn again when near, its translation laid over again
@@ -399,6 +410,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				most = Math.max(most, canvases.length);
 				pixels = Math.max(pixels, canvases.reduce((n, c) => n + c.width * c.height, 0));
 			}
+			window.scrollTo(0, document.documentElement.scrollHeight);
+			update();
+			await new Promise(r => setTimeout(r, 300));
 			await Promise.all(slots.map(s => s.drawing));
 			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, maxMegapixels: Math.round(pixels / 1e5) / 10, last: current });
 		})();
