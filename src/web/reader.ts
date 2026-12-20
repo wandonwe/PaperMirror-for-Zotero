@@ -105,6 +105,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		slot.drawn = false;
 		slot.drawing = undefined;
 		slot.generation++;
+		slot.evicted = true;
 	};
 	const drawSlot = async (slot: Slot): Promise<void> => {
 		slot.drawn = true;
@@ -129,8 +130,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			slot.canvas = canvas;
 			slot.viewport = viewport;
 			post({ type: 'rendered', page: slot.page });
-			// M5a: a page drawn again shows its translation again, from memory (no request).
-			const shown = shownStates.get(slot.page - 1);
+			// M5a: a page drawn again (its pixels were let go) shows its translation again, from memory (no request).
+			const shown = slot.evicted ? shownStates.get(slot.page - 1) : undefined;
+			slot.evicted = false;
 			if (shown && !slot.placing) void overlay(shown, true);
 		} catch (e) {
 			if (slot.generation !== generation) return;
@@ -344,6 +346,8 @@ interface Slot {
 	aspect: number;
 	/** M5a: bumped when the slot lets its pixels go; a drawing of an older generation is dropped. */
 	generation: number;
+	/** M5a: its pixels were let go; drawn again, its translation is laid over again from memory. */
+	evicted?: boolean;
 	/** M5a: the translation being fitted (the page keeps its pixels meanwhile, unless the width changes). */
 	placing?: HTMLElement;
 	drawing?: Promise<void>;
