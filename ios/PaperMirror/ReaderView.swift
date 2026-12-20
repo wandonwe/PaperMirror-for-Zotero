@@ -18,6 +18,7 @@ struct ReaderView: View {
     /// M5b: the status line swiped away (until it changes).
     @State private var dismissedLine: String?
     @Namespace private var glass
+    @Environment(\.scenePhase) private var scenePhase
     /// M5c: the open book — the window's width and the device's fold, if any.
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var width: CGFloat = 0
@@ -57,6 +58,13 @@ struct ReaderView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Menu {
+                        // M5d: the whole paper, followed by a Live Activity (Lock Screen, Dynamic Island).
+                        if state.wholeRunning {
+                            Button { js("PaperMirrorReader.stopWhole()") } label: { Label("停止翻译全文", systemImage: "stop.circle") }
+                        } else {
+                            Button { js("PaperMirrorReader.translateWhole()") } label: { Label("翻译全文", systemImage: "book.closed") }
+                                .disabled(state.pages == 0)
+                        }
                         Button { js("PaperMirrorReader.exportPdf()") } label: { Label("导出译文 PDF", systemImage: "square.and.arrow.up") }
                             .disabled(state.translatedPages.isEmpty)
                         Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
@@ -94,7 +102,13 @@ struct ReaderView: View {
             .onChange(of: state.page) { page in if state.pages > 0 { store.notePage(document, page: page) } }
             .onChange(of: state.title) { title in if let title { store.noteTitle(document, title: title) } }
             .onChange(of: original) { on in js("PaperMirrorReader.showOriginal(\(on))") }
+            .onChange(of: scenePhase) { phase in
+                // M5d: the whole paper's page under way may finish in the background; the activity says when it paused.
+                if phase == .background, state.wholeRunning { LiveActivityController.shared.didEnterBackground() }
+                if phase == .active { LiveActivityController.shared.didBecomeActive() }
+            }
             .onAppear {
+                state.documentFile = document.lastPathComponent
                 store.noteOpened(document)
                 // M5b: back to the page last read.
                 let last = store.info(for: document).lastPage
@@ -292,6 +306,10 @@ final class ReaderState: ObservableObject {
     var tests: [String: Any] = [:]
     /// M5c: single, spread (gutter) or spread-fold (the device's fold as the spine); CI reads it.
     var layout = "single" { didSet { if layout != oldValue { record(["type": "layout"]) } } }
+    /// M5d: the whole paper being translated (done, total, failed, page, running), and the paper's file.
+    @Published var whole: [String: Any] = [:]
+    var documentFile = ""
+    var wholeRunning: Bool { whole["running"] as? Bool ?? false }
     /// M5c: the top of the translated view (page, fraction of it), followed by the printed leaf.
     @Published var position: (page: Int, fraction: Double) = (1, 0)
     /// M5b: the bars tucked away while reading down.
@@ -386,6 +404,11 @@ final class ReaderState: ObservableObject {
                 resumePage = nil
                 webView?.evaluateJavaScript("PaperMirrorReader.goTo(\(target))")
             }
+        case "whole":
+            whole = message
+            LiveActivityController.shared.follow(message, title: title ?? (documentFile as NSString).deletingPathExtension, file: documentFile)
+            tests["whole"] = message.filter { $0.key != "type" }
+            tests["activity"] = LiveActivityController.shared.log
         case "position":
             position = (message["page"] as? Int ?? 1, message["fraction"] as? Double ?? 0)
         case "chrome":
@@ -517,6 +540,8 @@ struct ReaderWebView: UIViewRepresentable {
         // CI (M5b): `-PMExportTest` exports the translated PDF once page 1 is laid over; `-PMExplainTest` explains the tapped paragraph.
         if args.contains("-PMExportTest") { hash += "&exporttest=1" }
         if args.contains("-PMExplainTest") { hash += "&explaintest=1" }
+        // CI (M5d): `-PMWholeTest` translates the whole paper (and so starts the Live Activity).
+        if args.contains("-PMWholeTest") { hash += "&wholetest=1" }
         // CI: `-PMTapBlock <page>` taps page's first placed paragraph once it is laid out (M4c).
         if let i = args.firstIndex(of: "-PMTapBlock"), i + 1 < args.count, let page = Int(args[i + 1]) {
             hash += "&tapblock=\(page)"

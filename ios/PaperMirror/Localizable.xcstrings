@@ -202,6 +202,22 @@
         }
       }
     },
+    "停止翻译全文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Translating"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止翻譯全文"
+          }
+        }
+      }
+    },
     "关于": {
       "localizations": {
         "en": {
@@ -506,6 +522,22 @@
         }
       }
     },
+    "已暂停：回到 App 继续 · 已译 %lld/%lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: open the app to go on · %1$lld of %2$lld pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停：回到 App 繼續 · 已譯 %1$lld/%2$lld 頁"
+          }
+        }
+      }
+    },
     "已译 %lld / %lld 页": {
       "localizations": {
         "en": {
@@ -534,6 +566,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "已譯 %lld 頁"
+          }
+        }
+      }
+    },
+    "已译 %lld/%lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld pages translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已譯 %1$lld/%2$lld 頁"
+          }
+        }
+      }
+    },
+    "已译 %lld/%lld 页 · %lld 页没译成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld pages · %3$lld not translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已譯 %1$lld/%2$lld 頁 · %3$lld 頁沒譯成"
+          }
+        }
+      }
+    },
+    "打开第 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Page %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開第 %lld 頁"
+          }
+        }
+      }
+    },
+    "打开论文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Paper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開論文"
           }
         }
       }
@@ -1231,6 +1327,22 @@
     },
     "繁體中文": {
       "shouldTranslate": false
+    },
+    "翻译全文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate Whole Paper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯全文"
+          }
+        }
+      }
     },
     "翻译参考文献": {
       "localizations": {

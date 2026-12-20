@@ -70,6 +70,17 @@ struct LibraryView: View {
             }
             // M5c: "Open in PaperMirror" opens in the window it came to; a paper waiting at launch, in the first window.
             .onOpenURL { url in
+                // M5d: the Live Activity's link — pm-open://doc/<file>?page=<n> — opens the paper at that page.
+                if url.scheme == "pm-open" {
+                    let name = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                    guard let paper = store.documents.first(where: { $0.lastPathComponent == name }) else { return }
+                    if let page = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "page" })?.value.flatMap(Int.init) {
+                        store.notePage(paper, page: page)
+                    }
+                    opened = nil
+                    DispatchQueue.main.async { opened = paper }
+                    return
+                }
                 if let target = store.open(importing: url) {
                     _ = store.takeOpened()
                     opened = target

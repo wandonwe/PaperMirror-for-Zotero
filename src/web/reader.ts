@@ -29,6 +29,7 @@ import { structureOptions } from './structureOptions';
 import { explainPassage, exportTranslatedPdf, meaningfulTitle } from './readerActions';
 import { platform } from '../platform';
 import { runProbe, type Probe } from './probe';
+import { WholePaper } from './wholePaper';
 
 type Message =
 	| { type: 'opened'; pages: number }
@@ -53,6 +54,7 @@ type Message =
 	| { type: 'scrolltest' | 'resizetest'; [k: string]: unknown }
 	| { type: 'probe'; ok: boolean; ms: number; httpStatus?: number; code?: string; message?: string }
 	| { type: 'chrome'; hidden: boolean; why?: string; top?: number; dy?: number }
+	| { type: 'whole'; done: number; total: number; failed: number; page: number; running: boolean }
 	| { type: 'position'; page: number; fraction: number }
 	| { type: 'haptic' }
 	| { type: 'zoom'; x: number; y: number; width: number; height: number }
@@ -279,8 +281,15 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				...(state.error ? { error: state.error.code } : {})
 			});
 			if (state.status === 'done' && state.translations.size) void overlay(state);
+			whole.note(state.pageIndex, state.status);
 		}
 	});
+	// M5d: the whole paper, page by page (the app's Live Activity follows it).
+	const whole = new WholePaper(
+		pdf.numPages,
+		pageIndex => structured.then(() => manager.ensurePage(pageIndex, 0, { foreground: false })),
+		p => post({ type: 'whole', ...p })
+	);
 	let exportTest = !!new URLSearchParams(location.hash.slice(1)).get('exporttest');
 	let resizeTest = new URLSearchParams(location.hash.slice(1)).get('resizetest') ? 1 : 0;
 	let tapPage = Number(new URLSearchParams(location.hash.slice(1)).get('tapblock')) || 0;
@@ -409,6 +418,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		}, { passive: true });
 	}
 	// CI: translate=<page> in the hash translates that page once its structure is known.
+	// CI (M5d): `wholetest=1` translates the whole paper.
+	if (new URLSearchParams(location.hash.slice(1)).get('wholetest')) void structured.then(() => whole.run(0));
 	const asked = Number(new URLSearchParams(location.hash.slice(1)).get('translate'));
 	if (asked > 0) start(asked);
 	// CI (M5a): `scrolltest=1` scrolls from the first page to the last as a reader would and
@@ -463,6 +474,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			const ok = await manager.retranslateBlock(page - 1, id.replace(/::p\d+$/, ''), { foreground: true }).catch(() => false);
 			post({ type: 'retranslated', id, ok });
 		},
+		/** M5d: translate the whole paper, from the page in view; `stopWhole` ends it after the page under way. */
+		translateWhole: () => void whole.run(Math.max(0, (current || 1) - 1)),
+		stopWhole: () => whole.stop(),
 		/** M5b: the translated PDF (the plugin's exporter): every translated page, written to the app's temporary folder. */
 		exportPdf: async () => {
 			try {
