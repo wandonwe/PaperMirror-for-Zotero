@@ -400,17 +400,22 @@ jobs:
           # 14. The whole paper (M5d): 48 pages translated one after another (mock model) with a
           #     Live Activity, once per page; the app is put away for a while (Dynamic Island
           #     screenshot) and brought back; every page ends translated and the activity ends.
+          #     The model answers 1.5 s late, so the run is still going when the app is put away.
+          MOCK_DELAY_MS=1500 node scripts/ios/mock-server.mjs 8789 > /tmp/mock-slow.log 2>&1 < /dev/null &
+          MOCKW=$!
+          sleep 1
+          CONFW='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8789\",\"model\":\"mock-slow\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMWholeTest
+          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMConfigure "$CONFW" -PMWholeTest
           sleep 12
           xcrun simctl launch "$UDID" com.apple.Preferences || true
           sleep 4
           xcrun simctl io "$UDID" screenshot output/ios-app/island.png
-          sleep 20
+          sleep 40
           BG=$(python3 -c "import json,sys; s=json.load(open(sys.argv[1])); print(json.dumps((s.get('tests') or {}).get('whole')))" "$DATA/Documents/pm-status.json" 2>/dev/null || echo null)
           xcrun simctl launch "$UDID" "$BID" || true
-          for i in $(seq 1 120); do
+          for i in $(seq 1 150); do
             sleep 2
             python3 -c "import json,sys; w=(json.load(open(sys.argv[1])).get('tests') or {}).get('whole') or {}; sys.exit(0 if w and not w.get('running') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
           done
@@ -418,11 +423,14 @@ jobs:
           import json, sys
           t = json.load(open(sys.argv[1])).get('tests') or {}
           w, a = t.get('whole') or {}, t.get('activity') or {}
-          ok = w.get('total') == 48 and w.get('done') == 48 and not w.get('running') and a.get('started') is True and a.get('ended') is True
-          print('PMWHOLE', json.dumps({'whole': w, 'activity': a, 'while_away': json.loads(sys.argv[2] or 'null')}), 'OK' if ok else 'FAILED')
+          away = json.loads(sys.argv[2] or 'null') or {}
+          # while away the run was still going (the island showed it), and it finished after coming back
+          ok = w.get('total') == 48 and w.get('done') == 48 and not w.get('running') and a.get('started') is True and a.get('ended') is True and (away.get('done') or 0) < 48
+          print('PMWHOLE', json.dumps({'whole': w, 'activity': a, 'while_away': away}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
-          kill "$MOCKL" 2>/dev/null || true
+          echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
+          kill "$MOCKW" "$MOCKL" 2>/dev/null || true
           for shot in library reader translated compressed english tapped cards resized minimized export ipad island; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null

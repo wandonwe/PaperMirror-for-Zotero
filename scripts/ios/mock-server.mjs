@@ -13,6 +13,9 @@ const WORD = '\u8bcd'; // 词
 // fit); a block with "charBudget" (the plugin's shorter-text request) gets a
 // text within that budget.
 const LONG = process.env.MOCK_LONG === '1';
+// M5d: MOCK_DELAY_MS answers each translation that much later (a slow model), so a
+// whole-paper run is still going when the app is put away.
+const DELAY = Number(process.env.MOCK_DELAY_MS ?? 0);
 const fakeOnce = text => text.replace(/[A-Za-z][A-Za-z'’-]*/g, WORD).replace(/(\S) (?=\S)/g, (m, a) => (a === WORD ? a : m));
 const fake = (text, budget) => {
 	const once = fakeOnce(text);
@@ -74,6 +77,7 @@ createServer((req, res) => {
 			} catch { /* empty */ }
 			const out = chat(body);
 			console.log(`chat: ${requests.at(-1).blocks} block(s)`);
+			if (DELAY > 0) return setTimeout(() => res.end(JSON.stringify(out)), DELAY);
 			return res.end(JSON.stringify(out));
 		}
 		if (req.url === '/stats') {

@@ -39,42 +39,70 @@ private func centre(_ s: PaperMirrorActivityAttributes.ContentState) -> String {
     return "\(s.done)"
 }
 
-struct CompactLeading: View {
+/// The island's two compact sides, drawn for a normal or (iOS 27) a width-limited island.
+private struct CompactSide: View {
     let state: PaperMirrorActivityAttributes.ContentState
-    #if PM_SDK_27_1
-    @Environment(\.isDynamicIslandLimitedInWidth) private var limited
-    #else
-    private let limited = false
-    #endif
+    let leading: Bool
+    let limited: Bool
 
     var body: some View {
-        if limited {
-            Ring(state: state, size: 24, center: centre(state))
-        } else {
-            HStack(spacing: 4) {
-                Image(systemName: "book.fill")
-                Text(verbatim: "\(state.done)/\(state.total)").monospacedDigit()
+        if leading {
+            if limited {
+                Ring(state: state, size: 24, center: centre(state))
+            } else {
+                HStack(spacing: 4) {
+                    Image(systemName: "book.fill")
+                    Text(verbatim: "\(state.done)/\(state.total)").monospacedDigit()
+                }
+                .font(.caption2.weight(.semibold))
             }
-            .font(.caption2.weight(.semibold))
-        }
-    }
-}
-
-struct CompactTrailing: View {
-    let state: PaperMirrorActivityAttributes.ContentState
-    #if PM_SDK_27_1
-    @Environment(\.isDynamicIslandLimitedInWidth) private var limited
-    #else
-    private let limited = false
-    #endif
-
-    var body: some View {
-        if limited {
+        } else if limited {
             EmptyView()
         } else {
             Ring(state: state, size: 16)
         }
     }
+}
+
+#if PM_SDK_27_1
+/// iOS 27: the island tells us when it is narrow (a camera or another activity beside it).
+@available(iOS 27.0, *)
+private struct LimitedAwareSide: View {
+    let state: PaperMirrorActivityAttributes.ContentState
+    let leading: Bool
+    @Environment(\.isDynamicIslandLimitedInWidth) private var limited
+
+    var body: some View {
+        CompactSide(state: state, leading: leading, limited: limited)
+    }
+}
+#endif
+
+private struct Compact: View {
+    let state: PaperMirrorActivityAttributes.ContentState
+    let leading: Bool
+
+    var body: some View {
+        #if PM_SDK_27_1
+        if #available(iOS 27.0, *) {
+            LimitedAwareSide(state: state, leading: leading)
+        } else {
+            CompactSide(state: state, leading: leading, limited: false)
+        }
+        #else
+        CompactSide(state: state, leading: leading, limited: false)
+        #endif
+    }
+}
+
+struct CompactLeading: View {
+    let state: PaperMirrorActivityAttributes.ContentState
+    var body: some View { Compact(state: state, leading: true) }
+}
+
+struct CompactTrailing: View {
+    let state: PaperMirrorActivityAttributes.ContentState
+    var body: some View { Compact(state: state, leading: false) }
 }
 
 struct LockScreenView: View {
