@@ -273,8 +273,9 @@ jobs:
           xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)"
           sleep 6
           xcrun simctl io "$UDID" screenshot output/ios-app/cards.png
-          xcrun simctl spawn "$UDID" defaults export "$BID" - > /tmp/app-defaults.plist || true
-          python3 - /tmp/app-defaults.plist <<'PY' || FAILED=1
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          sleep 1
+          python3 - "$DATA/Library/Preferences/$BID.plist" <<'PY' || FAILED=1
           import plistlib, sys, json
           lib = plistlib.load(open(sys.argv[1], 'rb')).get('PaperMirror.library', {})
           sample = lib.get('sample.pdf', {})
