@@ -31,6 +31,15 @@ export function pickBlock<T extends TapCandidate>(candidates: readonly T[], x: n
 	return best;
 }
 
+/**
+ * The page block a shown paragraph comes from: the same id, or, for a block the
+ * overlay split into paragraphs (`<id>::pN`), the block itself — as the plugin's
+ * reader session looks it up.
+ */
+export function ownerBlock<T extends { id: string }>(blocks: readonly T[], id: string): T | undefined {
+	return blocks.find(b => b.id === id) ?? blocks.find(b => b.id === id.replace(/::p\d+$/, ''));
+}
+
 export interface TapMessage {
 	type: 'block';
 	page: number;

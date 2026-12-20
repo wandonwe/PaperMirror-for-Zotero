@@ -16,7 +16,7 @@ import { setPlatform } from '../platform';
 import { iosPlatform, type Boot } from './iosPlatform';
 import { selfTest } from './selfTest';
 import { applyAppLocale } from './locale';
-import { listenForTaps, type TapMessage } from './blockTap';
+import { listenForTaps, ownerBlock, type TapMessage } from './blockTap';
 import { buildStrictPage } from '../ui/strictPageReplacement';
 import { displayTranslations, type PageTranslationState } from '../translation/translationManager';
 import { createTranslation, providerId } from './translateSession';
@@ -45,7 +45,6 @@ type Message =
 		cached: boolean;
 	}
 	| TapMessage
-	| { type: 'probe'; [k: string]: unknown }
 	| { type: 'error'; message: string };
 
 function post(message: Message): void {
@@ -149,7 +148,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	// M4c: a tap on a paragraph shows its original in place and in the app's sheet.
 	const shownStates = new Map<number, PageTranslationState>();
 	const unpeek = listenForTaps(root, (pageIndex, id) => {
-		const block = shownStates.get(pageIndex)?.blocks.find(b => b.id === id);
+		const block = ownerBlock(shownStates.get(pageIndex)?.blocks ?? [], id);
 		return block ? { text: block.sourceText, type: block.type } : undefined;
 	}, post);
 	const overlay = async (state: PageTranslationState): Promise<void> => {
@@ -193,18 +192,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				node.scrollIntoView({ block: 'center' });
 				await new Promise(r => setTimeout(r, 300));
 				const r = node.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-				const target = document.elementFromPoint(x, y);
-				post({
-					type: 'probe',
-					found: true,
-					id: node.getAttribute('data-pm-block'),
-					known: !!state.blocks.find(b => b.id === node.getAttribute('data-pm-block')),
-					target: target ? `${target.tagName}.${target.className}` : 'none',
-					inPage: !!target?.closest('.pm-repage')
-				});
-				target?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+				document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
 			}
-			else post({ type: 'probe', found: false, nodes: element.querySelectorAll('[data-pm-block]').length });
 		}
 	};
 	// M3c: translating while reading follows the page in view — once the reader

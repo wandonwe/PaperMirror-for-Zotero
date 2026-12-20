@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenForTaps, pickBlock, tapMessage, type TapMessage } from '../../src/web/blockTap';
+import { listenForTaps, ownerBlock, pickBlock, tapMessage, type TapMessage } from '../../src/web/blockTap';
 
 test('the smallest box under the finger wins: a cell, not its table; a near miss within 4 px counts', () => {
 	const boxes = [
@@ -89,4 +89,11 @@ test('a tap shows the original in place and tells the app; unpeek (sheet closed)
 	// Between paragraphs: nothing.
 	tap(50, 75);
 	assert.equal(sent.length, 3);
+});
+
+test('a paragraph the overlay split off (<id>::pN) is found in its page block, as in the plugin', () => {
+	const blocks = [{ id: 'page-0-region-3', sourceText: 'whole' }, { id: 'page-0-region-4', sourceText: 'other' }];
+	assert.equal(ownerBlock(blocks, 'page-0-region-3::p0')?.sourceText, 'whole');
+	assert.equal(ownerBlock(blocks, 'page-0-region-4')?.sourceText, 'other');
+	assert.equal(ownerBlock(blocks, 'page-0-region-9::p1'), undefined);
 });
