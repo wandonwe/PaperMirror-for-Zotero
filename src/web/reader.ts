@@ -184,7 +184,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			chromeFrom = top;
 			return;
 		}
-		const dy = top - chromeFrom;
+		// The bounce past either end settles back by itself: measured from inside the scrollable range.
+		const maxTop = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+		chromeFrom = Math.min(chromeFrom, maxTop);
+		const dy = Math.min(top, maxTop) - chromeFrom;
 		// Only a finger brings the bars back (dragging, or the glide after it): the view moving by
 		// itself (insets settling, a jump to a page) is not the reader asking for them.
 		const byFinger = touching || performance.now() - touchEnded < 1200;
