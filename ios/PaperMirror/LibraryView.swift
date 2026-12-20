@@ -133,7 +133,7 @@ struct EmptyLibrary: View {
                 .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
                 .accessibilityHidden(true)
             VStack(spacing: 8) {
-                Text("对照原文，精读论文").font(.title2.weight(.semibold))
+                Text("对照原文，精读论文").font(.title2.weight(.semibold)).multilineTextAlignment(.center)
                 Text("译文排在原文的位置上，图表、公式和版式不变；点一段就能核对原文。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
