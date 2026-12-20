@@ -177,8 +177,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		}
 		// M5b: reading down (40 pt or more) tucks the bars away; scrolling up, or the top, brings them back.
 		// The bars going or coming change the view's height and shift the scroll position by their
-		// height: that shift is not the reader scrolling (else the bars would flicker back at once).
-		if (window.innerHeight !== chromeViewHeight || performance.now() - chromeToggled < 450) {
+		// height, while they animate: that shift is not the reader scrolling (else the bars would
+		// flicker back at once), so for 0.9 s after a change the position is only followed.
+		if (window.innerHeight !== chromeViewHeight || performance.now() - chromeToggled < 900) {
 			chromeViewHeight = window.innerHeight;
 			chromeFrom = top;
 			return;
