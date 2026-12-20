@@ -67,8 +67,9 @@ function diskFiles(): FileStore {
 	} as FileStore;
 }
 
-function testPlatform(port: number, dataDir?: string): Platform {
+function testPlatform(port: number, dataDir?: string, extra: Record<string, unknown> = {}, sent?: string[]): Platform {
 	const prefs = new Map<string, unknown>([
+		...Object.entries(extra).map(([k, v]) => [`bilingualReader.${k}`, v] as [string, unknown]),
 		['bilingualReader.provider', 'ollama'],
 		['bilingualReader.providerProfiles', JSON.stringify({ ollama: { apiBaseUrl: `http://127.0.0.1:${port}`, model: 'mock' } })],
 		['bilingualReader.sourceLanguage', 'en'],
@@ -87,6 +88,7 @@ function testPlatform(port: number, dataDir?: string): Platform {
 		secrets: { search: async () => [], add: async () => {}, modify: () => {}, remove: () => {} },
 		http: {
 			async request(method, url, init) {
+				if (typeof init.body === 'string') sent?.push(init.body);
 				const r = await fetch(url, { method, headers: init.headers, body: init.body ?? undefined, signal: init.signal });
 				return { status: r.status, text: await r.text(), finalURL: r.url };
 			}
@@ -186,6 +188,42 @@ test('a page translated once comes from the cache the next time, without asking 
 		assert.ok([...second.translations.values()].every(t => t.includes('\u8bcd')));
 		const files = await fsp.readdir(dataDir, { recursive: true });
 		assert.ok(files.some(f => /\.json$/.test(String(f))), 'written as files in the data folder');
+	}
+	finally {
+		setPlatform(null);
+		server.kill();
+	}
+});
+
+test('the glossary and the no-translate list reach the model, as the cache identity says (M5a)', async () => {
+	const port = 8990 + Math.floor(Math.random() * 100);
+	const server = spawn(process.execPath, [resolve('scripts/ios/mock-server.mjs'), String(port)], { stdio: ['ignore', 'pipe', 'ignore'] });
+	await new Promise<void>(r => server.stdout!.once('data', () => r()));
+	const sent: string[] = [];
+	setPlatform(
+		testPlatform(port, mkdtempSync(join(tmpdir(), 'pm-tr-data-')), {
+			glossaryGlobal: JSON.stringify([{ source: 'reading aid', target: '\u9605\u8bfb\u8f85\u52a9' }]),
+			noTranslateList: '# comment\nPaperMirror\nzoom levels'
+		}, sent)
+	);
+	try {
+		const pages = await structuredSample();
+		await new Promise<PageTranslationState>((resolveDone, reject) => {
+			const manager = createTranslation({
+				docKey: 'glossary',
+				pageCount: pages.length,
+				title: 'sample',
+				blocksFor: async i => pages[i]!.blocks,
+				onPage: state => {
+					if (state.status === 'done') resolveDone(state);
+					if (state.status === 'error') reject(new Error(`page error: ${state.error?.code}`));
+				}
+			});
+			void manager.ensurePage(0, 0, { foreground: true });
+		});
+		const all = sent.join('\n');
+		assert.match(all, /\\u9605\\u8bfb\\u8f85\\u52a9|\u9605\u8bfb\u8f85\u52a9/, 'the glossary target is in the prompt');
+		assert.match(all, /zoom levels/, 'the no-translate term is named in the prompt');
 	}
 	finally {
 		setPlatform(null);

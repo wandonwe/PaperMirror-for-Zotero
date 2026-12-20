@@ -1,11 +1,13 @@
 // TRACE 6.0 (iOS M2a): a synthetic three-page "paper" for the simulator run.
 // Its text is written for this test (no published paper is used); a title,
 // two columns, headings, a small table and references, so the reader has the
-// usual shapes to draw.  node scripts/ios/sample-pdf.mjs out.pdf
+// usual shapes to draw.  node scripts/ios/sample-pdf.mjs out.pdf [pages]
+// M5a: more pages (e.g. 48) repeat the middle page, for the memory test.
 import { writeFileSync } from 'node:fs';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 const out = process.argv[2] ?? 'sample.pdf';
+const PAGES = Math.max(3, Number(process.argv[3]) || 3);
 const doc = await PDFDocument.create();
 doc.setTitle('PaperMirror sample');
 const font = await doc.embedFont(StandardFonts.TimesRoman);
@@ -34,7 +36,9 @@ const wrap = (text, f, size, width) => {
 	return lines;
 };
 
-for (let p = 0; p < 3; p++) {
+for (let p = 0; p < PAGES; p++) {
+	// First, middle and last page; the middle one repeats in a longer file.
+	const kind = p === 0 ? 0 : p === PAGES - 1 ? 2 : 1;
 	const page = doc.addPage([W, H]);
 	let top = H - M;
 	if (p === 0) {
@@ -49,7 +53,7 @@ for (let p = 0; p < 3; p++) {
 	for (let c = 0; c < 2; c++) {
 		let y = top;
 		const x = M + c * (COL + GUT);
-		const sections = [[['Introduction'], ['Methods']], [['Results'], ['Discussion']], [['Conclusion'], ['References']]][p][c];
+		const sections = [[['Introduction'], ['Methods']], [['Results'], ['Discussion']], [['Conclusion'], ['References']]][kind][c];
 		// Text stops above the footer; what does not fit is left out.
 		const room = () => y > M + 24;
 		for (const [s, heading] of sections.entries()) {
@@ -71,7 +75,7 @@ for (let p = 0; p < 3; p++) {
 				}
 				continue;
 			}
-			for (let k = 0; k < (p === 1 && c === 0 ? 3 : 6) && room(); k++) {
+			for (let k = 0; k < (kind === 1 && c === 0 ? 3 : 6) && room(); k++) {
 				const para = sentences.slice(k % 3, k % 3 + 4).join(' ');
 				for (const l of wrap(para, font, 10, COL)) {
 					if (!room()) break;
@@ -80,7 +84,7 @@ for (let p = 0; p < 3; p++) {
 				}
 				y -= 6;
 			}
-			if (p === 1 && c === 0 && s === 0 && y > M + 110) {
+			if (kind === 1 && c === 0 && s === 0 && y > M + 110) {
 				// A small ruled table.
 				const rows = [['Measure', 'Value'], ['Blocks placed', '421'], ['Glyphs cut', '0'], ['Draw time (ms)', '38']];
 				page.drawLine({ start: { x, y: y - 2 }, end: { x: x + COL, y: y - 2 }, thickness: 0.8, color: rgb(0, 0, 0) });

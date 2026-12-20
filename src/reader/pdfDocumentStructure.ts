@@ -12,7 +12,7 @@ import { isBoldFontName } from './paragraphHeuristics';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from './documentStyle';
 import { borderGrid, borderGrids, segmentsFromOperatorList, type BorderGrid, type Segment } from './tableBorders';
 import { normalizeItems } from './pageOrigin';
-import { imageRectsFromOperatorList, isFaintPageBackground, type PdfRect } from './imageObstacles';
+import { imagePaintsFromOperatorList, imageRectsFromOperatorList, isFaintPageBackground, type PdfRect } from './imageObstacles';
 import type { RefineMode } from './refine/types';
 import type { RefinerSet } from './refine/registry';
 
@@ -42,10 +42,15 @@ export interface PdfjsDocument {
 
 /** One page's text runs, as the plugin's adapter reads them (5.1 bold, 5.2 origin, B2 unturned size). */
 export async function readPageSpans(page: PdfjsPage): Promise<SpanPage> {
-	const vp = page.getViewport({ scale: 1 });
 	const content = await page.getTextContent();
 	// 5.1: bold runs, from the embedded font names — the plugin's adapter does the same.
 	await page.getOperatorList();
+	return spansFromContent(page, content);
+}
+
+/** The runs of a page whose fonts are loaded (its operator list was read). */
+function spansFromContent(page: PdfjsPage, content: { items: unknown[] }): SpanPage {
+	const vp = page.getViewport({ scale: 1 });
 	const bold = new Set<string>();
 	for (const id of new Set((content.items as Array<{ fontName?: string }>).map(i => i.fontName).filter(Boolean) as string[])) {
 		try {
@@ -134,6 +139,95 @@ export async function readDocumentImages(pdfDoc: PdfjsDocument, ops: Record<stri
 		out.push(imageRectsFromOperatorList(p.fn, p.args, ops, 12, ignored));
 	}
 	return out;
+}
+
+/** A paint before any text that may be a page background (TRACE B1), checked once. */
+interface BackgroundCandidate {
+	key: string;
+	index: number;
+	faint: boolean;
+}
+/** What one pass over a page keeps: small results, not the operator list. */
+interface PageOnce {
+	spans: SpanPage;
+	edges: Segment[];
+	paints: { index: number; rect: PdfRect }[];
+	candidates: BackgroundCandidate[];
+}
+
+const rectKey = (r: PdfRect) => r.map(v => Math.round(v)).join(',');
+
+/**
+ * One page read once (TRACE 6.0 iOS M5a): its text and its operator list, a
+ * single time each, for the runs (with bold), the drawn segments and the image
+ * rectangles. readDocumentSpans + readDocumentEdges + readDocumentImages give
+ * the same results from three passes (tests/unit/pdfDocumentOnce60.test.ts
+ * compares them page by page on real papers).
+ */
+async function readPageOnce(page: PdfjsPage, ops: Record<string, number>): Promise<PageOnce> {
+	const content = await page.getTextContent();
+	const list = await page.getOperatorList();
+	const spans = spansFromContent(page, content);
+	const fn = list.fnArray, args = list.argsArray;
+	const edges = segmentsFromOperatorList(fn, args, ops as never, 20000);
+	const paints = imagePaintsFromOperatorList(fn, args, ops);
+	const candidates: BackgroundCandidate[] = [];
+	for (let i = 0; i < fn.length; i++) {
+		if (fn[i] === ops.beginText) break;
+		if (fn[i] !== ops.paintImageXObject) continue;
+		// As readDocumentImages: the last kept rectangle painted up to here.
+		const rect = paints.filter(p => p.index <= i).at(-1)?.rect;
+		if (!rect) continue;
+		const id = (args[i] as unknown[] | undefined)?.[0];
+		if (typeof id !== 'string') continue;
+		const objs = id.startsWith('g_') ? page.commonObjs : page.objs;
+		const image = await new Promise<{ data?: Uint8ClampedArray; kind?: number } | undefined>(resolve => {
+			const timer = setTimeout(() => resolve(undefined), 2000);
+			try {
+				objs.get(id, (v: unknown) => {
+					clearTimeout(timer);
+					resolve(v as { data?: Uint8ClampedArray; kind?: number });
+				});
+			}
+			catch {
+				clearTimeout(timer);
+				resolve(undefined);
+			}
+		});
+		const faint =
+			!!(image?.data && (image.kind === 2 || image.kind === 3) && isFaintPageBackground(image.data, image.kind === 2 ? 3 : 4, rect, true, true));
+		candidates.push({ key: rectKey(rect), index: i, faint });
+	}
+	return { spans, edges, paints, candidates };
+}
+
+/**
+ * The whole document in one pass (M5a): each page's text and operator list read
+ * once, the page's PDF.js resources released after it (`cleanup`), so only the
+ * runs, segments and rectangles stay in memory. Same DocSpans as the three
+ * readers above.
+ */
+export async function readDocumentOnce(
+	doc: string,
+	pdfDoc: PdfjsDocument,
+	ops: Record<string, number>,
+	onPage?: (pageIndex: number) => void
+): Promise<DocSpans> {
+	const pages: PageOnce[] = [];
+	for (let n = 1; n <= pdfDoc.numPages; n++) {
+		const page = await pdfDoc.getPage(n);
+		pages.push(await readPageOnce(page, ops));
+		(page as PdfjsPage & { cleanup?: () => unknown }).cleanup?.();
+		onPage?.(n - 1);
+	}
+	// "Repeated": the same rectangle on three or more pages (readDocumentImages).
+	const seen = new Map<string, number>();
+	for (const p of pages) for (const k of new Set(p.paints.map(x => rectKey(x.rect)))) seen.set(k, (seen.get(k) ?? 0) + 1);
+	const images = pages.map(p => {
+		const ignored = new Set(p.candidates.filter(c => c.faint && (seen.get(c.key) ?? 0) >= 3).map(c => c.index));
+		return p.paints.filter(x => !ignored.has(x.index)).map(x => x.rect);
+	});
+	return { doc, pages: pages.map(p => p.spans), edges: pages.map(p => p.edges), images, weights: 1, origins: 1, views: 1 };
 }
 
 /**

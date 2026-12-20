@@ -21,6 +21,8 @@ import * as cacheManager from '../cache/cacheManager';
 import { configIdentityOf, pageCacheKeyParts, segmentContextParts, type IdentityInput } from '../reader/cacheIdentity';
 import { contextualSourceText } from '../translation/sourceContinuity';
 import { PROMPT_VERSION } from '../translation/promptBuilder';
+import { parseGlossaryJSON } from '../translation/glossary';
+import { noTranslateTerms } from '../translation/noTranslateList';
 
 export interface SessionHost {
 	pageCount: number;
@@ -111,8 +113,9 @@ export function createTranslation(host: SessionHost): TranslationManager {
 			writeCache: async (pageIndex, blocks, translations) => cacheManager.writePage(await pageKey(pageIndex, blocks), translations, providerId()),
 			getLanguages: languages,
 			getDocumentTitle: () => host.title,
-			getGlossary: () => [],
-			getNoTranslate: () => [],
+			// M5a: the glossary and no-translate list the cache identity already counts (configIdentityOf), as the plugin reads them.
+			getGlossary: () => parseGlossaryJSON(getPref<string>('glossaryGlobal', '[]') ?? '[]'),
+			getNoTranslate: () => noTranslateTerms(getPref<string>('noTranslateList', '')),
 			useContext: () => getPref<boolean>('useContext', true),
 			pageCount: () => host.pageCount
 		},

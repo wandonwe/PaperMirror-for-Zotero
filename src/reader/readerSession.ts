@@ -1,3 +1,4 @@
+import { noTranslateTerms } from '../translation/noTranslateList';
 import { platform } from '../platform';
 import { contextualSourceText } from '../translation/sourceContinuity';
 import { ContinuationUnitStore } from '../translation/continuationUnitStore';
@@ -230,7 +231,7 @@ function languageLabel(code: string): string {
  * 2.7.8 起三处共用: 提示词掩蔽、抽取期表格短格证据、严格排版期表格短格证据。
  */
 function readNoTranslateList(): string[] {
-	return String(getPref<string>('noTranslateList', '') ?? '').split(/\r?\n/).map(l => l.trim()).filter(l => l.length >= 2 && !l.startsWith('#'));
+	return noTranslateTerms(getPref<string>('noTranslateList', ''));
 }
 
 export class ReaderSession {

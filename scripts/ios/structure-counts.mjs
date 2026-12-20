@@ -1,6 +1,6 @@
 // TRACE 6.0 (iOS M2b): blocks per page and per type for one PDF, from the
 // shared structure pipeline (src/reader/pdfDocumentStructure.ts) in Node, with
-// the iOS reader's PDF.js options. CI compares this with what the app reports
+// the iOS reader's PDF.js options and the plugin's default refiners (M5a). CI compares this with what the app reports
 // from WebKit for the same file.   node scripts/ios/structure-counts.mjs paper.pdf
 import { build } from 'esbuild';
 import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const dir = mkdtempSync(join(tmpdir(), 'pm-counts-'));
 const entry = join(dir, 'entry.ts'), out = join(dir, 'entry.mjs');
-writeFileSync(entry, `export * from ${JSON.stringify(join(root, 'src/reader/pdfDocumentStructure.ts'))};`);
+writeFileSync(
+	entry,
+	`export * from ${JSON.stringify(join(root, 'src/reader/pdfDocumentStructure.ts'))};\nexport * from ${
+		JSON.stringify(join(root, 'src/reader/refine/builtin.ts'))
+	};`
+);
 await build({
 	entryPoints: [entry],
 	outfile: out,
@@ -36,8 +41,10 @@ const spans = await m.readDocumentSpans('doc', pdf);
 spans.edges = await m.readDocumentEdges(pdf, OPS);
 spans.images = await m.readDocumentImages(pdf, OPS);
 const blocks = [], types = {};
+// M5a: with the refiners the plugin runs by default, as the app now does.
+const { refiners, mode } = m.builtinRefiners([...m.DEFAULT_REFINERS]);
 m.structureDocumentSpans(spans, (_runs, pageIndex, result) => {
 	blocks[pageIndex] = result.blocks.length;
 	for (const b of result.blocks) types[b.type] = (types[b.type] ?? 0) + 1;
-});
+}, { refine: mode, refiners });
 console.log(JSON.stringify({ pages: pdf.numPages, blocks, types }));

@@ -198,6 +198,12 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         return parts[0] == 127 || parts[0] == 10 || (parts[0] == 192 && parts[1] == 168) || (parts[0] == 172 && (16...31).contains(parts[1])) || (parts[0] == 169 && parts[1] == 254)
     }
 
+    /// M5a: cancels every request still on its way (the reader closed).
+    func cancelAll() {
+        for task in requests.values { task.cancel() }
+        requests.removeAll()
+    }
+
     private func request(_ a: [String: Any]) async throws -> [String: Any] {
         guard let id = a["id"] as? Int, let urlString = a["url"] as? String, let url = URL(string: urlString) else { throw BridgeError.bad("http.request: url") }
         guard Self.allowed(url) else { throw BridgeError.bad("http.request: only https, or http on the local network") }
