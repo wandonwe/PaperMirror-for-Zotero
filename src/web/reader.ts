@@ -52,7 +52,8 @@ type Message =
 	| { type: 'relayout'; width: number }
 	| { type: 'scrolltest' | 'resizetest'; [k: string]: unknown }
 	| { type: 'probe'; ok: boolean; ms: number; httpStatus?: number; code?: string; message?: string }
-	| { type: 'chrome'; hidden: boolean }
+	| { type: 'chrome'; hidden: boolean; why?: string; top?: number; dy?: number }
+	| { type: 'position'; page: number; fraction: number }
 	| { type: 'haptic' }
 	| { type: 'zoom'; x: number; y: number; width: number; height: number }
 	| { type: 'title'; title: string }
@@ -154,6 +155,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		}
 	};
 	let current = 0;
+	let lastTop = { page: 0, fraction: -1 };
 	const update = (): void => {
 		const top = window.scrollY, bottom = top + window.innerHeight, margin = window.innerHeight * NEAR, far = window.innerHeight * FAR;
 		for (const slot of slots) {
@@ -164,15 +166,28 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const middle = top + window.innerHeight / 2;
 		const at = slots.find(s => s.el.offsetTop + s.el.offsetHeight + GAP > middle)?.page ?? 1;
 		if (at !== current) post({ type: 'page', page: current = at });
+		// M5c: where the top of the view is (page and fraction), for the printed leaf beside it.
+		const atTop = slots.find(s => s.el.offsetTop + s.el.offsetHeight > top);
+		if (atTop) {
+			const fraction = Math.round(Math.min(1, Math.max(0, (top - atTop.el.offsetTop) / Math.max(1, atTop.el.offsetHeight))) * 100) / 100;
+			if (atTop.page !== lastTop.page || Math.abs(fraction - lastTop.fraction) >= 0.02) {
+				lastTop = { page: atTop.page, fraction };
+				post({ type: 'position', page: atTop.page, fraction });
+			}
+		}
 		// M5b: reading down (40 pt or more) tucks the bars away; scrolling up, or the top, brings them back.
 		// The bars going or coming change the view's height and shift the scroll position by their
-		// height: that shift is not the reader scrolling (else the bars would flicker back at once).
-		if (window.innerHeight !== chromeViewHeight || performance.now() - chromeToggled < 450) {
+		// height, while they animate: that shift is not the reader scrolling (else the bars would
+		// flicker back at once), so for 0.9 s after a change the position is only followed.
+		if (window.innerHeight !== chromeViewHeight || performance.now() - chromeToggled < 900) {
 			chromeViewHeight = window.innerHeight;
 			chromeFrom = top;
 			return;
 		}
-		const dy = top - chromeFrom;
+		// The bounce past either end settles back by itself: measured from inside the scrollable range.
+		const maxTop = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+		chromeFrom = Math.min(chromeFrom, maxTop);
+		const dy = Math.min(top, maxTop) - chromeFrom;
 		// Only a finger brings the bars back (dragging, or the glide after it): the view moving by
 		// itself (insets settling, a jump to a page) is not the reader asking for them.
 		const byFinger = touching || performance.now() - touchEnded < 1200;
@@ -180,14 +195,15 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			chromeFrom = top;
 			if (chromeHidden) {
 				chromeToggled = performance.now();
-				post({ type: 'chrome', hidden: chromeHidden = false });
+				post({ type: 'chrome', hidden: chromeHidden = false, why: top < 10 ? 'top' : 'up', top: Math.round(top), dy: Math.round(dy) });
 			}
 		}
 		else if (dy > 40) {
 			chromeFrom = top;
-			if (!chromeHidden) {
+			// Likewise only the reader's own reading down tucks them away (not a jump to a page, a new width).
+			if (!chromeHidden && byFinger) {
 				chromeToggled = performance.now();
-				post({ type: 'chrome', hidden: chromeHidden = true });
+				post({ type: 'chrome', hidden: chromeHidden = true, why: 'down', top: Math.round(top), dy: Math.round(dy) });
 			}
 		}
 		else if (chromeHidden && dy > 0) chromeFrom = top;
@@ -400,6 +416,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	if (new URLSearchParams(location.hash.slice(1)).get('scrolltest')) {
 		void (async () => {
 			await new Promise(r => setTimeout(r, 800));
+			// Scrolled as a finger would (the bars respond to a reader's scrolling only).
+			touching = true;
 			let most = 0, pixels = 0;
 			const step = window.innerHeight * 0.8;
 			for (let y = 0; y <= document.documentElement.scrollHeight; y += step) {

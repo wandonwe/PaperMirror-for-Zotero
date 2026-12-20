@@ -100,7 +100,7 @@ final class DocumentStore: ObservableObject {
     func importAll(_ urls: [URL]) -> Bool {
         let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
         let before = documents.count
-        for url in pdfs { open(importing: url) }
+        for url in pdfs { _ = open(importing: url) }
         opened = nil
         reload()
         return documents.count > before || !pdfs.isEmpty
@@ -119,7 +119,8 @@ final class DocumentStore: ObservableObject {
 
     /// Copies a PDF into the library and opens it. Works for URLs from the
     /// file importer (security-scoped) and from "Open in" (already a copy in Inbox).
-    func open(importing url: URL) {
+    @discardableResult
+    func open(importing url: URL) -> URL? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
@@ -129,9 +130,18 @@ final class DocumentStore: ObservableObject {
             if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
             reload()
             opened = target
+            return target
         } catch {
             lastError = error.localizedDescription
+            return nil
         }
+    }
+
+    /// M5c: the paper waiting to be opened (launch, "Open in"), taken by the first window that asks —
+    /// each window (scene) then keeps its own open paper.
+    func takeOpened() -> URL? {
+        defer { opened = nil }
+        return opened
     }
 
     func delete(_ url: URL) {

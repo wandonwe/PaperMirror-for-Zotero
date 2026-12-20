@@ -18,6 +18,11 @@ struct ReaderView: View {
     /// M5b: the status line swiped away (until it changes).
     @State private var dismissedLine: String?
     @Namespace private var glass
+    /// M5c: the open book — the window's width and the device's fold, if any.
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var width: CGFloat = 0
+    @State private var fold: ClosedRange<CGFloat>?
+    private var spread: Bool { SpreadLayout.isSpread(width: width, regular: sizeClass == .regular) }
 
     private func js(_ script: String) { state.webView?.evaluateJavaScript(script) }
 
@@ -25,10 +30,30 @@ struct ReaderView: View {
         ReaderWebView(document: document, state: state)
             .id(reload)
             .ignoresSafeArea(edges: .bottom)
+            // The controls belong to the translated pages (on the trailing leaf in a spread).
+            .overlay(alignment: .top) { status }
+            .overlay(alignment: .bottom) { if state.pages > 0 { bottomBar } }
+            // M5c: the printed leaf and the spine on the leading side when there is room; the reader itself stays.
+            .safeAreaInset(edge: .leading, spacing: 0) {
+                if spread, state.pages > 0 {
+                    let split = SpreadLayout.split(width: width, fold: fold)
+                    HStack(spacing: 0) {
+                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction) { page in js("PaperMirrorReader.goTo(\(page))") }
+                            .frame(width: split.leading)
+                        Spine(width: split.spine)
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                }
+            }
+            .background(FoldReader(fold: $fold, width: $width))
+            .animation(.easeInOut(duration: 0.3), value: spread)
+            .onChange(of: spread) { on in state.layout = on ? (fold != nil ? "spread-fold" : "spread") : "single" }
             .navigationTitle(state.title ?? document.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
-            // M5b: reading down tucks the bars away; scrolling up brings them back.
-            .toolbar(state.chromeHidden ? .hidden : .visible, for: .navigationBar)
+            // M5b/c: reading down tucks the app's own controls away (the status capsule; the bar becomes
+            // a small capsule); the navigation bar stays — hiding it moved the page under the reader's
+            // finger (the view's insets change) and, on iPhone Duo, the system places it (HIG).
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Menu {
@@ -60,8 +85,6 @@ struct ReaderView: View {
             }
             // M5b: the translated PDF, to share or save.
             .sheet(item: $state.exported) { file in ShareSheet(items: [file.url]) }
-            .overlay(alignment: .top) { status }
-            .overlay(alignment: .bottom) { if state.pages > 0 { bottomBar } }
             .animation(.easeInOut(duration: 0.25), value: state.progressLine)
             .animation(.easeInOut(duration: 0.25), value: state.error)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: jumping)
@@ -267,6 +290,10 @@ final class ReaderState: ObservableObject {
     var recoveries = 0
     /// M5a: CI's scroll and resize tests.
     var tests: [String: Any] = [:]
+    /// M5c: single, spread (gutter) or spread-fold (the device's fold as the spine); CI reads it.
+    var layout = "single" { didSet { if layout != oldValue { record(["type": "layout"]) } } }
+    /// M5c: the top of the translated view (page, fraction of it), followed by the printed leaf.
+    @Published var position: (page: Int, fraction: Double) = (1, 0)
     /// M5b: the bars tucked away while reading down.
     @Published var chromeHidden = false
     /// M5b: the paper's title (its metadata, else its first title block).
@@ -359,9 +386,13 @@ final class ReaderState: ObservableObject {
                 resumePage = nil
                 webView?.evaluateJavaScript("PaperMirrorReader.goTo(\(target))")
             }
+        case "position":
+            position = (message["page"] as? Int ?? 1, message["fraction"] as? Double ?? 0)
         case "chrome":
             chromeHidden = message["hidden"] as? Bool ?? false
-            tests["chrome"] = ["hidden": chromeHidden]
+            var log = (tests["chrome"] as? [String: Any])?["log"] as? [String] ?? []
+            log.append("\(chromeHidden ? "hide" : "show"):\(message["why"] as? String ?? "")@\(message["top"] as? Int ?? -1)")
+            tests["chrome"] = ["hidden": chromeHidden, "log": Array(log.suffix(12))]
         case "haptic": UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case "zoom": zoom(message)
         case "title": title = message["title"] as? String
@@ -417,6 +448,7 @@ final class ReaderState: ObservableObject {
         if let lastTap { status["tap"] = lastTap }
         if !tests.isEmpty { status["tests"] = tests }
         if recoveries > 0 { status["recoveries"] = recoveries }
+        status["layout"] = layout
         #if DEBUG
         // CI only: the store build writes nothing the reader did not ask for (Documents shows in the Files app).
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -435,6 +467,8 @@ struct ReaderWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        // M5c: the same (mobile) WebKit on iPad as on iPhone — the reader page and its layout were measured there.
+        config.defaultWebpagePreferences.preferredContentMode = .mobile
         config.setURLSchemeHandler(AppSchemeHandler(document: document), forURLScheme: AppSchemeHandler.scheme)
         config.userContentController.add(context.coordinator, name: "pm")
         // M3a: the core's platform (prefs, Keychain, URLSession, files), with the prefs the page reads at once.
