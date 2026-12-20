@@ -38,7 +38,7 @@ struct ReaderView: View {
                 if spread, state.pages > 0 {
                     let split = SpreadLayout.split(width: width, fold: fold)
                     HStack(spacing: 0) {
-                        OriginalPane(document: document, page: state.page) { page in js("PaperMirrorReader.goTo(\(page))") }
+                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction) { page in js("PaperMirrorReader.goTo(\(page))") }
                             .frame(width: split.leading)
                         Spine(width: split.spine)
                     }
@@ -291,6 +291,8 @@ final class ReaderState: ObservableObject {
     var tests: [String: Any] = [:]
     /// M5c: single, spread (gutter) or spread-fold (the device's fold as the spine); CI reads it.
     var layout = "single" { didSet { if layout != oldValue { record(["type": "layout"]) } } }
+    /// M5c: the top of the translated view (page, fraction of it), followed by the printed leaf.
+    @Published var position: (page: Int, fraction: Double) = (1, 0)
     /// M5b: the bars tucked away while reading down.
     @Published var chromeHidden = false
     /// M5b: the paper's title (its metadata, else its first title block).
@@ -383,6 +385,8 @@ final class ReaderState: ObservableObject {
                 resumePage = nil
                 webView?.evaluateJavaScript("PaperMirrorReader.goTo(\(target))")
             }
+        case "position":
+            position = (message["page"] as? Int ?? 1, message["fraction"] as? Double ?? 0)
         case "chrome":
             chromeHidden = message["hidden"] as? Bool ?? false
             tests["chrome"] = ["hidden": chromeHidden]

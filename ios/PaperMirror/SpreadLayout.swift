@@ -79,8 +79,9 @@ struct Spine: View {
 /// The leading leaf: the paper as printed, one page after another, on the same page as the translation.
 struct OriginalPane: UIViewRepresentable {
     let document: URL
-    /// The page in view (1-based), shared with the translated pages.
+    /// The page at the top of the translated view (1-based) and how far down it is (0–1): the printed leaf shows the same.
     let page: Int
+    var fraction: Double = 0
     /// The reader turned the printed leaf to a page.
     let turned: (Int) -> Void
 
@@ -96,13 +97,13 @@ struct OriginalPane: UIViewRepresentable {
         view.accessibilityIdentifier = "originalPane"
         context.coordinator.view = view
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed), name: .PDFViewPageChanged, object: view)
-        DispatchQueue.main.async { context.coordinator.show(page) }
+        DispatchQueue.main.async { context.coordinator.show(page, fraction: fraction) }
         return view
     }
 
     func updateUIView(_ view: PDFView, context: Context) {
         context.coordinator.turned = turned
-        context.coordinator.show(page)
+        context.coordinator.show(page, fraction: fraction)
     }
 
     static func dismantleUIView(_ view: PDFView, coordinator: Coordinator) {
@@ -121,15 +122,22 @@ struct OriginalPane: UIViewRepresentable {
             return doc.index(for: page) + 1
         }
 
-        func show(_ page: Int) {
-            guard let view, let doc = view.document, page >= 1, page <= doc.pageCount, current != page, let target = doc.page(at: page - 1) else { return }
+        private var shown: (Int, Double)?
+
+        func show(_ page: Int, fraction: Double) {
+            guard let view, let doc = view.document, page >= 1, page <= doc.pageCount, let target = doc.page(at: page - 1) else { return }
+            if let shown, shown.0 == page, abs(shown.1 - fraction) < 0.02 { return }
+            shown = (page, fraction)
             following = page
-            view.go(to: target)
+            let box = target.bounds(for: view.displayBox)
+            // PDF space runs up from the bottom: the top of the view is fraction of the page down from its top.
+            view.go(to: PDFDestination(page: target, at: CGPoint(x: box.minX, y: box.maxY - CGFloat(fraction) * box.height)))
         }
 
         @objc func changed() {
             guard let page = current else { return }
-            if following == page { following = nil; return }
+            if following == page { return }
+            following = nil
             turned(page)
         }
     }
