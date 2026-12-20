@@ -24,7 +24,8 @@ struct LibraryView: View {
                     EmptyLibrary { importing = true }
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 12) {
+                        // M5b: one column on a phone, more where there is room (iPad, landscape).
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 12) {
                             ForEach(shown, id: \.self) { url in
                                 Button { store.opened = url } label: { PaperCard(url: url, info: store.info(for: url)) }
                                     .buttonStyle(.plain)
@@ -43,6 +44,8 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle("文库")
+            // M5b: PDFs dragged in (from Files, in split view) join the library.
+            .dropDestination(for: URL.self) { urls, _ in store.importAll(urls) }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
@@ -84,13 +87,18 @@ struct PaperCard: View {
         HStack(alignment: .top, spacing: 14) {
             PaperThumbnail(url: url, width: 60)
             VStack(alignment: .leading, spacing: 6) {
-                Text(url.deletingPathExtension().lastPathComponent)
+                // M5b: the paper's own title when found, the file name under it.
+                Text(info.title ?? url.deletingPathExtension().lastPathComponent)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                if info.title != nil {
+                    Text(url.lastPathComponent).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                }
                 HStack(spacing: 6) {
-                    if info.pages > 0 { Text("\(info.pages) 页") }
+                    if info.pages > 0, info.lastPage > 1 { Text("读至第 \(info.lastPage) / \(info.pages) 页") }
+                    else if info.pages > 0 { Text("\(info.pages) 页") }
                     if info.pages > 0, info.opened != nil { Text(verbatim: "·") }
                     if let opened = info.opened { Text(opened.formatted(.relative(presentation: .named))) }
                     if info.opened == nil { Text("未读") }

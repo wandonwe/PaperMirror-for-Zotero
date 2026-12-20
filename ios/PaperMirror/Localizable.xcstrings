@@ -298,6 +298,22 @@
         }
       }
     },
+    "去设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去設定"
+          }
+        }
+      }
+    },
     "取消": {
       "localizations": {
         "en": {
@@ -458,6 +474,22 @@
         }
       }
     },
+    "导出译文 PDF": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Translated PDF"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出譯文 PDF"
+          }
+        }
+      }
+    },
     "已保存（输入新的以替换）": {
       "localizations": {
         "en": {
@@ -506,6 +538,22 @@
         }
       }
     },
+    "拷贝": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷貝"
+          }
+        }
+      }
+    },
     "拷贝原文": {
       "localizations": {
         "en": {
@@ -518,6 +566,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷貝原文"
+          }
+        }
+      }
+    },
+    "拷贝对照": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Both"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷貝對照"
           }
         }
       }
@@ -634,6 +698,22 @@
         }
       }
     },
+    "更多": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多"
+          }
+        }
+      }
+    },
     "服务商": {
       "localizations": {
         "en": {
@@ -714,6 +794,22 @@
         }
       }
     },
+    "正在解析…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explaining…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在解析…"
+          }
+        }
+      }
+    },
     "此段放不下，页面上保留原文": {
       "localizations": {
         "en": {
@@ -774,6 +870,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "此段還沒有翻譯。"
+          }
+        }
+      }
+    },
+    "没能导出译文 PDF（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t export the translated PDF (%@)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒能匯出譯文 PDF（%@）"
+          }
+        }
+      }
+    },
+    "没能解析（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t explain (%@)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒能解析（%@）"
+          }
+        }
+      }
+    },
+    "测试连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test Connection"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "測試連線"
+          }
+        }
+      }
+    },
+    "深度解析": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深度解析"
           }
         }
       }
@@ -1072,6 +1232,22 @@
     "繁體中文": {
       "shouldTranslate": false
     },
+    "翻译参考文献": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate References"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯參考文獻"
+          }
+        }
+      }
+    },
     "翻译服务": {
       "localizations": {
         "en": {
@@ -1168,6 +1344,22 @@
         }
       }
     },
+    "读至第 %lld / %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read to page %1$lld of %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀至第 %1$lld / %2$lld 頁"
+          }
+        }
+      }
+    },
     "边读边译": {
       "localizations": {
         "en": {
@@ -1228,6 +1420,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "通義千問 Qwen"
+          }
+        }
+      }
+    },
+    "重译此段": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate Again"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重譯此段"
+          }
+        }
+      }
+    },
+    "重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試"
           }
         }
       }

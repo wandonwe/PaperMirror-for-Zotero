@@ -74,6 +74,9 @@ export async function buildWeb() {
 	if (badReader.length) throw new Error(`Zotero-only modules in the reader bundle: ${badReader.join(', ')}`);
 	copyFileSync(join(root, 'src', 'web', 'reader.html'), join(outDir, 'reader.html'));
 	copyFileSync(join(root, 'src', 'web', 'ios.css'), join(outDir, 'ios.css'));
+	// M5b: the plugin's CJK font, for the translated PDF.
+	mkdirSync(join(outDir, 'fonts'), { recursive: true });
+	copyFileSync(join(root, 'assets', 'fonts', 'NotoSansSC-PM.ttf'), join(outDir, 'fonts', 'NotoSansSC-PM.ttf'));
 	// M3b: the overlay's styles are the plugin's own.
 	copyFileSync(join(root, 'src', 'ui', 'styles', 'translationPane.css'), join(outDir, 'translationPane.css'));
 	copyFileSync(join(root, 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.worker.min.mjs'), join(outDir, 'pdf.worker.min.mjs'));

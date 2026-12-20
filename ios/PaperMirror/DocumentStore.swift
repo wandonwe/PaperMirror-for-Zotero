@@ -8,16 +8,22 @@ struct PaperInfo: Equatable {
     var opened: Date?
     var pages = 0
     var translated: Set<Int> = []
+    /// M5b: the paper's title (metadata, else its first title block) and the page last read.
+    var title: String?
+    var lastPage = 0
 
     init() {}
     init(_ dict: [String: Any]) {
         opened = (dict["opened"] as? Double).map(Date.init(timeIntervalSince1970:))
         pages = dict["pages"] as? Int ?? 0
         translated = Set(dict["translated"] as? [Int] ?? [])
+        title = dict["title"] as? String
+        lastPage = dict["lastPage"] as? Int ?? 0
     }
     var dict: [String: Any] {
-        var d: [String: Any] = ["pages": pages, "translated": translated.sorted()]
+        var d: [String: Any] = ["pages": pages, "translated": translated.sorted(), "lastPage": lastPage]
         if let opened { d["opened"] = opened.timeIntervalSince1970 }
+        if let title { d["title"] = title }
         return d
     }
 }
@@ -75,6 +81,29 @@ final class DocumentStore: ObservableObject {
     func noteTranslated(_ url: URL, page: Int) {
         guard !info(for: url).translated.contains(page) else { return }
         update(url) { $0.translated.insert(page) }
+    }
+
+    /// M5b: the page in view, to come back to it next time.
+    func notePage(_ url: URL, page: Int) {
+        guard page > 0, info(for: url).lastPage != page else { return }
+        update(url) { $0.lastPage = page }
+    }
+
+    /// M5b: the paper's title, for its card.
+    func noteTitle(_ url: URL, title: String) {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, info(for: url).title != t else { return }
+        update(url) { $0.title = t }
+    }
+
+    /// M5b: several PDFs at once (dropped on the library).
+    func importAll(_ urls: [URL]) -> Bool {
+        let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
+        let before = documents.count
+        for url in pdfs { open(importing: url) }
+        opened = nil
+        reload()
+        return documents.count > before || !pdfs.isEmpty
     }
 
     private func update(_ url: URL, _ change: (inout PaperInfo) -> Void) {

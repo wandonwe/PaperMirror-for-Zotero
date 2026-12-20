@@ -86,6 +86,21 @@ T = [
  ("%@ · 还没有密钥", "%@ · no key yet", "%@ · 還沒有金鑰"),
  # M5a
  ("关闭", "Close", "關閉"),
+ # M5b: the card, the status capsule, the reader menu, the settings
+ ("深度解析", "Explain", "深度解析"),
+ ("重译此段", "Translate Again", "重譯此段"),
+ ("拷贝对照", "Copy Both", "拷貝對照"),
+ ("拷贝", "Copy", "拷貝"),
+ ("正在解析…", "Explaining…", "正在解析…"),
+ ("没能解析（%@）", "Couldn’t explain (%@)", "沒能解析（%@）"),
+ ("读至第 %lld / %lld 页", "Read to page %1$lld of %2$lld", "讀至第 %1$lld / %2$lld 頁"),
+ ("去设置", "Settings", "去設定"),
+ ("重试", "Retry", "重試"),
+ ("导出译文 PDF", "Export Translated PDF", "匯出譯文 PDF"),
+ ("更多", "More", "更多"),
+ ("没能导出译文 PDF（%@）", "Couldn’t export the translated PDF (%@)", "沒能匯出譯文 PDF（%@）"),
+ ("测试连接", "Test Connection", "測試連線"),
+ ("翻译参考文献", "Translate References", "翻譯參考文獻"),
 ]
 INFO = [("NSLocalNetworkUsageDescription", "用于连接你在局域网里运行的本地翻译模型（如 Ollama）。", "Used to connect to a translation model you run on your local network (such as Ollama).", "用於連接你在區域網路裡執行的本地翻譯模型（如 Ollama）。")]
 # Language names stay in their own language: not translated.

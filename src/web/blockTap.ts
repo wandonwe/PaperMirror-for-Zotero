@@ -78,38 +78,73 @@ export function tapMessage(
 
 type Peek = (ids: string[], on: boolean) => void;
 
+/** M5b: the gestures besides a tap. */
+export interface TapOptions {
+	/** A second tap within this many ms is a double tap (0: no double taps; a tap acts at once). */
+	doubleTapMs?: number;
+	/** M5b: a double tap on a paragraph — its box in document coordinates (the app zooms to its column). */
+	onDoubleTap?: (box: { x: number; y: number; width: number; height: number }) => void;
+	/** M5b: a hold began to show the original (the app gives a light tap of feedback). */
+	onHold?: () => void;
+	/** M5b: before the sheet opens, the paragraph moves to the upper part of the view (the sheet covers the lower one). */
+	scrollIntoUpperHalf?: (node: HTMLElement) => Promise<void>;
+	/** M5b: two fingers held still show every page's original until they lift. */
+	showOriginal?: (on: boolean) => void;
+	/** Hold this long (ms), moving less than 8 px, to see the original in place. */
+	holdMs?: number;
+}
+
+interface Hit {
+	page: HTMLElement;
+	pageIndex: number;
+	node: HTMLElement;
+	id: string;
+}
+
+/** The paragraph under a point of a translated page, if any. */
+function hitAt(target: EventTarget | null, x: number, y: number): Hit | undefined {
+	const page = (target as Element | null)?.closest?.('.pm-repage') as HTMLElement | null;
+	if (!page) return undefined;
+	const nodes = [...page.querySelectorAll<HTMLElement>('[data-pm-block]')];
+	const candidates = nodes.map(node => {
+		const r = node.getBoundingClientRect();
+		return { id: node.getAttribute('data-pm-block') ?? '', left: r.left, top: r.top, width: r.width, height: r.height, node };
+	});
+	const hit = pickBlock(candidates, x, y);
+	return hit ? { page, pageIndex: Number(page.getAttribute('data-pm-page')), node: hit.node, id: hit.id } : undefined;
+}
+
+const peek = (page: HTMLElement, id: string, on: boolean) => (page as HTMLElement & { pmPeek?: Peek }).pmPeek?.([id], on);
+
 /**
  * Listens for taps on translated pages. `source(page, id)` gives a block's
  * source text; `post` sends the message to the app. Returns `unpeek`, which
  * puts the translation back (the app calls it when the sheet closes).
+ *
+ * M5b: a hold (180 ms, still) shows the paragraph's original in place until the
+ * finger lifts, without a sheet; a double tap zooms to the paragraph's column;
+ * two fingers held still show every page's original; a tap first moves the
+ * paragraph into the upper half of the view, then opens the sheet.
  */
 export function listenForTaps(
 	root: HTMLElement,
 	source: (pageIndex: number, id: string) => { text: string; type: string } | undefined,
-	post: (m: TapMessage) => void
+	post: (m: TapMessage) => void,
+	options: TapOptions = {}
 ): () => void {
+	const doubleTapMs = options.doubleTapMs ?? 0, holdMs = options.holdMs ?? 180;
 	let peeked: { page: HTMLElement; id: string } | undefined;
 	const unpeek = (): void => {
 		if (!peeked) return;
-		(peeked.page as HTMLElement & { pmPeek?: Peek }).pmPeek?.([peeked.id], false);
+		peek(peeked.page, peeked.id, false);
 		peeked = undefined;
 	};
-	root.addEventListener('click', event => {
-		const page = (event.target as Element | null)?.closest?.('.pm-repage') as HTMLElement | null;
-		if (!page) return;
-		const pageIndex = Number(page.getAttribute('data-pm-page'));
-		const nodes = [...page.querySelectorAll<HTMLElement>('[data-pm-block]')];
-		const candidates = nodes.map(node => {
-			const r = node.getBoundingClientRect();
-			return { id: node.getAttribute('data-pm-block') ?? '', left: r.left, top: r.top, width: r.width, height: r.height, node };
-		});
-		const hit = pickBlock(candidates, event.clientX, event.clientY);
-		if (!hit) return;
-		const block = source(pageIndex, hit.id);
+	const open = async (hit: Hit): Promise<void> => {
+		const block = source(hit.pageIndex, hit.id);
 		if (!block) return;
-		const mark = page.querySelector<HTMLElement>(`[data-pm-mark-for="${typeof CSS !== 'undefined' ? CSS.escape(hit.id) : hit.id}"]`);
+		const mark = hit.page.querySelector<HTMLElement>(`[data-pm-mark-for="${typeof CSS !== 'undefined' ? CSS.escape(hit.id) : hit.id}"]`);
 		const message = tapMessage({
-			page: pageIndex + 1,
+			page: hit.pageIndex + 1,
 			id: hit.id,
 			blockType: block.type,
 			source: block.text,
@@ -118,11 +153,110 @@ export function listenForTaps(
 			mark: mark ? { kind: mark.getAttribute('data-pm-kept'), reason: mark.getAttribute('data-pm-reason') } : undefined
 		});
 		unpeek();
+		await options.scrollIntoUpperHalf?.(hit.node);
 		if (message.kind === 'translated') {
-			(page as HTMLElement & { pmPeek?: Peek }).pmPeek?.([hit.id], true);
-			peeked = { page, id: hit.id };
+			peek(hit.page, hit.id, true);
+			peeked = { page: hit.page, id: hit.id };
 		}
 		post(message);
+	};
+
+	// Hold to see the original (M5b).
+	let hold: { timer: ReturnType<typeof setTimeout>; x: number; y: number; hit: Hit; on: boolean } | undefined;
+	let swallowClick = false;
+	const endHold = (): void => {
+		if (!hold) return;
+		clearTimeout(hold.timer);
+		if (hold.on) {
+			peek(hold.hit.page, hold.hit.id, false);
+			swallowClick = true;
+		}
+		hold = undefined;
+	};
+	root.addEventListener('pointerdown', (event: PointerEvent) => {
+		if (event.isPrimary === false) return endHold();
+		const hit = hitAt(event.target, event.clientX, event.clientY);
+		if (!hit || hit.node.hasAttribute('data-pm-unfit')) return;
+		const h = {
+			x: event.clientX,
+			y: event.clientY,
+			hit,
+			on: false,
+			timer: setTimeout(() => {
+				h.on = true;
+				unpeek();
+				peek(hit.page, hit.id, true);
+				options.onHold?.();
+			}, holdMs)
+		};
+		hold = h;
+	});
+	root.addEventListener('pointermove', (event: PointerEvent) => {
+		if (hold && !hold.on && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) >= 8) endHold();
+	});
+	root.addEventListener('pointerup', endHold);
+	root.addEventListener('pointercancel', endHold);
+
+	// Two fingers held still: every page's original (M5b).
+	let pair: { timer: ReturnType<typeof setTimeout>; on: boolean; at: [number, number][] } | undefined;
+	const endPair = (): void => {
+		if (!pair) return;
+		clearTimeout(pair.timer);
+		if (pair.on) options.showOriginal?.(false);
+		pair = undefined;
+	};
+	root.addEventListener('touchstart', (event: TouchEvent) => {
+		if (event.touches.length !== 2 || !options.showOriginal) return endPair();
+		endHold();
+		const p = {
+			on: false,
+			at: [...event.touches].map(t => [t.clientX, t.clientY] as [number, number]),
+			timer: setTimeout(() => {
+				p.on = true;
+				options.showOriginal?.(true);
+				options.onHold?.();
+			}, 250)
+		};
+		pair = p;
+	}, { passive: true });
+	root.addEventListener('touchmove', (event: TouchEvent) => {
+		if (!pair || pair.on) return;
+		const moved = [...event.touches].some((t, i) => pair!.at[i] && Math.hypot(t.clientX - pair!.at[i]![0], t.clientY - pair!.at[i]![1]) >= 10);
+		if (moved) endPair(); // a pinch, not a hold
+	}, { passive: true });
+	root.addEventListener('touchend', endPair);
+	root.addEventListener('touchcancel', endPair);
+
+	// Tap and double tap.
+	let pending: { timer: ReturnType<typeof setTimeout>; x: number; y: number; hit: Hit } | undefined;
+	root.addEventListener('click', (event: MouseEvent) => {
+		if (swallowClick) {
+			swallowClick = false;
+			return;
+		}
+		const hit = hitAt(event.target, event.clientX, event.clientY);
+		if (!hit) return;
+		if (pending && doubleTapMs > 0 && Math.hypot(event.clientX - pending.x, event.clientY - pending.y) < 30) {
+			clearTimeout(pending.timer);
+			pending = undefined;
+			const r = hit.node.getBoundingClientRect();
+			options.onDoubleTap?.({ x: r.left + window.scrollX, y: r.top + window.scrollY, width: r.width, height: r.height });
+			return;
+		}
+		if (doubleTapMs <= 0) {
+			void open(hit);
+			return;
+		}
+		const p = {
+			x: event.clientX,
+			y: event.clientY,
+			hit,
+			timer: setTimeout(() => {
+				pending = undefined;
+				void open(p.hit);
+			}, doubleTapMs)
+		};
+		pending = p;
 	});
 	return unpeek;
 }

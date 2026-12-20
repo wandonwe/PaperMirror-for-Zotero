@@ -237,15 +237,15 @@ export async function readDocumentOnce(
  *   style:  全篇样式(documentStyle)给出,与翻页顺序无关。
  */
 export type ContextMode = 'style' | 'legacy';
-export function documentPageContext(pageIndex: number, style: DocumentStyle, startedSoFar: boolean, mode: ContextMode = 'style') {
+export function documentPageContext(pageIndex: number, style: DocumentStyle, startedSoFar: boolean, mode: ContextMode = 'style', includeReferences = true) {
 	if (mode === 'legacy') {
 		// 正文字号:插件的 prime() 取当前页中位字号,与全篇统计相近 —— 用同一个值,
 		// 让对比只反映参考文献范围的变化。
-		return { pageIndex, includeReferences: true, referencesAlreadyStarted: startedSoFar, bodyFontSize: style.bodyFontSize };
+		return { pageIndex, includeReferences, referencesAlreadyStarted: startedSoFar, bodyFontSize: style.bodyFontSize };
 	}
 	return {
 		pageIndex,
-		includeReferences: true,
+		includeReferences,
 		referencesAlreadyStarted: referencesContinueOnto(style, pageIndex),
 		bodyFontSize: style.bodyFontSize,
 		knownGutters: style.columnGutters,
@@ -267,6 +267,8 @@ export interface StructureOptions {
 	context?: ContextMode;
 	/** 5.2: reproduce the pre-5.2 handling of a crop box origin (for comparison). */
 	noOrigin?: boolean;
+	/** iOS M5b: the plugin's translateReferences preference (TextExtractor includeReferences); default true, as the corpus tools read. */
+	includeReferences?: boolean;
 }
 export function structureDocumentSpans(
 	spans: DocSpans,
@@ -295,7 +297,7 @@ export function structureDocumentSpans(
 		// were scored as the plugin never builds them.
 		const legends = segs ? { legendSegmentsPdf: segs } : {};
 		const result = structureSpanPage(noOrigin ? { ...page, origin: undefined } : page, {
-			...documentPageContext(pageIndex, style, started, options.context),
+			...documentPageContext(pageIndex, style, started, options.context, options.includeReferences ?? true),
 			...grids,
 			...legends,
 			...(images?.length ? { obstacles: images } : {}),

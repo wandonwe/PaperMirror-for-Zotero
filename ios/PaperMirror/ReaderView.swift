@@ -15,16 +15,28 @@ struct ReaderView: View {
     @State private var original = false
     @State private var jumping = false
     @State private var jumpTo = 1.0
+    /// M5b: the status line swiped away (until it changes).
+    @State private var dismissedLine: String?
+    @Namespace private var glass
+
+    private func js(_ script: String) { state.webView?.evaluateJavaScript(script) }
 
     var body: some View {
         ReaderWebView(document: document, state: state)
             .id(reload)
             .ignoresSafeArea(edges: .bottom)
-            .navigationTitle(document.deletingPathExtension().lastPathComponent)
+            .navigationTitle(state.title ?? document.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
+            // M5b: reading down tucks the bars away; scrolling up brings them back.
+            .toolbar(state.chromeHidden ? .hidden : .visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Menu {
+                        Button { js("PaperMirrorReader.exportPdf()") } label: { Label("导出译文 PDF", systemImage: "square.and.arrow.up") }
+                            .disabled(state.translatedPages.isEmpty)
+                        Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                        .accessibilityLabel(Text("更多"))
                 }
             }
             // M5a: the page reloads (to read the new settings) only when they changed, and comes back to the same page.
@@ -40,105 +52,153 @@ struct ReaderView: View {
             .onChange(of: state.requestSettings) { asked in
                 if asked { showSettings = true; state.requestSettings = false }
             }
-            // M4c: a tapped paragraph, its original beside its translation (the page shows the original in place meanwhile).
-            .sheet(item: $state.tapped, onDismiss: { state.webView?.evaluateJavaScript("PaperMirrorReader.unpeek()") }) { block in
-                BlockSheet(block: block)
+            // M4c/M5b: a tapped paragraph's card; the page shows its original in place meanwhile.
+            .sheet(item: $state.tapped, onDismiss: { js("PaperMirrorReader.unpeek()") }) { block in
+                BlockSheet(block: block, state: state,
+                           explain: { js("PaperMirrorReader.explain(\(block.page), \(Self.quoted(block.id)))") },
+                           retranslate: { js("PaperMirrorReader.retranslate(\(block.page), \(Self.quoted(block.id)))") })
             }
-            .overlay(alignment: .top) {
-                if let line = state.progressLine {
-                    HStack(spacing: 6) {
-                        if state.viewBusy { ProgressView().controlSize(.mini) }
-                        Text(line).font(.footnote)
-                        if state.needsSettings { Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
-                    }
-                    .contentShape(Capsule())
-                    .onTapGesture { if state.needsSettings { showSettings = true } }
-                    .accessibilityAddTraits(state.needsSettings ? .isButton : [])
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .pmGlass(in: Capsule())
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .accessibilityIdentifier("translationProgress")
-                }
-            }
-            .overlay(alignment: .bottom) { if state.pages > 0 { toolbar } }
-            .overlay {
-                if let error = state.error {
-                    // M5a: a page's error can be closed, and goes by itself after a while.
-                    HStack(alignment: .top, spacing: 10) {
-                        Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
-                        Button { state.error = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                            .accessibilityLabel(Text("关闭"))
-                    }
-                    .padding()
-                    .pmGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .padding(.horizontal, 24)
-                    .task(id: error) {
-                        try? await Task.sleep(nanoseconds: 8_000_000_000)
-                        if state.error == error { state.error = nil }
-                    }
-                }
-            }
+            // M5b: the translated PDF, to share or save.
+            .sheet(item: $state.exported) { file in ShareSheet(items: [file.url]) }
+            .overlay(alignment: .top) { status }
+            .overlay(alignment: .bottom) { if state.pages > 0 { bottomBar } }
             .animation(.easeInOut(duration: 0.25), value: state.progressLine)
-            .animation(.easeInOut(duration: 0.25), value: jumping)
+            .animation(.easeInOut(duration: 0.25), value: state.error)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: jumping)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.chromeHidden)
             .onChange(of: state.pages) { pages in store.noteOpened(document, pages: pages) }
             .onChange(of: state.translatedPages) { pages in pages.forEach { store.noteTranslated(document, page: $0) } }
-            .onChange(of: original) { on in state.webView?.evaluateJavaScript("PaperMirrorReader.showOriginal(\(on))") }
-            .onAppear { store.noteOpened(document) }
+            .onChange(of: state.page) { page in if state.pages > 0 { store.notePage(document, page: page) } }
+            .onChange(of: state.title) { title in if let title { store.noteTitle(document, title: title) } }
+            .onChange(of: original) { on in js("PaperMirrorReader.showOriginal(\(on))") }
+            .onAppear {
+                store.noteOpened(document)
+                // M5b: back to the page last read.
+                let last = store.info(for: document).lastPage
+                if last > 1, state.resumePage == nil { state.resumePage = last }
+            }
     }
 
-    /// M4d: the floating controls: original / translation, translate, the page and a slider to jump.
-    private var toolbar: some View {
-        VStack(spacing: 10) {
-            if jumping {
-                HStack(spacing: 12) {
-                    Text(verbatim: "1").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    Slider(value: $jumpTo, in: 1...Double(max(state.pages, 2)), step: 1) { editing in
-                        if !editing { state.webView?.evaluateJavaScript("PaperMirrorReader.goTo(\(Int(jumpTo)))") }
+    static func quoted(_ s: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
+        return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
+    }
+
+    /// M5b: the status capsule — the page's state with the plugin's ring and the action it calls for; a page error too.
+    @ViewBuilder private var status: some View {
+        if let error = state.error, !state.chromeHidden {
+            StatusCapsule(ring: .failed("PAGE"), line: error, openSettings: {}, retry: {}, dismiss: { state.error = nil })
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .task(id: error) {
+                    try? await Task.sleep(nanoseconds: 8_000_000_000)
+                    if state.error == error { state.error = nil }
+                }
+        } else if let line = state.progressLine, line != dismissedLine, !state.chromeHidden {
+            StatusCapsule(ring: state.ring, line: line,
+                          openSettings: { showSettings = true },
+                          retry: { js("PaperMirrorReader.translate(\(state.page))") },
+                          dismiss: { dismissedLine = line })
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    /// M4d/M5b: the floating controls in one glass group; reading down, a small capsule with the ring and the page.
+    @ViewBuilder private var bottomBar: some View {
+        PMGlassContainer(spacing: 12) {
+            if state.chromeHidden {
+                HStack {
+                    Spacer()
+                    Button { state.chromeHidden = false } label: {
+                        HStack(spacing: 6) {
+                            if let ring = state.ring { ProgressRing(state: ring, size: 14) }
+                            Text(verbatim: "\(state.page)/\(state.pages)").font(.footnote.monospacedDigit())
+                        }
+                        .padding(.horizontal, 12).frame(minHeight: 36)
                     }
-                    Text(verbatim: "\(state.pages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
+                    .pmGlass(in: Capsule(), interactive: true)
+                    .pmGlassID("bar", in: glass)
+                    .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
+                    .accessibilityIdentifier("pageIndicator")
                 }
-                .padding(.horizontal, 18).padding(.vertical, 12)
-                .pmGlass(in: Capsule())
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                VStack(spacing: 10) {
+                    if jumping {
+                        HStack(spacing: 12) {
+                            Text(verbatim: "1").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Slider(value: $jumpTo, in: 1...Double(max(state.pages, 2)), step: 1) { editing in
+                                if !editing { js("PaperMirrorReader.goTo(\(Int(jumpTo)))") }
+                            }
+                            Text(verbatim: "\(state.pages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .pmGlass(in: Capsule())
+                        .pmGlassID("slider", in: glass)
+                    }
+                    HStack(spacing: 8) {
+                        Button { original.toggle() } label: {
+                            Image(systemName: original ? "doc.plaintext" : "doc.plaintext.fill").frame(width: 24, height: 24)
+                        }
+                        .pmGlassButton()
+                        .controlSize(.large)
+                        .accessibilityLabel(original ? Text("显示译文") : Text("显示原文"))
+                        .accessibilityIdentifier("originalToggle")
+                        .pmGlassID("original", in: glass)
+                        Button {
+                            original = false
+                            js("PaperMirrorReader.translate()")
+                        } label: {
+                            Label("翻译本页", systemImage: "character.bubble.fill").font(.subheadline.weight(.semibold))
+                        }
+                        .pmProminentButton()
+                        .controlSize(.large)
+                        .disabled(state.viewBusy)
+                        .accessibilityIdentifier("translateButton")
+                        .pmGlassID("bar", in: glass)
+                        Button {
+                            jumpTo = Double(state.page)
+                            jumping.toggle()
+                        } label: {
+                            Text(verbatim: "\(state.page) / \(state.pages)").font(.subheadline.monospacedDigit()).frame(minWidth: 44)
+                        }
+                        .pmGlassButton()
+                        .controlSize(.large)
+                        .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
+                        .accessibilityIdentifier("pageIndicator")
+                        .pmGlassID("page", in: glass)
+                    }
+                }
             }
-            HStack(spacing: 4) {
-                Button { original.toggle() } label: {
-                    Image(systemName: original ? "doc.plaintext" : "doc.plaintext.fill")
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(original ? Text("显示译文") : Text("显示原文"))
-                .accessibilityIdentifier("originalToggle")
-                Button {
-                    original = false
-                    state.webView?.evaluateJavaScript("PaperMirrorReader.translate()")
-                } label: {
-                    Label("翻译本页", systemImage: "character.bubble.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14).frame(height: 44)
-                        .foregroundStyle(.white)
-                        .background(Color.accentColor, in: Capsule())
-                }
-                .disabled(state.viewBusy)
-                .accessibilityIdentifier("translateButton")
-                Button {
-                    jumpTo = Double(state.page)
-                    jumping.toggle()
-                } label: {
-                    Text(verbatim: "\(state.page) / \(state.pages)")
-                        .font(.subheadline.monospacedDigit())
-                        .padding(.horizontal, 12).frame(minWidth: 64, minHeight: 44)
-                }
-                .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
-                .accessibilityIdentifier("pageIndicator")
-            }
-            .foregroundStyle(.primary)
-            .padding(4)
-            .pmGlass(in: Capsule(), interactive: true)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
     }
+}
+
+/// M5b: the system share sheet for a file (save to Files, AirDrop, mail…).
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// M5b: a file the reader made (the translated PDF).
+struct ExportedFile: Identifiable, Equatable {
+    let url: URL
+    var id: URL { url }
+}
+
+/// M5b: a deep explanation as it came back.
+enum ExplanationResult: Equatable {
+    case success([ExplanationSection])
+    case failure(String)
+}
+
+struct ExplanationSection: Equatable {
+    let label: String
+    let text: String
 }
 
 /// M4c: a paragraph the reader tapped.
@@ -170,36 +230,6 @@ struct TappedBlock: Identifiable, Equatable {
         case .failed: return String(localized: "此段没有译文：服务没有返回结果。点“翻译本页”可以再试。")
         case .original: return String(localized: "此段还没有翻译。")
         }
-    }
-}
-
-struct BlockSheet: View {
-    let block: TappedBlock
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if let note = block.note {
-                    Section { Label(note, systemImage: "info.circle").font(.footnote) }
-                }
-                if !block.translation.isEmpty {
-                    Section("译文") {
-                        Text(block.translation).textSelection(.enabled)
-                        Button { UIPasteboard.general.string = block.translation } label: { Label("拷贝译文", systemImage: "doc.on.doc") }
-                    }
-                }
-                Section("原文") {
-                    Text(block.source).textSelection(.enabled)
-                    Button { UIPasteboard.general.string = block.source } label: { Label("拷贝原文", systemImage: "doc.on.doc") }
-                }
-            }
-            .navigationTitle(String(localized: "第 \(block.page) 页"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-        }
-        .presentationDetents([.medium, .large])
-        .accessibilityIdentifier("blockSheet")
     }
 }
 
@@ -237,6 +267,18 @@ final class ReaderState: ObservableObject {
     var recoveries = 0
     /// M5a: CI's scroll and resize tests.
     var tests: [String: Any] = [:]
+    /// M5b: the bars tucked away while reading down.
+    @Published var chromeHidden = false
+    /// M5b: the paper's title (its metadata, else its first title block).
+    @Published var title: String?
+    /// M5b: deep explanations and re-translations, by paragraph id.
+    @Published var explanations: [String: ExplanationResult] = [:]
+    @Published var retranslated: [String: Bool] = [:]
+    /// M5b: the translated PDF, ready to share.
+    @Published var exported: ExportedFile?
+
+    /// M5b: the ring for the page in view.
+    var ring: RingState? { translation["\(page)"].flatMap(RingState.of) }
 
     /// M5a: a reload is coming: remember the page in view; what the old page reported no longer holds.
     func prepareReload() {
@@ -255,6 +297,18 @@ final class ReaderState: ObservableObject {
         recoveries += 1
         prepareReload()
         view.reload()
+    }
+
+    /// M5b: a double tap: zoom to the paragraph's column (its width filling the view), or back to the whole page.
+    func zoom(_ m: [String: Any]) {
+        guard let view = webView?.scrollView else { return }
+        if view.zoomScale > view.minimumZoomScale + 0.01 {
+            view.setZoomScale(view.minimumZoomScale, animated: true)
+            return
+        }
+        guard let x = m["x"] as? Double, let y = m["y"] as? Double, let w = m["width"] as? Double, let h = m["height"] as? Double, w > 20 else { return }
+        let margin = 8.0
+        view.zoom(to: CGRect(x: x - margin, y: y, width: w + 2 * margin, height: max(h, 1)), animated: true)
     }
 
     static func needsSettings(_ e: [String: Any]) -> Bool {
@@ -305,6 +359,26 @@ final class ReaderState: ObservableObject {
                 resumePage = nil
                 webView?.evaluateJavaScript("PaperMirrorReader.goTo(\(target))")
             }
+        case "chrome":
+            chromeHidden = message["hidden"] as? Bool ?? false
+            tests["chrome"] = ["hidden": chromeHidden]
+        case "haptic": UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case "zoom": zoom(message)
+        case "title": title = message["title"] as? String
+        case "explanation":
+            guard let id = message["id"] as? String else { break }
+            if let sections = message["sections"] as? [[String: Any]] {
+                explanations[id] = .success(sections.map { ExplanationSection(label: $0["label"] as? String ?? "", text: $0["text"] as? String ?? "") })
+            } else {
+                explanations[id] = .failure(message["error"] as? String ?? "UNKNOWN")
+            }
+            tests["explanation"] = ["sections": (message["sections"] as? [Any])?.count ?? 0, "error": message["error"] as? String ?? ""]
+        case "retranslated":
+            if let id = message["id"] as? String { retranslated[id] = message["ok"] as? Bool ?? false }
+        case "exported":
+            if let path = message["path"] as? String { exported = ExportedFile(url: URL(fileURLWithPath: path)) }
+            else if let e = message["error"] as? String { error = String(localized: "没能导出译文 PDF（\(e)）") }
+            tests["exported"] = message.filter { $0.key != "type" }
         case "scrolltest", "resizetest", "relayout":
             if let type = message["type"] as? String { tests[type] = message.filter { $0.key != "type" } }
         case "page":
@@ -406,6 +480,9 @@ struct ReaderWebView: UIViewRepresentable {
         // `-PMResizeTest` narrows the view once page 1 is translated and reports how it followed.
         if args.contains("-PMScrollTest") { hash += "&scrolltest=1" }
         if args.contains("-PMResizeTest") { hash += "&resizetest=1" }
+        // CI (M5b): `-PMExportTest` exports the translated PDF once page 1 is laid over; `-PMExplainTest` explains the tapped paragraph.
+        if args.contains("-PMExportTest") { hash += "&exporttest=1" }
+        if args.contains("-PMExplainTest") { hash += "&explaintest=1" }
         // CI: `-PMTapBlock <page>` taps page's first placed paragraph once it is laid out (M4c).
         if let i = args.firstIndex(of: "-PMTapBlock"), i + 1 < args.count, let page = Int(args[i + 1]) {
             hash += "&tapblock=\(page)"
@@ -477,7 +554,7 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
         switch url.host {
         case "app":
             let parts = url.path.split(separator: "/", omittingEmptySubsequences: false).dropFirst().map(String.init)
-            let allowedDirs: Set<String> = ["cmaps", "standard_fonts"]
+            let allowedDirs: Set<String> = ["cmaps", "standard_fonts", "fonts"]  // M5b: fonts/ for the translated PDF
             if parts.isEmpty || parts.contains(where: { $0.isEmpty || $0 == ".." || $0 == "." || $0.contains("\\") }) { return nil }
             if parts.count == 1 { return bundle.url(forResource: parts[0], withExtension: nil, subdirectory: "Web") }
             if parts.count == 2, allowedDirs.contains(parts[0]) { return bundle.url(forResource: parts[1], withExtension: nil, subdirectory: "Web/\(parts[0])") }
