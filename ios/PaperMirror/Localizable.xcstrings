@@ -1,8 +1,72 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "%@ · 不需要密钥": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · no key needed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 不需要金鑰"
+          }
+        }
+      }
+    },
+    "%@ · 密钥已保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · key saved"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 金鑰已儲存"
+          }
+        }
+      }
+    },
+    "%@ · 还没有密钥": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · no key yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 還沒有金鑰"
+          }
+        }
+      }
+    },
     "%lld / %lld": {
       "shouldTranslate": false
+    },
+    "%lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 頁"
+          }
+        }
+      }
     },
     "API 密钥": {
       "localizations": {
@@ -74,6 +138,54 @@
     "PaperMirror": {
       "shouldTranslate": false
     },
+    "不收集任何数据：论文和译文只在这台设备上。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data collected: papers and translations stay on this device."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不收集任何資料：論文和譯文只在這台裝置上。"
+          }
+        }
+      }
+    },
+    "也可以在别的 App 里用“分享 → PaperMirror”打开 PDF。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can also open a PDF from another app with Share → PaperMirror."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "也可以在別的 App 裡用「分享 → PaperMirror」打開 PDF。"
+          }
+        }
+      }
+    },
+    "从文库删除这篇论文？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this paper from the library?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從文庫刪除這篇論文？"
+          }
+        }
+      }
+    },
     "保存": {
       "localizations": {
         "en": {
@@ -86,6 +198,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "儲存"
+          }
+        }
+      }
+    },
+    "关于": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關於"
+          }
+        }
+      }
+    },
+    "分享": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享"
+          }
+        }
+      }
+    },
+    "删除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除"
           }
         }
       }
@@ -138,6 +298,22 @@
         }
       }
     },
+    "只删除 App 里的这份副本和它的阅读记录；“文件”里的原件不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the app’s copy and its reading record are removed; the original in Files is not touched."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只刪除 App 裡的這份副本和它的閱讀記錄；「檔案」裡的原件不受影響。"
+          }
+        }
+      }
+    },
     "在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，不会重复收费。": {
       "localizations": {
         "en": {
@@ -150,6 +326,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在一篇論文裡點過一次「翻譯本頁」後，翻到哪頁譯哪頁。譯過的頁存在本機，不會重複收費。"
+          }
+        }
+      }
+    },
+    "地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位址"
           }
         }
       }
@@ -218,6 +410,22 @@
         }
       }
     },
+    "对照原文，精读论文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read papers closely, against the original"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對照原文，精讀論文"
+          }
+        }
+      }
+    },
     "导入 PDF": {
       "localizations": {
         "en": {
@@ -246,6 +454,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "已儲存（輸入新的以取代）"
+          }
+        }
+      }
+    },
+    "已译 %lld / %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld pages translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已譯 %1$lld / %2$lld 頁"
+          }
+        }
+      }
+    },
+    "已译 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pages translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已譯 %lld 頁"
           }
         }
       }
@@ -282,6 +522,38 @@
         }
       }
     },
+    "搜索论文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search papers"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋論文"
+          }
+        }
+      }
+    },
+    "文库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Library"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文庫"
+          }
+        }
+      }
+    },
     "无法导入": {
       "localizations": {
         "en": {
@@ -294,6 +566,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法匯入"
+          }
+        }
+      }
+    },
+    "显示原文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Original"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示原文"
+          }
+        }
+      }
+    },
+    "显示译文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Translation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示譯文"
           }
         }
       }
@@ -326,6 +630,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "服務商"
+          }
+        }
+      }
+    },
+    "未读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not read yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未讀"
+          }
+        }
+      }
+    },
+    "模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
           }
         }
       }
@@ -438,6 +774,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "點右上角 + 從「檔案」匯入 PDF，或在別的 App 裡用「分享 → PaperMirror」打開。"
+          }
+        }
+      }
+    },
+    "版本": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本"
           }
         }
       }
@@ -682,6 +1034,22 @@
         }
       }
     },
+    "第 %lld 页，共 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %1$lld of %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$lld 頁，共 %2$lld 頁"
+          }
+        }
+      }
+    },
     "简体中文": {
       "shouldTranslate": false
     },
@@ -752,6 +1120,22 @@
         }
       }
     },
+    "译文排在原文的位置上，图表、公式和版式不变；点一段就能核对原文。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translations sit where the original was, with figures, formulas and layout unchanged; tap a paragraph to check it against the original."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "譯文排在原文的位置上，圖表、公式和版式不變；點一段就能核對原文。"
+          }
+        }
+      }
+    },
     "译文语言": {
       "localizations": {
         "en": {
@@ -784,6 +1168,22 @@
         }
       }
     },
+    "还没有翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not translated yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有翻譯"
+          }
+        }
+      }
+    },
     "还没有论文": {
       "localizations": {
         "en": {
@@ -812,6 +1212,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "通義千問 Qwen"
+          }
+        }
+      }
+    },
+    "阅读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閱讀"
           }
         }
       }

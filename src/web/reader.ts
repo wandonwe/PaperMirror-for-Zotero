@@ -219,7 +219,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		/** Translates a page (1-based; default: the one in view). */
 		translate: (page?: number) => start(page ?? (current || 1)),
 		/** M4c: the sheet closed — the tapped paragraph shows its translation again. */
-		unpeek
+		unpeek,
+		/** M4d: the original switch — every page as the PDF draws it, or with its translation. */
+		showOriginal: (on: boolean) => {
+			unpeek();
+			root.classList.toggle('pm-show-original', on);
+		},
+		/** M4d: the page slider — scrolls to a page (1-based). */
+		goTo: (page: number) => slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el.scrollIntoView({ block: 'start' })
 	};
 	return pdf;
 }

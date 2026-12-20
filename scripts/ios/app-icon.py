@@ -20,3 +20,11 @@ flat.paste(image, mask=image.split()[3])
 out = os.path.join(ROOT, 'ios', 'PaperMirror', 'Assets.xcassets', 'AppIcon.appiconset', 'icon-1024.png')
 flat.save(out)
 print(out, flat.size, flat.mode)
+
+# The same mark inside the app (empty library, settings header): the plugin's
+# icon as it is, plate and transparent corners, at 120 pt.
+original = open(os.path.join(ROOT, 'assets', 'icons', 'icon.svg'), encoding='utf-8').read().encode('utf-8')
+for scale in (1, 2, 3):
+    target = os.path.join(ROOT, 'ios', 'PaperMirror', 'Assets.xcassets', 'BrandMark.imageset', f'brand@{scale}x.png')
+    cairosvg.svg2png(bytestring=original, write_to=target, output_width=120 * scale, output_height=120 * scale)
+    print(target)

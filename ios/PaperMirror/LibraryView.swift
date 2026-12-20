@@ -1,4 +1,6 @@
-// TRACE 6.0 (iOS M2a): the list of papers; + imports a PDF from the Files app.
+// TRACE 6.0 (iOS M2a, M4d): the papers. Cards with the first page, the page
+// count, how much is translated and when it was last read, most recent first;
+// + imports a PDF from the Files app.
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -6,31 +8,41 @@ struct LibraryView: View {
     @EnvironmentObject private var store: DocumentStore
     @State private var importing = false
     @State private var showSettings = false
+    @State private var query = ""
+    @State private var deleting: URL?
+
+    private var shown: [URL] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return store.documents }
+        return store.documents.filter { $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(q) }
+    }
 
     var body: some View {
         NavigationStack {
             Group {
                 if store.documents.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "doc.text.magnifyingglass").font(.system(size: 44)).foregroundStyle(.secondary)
-                        Text("还没有论文").font(.headline)
-                        Text("点右上角 + 从“文件”导入 PDF，或在别的 App 里用“分享 → PaperMirror”打开。")
-                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }
-                    .padding(32)
+                    EmptyLibrary { importing = true }
                 } else {
-                    List {
-                        ForEach(store.documents, id: \.self) { url in
-                            Button { store.opened = url } label: {
-                                Label(url.deletingPathExtension().lastPathComponent, systemImage: "doc.richtext")
-                                    .lineLimit(2)
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            ForEach(shown, id: \.self) { url in
+                                Button { store.opened = url } label: { PaperCard(url: url, info: store.info(for: url)) }
+                                    .buttonStyle(.plain)
+                                    .contextMenu {
+                                        ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
+                                        Button(role: .destructive) { deleting = url } label: { Label("删除", systemImage: "trash") }
+                                    }
+                                    .accessibilityIdentifier("paperCard")
                             }
                         }
-                        .onDelete { offsets in offsets.map { store.documents[$0] }.forEach(store.delete) }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
                     }
+                    .background(Color(uiColor: .systemGroupedBackground))
+                    .searchable(text: $query, prompt: Text("搜索论文"))
                 }
             }
-            .navigationTitle("PaperMirror")
+            .navigationTitle("文库")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
@@ -48,9 +60,96 @@ struct LibraryView: View {
             .navigationDestination(isPresented: Binding(get: { store.opened != nil }, set: { if !$0 { store.opened = nil } })) {
                 if let url = store.opened { ReaderView(document: url) }
             }
+            .confirmationDialog("从文库删除这篇论文？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+                Button("删除", role: .destructive) {
+                    if let url = deleting { store.delete(url) }
+                    deleting = nil
+                }
+            } message: { Text("只删除 App 里的这份副本和它的阅读记录；“文件”里的原件不受影响。") }
             .alert("无法导入", isPresented: Binding(get: { store.lastError != nil }, set: { if !$0 { store.lastError = nil } })) {
                 Button("好") { store.lastError = nil }
             } message: { Text(store.lastError ?? "") }
         }
+    }
+}
+
+/// One paper: its first page, title, pages, translation progress, last read.
+struct PaperCard: View {
+    let url: URL
+    let info: PaperInfo
+
+    private var progress: Double { info.pages > 0 ? min(1, Double(info.translated.count) / Double(info.pages)) : 0 }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            PaperThumbnail(url: url, width: 60)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(url.deletingPathExtension().lastPathComponent)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                HStack(spacing: 6) {
+                    if info.pages > 0 { Text("\(info.pages) 页") }
+                    if info.pages > 0, info.opened != nil { Text(verbatim: "·") }
+                    if let opened = info.opened { Text(opened.formatted(.relative(presentation: .named))) }
+                    if info.opened == nil { Text("未读") }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                if info.translated.isEmpty {
+                    Label("还没有翻译", systemImage: "character.bubble")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ProgressView(value: progress).tint(.accentColor)
+                        Group {
+                            if info.pages > 0 { Text("已译 \(info.translated.count) / \(info.pages) 页") } else { Text("已译 \(info.translated.count) 页") }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 4)
+        }
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// No papers yet: the mark, one line on what the app does, one action.
+struct EmptyLibrary: View {
+    let importPDF: () -> Void
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image("BrandMark")
+                .resizable()
+                .frame(width: 112, height: 112)
+                .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+                .accessibilityHidden(true)
+            VStack(spacing: 8) {
+                Text("对照原文，精读论文").font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                Text("译文排在原文的位置上，图表、公式和版式不变；点一段就能核对原文。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button(action: importPDF) {
+                Label("导入 PDF", systemImage: "plus").font(.headline).padding(.horizontal, 10).padding(.vertical, 4)
+            }
+            .pmProminentButton()
+            .controlSize(.large)
+            Text("也可以在别的 App 里用“分享 → PaperMirror”打开 PDF。")
+                .font(.footnote)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(32)
+        .frame(maxWidth: 420)
     }
 }

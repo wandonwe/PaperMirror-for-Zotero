@@ -107,49 +107,92 @@ struct SettingsView: View {
 
     private var option: ProviderOption { Providers.all.first { $0.id == provider } ?? Providers.all[0] }
 
+    private var version: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return b.isEmpty ? v : "\(v) (\(b))"
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section("翻译服务") {
-                    Picker("服务商", selection: $provider) {
-                        ForEach(Providers.all) { Text($0.name).tag($0.id) }
+                Section {
+                    HStack(spacing: 14) {
+                        Image("BrandMark").resizable().frame(width: 56, height: 56).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: "PaperMirror").font(.title3.weight(.semibold))
+                            keyStatus
+                        }
                     }
-                    TextField("Base URL（留空用默认）", text: $baseURL, prompt: option.baseURLHint.isEmpty ? Text("默认") : Text(verbatim: option.baseURLHint))
-                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("模型（留空用默认）", text: $model).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.vertical, 4)
                 }
+                Section {
+                    Picker(selection: $provider) {
+                        ForEach(Providers.all) { Text($0.name).tag($0.id) }
+                    } label: { Label { Text("服务商") } icon: { SettingsIcon(symbol: "sparkles", color: .accentColor) } }
+                    LabeledContent {
+                        TextField("Base URL（留空用默认）", text: $baseURL, prompt: option.baseURLHint.isEmpty ? Text("默认") : Text(verbatim: option.baseURLHint))
+                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                    } label: { Label { Text("地址") } icon: { SettingsIcon(symbol: "link", color: .gray) } }
+                    LabeledContent {
+                        TextField("模型（留空用默认）", text: $model, prompt: Text("默认"))
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                    } label: { Label { Text("模型") } icon: { SettingsIcon(symbol: "cpu", color: .purple) } }
+                } header: { Text("翻译服务") }
                 if option.needsKey {
                     Section {
-                        SecureField(hasKey ? LocalizedStringKey("已保存（输入新的以替换）") : LocalizedStringKey("API 密钥"), text: $key)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        LabeledContent {
+                            SecureField(hasKey ? LocalizedStringKey("已保存（输入新的以替换）") : LocalizedStringKey("API 密钥"), text: $key)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .multilineTextAlignment(.trailing)
+                        } label: { Label { Text("API 密钥") } icon: { SettingsIcon(symbol: "key.fill", color: .orange) } }
                         if hasKey {
                             Button("删除已保存的密钥", role: .destructive) {
                                 try? settings.setKey(provider, "")
                                 hasKey = false
                             }
                         }
-                    } header: { Text("API 密钥") } footer: { Text("密钥只存在本机钥匙串里，只发给你选的服务商。") }
+                    } footer: { Label("密钥只存在本机钥匙串里，只发给你选的服务商。", systemImage: "lock.fill") }
                 }
                 Section {
-                    Toggle("边读边译", isOn: $whileReading)
-                } footer: { Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，不会重复收费。") }
-                Section("译文语言") {
-                    Picker("目标语言", selection: $target) {
+                    Toggle(isOn: $whileReading) { Label { Text("边读边译") } icon: { SettingsIcon(symbol: "book.fill", color: .green) } }
+                    Picker(selection: $target) {
                         Text("简体中文").tag("zh-CN")
                         Text("繁體中文").tag("zh-TW")
                         Text("English").tag("en")
-                    }
-                }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
+                    } label: { Label { Text("译文语言") } icon: { SettingsIcon(symbol: "globe", color: .blue) } }
+                } header: { Text("阅读") } footer: { Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，不会重复收费。") }
+                Section {
+                    LabeledContent { Text(verbatim: version) } label: { Label { Text("版本") } icon: { SettingsIcon(symbol: "info", color: .gray) } }
+                    Label { Text("不收集任何数据：论文和译文只在这台设备上。") } icon: { SettingsIcon(symbol: "hand.raised.fill", color: .indigo) }
+                        .font(.subheadline)
+                } header: { Text("关于") }
+                if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
             }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("保存") { save() } }
+                ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.fontWeight(.semibold) }
             }
             .onAppear(perform: load)
             .onChange(of: provider) { _ in loadProvider() }
+        }
+    }
+
+    /// Whether translating can start: the service and whether its key is saved.
+    @ViewBuilder private var keyStatus: some View {
+        if !option.needsKey {
+            Label { Text("\(option.name) · 不需要密钥") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                .font(.subheadline).foregroundStyle(.secondary)
+        } else if hasKey || !key.isEmpty {
+            Label { Text("\(option.name) · 密钥已保存") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                .font(.subheadline).foregroundStyle(.secondary)
+        } else {
+            Label { Text("\(option.name) · 还没有密钥") } icon: { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange) }
+                .font(.subheadline).foregroundStyle(.secondary)
         }
     }
 

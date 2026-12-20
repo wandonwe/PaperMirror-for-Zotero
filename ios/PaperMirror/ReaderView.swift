@@ -6,10 +6,15 @@ import WebKit
 
 struct ReaderView: View {
     let document: URL
+    @EnvironmentObject private var store: DocumentStore
     @StateObject private var state = ReaderState()
     @State private var showSettings = false
     /// A new value reloads the page, which then reads the saved settings.
     @State private var reload = UUID()
+    /// M4d: every page as the PDF draws it (the translations hidden).
+    @State private var original = false
+    @State private var jumping = false
+    @State private var jumpTo = 1.0
 
     var body: some View {
         ReaderWebView(document: document, state: state)
@@ -18,43 +23,95 @@ struct ReaderView: View {
             .navigationTitle(document.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button {
-                        state.webView?.evaluateJavaScript("PaperMirrorReader.translate()")
-                    } label: { Label("翻译本页", systemImage: "character.bubble") }
+                ToolbarItem(placement: .primaryAction) {
                     Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
                 }
             }
-            .sheet(isPresented: $showSettings, onDismiss: { reload = UUID() }) { SettingsView() }
+            .sheet(isPresented: $showSettings, onDismiss: { reload = UUID(); original = false }) { SettingsView() }
             // M4c: a tapped paragraph, its original beside its translation (the page shows the original in place meanwhile).
             .sheet(item: $state.tapped, onDismiss: { state.webView?.evaluateJavaScript("PaperMirrorReader.unpeek()") }) { block in
                 BlockSheet(block: block)
             }
-            .overlay(alignment: .bottomTrailing) {
-                if state.pages > 0 {
-                    Text("\(state.page) / \(state.pages)")
-                        .font(.caption.monospacedDigit())
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding(14)
-                        .accessibilityIdentifier("pageIndicator")
-                }
-            }
             .overlay(alignment: .top) {
                 if let line = state.progressLine {
-                    Text(line)
-                        .font(.footnote)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding(.top, 8)
-                        .accessibilityIdentifier("translationProgress")
+                    HStack(spacing: 6) {
+                        if state.viewBusy { ProgressView().controlSize(.mini) }
+                        Text(line).font(.footnote)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .pmGlass(in: Capsule())
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityIdentifier("translationProgress")
                 }
             }
+            .overlay(alignment: .bottom) { if state.pages > 0 { toolbar } }
             .overlay {
                 if let error = state.error {
-                    Text(error).font(.footnote).foregroundStyle(.red).padding().background(.background, in: RoundedRectangle(cornerRadius: 8))
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.red).padding()
+                        .pmGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
+            .animation(.easeInOut(duration: 0.25), value: state.progressLine)
+            .animation(.easeInOut(duration: 0.25), value: jumping)
+            .onChange(of: state.pages) { pages in store.noteOpened(document, pages: pages) }
+            .onChange(of: state.translatedPages) { pages in pages.forEach { store.noteTranslated(document, page: $0) } }
+            .onChange(of: original) { on in state.webView?.evaluateJavaScript("PaperMirrorReader.showOriginal(\(on))") }
+            .onAppear { store.noteOpened(document) }
+    }
+
+    /// M4d: the floating controls: original / translation, translate, the page and a slider to jump.
+    private var toolbar: some View {
+        VStack(spacing: 10) {
+            if jumping {
+                HStack(spacing: 12) {
+                    Text(verbatim: "1").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Slider(value: $jumpTo, in: 1...Double(max(state.pages, 2)), step: 1) { editing in
+                        if !editing { state.webView?.evaluateJavaScript("PaperMirrorReader.goTo(\(Int(jumpTo)))") }
+                    }
+                    Text(verbatim: "\(state.pages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .pmGlass(in: Capsule())
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            HStack(spacing: 4) {
+                Button { original.toggle() } label: {
+                    Image(systemName: original ? "doc.plaintext" : "doc.plaintext.fill")
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(original ? Text("显示译文") : Text("显示原文"))
+                .accessibilityIdentifier("originalToggle")
+                Button {
+                    original = false
+                    state.webView?.evaluateJavaScript("PaperMirrorReader.translate()")
+                } label: {
+                    Label("翻译本页", systemImage: "character.bubble.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14).frame(height: 44)
+                        .foregroundStyle(.white)
+                        .background(Color.accentColor, in: Capsule())
+                }
+                .disabled(state.viewBusy)
+                .accessibilityIdentifier("translateButton")
+                Button {
+                    jumpTo = Double(state.page)
+                    jumping.toggle()
+                } label: {
+                    Text(verbatim: "\(state.page) / \(state.pages)")
+                        .font(.subheadline.monospacedDigit())
+                        .padding(.horizontal, 12).frame(minWidth: 64, minHeight: 44)
+                }
+                .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
+                .accessibilityIdentifier("pageIndicator")
+            }
+            .foregroundStyle(.primary)
+            .padding(4)
+            .pmGlass(in: Capsule(), interactive: true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
     }
 }
 
@@ -125,6 +182,9 @@ final class ReaderState: ObservableObject {
     @Published var pages = 0
     /// M4c: the paragraph shown in the sheet.
     @Published var tapped: TappedBlock?
+    /// M4d: pages that show their translation (for the library), and whether the page in view is being translated.
+    @Published var translatedPages: Set<Int> = []
+    @Published var viewBusy = false
     /// CI: what the last tap found (lengths only, no text).
     var lastTap: [String: Any]?
     @Published var page = 1
@@ -168,6 +228,13 @@ final class ReaderState: ObservableObject {
         }
     }
 
+    /// M4d: the page is being translated or laid out (the translate button waits).
+    static func busy(_ e: [String: Any]) -> Bool {
+        if e["error"] != nil || e["overlay.committed"] != nil { return false }
+        guard let status = e["status"] as? String else { return false }
+        return status != "error"
+    }
+
     /// What the reader page reported, written for CI (Documents/pm-status.json).
     func record(_ message: [String: Any]) {
         switch message["type"] as? String {
@@ -175,6 +242,7 @@ final class ReaderState: ObservableObject {
         case "page":
             page = message["page"] as? Int ?? page
             progressLine = translation["\(page)"].flatMap { Self.describe(page: "\(page)", $0) }
+            viewBusy = translation["\(page)"].map(Self.busy) ?? false
         case "rendered": rendered += 1
         case "error": error = message["message"] as? String
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
@@ -187,7 +255,11 @@ final class ReaderState: ObservableObject {
             for (k, v) in message where k != "type" && k != "page" { entry[message["type"] as? String == "overlay" ? "overlay.\(k)" : k] = v }
             translation[page] = entry
             // The line is about the page in view, not the page ahead that was translated last.
-            if page == "\(self.page)" || self.page == 0 { progressLine = Self.describe(page: page, entry) }
+            if page == "\(self.page)" || self.page == 0 {
+                progressLine = Self.describe(page: page, entry)
+                viewBusy = Self.busy(entry)
+            }
+            if message["type"] as? String == "overlay", (entry["overlay.committed"] as? Int ?? 0) > 0, let n = Int(page) { translatedPages.insert(n) }
         case "structure":
             blocks = message["blocks"] as? [Int] ?? []
             blockTypes = message["types"] as? [String: Int] ?? [:]

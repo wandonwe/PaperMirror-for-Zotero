@@ -28,3 +28,9 @@
 	box-sizing: border-box;
 	padding-left: var(--pm-gutter, 0);
 }
+
+/* M4d: the reader's "original" switch hides the translations; the page
+   underneath is the PDF as drawn. */
+.pm-show-original .pm-repage {
+	visibility: hidden;
+}
