@@ -51,8 +51,9 @@ struct ReaderView: View {
             .onChange(of: spread) { on in state.layout = on ? (fold != nil ? "spread-fold" : "spread") : "single" }
             .navigationTitle(state.title ?? document.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
-            // M5b: reading down tucks the bars away; scrolling up brings them back.
-            .toolbar(state.chromeHidden ? .hidden : .visible, for: .navigationBar)
+            // M5b/c: reading down tucks the app's own controls away (the status capsule; the bar becomes
+            // a small capsule); the navigation bar stays — hiding it moved the page under the reader's
+            // finger (the view's insets change) and, on iPhone Duo, the system places it (HIG).
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Menu {
