@@ -47,6 +47,16 @@ T = [
  ("取消", "Cancel", "取消"),
  ("保存", "Save", "儲存"),
  ("密钥没能存进钥匙串：%@", "Couldn’t save the key in the Keychain: %@", "金鑰沒能存進鑰匙圈：%@"),
+ ("此段放不下，页面上保留原文：%@", "This paragraph didn’t fit; the page keeps the original: %@", "此段放不下，頁面上保留原文：%@"),
+ ("此段放不下，页面上保留原文", "This paragraph didn’t fit; the page keeps the original", "此段放不下，頁面上保留原文"),
+ ("此段没有译文：服务没有返回结果。点“翻译本页”可以再试。", "No translation: the service returned nothing for this paragraph. Tap Translate Page to try again.", "此段沒有譯文：服務沒有回傳結果。點「翻譯本頁」可以再試。"),
+ ("此段还没有翻译。", "This paragraph isn’t translated yet.", "此段還沒有翻譯。"),
+ ("译文", "Translation", "譯文"),
+ ("拷贝译文", "Copy Translation", "拷貝譯文"),
+ ("原文", "Original", "原文"),
+ ("拷贝原文", "Copy Original", "拷貝原文"),
+ ("第 %lld 页", "Page %lld", "第 %lld 頁"),
+ ("完成", "Done", "完成"),
 ]
 INFO = [("NSLocalNetworkUsageDescription", "用于连接你在局域网里运行的本地翻译模型（如 Ollama）。", "Used to connect to a translation model you run on your local network (such as Ollama).", "用於連接你在區域網路裡執行的本地翻譯模型（如 Ollama）。")]
 # Language names stay in their own language: not translated.

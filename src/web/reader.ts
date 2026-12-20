@@ -16,6 +16,7 @@ import { setPlatform } from '../platform';
 import { iosPlatform, type Boot } from './iosPlatform';
 import { selfTest } from './selfTest';
 import { applyAppLocale } from './locale';
+import { listenForTaps, type TapMessage } from './blockTap';
 import { buildStrictPage } from '../ui/strictPageReplacement';
 import { displayTranslations, type PageTranslationState } from '../translation/translationManager';
 import { createTranslation, providerId } from './translateSession';
@@ -43,6 +44,7 @@ type Message =
 		compressedBlocks: number;
 		cached: boolean;
 	}
+	| TapMessage
 	| { type: 'error'; message: string };
 
 function post(message: Message): void {
@@ -142,7 +144,15 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			if (state.status === 'done' && state.translations.size) void overlay(state);
 		}
 	});
+	let tapPage = Number(new URLSearchParams(location.hash.slice(1)).get('tapblock')) || 0;
+	// M4c: a tap on a paragraph shows its original in place and in the app's sheet.
+	const shownStates = new Map<number, PageTranslationState>();
+	const unpeek = listenForTaps(root, (pageIndex, id) => {
+		const block = shownStates.get(pageIndex)?.blocks.find(b => b.id === id);
+		return block ? { text: block.sourceText, type: block.type } : undefined;
+	}, post);
 	const overlay = async (state: PageTranslationState): Promise<void> => {
+		shownStates.set(state.pageIndex, state);
 		const slot = slots[state.pageIndex];
 		if (!slot) return;
 		await draw(slot);
@@ -174,6 +184,17 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const stats = await placePage(element, state.pageIndex, manager, providerId(), () => element.isConnected);
 		if (!stats) return;
 		post({ type: 'overlay', page: state.pageIndex + 1, ...stats, ms: Math.round(performance.now() - started), cached: fromCache.has(state.pageIndex) });
+		// CI (M4c): `tapblock=N` taps the middle of page N's first placed paragraph, as a finger would.
+		if (tapPage === state.pageIndex + 1) {
+			tapPage = 0;
+			const node = [...element.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => !n.hasAttribute('data-pm-unfit'));
+			if (node) {
+				node.scrollIntoView({ block: 'center' });
+				await new Promise(r => setTimeout(r, 300));
+				const r = node.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+				document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+			}
+		}
 	};
 	// M3c: translating while reading follows the page in view — once the reader
 	// has asked for a translation in this paper (opening one costs nothing).
@@ -196,7 +217,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	if (asked > 0) start(asked);
 	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = {
 		/** Translates a page (1-based; default: the one in view). */
-		translate: (page?: number) => start(page ?? (current || 1))
+		translate: (page?: number) => start(page ?? (current || 1)),
+		/** M4c: the sheet closed — the tapped paragraph shows its translation again. */
+		unpeek
 	};
 	return pdf;
 }

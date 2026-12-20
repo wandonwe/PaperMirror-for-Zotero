@@ -26,6 +26,10 @@ struct ReaderView: View {
                 }
             }
             .sheet(isPresented: $showSettings, onDismiss: { reload = UUID() }) { SettingsView() }
+            // M4c: a tapped paragraph, its original beside its translation (the page shows the original in place meanwhile).
+            .sheet(item: $state.tapped, onDismiss: { state.webView?.evaluateJavaScript("PaperMirrorReader.unpeek()") }) { block in
+                BlockSheet(block: block)
+            }
             .overlay(alignment: .bottomTrailing) {
                 if state.pages > 0 {
                     Text("\(state.page) / \(state.pages)")
@@ -54,9 +58,75 @@ struct ReaderView: View {
     }
 }
 
+/// M4c: a paragraph the reader tapped.
+struct TappedBlock: Identifiable, Equatable {
+    enum Kind: String { case translated, unfit, failed, original }
+    let id: String
+    let page: Int
+    let kind: Kind
+    let source: String
+    let translation: String
+    let reason: String?
+
+    init?(_ m: [String: Any]) {
+        guard let id = m["id"] as? String, let page = m["page"] as? Int,
+              let kind = Kind(rawValue: m["kind"] as? String ?? "") else { return nil }
+        self.id = id
+        self.page = page
+        self.kind = kind
+        source = m["source"] as? String ?? ""
+        translation = m["translation"] as? String ?? ""
+        reason = m["reason"] as? String
+    }
+
+    /// Why the page shows the original here, if it does.
+    var note: String? {
+        switch kind {
+        case .translated: return nil
+        case .unfit: return reason.map { String(localized: "此段放不下，页面上保留原文：\($0)") } ?? String(localized: "此段放不下，页面上保留原文")
+        case .failed: return String(localized: "此段没有译文：服务没有返回结果。点“翻译本页”可以再试。")
+        case .original: return String(localized: "此段还没有翻译。")
+        }
+    }
+}
+
+struct BlockSheet: View {
+    let block: TappedBlock
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let note = block.note {
+                    Section { Label(note, systemImage: "info.circle").font(.footnote) }
+                }
+                if !block.translation.isEmpty {
+                    Section("译文") {
+                        Text(block.translation).textSelection(.enabled)
+                        Button { UIPasteboard.general.string = block.translation } label: { Label("拷贝译文", systemImage: "doc.on.doc") }
+                    }
+                }
+                Section("原文") {
+                    Text(block.source).textSelection(.enabled)
+                    Button { UIPasteboard.general.string = block.source } label: { Label("拷贝原文", systemImage: "doc.on.doc") }
+                }
+            }
+            .navigationTitle(String(localized: "第 \(block.page) 页"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+        .accessibilityIdentifier("blockSheet")
+    }
+}
+
 @MainActor
 final class ReaderState: ObservableObject {
     @Published var pages = 0
+    /// M4c: the paragraph shown in the sheet.
+    @Published var tapped: TappedBlock?
+    /// CI: what the last tap found (lengths only, no text).
+    var lastTap: [String: Any]?
     @Published var page = 1
     @Published var rendered = 0
     @Published var error: String?
@@ -108,6 +178,9 @@ final class ReaderState: ObservableObject {
         case "rendered": rendered += 1
         case "error": error = message["message"] as? String
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
+        case "block":
+            tapped = TappedBlock(message)
+            lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "source": $0.source.count, "translation": $0.translation.count] }
         case "translation", "overlay":
             let page = "\(message["page"] as? Int ?? 0)"
             var entry = translation[page] ?? [:]
@@ -125,6 +198,7 @@ final class ReaderState: ObservableObject {
         if !blocks.isEmpty { status["structure"] = ["blocks": blocks, "types": blockTypes, "ms": structureMs] }
         if !selfTest.isEmpty { status["selftest"] = selfTest }
         if !translation.isEmpty { status["translation"] = translation }
+        if let lastTap { status["tap"] = lastTap }
         #if DEBUG
         // CI only: the store build writes nothing the reader did not ask for (Documents shows in the Files app).
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -179,6 +253,10 @@ struct ReaderWebView: UIViewRepresentable {
         // CI: `-PMTranslate <page>` translates that page once its structure is known.
         if let i = args.firstIndex(of: "-PMTranslate"), i + 1 < args.count, let page = Int(args[i + 1]) {
             hash += "&translate=\(page)"
+        }
+        // CI: `-PMTapBlock <page>` taps page's first placed paragraph once it is laid out (M4c).
+        if let i = args.firstIndex(of: "-PMTapBlock"), i + 1 < args.count, let page = Int(args[i + 1]) {
+            hash += "&tapblock=\(page)"
         }
         #endif
         view.load(URLRequest(url: URL(string: "\(AppSchemeHandler.scheme)://app/reader.html#\(hash)")!))
