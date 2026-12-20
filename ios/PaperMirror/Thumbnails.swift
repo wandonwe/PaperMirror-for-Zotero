@@ -62,7 +62,9 @@ struct PaperThumbnail: View {
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.primary.opacity(0.1), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
-        .task(id: url) { image = Thumbnails.shared.cached(url) ?? (await Thumbnails.shared.image(for: url, width: width)) }
+        .task(id: url) {
+            if let cached = Thumbnails.shared.cached(url) { image = cached } else { image = await Thumbnails.shared.image(for: url, width: width) }
+        }
         .accessibilityHidden(true)
     }
 }
