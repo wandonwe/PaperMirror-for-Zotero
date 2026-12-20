@@ -125,10 +125,13 @@ final class ReaderState: ObservableObject {
         if !blocks.isEmpty { status["structure"] = ["blocks": blocks, "types": blockTypes, "ms": structureMs] }
         if !selfTest.isEmpty { status["selftest"] = selfTest }
         if !translation.isEmpty { status["translation"] = translation }
+        #if DEBUG
+        // CI only: the store build writes nothing the reader did not ask for (Documents shows in the Files app).
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         if let data = try? JSONSerialization.data(withJSONObject: status, options: [.prettyPrinted]) {
             try? data.write(to: docs.appendingPathComponent("pm-status.json"))
         }
+        #endif
     }
 }
 
@@ -144,8 +147,8 @@ struct ReaderWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "pm")
         // M3a: the core's platform (prefs, Keychain, URLSession, files), with the prefs the page reads at once.
         let bridge = NativeBridge()
-        let args = ProcessInfo.processInfo.arguments
         #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
         // CI: `-PMConfigure {"prefs":{…},"keys":{"provider":"key"}}` sets prefs and keys before the page loads.
         if let i = args.firstIndex(of: "-PMConfigure"), i + 1 < args.count,
            let data = args[i + 1].data(using: .utf8), let conf = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -167,6 +170,7 @@ struct ReaderWebView: UIViewRepresentable {
         #endif
         let docURL = "\(AppSchemeHandler.scheme)://doc/current.pdf"
         var hash = "doc=\(docURL)"
+        #if DEBUG
         // CI: `-PMSelfTest <mock server URL>` runs the platform self-test (src/web/selfTest.ts).
         if let i = args.firstIndex(of: "-PMSelfTest"), i + 1 < args.count,
            let mock = args[i + 1].addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
@@ -176,6 +180,7 @@ struct ReaderWebView: UIViewRepresentable {
         if let i = args.firstIndex(of: "-PMTranslate"), i + 1 < args.count, let page = Int(args[i + 1]) {
             hash += "&translate=\(page)"
         }
+        #endif
         view.load(URLRequest(url: URL(string: "\(AppSchemeHandler.scheme)://app/reader.html#\(hash)")!))
         return view
     }

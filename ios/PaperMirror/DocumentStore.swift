@@ -17,12 +17,14 @@ final class DocumentStore: ObservableObject {
         self.folder = folder ?? docs.appendingPathComponent("Library", isDirectory: true)
         try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
         reload()
+        #if DEBUG
         // CI and screenshots: `-PMOpen name.pdf` opens Documents/Library/name.pdf at launch.
         let args = arguments
         if let i = args.firstIndex(of: "-PMOpen"), i + 1 < args.count, !args[i + 1].contains("/") {
             let url = self.folder.appendingPathComponent(args[i + 1])
             if FileManager.default.fileExists(atPath: url.path) { opened = url }
         }
+        #endif
     }
 
     func reload() {
