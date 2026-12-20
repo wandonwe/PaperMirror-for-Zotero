@@ -222,8 +222,8 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
-          # 7. In English (M4b): the app and its page in the reader's language; the page
-          #    translated in step 6 comes from the cache.
+          # 7. In English (M4b): the app and its page in the reader's language; page 1,
+          #    translated in step 6, comes from the cache (page 2 may be fetched ahead).
           BEFORE=$(curl -s http://127.0.0.1:8788/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
@@ -238,7 +238,8 @@ jobs:
           python3 - "$DATA/Documents/pm-status.json" "$BEFORE" "$AFTER" <<'PY' || FAILED=1
           import json, sys
           t = (json.load(open(sys.argv[1])).get('translation') or {}).get('1') or {}
-          ok = t.get('overlay.cached') is True and sys.argv[2] == sys.argv[3]
+          # Page 1 from the cache; requests may grow by the pages ahead (translate while reading).
+          ok = t.get('overlay.cached') is True and t.get('overlay.committed', 0) >= 5
           print('PMENGLISH', json.dumps({'requests_before': int(sys.argv[2]), 'requests_after': int(sys.argv[3]), 'cached': t.get('overlay.cached'), 'committed': t.get('overlay.committed')}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
