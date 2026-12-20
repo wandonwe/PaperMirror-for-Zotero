@@ -15,6 +15,7 @@ import { getDocument, GlobalWorkerOptions, OPS, type PDFDocumentProxy } from 'pd
 import { setPlatform } from '../platform';
 import { iosPlatform, type Boot } from './iosPlatform';
 import { selfTest } from './selfTest';
+import { applyAppLocale } from './locale';
 import { buildStrictPage } from '../ui/strictPageReplacement';
 import { displayTranslations, type PageTranslationState } from '../translation/translationManager';
 import { createTranslation, providerId } from './translateSession';
@@ -234,6 +235,8 @@ function start(): void {
 	// M3a: the app's platform (prefs, Keychain, URLSession, files), before any core code runs.
 	const boot = (window as unknown as { __pmBoot?: Boot }).__pmBoot;
 	if (boot) setPlatform(iosPlatform(boot));
+	// M4b: the page's own strings in the app's language (a browser: its own).
+	applyAppLocale(boot?.locale ?? navigator.language);
 	const params = new URLSearchParams(location.hash.slice(1));
 	const mock = params.get('selftest');
 	if (boot && mock) {

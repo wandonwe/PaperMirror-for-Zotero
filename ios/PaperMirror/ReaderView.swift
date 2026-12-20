@@ -75,25 +75,25 @@ final class ReaderState: ObservableObject {
     static func describe(page: String, _ e: [String: Any]) -> String? {
         if let code = e["error"] as? String {
             switch code {
-            case "NO_API_KEY": return "第 \(page) 页没译：请先在设置里填写 API 密钥"
-            case "HTTP_INSECURE": return "第 \(page) 页没译：这个地址不能用明文 HTTP"
-            case "RATE_LIMITED": return "第 \(page) 页：服务商限流，稍后再试"
-            case "INVALID_API_KEY": return "第 \(page) 页没译：API 密钥无效"
-            case "INVALID_MODEL": return "第 \(page) 页没译：服务商不认这个模型"
-            case "QUOTA_EXCEEDED": return "第 \(page) 页没译：服务商额度用完了"
-            case "NETWORK", "TIMEOUT": return "第 \(page) 页没译：连不上服务商"
-            case "NO_TEXT_LAYER": return "第 \(page) 页没有文字层（可能是扫描件）"
-            default: return "第 \(page) 页没译（\(code)）"
+            case "NO_API_KEY": return String(localized: "第 \(page) 页没译：请先在设置里填写 API 密钥")
+            case "HTTP_INSECURE": return String(localized: "第 \(page) 页没译：这个地址不能用明文 HTTP")
+            case "RATE_LIMITED": return String(localized: "第 \(page) 页：服务商限流，稍后再试")
+            case "INVALID_API_KEY": return String(localized: "第 \(page) 页没译：API 密钥无效")
+            case "INVALID_MODEL": return String(localized: "第 \(page) 页没译：服务商不认这个模型")
+            case "QUOTA_EXCEEDED": return String(localized: "第 \(page) 页没译：服务商额度用完了")
+            case "NETWORK", "TIMEOUT": return String(localized: "第 \(page) 页没译：连不上服务商")
+            case "NO_TEXT_LAYER": return String(localized: "第 \(page) 页没有文字层（可能是扫描件）")
+            default: return String(localized: "第 \(page) 页没译（\(code)）")
             }
         }
         if let committed = e["overlay.committed"] as? Int, let replaceable = e["overlay.replaceable"] as? Int {
             let kept = max(0, replaceable - committed)
-            return kept > 0 ? "第 \(page) 页已译 · \(kept) 处保留原文" : "第 \(page) 页已译"
+            return kept > 0 ? String(localized: "第 \(page) 页已译 · \(kept) 处保留原文") : String(localized: "第 \(page) 页已译")
         }
         switch e["status"] as? String {
-        case "done": return "第 \(page) 页排版中…"
-        case "error": return "第 \(page) 页没译"
-        case .some: return "正在翻译第 \(page) 页…"
+        case "done": return String(localized: "第 \(page) 页排版中…")
+        case "error": return String(localized: "第 \(page) 页没译")
+        case .some: return String(localized: "正在翻译第 \(page) 页…")
         default: return nil
         }
     }
