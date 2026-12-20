@@ -90,7 +90,7 @@ jobs:
           APP="$RUNNER_TEMP/PaperMirror.xcarchive/Products/Applications/PaperMirror.app"
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
           test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
-          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open)|pm-status.json'; then
+          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleDisplayName' -c 'Print :CFBundleVersion' "$APP/Info.plist"

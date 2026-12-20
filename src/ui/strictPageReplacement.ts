@@ -2633,6 +2633,8 @@ export function keptMark(doc: Document, box: PixelBox, kind: KeptMarkKind, reaso
 		? getString('papermirror-kept-mark-unfit', { reason: unplacedReason(reason ?? '') })
 		: getString('papermirror-kept-mark-failed');
 	mark.title = text;
+	// TRACE 6.0 (iOS M4c): the reason alone, for the app's sheet (no hover there).
+	if (kind === 'unfit') mark.setAttribute('data-pm-reason', unplacedReason(reason ?? ''));
 	mark.setAttribute('role', 'note');
 	mark.setAttribute('aria-label', text);
 	mark.style.left = `${Math.max(0, box.left - KEPT_MARK_OFFSET)}px`;

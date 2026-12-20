@@ -14,7 +14,8 @@ name: iOS app
 # translations the app asks for shorter texts and accounts for every block.
 # M4: the Release build for devices compiles, carries the privacy manifest and
 # the icon, and has none of the CI hooks. M4b: started in English, the app
-# and its page speak English (screenshot) and the page comes from the cache. Screenshots are
+# and its page speak English (screenshot) and the page comes from the cache.
+# M4c: a tap on a paragraph opens the sheet with its original and translation. Screenshots are
 # uploaded and also printed (base64, PMSHOT lines) for reviewers without
 # artifact access.
 
@@ -63,7 +64,7 @@ jobs:
           APP=build-release/Build/Products/Release-iphoneos/PaperMirror.app
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
           test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
-          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open)|pm-status.json'; then
+          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -243,8 +244,28 @@ jobs:
           print('PMENGLISH', json.dumps({'requests_before': int(sys.argv[2]), 'requests_after': int(sys.argv[3]), 'cached': t.get('overlay.cached'), 'committed': t.get('overlay.committed')}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
+
+          # 8. A tap on a paragraph (M4c): the page shows its original in place and the
+          #    app's sheet shows the original and the translation (lengths only here).
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMTapBlock 1
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('tap') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 2
+          xcrun simctl io "$UDID" screenshot output/ios-app/tapped.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          st = json.load(open(sys.argv[1]))
+          tap = st.get('tap') or {}
+          ok = tap.get('kind') == 'translated' and tap.get('page') == 1 and tap.get('source', 0) > 20 and tap.get('translation', 0) > 5
+          print('PMTAP', json.dumps(tap), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
           kill "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english; do
+          for shot in library reader translated compressed english tapped; do
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
           done
