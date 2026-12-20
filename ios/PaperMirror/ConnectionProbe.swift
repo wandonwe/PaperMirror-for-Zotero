@@ -20,6 +20,7 @@ final class ConnectionProbe: NSObject, WKScriptMessageHandler {
     func run(provider: String, baseURL: String, model: String, typedKey: String) async -> Result {
         cancel()
         let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.preferredContentMode = .mobile
         config.setURLSchemeHandler(AppSchemeHandler(document: FileManager.default.temporaryDirectory.appendingPathComponent("none.pdf")), forURLScheme: AppSchemeHandler.scheme)
         config.userContentController.add(self, name: "pm")
         let bridge = NativeBridge()

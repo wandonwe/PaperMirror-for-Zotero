@@ -460,6 +460,8 @@ struct ReaderWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        // M5c: the same (mobile) WebKit on iPad as on iPhone — the reader page and its layout were measured there.
+        config.defaultWebpagePreferences.preferredContentMode = .mobile
         config.setURLSchemeHandler(AppSchemeHandler(document: document), forURLScheme: AppSchemeHandler.scheme)
         config.userContentController.add(context.coordinator, name: "pm")
         // M3a: the core's platform (prefs, Keychain, URLSession, files), with the prefs the page reads at once.

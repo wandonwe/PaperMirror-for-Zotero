@@ -381,7 +381,7 @@ jobs:
           s = json.load(open(sys.argv[1]))
           t = (s.get('translation') or {}).get('1') or {}
           ok = s.get('layout') in ('spread', 'spread-fold') and t.get('overlay.committed', 0) >= 5
-          print('PMIPAD', json.dumps({'device': sys.argv[2], 'layout': s.get('layout'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable')}), 'OK' if ok else 'FAILED')
+          print('PMIPAD', json.dumps({'device': sys.argv[2], 'layout': s.get('layout'), 'pages': s.get('pages'), 'rendered': s.get('rendered'), 'error': s.get('error'), 'status': t.get('status'), 'tr_error': t.get('error'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'), 'blocks': sum((s.get('structure') or {}).get('blocks') or [])}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
             xcrun simctl shutdown "$IPAD" || true
