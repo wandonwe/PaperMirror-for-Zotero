@@ -1,0 +1,63 @@
+# TRACE 6.0 (iOS M4b): writes ios/PaperMirror/Localizable.xcstrings and
+# InfoPlist.xcstrings from the table below (source zh-Hans; en and zh-Hant).
+# Run: python3 scripts/ios/strings.py   (tests/unit/iosStrings60.test.ts checks the result)
+import json, os
+ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'ios', 'PaperMirror')
+T = [
+ # key as Swift builds it at run time (interpolations become %@ / %lld, in order;
+ # translations may reorder with %1$@), English, Traditional Chinese
+ ("还没有论文", "No papers yet", "還沒有論文"),
+ ("点右上角 + 从“文件”导入 PDF，或在别的 App 里用“分享 → PaperMirror”打开。", "Tap + to import a PDF from Files, or open one from another app with Share → PaperMirror.", "點右上角 + 從「檔案」匯入 PDF，或在別的 App 裡用「分享 → PaperMirror」打開。"),
+ ("设置", "Settings", "設定"),
+ ("导入 PDF", "Import PDF", "匯入 PDF"),
+ ("无法导入", "Couldn’t Import", "無法匯入"),
+ ("好", "OK", "好"),
+ ("翻译本页", "Translate Page", "翻譯本頁"),
+ ("第 %@ 页没译：请先在设置里填写 API 密钥", "Page %@ not translated: add an API key in Settings first", "第 %@ 頁沒譯：請先在設定裡填寫 API 金鑰"),
+ ("第 %@ 页没译：这个地址不能用明文 HTTP", "Page %@ not translated: this address can’t use plain HTTP", "第 %@ 頁沒譯：這個位址不能用明文 HTTP"),
+ ("第 %@ 页：服务商限流，稍后再试", "Page %@: the service is rate limiting, try again later", "第 %@ 頁：服務商限流，稍後再試"),
+ ("第 %@ 页没译：API 密钥无效", "Page %@ not translated: the API key is invalid", "第 %@ 頁沒譯：API 金鑰無效"),
+ ("第 %@ 页没译：服务商不认这个模型", "Page %@ not translated: the service doesn’t know this model", "第 %@ 頁沒譯：服務商不認這個模型"),
+ ("第 %@ 页没译：服务商额度用完了", "Page %@ not translated: the service quota is used up", "第 %@ 頁沒譯：服務商額度用完了"),
+ ("第 %@ 页没译：连不上服务商", "Page %@ not translated: can’t reach the service", "第 %@ 頁沒譯：連不上服務商"),
+ ("第 %@ 页没有文字层（可能是扫描件）", "Page %@ has no text layer (it may be a scan)", "第 %@ 頁沒有文字層（可能是掃描件）"),
+ ("第 %@ 页没译（%@）", "Page %1$@ not translated (%2$@)", "第 %1$@ 頁沒譯（%2$@）"),
+ ("第 %@ 页已译 · %lld 处保留原文", "Page %1$@ translated · %2$lld kept in the original", "第 %1$@ 頁已譯 · %2$lld 處保留原文"),
+ ("第 %@ 页已译", "Page %@ translated", "第 %@ 頁已譯"),
+ ("第 %@ 页排版中…", "Laying out page %@…", "第 %@ 頁排版中…"),
+ ("第 %@ 页没译", "Page %@ not translated", "第 %@ 頁沒譯"),
+ ("正在翻译第 %@ 页…", "Translating page %@…", "正在翻譯第 %@ 頁…"),
+ ("通义千问 Qwen", "Qwen", "通義千問 Qwen"),
+ ("智谱 GLM", "Zhipu GLM", "智譜 GLM"),
+ ("OpenAI 兼容接口", "OpenAI-compatible", "OpenAI 相容介面"),
+ ("Ollama（局域网）", "Ollama (local network)", "Ollama（區域網路）"),
+ ("翻译服务", "Translation Service", "翻譯服務"),
+ ("服务商", "Service", "服務商"),
+ ("Base URL（留空用默认）", "Base URL (empty for the default)", "Base URL（留空用預設）"),
+ ("默认", "Default", "預設"),
+ ("模型（留空用默认）", "Model (empty for the default)", "模型（留空用預設）"),
+ ("已保存（输入新的以替换）", "Saved (type a new one to replace it)", "已儲存（輸入新的以取代）"),
+ ("API 密钥", "API Key", "API 金鑰"),
+ ("删除已保存的密钥", "Delete Saved Key", "刪除已儲存的金鑰"),
+ ("密钥只存在本机钥匙串里，只发给你选的服务商。", "The key is kept only in this device’s Keychain and sent only to the service you chose.", "金鑰只存在本機鑰匙圈裡，只傳給你選的服務商。"),
+ ("边读边译", "Translate While Reading", "邊讀邊譯"),
+ ("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，不会重复收费。", "After you tap Translate Page once in a paper, each page you turn to is translated. Translated pages are kept on this device, so you aren’t charged twice.", "在一篇論文裡點過一次「翻譯本頁」後，翻到哪頁譯哪頁。譯過的頁存在本機，不會重複收費。"),
+ ("译文语言", "Translate Into", "譯文語言"),
+ ("目标语言", "Language", "目標語言"),
+ ("取消", "Cancel", "取消"),
+ ("保存", "Save", "儲存"),
+ ("密钥没能存进钥匙串：%@", "Couldn’t save the key in the Keychain: %@", "金鑰沒能存進鑰匙圈：%@"),
+]
+INFO = [("NSLocalNetworkUsageDescription", "用于连接你在局域网里运行的本地翻译模型（如 Ollama）。", "Used to connect to a translation model you run on your local network (such as Ollama).", "用於連接你在區域網路裡執行的本地翻譯模型（如 Ollama）。")]
+# Language names stay in their own language: not translated.
+KEEP = ["简体中文", "繁體中文", "English", "PaperMirror", "%lld / %lld"]
+
+def unit(v): return {"stringUnit": {"state": "translated", "value": v}}
+strings = {}
+for k, en, hant in T: strings[k] = {"localizations": {"en": unit(en), "zh-Hant": unit(hant)}}
+for k in KEEP: strings[k] = {"shouldTranslate": False}
+cat = {"sourceLanguage": "zh-Hans", "strings": dict(sorted(strings.items())), "version": "1.0"}
+open(os.path.join(ROOT, 'Localizable.xcstrings'), 'w').write(json.dumps(cat, ensure_ascii=False, indent=2) + "\n")
+info = {"sourceLanguage": "zh-Hans", "strings": {k: {"comment": "Info.plist", "localizations": {"en": unit(en), "zh-Hans": unit(hans), "zh-Hant": unit(hant)}} for k, hans, en, hant in INFO}, "version": "1.0"}
+open(os.path.join(ROOT, 'InfoPlist.xcstrings'), 'w').write(json.dumps(info, ensure_ascii=False, indent=2) + "\n")
+print(len(T), "strings;", len(INFO), "Info.plist")

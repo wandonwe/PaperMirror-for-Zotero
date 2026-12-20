@@ -1,0 +1,29 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "comment": "Info.plist",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to connect to a translation model you run on your local network (such as Ollama)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于连接你在局域网里运行的本地翻译模型（如 Ollama）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用於連接你在區域網路裡執行的本地翻譯模型（如 Ollama）。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

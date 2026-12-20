@@ -15,7 +15,15 @@ let l10n: InstanceType<typeof Localization> | null = null;
  * used only when Fluent is unavailable. One source for every string, and never
  * a mix of languages (5.2.1: the old hand-written table was half bilingual).
  */
-const FALLBACKS: Record<string, string> = parseFtlValues(enUS);
+let FALLBACKS: Record<string, string> = parseFtlValues(enUS);
+
+/**
+ * Outside Zotero (no Fluent; TRACE 6.0 iOS): use this FTL's messages, English
+ * for any it lacks. Zotero never calls it.
+ */
+export function useStrings(ftl: string): void {
+	FALLBACKS = { ...parseFtlValues(enUS), ...parseFtlValues(ftl) };
+}
 
 /** Plain `key = value` messages of an FTL file (attributes and terms are skipped). */
 export function parseFtlValues(ftl: string): Record<string, string> {

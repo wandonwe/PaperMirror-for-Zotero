@@ -17,15 +17,15 @@ enum Providers {
         .init(id: "anthropic", name: "Anthropic Claude", needsKey: true, baseURLHint: "https://api.anthropic.com"),
         .init(id: "gemini", name: "Google Gemini", needsKey: true, baseURLHint: "https://generativelanguage.googleapis.com"),
         .init(id: "deepseek", name: "DeepSeek", needsKey: true, baseURLHint: "https://api.deepseek.com"),
-        .init(id: "qwen", name: "通义千问 Qwen", needsKey: true, baseURLHint: ""),
+        .init(id: "qwen", name: String(localized: "通义千问 Qwen"), needsKey: true, baseURLHint: ""),
         .init(id: "moonshot", name: "Moonshot Kimi", needsKey: true, baseURLHint: ""),
-        .init(id: "zhipu", name: "智谱 GLM", needsKey: true, baseURLHint: ""),
+        .init(id: "zhipu", name: String(localized: "智谱 GLM"), needsKey: true, baseURLHint: ""),
         .init(id: "openrouter", name: "OpenRouter", needsKey: true, baseURLHint: ""),
         .init(id: "siliconflow", name: "SiliconFlow", needsKey: true, baseURLHint: ""),
         .init(id: "groq", name: "Groq", needsKey: true, baseURLHint: ""),
         .init(id: "deepl", name: "DeepL", needsKey: true, baseURLHint: ""),
-        .init(id: "openai-compatible", name: "OpenAI 兼容接口", needsKey: true, baseURLHint: "https://…"),
-        .init(id: "ollama", name: "Ollama（局域网）", needsKey: false, baseURLHint: "http://192.168.x.x:11434")
+        .init(id: "openai-compatible", name: String(localized: "OpenAI 兼容接口"), needsKey: true, baseURLHint: "https://…"),
+        .init(id: "ollama", name: String(localized: "Ollama（局域网）"), needsKey: false, baseURLHint: "http://192.168.x.x:11434")
     ]
 }
 
@@ -114,13 +114,13 @@ struct SettingsView: View {
                     Picker("服务商", selection: $provider) {
                         ForEach(Providers.all) { Text($0.name).tag($0.id) }
                     }
-                    TextField("Base URL（留空用默认）", text: $baseURL, prompt: Text(option.baseURLHint.isEmpty ? "默认" : option.baseURLHint))
+                    TextField("Base URL（留空用默认）", text: $baseURL, prompt: option.baseURLHint.isEmpty ? Text("默认") : Text(verbatim: option.baseURLHint))
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("模型（留空用默认）", text: $model).textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
                 if option.needsKey {
                     Section {
-                        SecureField(hasKey ? "已保存（输入新的以替换）" : "API 密钥", text: $key)
+                        SecureField(hasKey ? LocalizedStringKey("已保存（输入新的以替换）") : LocalizedStringKey("API 密钥"), text: $key)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                         if hasKey {
                             Button("删除已保存的密钥", role: .destructive) {
@@ -177,7 +177,7 @@ struct SettingsView: View {
             if !key.isEmpty { try settings.setKey(provider, key) }
             dismiss()
         } catch {
-            self.error = "密钥没能存进钥匙串：\(error)"
+            self.error = String(localized: "密钥没能存进钥匙串：\(error.localizedDescription)")
         }
     }
 }

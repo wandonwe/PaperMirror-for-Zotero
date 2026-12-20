@@ -19,6 +19,8 @@ export interface Boot {
 	/** Absolute path of the app's data folder (Application Support/PaperMirror). */
 	dataDir: string;
 	tempDir: string;
+	/** M4b: the language the app runs in (zh-Hans, zh-Hant, en). */
+	locale?: string;
 }
 
 type Native = { postMessage(message: unknown): Promise<unknown> };

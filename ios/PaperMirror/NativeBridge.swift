@@ -52,7 +52,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     /// Runs before the page's scripts: the prefs and folders the page reads synchronously.
     func bootScript() -> String {
-        let boot: [String: Any] = ["prefs": prefs, "dataDir": dataDir.path, "tempDir": tempDir.path]
+        let boot: [String: Any] = ["prefs": prefs, "dataDir": dataDir.path, "tempDir": tempDir.path, "locale": Bundle.main.preferredLocalizations.first ?? "zh-Hans"]
         let data = (try? JSONSerialization.data(withJSONObject: boot)) ?? Data("{}".utf8)
         return "window.__pmBoot = \(String(decoding: data, as: UTF8.self));"
     }

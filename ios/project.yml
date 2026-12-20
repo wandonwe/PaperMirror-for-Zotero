@@ -3,6 +3,7 @@
 # after `npm run build:web` and copying build/web/ to ios/Web/ (CI: .github/workflows/ios-app.yml).
 name: PaperMirror
 options:
+  developmentLanguage: zh-Hans
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
@@ -22,6 +23,8 @@ targets:
       path: PaperMirror/Info.plist
       properties:
         CFBundleDisplayName: $(PM_APP_NAME)
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleLocalizations: [zh-Hans, zh-Hant, en]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
