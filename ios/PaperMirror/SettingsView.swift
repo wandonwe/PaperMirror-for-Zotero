@@ -81,6 +81,15 @@ struct TranslationSettings {
         all[id] = p
         if let data = try? JSONSerialization.data(withJSONObject: all), let s = String(data: data, encoding: .utf8) { setPref("providerProfiles", s) }
     }
+    /// M5a: the profiles' contents (order and empty entries aside), to tell whether they changed.
+    var profilesNormalized: [String: [String: String]] {
+        var out: [String: [String: String]] = [:]
+        for (id, value) in profiles() {
+            let fields = (value as? [String: Any] ?? [:]).compactMapValues { $0 as? String }.filter { !$0.value.isEmpty }
+            if !fields.isEmpty { out[id] = fields }
+        }
+        return out
+    }
     private func profiles() -> [String: Any] {
         guard let s = pref("providerProfiles") as? String, let data = s.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
@@ -93,10 +102,44 @@ struct TranslationSettings {
     }
 }
 
+/// M5a: what a reader page reads from the settings when it loads; a reader reloads only when it changed.
+struct SettingsSnapshot: Equatable {
+    let provider: String
+    let target: String
+    let whileReading: Bool
+    let profiles: [String: [String: String]]
+
+    init(_ settings: TranslationSettings) {
+        provider = settings.provider
+        target = settings.targetLanguage
+        whileReading = settings.translateWhileReading
+        profiles = settings.profilesNormalized
+    }
+}
+
+/// M5a: what was typed for a provider and not saved yet — kept while another provider is looked at.
+struct ProviderDraft: Equatable {
+    var baseURL: String
+    var model: String
+    var key: String
+}
+
 struct SettingsView: View {
-    private let settings = TranslationSettings()
+    private let settings: TranslationSettings
+    /// M5a: called after Save with whether anything a reader page reads changed (Cancel calls nothing).
+    private let onSaved: ((Bool) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var provider = "openai"
+    /// M5a: the provider whose fields are shown, and the other providers' unsaved fields.
+    @State private var shownProvider = ""
+    @State private var drafts: [String: ProviderDraft] = [:]
+    @State private var before: SettingsSnapshot?
+    @State private var keyChanged = false
+
+    init(settings: TranslationSettings = TranslationSettings(), onSaved: ((Bool) -> Void)? = nil) {
+        self.settings = settings
+        self.onSaved = onSaved
+    }
     @State private var baseURL = ""
     @State private var model = ""
     @State private var key = ""
@@ -152,6 +195,7 @@ struct SettingsView: View {
                             Button("删除已保存的密钥", role: .destructive) {
                                 try? settings.setKey(provider, "")
                                 hasKey = false
+                                keyChanged = true
                             }
                         }
                     } footer: { Label("密钥只存在本机钥匙串里，只发给你选的服务商。", systemImage: "lock.fill") }
@@ -178,7 +222,11 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.fontWeight(.semibold) }
             }
             .onAppear(perform: load)
-            .onChange(of: provider) { _ in loadProvider() }
+            .onChange(of: provider) { next in
+                // M5a: switching providers keeps what was typed for the one left.
+                if !shownProvider.isEmpty, shownProvider != next { drafts[shownProvider] = ProviderDraft(baseURL: baseURL, model: model, key: key) }
+                loadProvider()
+            }
         }
     }
 
@@ -197,6 +245,7 @@ struct SettingsView: View {
     }
 
     private func load() {
+        before = SettingsSnapshot(settings)
         provider = settings.provider
         target = settings.targetLanguage
         whileReading = settings.translateWhileReading
@@ -204,21 +253,37 @@ struct SettingsView: View {
     }
 
     private func loadProvider() {
+        shownProvider = provider
+        hasKey = settings.hasKey(provider)
+        if let draft = drafts[provider] {
+            baseURL = draft.baseURL
+            model = draft.model
+            key = draft.key
+            return
+        }
         let p = settings.profile(provider)
         baseURL = p.baseURL
         model = p.model
         key = ""
-        hasKey = settings.hasKey(provider)
     }
 
     private func save() {
+        drafts[provider] = ProviderDraft(baseURL: baseURL, model: model, key: key)
         settings.provider = provider
         settings.targetLanguage = target
         settings.translateWhileReading = whileReading
-        settings.setProfile(provider, baseURL: baseURL, model: model)
         do {
-            if !key.isEmpty { try settings.setKey(provider, key) }
+            // Every provider edited in this visit, not only the one shown.
+            for (id, draft) in drafts {
+                settings.setProfile(id, baseURL: draft.baseURL, model: draft.model)
+                if !draft.key.isEmpty {
+                    try settings.setKey(id, draft.key)
+                    keyChanged = true
+                }
+            }
+            let changed = before != SettingsSnapshot(settings) || keyChanged
             dismiss()
+            onSaved?(changed)
         } catch {
             self.error = String(localized: "密钥没能存进钥匙串：\(error.localizedDescription)")
         }

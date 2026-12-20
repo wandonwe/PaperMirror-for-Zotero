@@ -16,7 +16,9 @@ name: iOS app
 # the icon, and has none of the CI hooks. M4b: started in English, the app
 # and its page speak English (screenshot) and the page comes from the cache.
 # M4c: a tap on a paragraph opens the sheet with its original and translation.
-# M4d: the library keeps a reading record per paper (cards screenshot). Screenshots are
+# M4d: the library keeps a reading record per paper (cards screenshot).
+# M5a: a 48-page paper scrolled through keeps at most 8 canvases alive; a new
+# width redraws the page and its translation at that width. Screenshots are
 # uploaded and also printed (base64, PMSHOT lines) for reviewers without
 # artifact access.
 
@@ -66,7 +68,7 @@ jobs:
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
           test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
           test -f "$APP/PaperMirror" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock)|pm-status.json'; then
+          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -283,8 +285,49 @@ jobs:
           print('PMLIBRARY', json.dumps({k: {'pages': v.get('pages'), 'translated': v.get('translated')} for k, v in lib.items()}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
+
+          # 10. Memory (M5a): a 48-page paper scrolled from the first page to the last; pages far
+          #     from view let their pixels go, so few canvases are alive at once.
+          node scripts/ios/sample-pdf.mjs "$DATA/Documents/Library/long.pdf" 48
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMScrollTest
+          for i in $(seq 1 90); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('scrolltest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('tests') or {}).get('scrolltest') or {}
+          st = s.get('structure') or {}
+          ok = t.get('pages') == 48 and 0 < t.get('maxCanvases', 99) <= 8 and t.get('last') == 48 and not s.get('error')
+          print('PMSCROLL', json.dumps({**t, 'structure_ms': st.get('ms'), 'rendered': s.get('rendered')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 11. A new width (M5a, as on rotation): page 1, translated (from the cache), narrows to
+          #     70 %; the drawing and its translation follow the new width.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMResizeTest
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('resizetest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/resized.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('tests') or {}).get('resizetest') or {}
+          w = t.get('width', 0)
+          ok = w > 0 and abs(t.get('canvas', 0) - w) <= 2 and abs(t.get('overlay', 0) - w) <= 2 and t.get('placed', 0) >= 5
+          print('PMRESIZE', json.dumps({**t, 'relayout': (s.get('tests') or {}).get('relayout')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
           kill "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards; do
+          for shot in library reader translated compressed english tapped cards resized; do
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
           done

@@ -38,12 +38,14 @@ export async function placePage(
 	pageIndex: number,
 	manager: TranslationManager,
 	providerId: string,
-	live: () => boolean
+	live: () => boolean,
+	/** M5a: `compress: false` — a page shown before, fitted again from memory: no request for shorter texts. */
+	options: { compress?: boolean } = {}
 ): Promise<PlacementStats | null> {
 	const unfit = await new Promise<UnfitBlock[]>(resolve => settleStrictPage(element, (u, final) => final && resolve(u)));
 	const rounds = new Map<string, number>();
 	const counts = { compressRequests: 0, compressedBlocks: 0 };
-	const budgetCapable = supportsCharBudget(getProvider(providerId));
+	const budgetCapable = options.compress !== false && supportsCharBudget(getProvider(providerId));
 	let pending = unfit, unchanged = new Set<string>();
 	while (pending.length) {
 		if (!live()) return null;

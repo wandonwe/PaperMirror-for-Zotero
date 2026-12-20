@@ -57,9 +57,23 @@ export function imageRectsFromOperatorList(
 	minSizePt = 12,
 	ignoredPaintIndices: ReadonlySet<number> = new Set()
 ): PdfRect[] {
+	return imagePaintsFromOperatorList(fnArray, argsArray, ops, minSizePt).filter(p => !ignoredPaintIndices.has(p.index)).map(p => p.rect);
+}
+
+/**
+ * The same walk, keeping each kept rectangle's paint index (TRACE 6.0 iOS
+ * M5a): one pass over a page's operator list serves every later choice of
+ * ignored paints, so the list itself need not be kept.
+ */
+export function imagePaintsFromOperatorList(
+	fnArray: ArrayLike<number>,
+	argsArray: ArrayLike<unknown>,
+	ops: Partial<typeof DEFAULT_OPS> = {},
+	minSizePt = 12
+): { index: number; rect: PdfRect }[] {
 	const OP = { ...DEFAULT_OPS, ...ops };
 	const paintOps = new Set([OP.paintJpegXObject, OP.paintImageMaskXObject, OP.paintImageXObject, OP.paintInlineImageXObject, OP.paintImageXObjectRepeat]);
-	const rects: PdfRect[] = [];
+	const rects: { index: number; rect: PdfRect }[] = [];
 	try {
 		let ctm: Matrix = IDENTITY;
 		const stack: Matrix[] = [];
@@ -77,14 +91,14 @@ export function imageRectsFromOperatorList(
 					ctm = multiply(ctm, args.slice(0, 6) as Matrix);
 				}
 			}
-			else if (paintOps.has(fn) && !ignoredPaintIndices.has(i)) {
+			else if (paintOps.has(fn)) {
 				// An image paints the unit square through the current matrix.
 				const corners = [apply(ctm, 0, 0), apply(ctm, 1, 0), apply(ctm, 0, 1), apply(ctm, 1, 1)];
 				const xs = corners.map(c => c[0]);
 				const ys = corners.map(c => c[1]);
 				const rect: PdfRect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 				if (rect[2] - rect[0] >= minSizePt || rect[3] - rect[1] >= minSizePt) {
-					rects.push(rect);
+					rects.push({ index: i, rect });
 				}
 			}
 		}

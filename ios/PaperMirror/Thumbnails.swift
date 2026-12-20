@@ -18,11 +18,10 @@ final class Thumbnails: @unchecked Sendable {
 
     func cached(_ url: URL) -> UIImage? { memory.object(forKey: url.lastPathComponent as NSString) }
 
-    /// The first page, about `width` points wide (drawn at the screen's scale).
-    func image(for url: URL, width: CGFloat) async -> UIImage? {
+    /// The first page, about `width` points wide, at `scale` pixels per point (the view's display scale; M5a: not UIScreen.main).
+    func image(for url: URL, width: CGFloat, scale: CGFloat) async -> UIImage? {
         if let image = cached(url) { return image }
         let disk = file(for: url)
-        let scale = await MainActor.run { UIScreen.main.scale }
         let image: UIImage? = await Task.detached(priority: .utility) {
             if let data = try? Data(contentsOf: disk), let image = UIImage(data: data) { return image }
             guard let page = PDFDocument(url: url)?.page(at: 0) else { return nil }
@@ -47,13 +46,15 @@ final class Thumbnails: @unchecked Sendable {
 struct PaperThumbnail: View {
     let url: URL
     var width: CGFloat = 64
+    @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(uiColor: .secondarySystemBackground))
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                // M5a: the whole first page, not cropped.
+                Image(uiImage: image).resizable().scaledToFit()
             } else {
                 Image(systemName: "doc.text").font(.title2).foregroundStyle(.tertiary)
             }
@@ -63,7 +64,7 @@ struct PaperThumbnail: View {
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.primary.opacity(0.1), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
         .task(id: url) {
-            if let cached = Thumbnails.shared.cached(url) { image = cached } else { image = await Thumbnails.shared.image(for: url, width: width) }
+            if let cached = Thumbnails.shared.cached(url) { image = cached } else { image = await Thumbnails.shared.image(for: url, width: width, scale: displayScale) }
         }
         .accessibilityHidden(true)
     }

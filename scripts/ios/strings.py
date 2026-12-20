@@ -84,6 +84,8 @@ T = [
  ("%@ · 不需要密钥", "%@ · no key needed", "%@ · 不需要金鑰"),
  ("%@ · 密钥已保存", "%@ · key saved", "%@ · 金鑰已儲存"),
  ("%@ · 还没有密钥", "%@ · no key yet", "%@ · 還沒有金鑰"),
+ # M5a
+ ("关闭", "Close", "關閉"),
 ]
 INFO = [("NSLocalNetworkUsageDescription", "用于连接你在局域网里运行的本地翻译模型（如 Ollama）。", "Used to connect to a translation model you run on your local network (such as Ollama).", "用於連接你在區域網路裡執行的本地翻譯模型（如 Ollama）。")]
 # Language names stay in their own language: not translated.

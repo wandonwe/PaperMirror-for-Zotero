@@ -27,7 +27,19 @@ struct ReaderView: View {
                     Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
                 }
             }
-            .sheet(isPresented: $showSettings, onDismiss: { reload = UUID(); original = false }) { SettingsView() }
+            // M5a: the page reloads (to read the new settings) only when they changed, and comes back to the same page.
+            .sheet(isPresented: $showSettings) {
+                SettingsView { changed in
+                    guard changed else { return }
+                    state.prepareReload()
+                    original = false
+                    reload = UUID()
+                }
+            }
+            // M5a: the page asked for the settings (NativeBridge ui.openSettings), or the line says a key is missing.
+            .onChange(of: state.requestSettings) { asked in
+                if asked { showSettings = true; state.requestSettings = false }
+            }
             // M4c: a tapped paragraph, its original beside its translation (the page shows the original in place meanwhile).
             .sheet(item: $state.tapped, onDismiss: { state.webView?.evaluateJavaScript("PaperMirrorReader.unpeek()") }) { block in
                 BlockSheet(block: block)
@@ -37,7 +49,11 @@ struct ReaderView: View {
                     HStack(spacing: 6) {
                         if state.viewBusy { ProgressView().controlSize(.mini) }
                         Text(line).font(.footnote)
+                        if state.needsSettings { Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
                     }
+                    .contentShape(Capsule())
+                    .onTapGesture { if state.needsSettings { showSettings = true } }
+                    .accessibilityAddTraits(state.needsSettings ? .isButton : [])
                     .padding(.horizontal, 12).padding(.vertical, 7)
                     .pmGlass(in: Capsule())
                     .padding(.top, 8)
@@ -48,9 +64,19 @@ struct ReaderView: View {
             .overlay(alignment: .bottom) { if state.pages > 0 { toolbar } }
             .overlay {
                 if let error = state.error {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(.red).padding()
-                        .pmGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    // M5a: a page's error can be closed, and goes by itself after a while.
+                    HStack(alignment: .top, spacing: 10) {
+                        Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
+                        Button { state.error = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                            .accessibilityLabel(Text("关闭"))
+                    }
+                    .padding()
+                    .pmGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .padding(.horizontal, 24)
+                    .task(id: error) {
+                        try? await Task.sleep(nanoseconds: 8_000_000_000)
+                        if state.error == error { state.error = nil }
+                    }
                 }
             }
             .animation(.easeInOut(duration: 0.25), value: state.progressLine)
@@ -201,6 +227,39 @@ final class ReaderState: ObservableObject {
     /// M3c: one line about the page in view: translating, done (and what stayed original), or why not.
     @Published var progressLine: String?
     weak var webView: WKWebView?
+    /// M5a: the page in view says a key is missing or wrong — the line opens the settings.
+    @Published var needsSettings = false
+    /// M5a: the reader page (or its line) asked for the settings.
+    @Published var requestSettings = false
+    /// M5a: after a reload (new settings, or WebKit's page process ended), the page to come back to.
+    var resumePage: Int?
+    /// M5a: times WebKit's page process ended and the reader came back by itself (CI reads it).
+    var recoveries = 0
+    /// M5a: CI's scroll and resize tests.
+    var tests: [String: Any] = [:]
+
+    /// M5a: a reload is coming: remember the page in view; what the old page reported no longer holds.
+    func prepareReload() {
+        resumePage = page > 1 ? page : nil
+        translation = [:]
+        progressLine = nil
+        needsSettings = false
+        viewBusy = false
+        error = nil
+        tapped = nil
+        rendered = 0
+    }
+
+    /// M5a: WebKit ended the page's process (memory pressure): load the page again, at the page in view.
+    func recover(_ view: WKWebView) {
+        recoveries += 1
+        prepareReload()
+        view.reload()
+    }
+
+    static func needsSettings(_ e: [String: Any]) -> Bool {
+        ["NO_API_KEY", "INVALID_API_KEY"].contains(e["error"] as? String ?? "")
+    }
 
     static func describe(page: String, _ e: [String: Any]) -> String? {
         if let code = e["error"] as? String {
@@ -239,10 +298,20 @@ final class ReaderState: ObservableObject {
     func record(_ message: [String: Any]) {
         switch message["type"] as? String {
         case "opened": pages = message["pages"] as? Int ?? 0
+        case "rendered" where resumePage != nil:
+            rendered += 1
+            // M5a: back to the page read before the reload, once the pages have their places.
+            if let target = resumePage {
+                resumePage = nil
+                webView?.evaluateJavaScript("PaperMirrorReader.goTo(\(target))")
+            }
+        case "scrolltest", "resizetest", "relayout":
+            if let type = message["type"] as? String { tests[type] = message.filter { $0.key != "type" } }
         case "page":
             page = message["page"] as? Int ?? page
             progressLine = translation["\(page)"].flatMap { Self.describe(page: "\(page)", $0) }
             viewBusy = translation["\(page)"].map(Self.busy) ?? false
+            needsSettings = translation["\(page)"].map(Self.needsSettings) ?? false
         case "rendered": rendered += 1
         case "error": error = message["message"] as? String
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
@@ -258,6 +327,7 @@ final class ReaderState: ObservableObject {
             if page == "\(self.page)" || self.page == 0 {
                 progressLine = Self.describe(page: page, entry)
                 viewBusy = Self.busy(entry)
+                needsSettings = Self.needsSettings(entry)
             }
             if message["type"] as? String == "overlay", (entry["overlay.committed"] as? Int ?? 0) > 0, let n = Int(page) { translatedPages.insert(n) }
         case "structure":
@@ -271,6 +341,8 @@ final class ReaderState: ObservableObject {
         if !selfTest.isEmpty { status["selftest"] = selfTest }
         if !translation.isEmpty { status["translation"] = translation }
         if let lastTap { status["tap"] = lastTap }
+        if !tests.isEmpty { status["tests"] = tests }
+        if recoveries > 0 { status["recoveries"] = recoveries }
         #if DEBUG
         // CI only: the store build writes nothing the reader did not ask for (Documents shows in the Files app).
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -293,6 +365,9 @@ struct ReaderWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "pm")
         // M3a: the core's platform (prefs, Keychain, URLSession, files), with the prefs the page reads at once.
         let bridge = NativeBridge()
+        context.coordinator.bridge = bridge
+        // M5a: the page's "open the settings" (e.g. on a missing key) opens them.
+        bridge.onOpenSettings = { [weak state] in state?.requestSettings = true }
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         // CI: `-PMConfigure {"prefs":{…},"keys":{"provider":"key"}}` sets prefs and keys before the page loads.
@@ -307,6 +382,7 @@ struct ReaderWebView: UIViewRepresentable {
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: NativeBridge.name)
         config.userContentController.addUserScript(WKUserScript(source: bridge.bootScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
         state.webView = view
         view.isOpaque = false
         view.backgroundColor = .systemGroupedBackground
@@ -326,6 +402,10 @@ struct ReaderWebView: UIViewRepresentable {
         if let i = args.firstIndex(of: "-PMTranslate"), i + 1 < args.count, let page = Int(args[i + 1]) {
             hash += "&translate=\(page)"
         }
+        // CI (M5a): `-PMScrollTest` scrolls through the paper and reports the most canvases alive;
+        // `-PMResizeTest` narrows the view once page 1 is translated and reports how it followed.
+        if args.contains("-PMScrollTest") { hash += "&scrolltest=1" }
+        if args.contains("-PMResizeTest") { hash += "&resizetest=1" }
         // CI: `-PMTapBlock <page>` taps page's first placed paragraph once it is laid out (M4c).
         if let i = args.firstIndex(of: "-PMTapBlock"), i + 1 < args.count, let page = Int(args[i + 1]) {
             hash += "&tapblock=\(page)"
@@ -338,17 +418,27 @@ struct ReaderWebView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        // M5a: requests still on their way belong to a reader that is gone.
+        let bridge = coordinator.bridge
+        Task { @MainActor in bridge?.cancelAll() }
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "pm")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: NativeBridge.name, contentWorld: .page)
     }
 
-    final class Coordinator: NSObject, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let state: ReaderState
+        /// M5a: the page's native side, to cancel its requests when the reader closes.
+        var bridge: NativeBridge?
         init(state: ReaderState) { self.state = state }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let body = message.body as? [String: Any] else { return }
             Task { @MainActor in self.state.record(body) }
+        }
+
+        /// M5a: WebKit ended the page's process (usually memory): the reader loads again by itself, at the same page.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            Task { @MainActor in self.state.recover(webView) }
         }
     }
 }
@@ -363,7 +453,8 @@ final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return task.didFailWithError(URLError(.badURL)) }
         let file = Self.file(for: url, document: document)
-        guard let file, let data = try? Data(contentsOf: file) else {
+        // M5a: mapped, not copied — a large paper is not read into memory at once.
+        guard let file, let data = try? Data(contentsOf: file, options: .mappedIfSafe) else {
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
         let headers = [
