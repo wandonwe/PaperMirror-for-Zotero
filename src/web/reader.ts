@@ -52,7 +52,7 @@ type Message =
 	| { type: 'relayout'; width: number }
 	| { type: 'scrolltest' | 'resizetest'; [k: string]: unknown }
 	| { type: 'probe'; ok: boolean; ms: number; httpStatus?: number; code?: string; message?: string }
-	| { type: 'chrome'; hidden: boolean }
+	| { type: 'chrome'; hidden: boolean; why?: string; top?: number; dy?: number }
 	| { type: 'position'; page: number; fraction: number }
 	| { type: 'haptic' }
 	| { type: 'zoom'; x: number; y: number; width: number; height: number }
@@ -192,7 +192,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			chromeFrom = top;
 			if (chromeHidden) {
 				chromeToggled = performance.now();
-				post({ type: 'chrome', hidden: chromeHidden = false });
+				post({ type: 'chrome', hidden: chromeHidden = false, why: top < 10 ? 'top' : 'up', top: Math.round(top), dy: Math.round(dy) });
 			}
 		}
 		else if (dy > 40) {
@@ -200,7 +200,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			// Likewise only the reader's own reading down tucks them away (not a jump to a page, a new width).
 			if (!chromeHidden && byFinger) {
 				chromeToggled = performance.now();
-				post({ type: 'chrome', hidden: chromeHidden = true });
+				post({ type: 'chrome', hidden: chromeHidden = true, why: 'down', top: Math.round(top), dy: Math.round(dy) });
 			}
 		}
 		else if (chromeHidden && dy > 0) chromeFrom = top;

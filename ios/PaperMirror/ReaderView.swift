@@ -389,7 +389,9 @@ final class ReaderState: ObservableObject {
             position = (message["page"] as? Int ?? 1, message["fraction"] as? Double ?? 0)
         case "chrome":
             chromeHidden = message["hidden"] as? Bool ?? false
-            tests["chrome"] = ["hidden": chromeHidden]
+            var log = (tests["chrome"] as? [String: Any])?["log"] as? [String] ?? []
+            log.append("\(chromeHidden ? "hide" : "show"):\(message["why"] as? String ?? "")@\(message["top"] as? Int ?? -1)")
+            tests["chrome"] = ["hidden": chromeHidden, "log": Array(log.suffix(12))]
         case "haptic": UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case "zoom": zoom(message)
         case "title": title = message["title"] as? String

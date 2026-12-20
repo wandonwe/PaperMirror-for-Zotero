@@ -308,7 +308,7 @@ jobs:
           st = s.get('structure') or {}
           chrome = (s.get('tests') or {}).get('chrome') or {}
           ok = t.get('pages') == 48 and 0 < t.get('maxCanvases', 99) <= 8 and t.get('last') == 48 and not s.get('error') and chrome.get('hidden') is True
-          print('PMSCROLL', json.dumps({**t, 'structure_ms': st.get('ms'), 'rendered': s.get('rendered'), 'bars_hidden_reading_down': chrome.get('hidden')}), 'OK' if ok else 'FAILED')
+          print('PMSCROLL', json.dumps({**t, 'structure_ms': st.get('ms'), 'rendered': s.get('rendered'), 'bars_hidden_reading_down': chrome.get('hidden'), 'bars': chrome.get('log')}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
 
