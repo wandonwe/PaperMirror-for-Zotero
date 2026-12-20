@@ -165,18 +165,31 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const at = slots.find(s => s.el.offsetTop + s.el.offsetHeight + GAP > middle)?.page ?? 1;
 		if (at !== current) post({ type: 'page', page: current = at });
 		// M5b: reading down (40 pt or more) tucks the bars away; scrolling up, or the top, brings them back.
+		// The bars going or coming change the view's height and shift the scroll position by their
+		// height: that shift is not the reader scrolling (else the bars would flicker back at once).
+		if (window.innerHeight !== chromeViewHeight || performance.now() - chromeToggled < 450) {
+			chromeViewHeight = window.innerHeight;
+			chromeFrom = top;
+			return;
+		}
 		const dy = top - chromeFrom;
 		if (top < 10 || dy < -12) {
 			chromeFrom = top;
-			if (chromeHidden) post({ type: 'chrome', hidden: chromeHidden = false });
+			if (chromeHidden) {
+				chromeToggled = performance.now();
+				post({ type: 'chrome', hidden: chromeHidden = false });
+			}
 		}
 		else if (dy > 40) {
 			chromeFrom = top;
-			if (!chromeHidden) post({ type: 'chrome', hidden: chromeHidden = true });
+			if (!chromeHidden) {
+				chromeToggled = performance.now();
+				post({ type: 'chrome', hidden: chromeHidden = true });
+			}
 		}
 		else if (chromeHidden && dy > 0) chromeFrom = top;
 	};
-	let chromeFrom = 0, chromeHidden = false;
+	let chromeFrom = 0, chromeHidden = false, chromeToggled = 0, chromeViewHeight = window.innerHeight;
 	window.addEventListener('scroll', update, { passive: true });
 	// M5a: a new width (rotation, split view): every page takes the new width — the one in
 	// view stays where it was — and is drawn again when near, its translation laid over again
