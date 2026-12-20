@@ -127,6 +127,7 @@ final class ReaderState: ObservableObject {
     @Published var tapped: TappedBlock?
     /// CI: what the last tap found (lengths only, no text).
     var lastTap: [String: Any]?
+    var probe: [String: Any]?
     @Published var page = 1
     @Published var rendered = 0
     @Published var error: String?
@@ -178,6 +179,7 @@ final class ReaderState: ObservableObject {
         case "rendered": rendered += 1
         case "error": error = message["message"] as? String
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
+        case "probe": probe = message
         case "block":
             tapped = TappedBlock(message)
             lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "source": $0.source.count, "translation": $0.translation.count] }
@@ -199,6 +201,7 @@ final class ReaderState: ObservableObject {
         if !selfTest.isEmpty { status["selftest"] = selfTest }
         if !translation.isEmpty { status["translation"] = translation }
         if let lastTap { status["tap"] = lastTap }
+        if let probe { status["probe"] = probe }
         #if DEBUG
         // CI only: the store build writes nothing the reader did not ask for (Documents shows in the Files app).
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]

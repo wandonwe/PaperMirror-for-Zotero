@@ -45,6 +45,7 @@ type Message =
 		cached: boolean;
 	}
 	| TapMessage
+	| { type: 'probe'; [k: string]: unknown }
 	| { type: 'error'; message: string };
 
 function post(message: Message): void {
@@ -192,8 +193,18 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				node.scrollIntoView({ block: 'center' });
 				await new Promise(r => setTimeout(r, 300));
 				const r = node.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-				document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+				const target = document.elementFromPoint(x, y);
+				post({
+					type: 'probe',
+					found: true,
+					id: node.getAttribute('data-pm-block'),
+					known: !!state.blocks.find(b => b.id === node.getAttribute('data-pm-block')),
+					target: target ? `${target.tagName}.${target.className}` : 'none',
+					inPage: !!target?.closest('.pm-repage')
+				});
+				target?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
 			}
+			else post({ type: 'probe', found: false, nodes: element.querySelectorAll('[data-pm-block]').length });
 		}
 	};
 	// M3c: translating while reading follows the page in view — once the reader

@@ -252,13 +252,15 @@ jobs:
           xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMTapBlock 1
           for i in $(seq 1 45); do
             sleep 2
-            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('tap') else 1)" "$DATA/Documents/pm-status.json" && break
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('tap') or s.get('probe') else 1)" "$DATA/Documents/pm-status.json" && break
           done
           sleep 2
           xcrun simctl io "$UDID" screenshot output/ios-app/tapped.png
           python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
           import json, sys
-          tap = json.load(open(sys.argv[1])).get('tap') or {}
+          st = json.load(open(sys.argv[1]))
+          tap = st.get('tap') or {}
+          print('PMTAPPROBE', json.dumps(st.get('probe')))
           ok = tap.get('kind') == 'translated' and tap.get('page') == 1 and tap.get('source', 0) > 20 and tap.get('translation', 0) > 5
           print('PMTAP', json.dumps(tap), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
