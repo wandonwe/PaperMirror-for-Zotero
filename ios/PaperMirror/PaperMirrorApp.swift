@@ -8,9 +8,9 @@ struct PaperMirrorApp: App {
 
     var body: some Scene {
         WindowGroup {
+            // M5c: one library per window; "Open in" is handled by the window it comes to (LibraryView).
             LibraryView()
                 .environmentObject(store)
-                .onOpenURL { url in store.open(importing: url) }
         }
     }
 }

@@ -10,6 +10,8 @@ struct LibraryView: View {
     @State private var showSettings = false
     @State private var query = ""
     @State private var deleting: URL?
+    /// M5c: the paper open in this window (each window its own, side by side on iPad).
+    @State private var opened: URL?
 
     private var shown: [URL] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -27,7 +29,7 @@ struct LibraryView: View {
                         // M5b: one column on a phone, more where there is room (iPad, landscape).
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 12) {
                             ForEach(shown, id: \.self) { url in
-                                Button { store.opened = url } label: { PaperCard(url: url, info: store.info(for: url)) }
+                                Button { opened = url } label: { PaperCard(url: url, info: store.info(for: url)) }
                                     .buttonStyle(.plain)
                                     .contextMenu {
                                         ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
@@ -58,11 +60,23 @@ struct LibraryView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
-                if case let .success(urls) = result, let url = urls.first { store.open(importing: url) }
+                if case let .success(urls) = result, let url = urls.first, let target = store.open(importing: url) {
+                    _ = store.takeOpened()
+                    opened = target
+                }
             }
-            .navigationDestination(isPresented: Binding(get: { store.opened != nil }, set: { if !$0 { store.opened = nil } })) {
-                if let url = store.opened { ReaderView(document: url) }
+            .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
+                if let url = opened { ReaderView(document: url) }
             }
+            // M5c: "Open in PaperMirror" opens in the window it came to; a paper waiting at launch, in the first window.
+            .onOpenURL { url in
+                if let target = store.open(importing: url) {
+                    _ = store.takeOpened()
+                    opened = target
+                }
+            }
+            .onAppear { if let waiting = store.takeOpened() { opened = waiting } }
+            .onChange(of: store.opened) { waiting in if waiting != nil, let url = store.takeOpened() { opened = url } }
             .confirmationDialog("从文库删除这篇论文？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
                 Button("删除", role: .destructive) {
                     if let url = deleting { store.delete(url) }
