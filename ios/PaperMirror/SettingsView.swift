@@ -109,7 +109,7 @@ struct SettingsSnapshot: Equatable {
     let whileReading: Bool
     let profiles: [String: [String: String]]
 
-    init(_ settings: TranslationSettings) {
+    @MainActor init(_ settings: TranslationSettings) {
         provider = settings.provider
         target = settings.targetLanguage
         whileReading = settings.translateWhileReading
@@ -136,8 +136,8 @@ struct SettingsView: View {
     @State private var before: SettingsSnapshot?
     @State private var keyChanged = false
 
-    init(settings: TranslationSettings = TranslationSettings(), onSaved: ((Bool) -> Void)? = nil) {
-        self.settings = settings
+    @MainActor init(settings: TranslationSettings? = nil, onSaved: ((Bool) -> Void)? = nil) {
+        self.settings = settings ?? TranslationSettings()
         self.onSaved = onSaved
     }
     @State private var baseURL = ""
