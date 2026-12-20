@@ -2,17 +2,41 @@
 // Documents/Library folder (the reader never holds a security-scoped URL).
 import Foundation
 
+/// M4d: what the library shows about a paper: when it was last read, its page
+/// count and which pages are translated (kept by file name in UserDefaults).
+struct PaperInfo: Equatable {
+    var opened: Date?
+    var pages = 0
+    var translated: Set<Int> = []
+
+    init() {}
+    init(_ dict: [String: Any]) {
+        opened = (dict["opened"] as? Double).map(Date.init(timeIntervalSince1970:))
+        pages = dict["pages"] as? Int ?? 0
+        translated = Set(dict["translated"] as? [Int] ?? [])
+    }
+    var dict: [String: Any] {
+        var d: [String: Any] = ["pages": pages, "translated": translated.sorted()]
+        if let opened { d["opened"] = opened.timeIntervalSince1970 }
+        return d
+    }
+}
+
 @MainActor
 final class DocumentStore: ObservableObject {
     @Published private(set) var documents: [URL] = []
+    @Published private(set) var info: [String: PaperInfo] = [:]
+    static let infoKey = "PaperMirror.library"
     /// The paper the library shows open (set by an import or a launch argument).
     @Published var opened: URL?
     @Published var lastError: String?
 
     let folder: URL
+    private let defaults: UserDefaults
 
-    /// `folder` and `arguments` are for tests; the app uses Documents/Library and its launch arguments.
-    init(folder: URL? = nil, arguments: [String] = ProcessInfo.processInfo.arguments) {
+    /// `folder`, `arguments` and `defaults` are for tests; the app uses Documents/Library, its launch arguments and the standard defaults.
+    init(folder: URL? = nil, arguments: [String] = ProcessInfo.processInfo.arguments, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         self.folder = folder ?? docs.appendingPathComponent("Library", isDirectory: true)
         try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
@@ -28,11 +52,41 @@ final class DocumentStore: ObservableObject {
     }
 
     func reload() {
+        let stored = defaults.dictionary(forKey: Self.infoKey) ?? [:]
+        info = stored.compactMapValues { ($0 as? [String: Any]).map(PaperInfo.init) }
         let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
+        // Most recently read first; papers never opened by when they were added.
         documents = items
             .filter { $0.pathExtension.lowercased() == "pdf" }
-            .sorted { modified($0) > modified($1) }
+            .sorted { recency($0) > recency($1) }
     }
+
+    func info(for url: URL) -> PaperInfo { info[url.lastPathComponent] ?? PaperInfo() }
+
+    /// The reader opened a paper (and knows its page count).
+    func noteOpened(_ url: URL, pages: Int? = nil) {
+        update(url) {
+            $0.opened = Date()
+            if let pages, pages > 0 { $0.pages = pages }
+        }
+    }
+
+    /// A page of the paper now shows its translation.
+    func noteTranslated(_ url: URL, page: Int) {
+        guard !info(for: url).translated.contains(page) else { return }
+        update(url) { $0.translated.insert(page) }
+    }
+
+    private func update(_ url: URL, _ change: (inout PaperInfo) -> Void) {
+        var entry = info(for: url)
+        change(&entry)
+        info[url.lastPathComponent] = entry
+        var stored = defaults.dictionary(forKey: Self.infoKey) ?? [:]
+        stored[url.lastPathComponent] = entry.dict
+        defaults.set(stored, forKey: Self.infoKey)
+    }
+
+    private func recency(_ url: URL) -> Date { max(info(for: url).opened ?? .distantPast, modified(url)) }
 
     /// Copies a PDF into the library and opens it. Works for URLs from the
     /// file importer (security-scoped) and from "Open in" (already a copy in Inbox).
@@ -53,6 +107,10 @@ final class DocumentStore: ObservableObject {
 
     func delete(_ url: URL) {
         try? FileManager.default.removeItem(at: url)
+        var stored = defaults.dictionary(forKey: Self.infoKey) ?? [:]
+        stored[url.lastPathComponent] = nil
+        defaults.set(stored, forKey: Self.infoKey)
+        Thumbnails.shared.forget(url)
         if opened == url { opened = nil }
         reload()
     }

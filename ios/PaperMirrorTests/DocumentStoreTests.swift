@@ -91,3 +91,36 @@ final class AppSchemeHandlerTests: XCTestCase {
         XCTAssertNil(file("pm://elsewhere/reader.html"))
     }
 }
+
+// M4d: the library remembers, per paper, when it was read, its page count and the translated pages.
+@MainActor
+final class LibraryInfoTests: XCTestCase {
+    func testReadingRecordOrdersAndForgets() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = root.appendingPathComponent("Library")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        let a = library.appendingPathComponent("a.pdf"), b = library.appendingPathComponent("b.pdf")
+        try Data("%PDF-1.4".utf8).write(to: a)
+        try Data("%PDF-1.4".utf8).write(to: b)
+        // a is the newer file; reading b puts it first.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -100)], ofItemAtPath: b.path)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let store = DocumentStore(folder: library, arguments: [], defaults: defaults)
+        XCTAssertEqual(store.documents.map(\.lastPathComponent), ["a.pdf", "b.pdf"])
+        store.noteOpened(b, pages: 12)
+        store.noteTranslated(b, page: 1)
+        store.noteTranslated(b, page: 2)
+        store.noteTranslated(b, page: 2)
+        store.reload()
+        XCTAssertEqual(store.documents.map(\.lastPathComponent), ["b.pdf", "a.pdf"])
+        XCTAssertEqual(store.info(for: b).pages, 12)
+        XCTAssertEqual(store.info(for: b).translated, [1, 2])
+        XCTAssertNotNil(store.info(for: b).opened)
+        // A second store reads the same record.
+        let again = DocumentStore(folder: library, arguments: [], defaults: defaults)
+        XCTAssertEqual(again.info(for: b).translated, [1, 2])
+        again.delete(b)
+        XCTAssertEqual(again.info(for: b), PaperInfo())
+        XCTAssertNil((defaults.dictionary(forKey: DocumentStore.infoKey) ?? [:])["b.pdf"])
+    }
+}
