@@ -74,6 +74,14 @@ jobs:
           xcrun assetutil --info "$APP/Assets.car" | grep -q '"Name" : "AppIcon"' || { echo "::error::AppIcon not in Assets.car"; exit 1; }
           echo "PMICON $(xcrun assetutil --info "$APP/Assets.car" | grep -c '"Name" : "AppIcon"') renditions"
           test -d "$APP/PlugIns/PaperMirrorWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }
+          # DuoLeaf: the name under the icon in each language (app and extension).
+          for dir in "$APP" "$APP/PlugIns/PaperMirrorWidgets.appex"; do
+            for lang in zh-Hans zh-Hant en; do
+              n=$(plutil -extract CFBundleDisplayName raw -o - "$dir/$lang.lproj/InfoPlist.strings" 2>/dev/null || echo missing)
+              echo "PMNAME $(basename "$dir") $lang $n"
+              [ "$n" != missing ] || { echo "::error::no localized name ($lang) in $(basename "$dir")"; exit 1; }
+            done
+          done
           test -f "$APP/PaperMirror" || { echo "::error::no app binary (the build failed)"; exit 1; }
           if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
