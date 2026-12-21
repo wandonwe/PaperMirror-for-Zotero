@@ -14,6 +14,8 @@ struct LibraryView: View {
     @State private var opened: URL?
     /// M5e: the library's order (the "…" menu), as Books and Files offer it.
     @AppStorage("PaperMirror.librarySort") private var sort = LibrarySort.recent.rawValue
+    /// The papers have scrolled under the bar: the title goes (as in Books).
+    @State private var scrolled = false
 
     private var shown: [URL] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -47,6 +49,7 @@ struct LibraryView: View {
                         .padding(.vertical, 8)
                     }
                     .background(DuoleafTheme.groupedCanvas)
+                    .modifier(ScrolledPast(scrolled: $scrolled))
                 }
             }
             .searchable(text: $query, prompt: Text("搜索论文"))
@@ -55,7 +58,7 @@ struct LibraryView: View {
             .dropDestination(for: URL.self) { urls, _ in store.importAll(urls) }
             // M5e: after Apple's own apps (Notes, Books, Files on iOS 26): the large title alone at the top
             // with one "…" menu (order, settings); search at the bottom with the add button beside it.
-            .modifier(LibraryToolbar(sort: $sort, importPDF: { importing = true }, openSettings: { showSettings = true }))
+            .modifier(LibraryToolbar(sort: $sort, scrolled: scrolled, importPDF: { importing = true }, openSettings: { showSettings = true }))
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
                 if case let .success(urls) = result, let url = urls.first, let target = store.open(importing: url) {
@@ -114,10 +117,10 @@ enum LibrarySort: String, CaseIterable {
 
 /// M5e: the library's bar. iOS 26 and later: "…" at the top trailing; at the bottom the search field and +,
 /// as in Notes. Before: both buttons at the top trailing, search under the title.
-/// M5f: as in Books, the large title sits on the same line as "…" and scrolls away with the papers
-/// (inlineLarge; an empty title item keeps the collapsed bar empty).
+/// M5f: as in Books, the large title sits on the same line as "…" and goes when the papers scroll under the bar.
 private struct LibraryToolbar: ViewModifier {
     @Binding var sort: String
+    let scrolled: Bool
     let importPDF: () -> Void
     let openSettings: () -> Void
 
@@ -141,17 +144,35 @@ private struct LibraryToolbar: ViewModifier {
             .accessibilityIdentifier("importButton")
     }
 
+    /// The title as Books draws it: large, on the same line as "…", gone once the papers scroll under the bar.
+    /// Drawn as the bar's leading item (not the system's large title, which some iOS versions put on its own
+    /// line under the buttons), without the glass a bar item would get.
+    @available(iOS 26.0, *)
+    private var title: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Text("文库")
+                .font(.largeTitle.bold())
+                .fixedSize()
+                .opacity(scrolled ? 0 : 1)
+                .animation(.easeInOut(duration: 0.2), value: scrolled)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("libraryTitle")
+        }
+        .sharedBackgroundVisibility(.hidden)
+    }
+
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
-              .toolbarTitleDisplayMode(.inlineLarge)
-              .toolbar {
-                ToolbarItem(placement: .title) { Text(verbatim: "") }
-                ToolbarItem(placement: .topBarTrailing) { more }
-                DefaultToolbarItem(kind: .search, placement: .bottomBar)
-                ToolbarSpacer(.fixed, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) { add }
-            }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .title) { Text(verbatim: "") }
+                    title
+                    ToolbarItem(placement: .topBarTrailing) { more }
+                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                    ToolbarSpacer(.fixed, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) { add }
+                }
         } else {
             content.toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
@@ -159,6 +180,21 @@ private struct LibraryToolbar: ViewModifier {
                     more
                 }
             }
+        }
+    }
+}
+
+/// Whether a scroll view's content has moved up under the bar (iOS 18 and later; never before).
+private struct ScrolledPast: ViewModifier {
+    @Binding var scrolled: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 12 } action: { _, now in
+                scrolled = now
+            }
+        } else {
+            content
         }
     }
 }
