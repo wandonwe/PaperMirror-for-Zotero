@@ -24,8 +24,10 @@ const placeholders = (s: string) => (s.match(/%(\d\$)?(@|lld|d)/g) ?? []).length
 
 function swiftStrings(): string[] {
 	const out: string[] = [];
-	for (const f of readdirSync(IOS).filter(f => f.endsWith('.swift'))) {
-		for (const line of readFileSync(join(IOS, f), 'utf8').split('\n')) {
+	// M5d: the widget extension and the shared code show strings too.
+	const dirs = [IOS, join(IOS, '..', 'PaperMirrorWidgets'), join(IOS, '..', 'Shared')];
+	for (const f of dirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.swift')).map(f => join(d, f)))) {
+		for (const line of readFileSync(f, 'utf8').split('\n')) {
 			if (/^\s*\/\//.test(line)) continue;
 			for (const m of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) if (m[1] && CJK.test(m[1])) out.push(m[1]);
 		}

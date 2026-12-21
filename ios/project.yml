@@ -16,9 +16,19 @@ targets:
     platform: iOS
     sources:
       - path: PaperMirror
+        excludes: [AppIcon.icon]
+      # M5d: the app icon as an Icon Composer file (layers; the system draws glass, light, dark and tinted looks).
+      - path: PaperMirror/AppIcon.icon
+        type: file
+        buildPhase: resources
+      - path: Shared
       - path: Web
         type: folder
         buildPhase: resources
+    # M5d: the Live Activity's views live in a widget extension.
+    dependencies:
+      - target: PaperMirrorWidgets
+        embed: true
     info:
       path: PaperMirror/Info.plist
       properties:
@@ -46,6 +56,11 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: 用于连接你在局域网里运行的本地翻译模型（如 Ollama）。
+        # M5d: "Translate the whole paper" shows its progress as a Live Activity; its link opens pm-open://doc/<file>?page=<n>.
+        NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PM_BUNDLE_ID).open
+            CFBundleURLSchemes: [pm-open]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID)
@@ -60,6 +75,32 @@ targets:
         # M5a: the string catalogs are written by scripts/ios/strings.py; Xcode does not rewrite them on build.
         SWIFT_EMIT_LOC_STRINGS: NO
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  PaperMirrorWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.2"
+    sources:
+      - path: PaperMirrorWidgets
+      - path: Shared
+      - path: PaperMirror/Localizable.xcstrings
+    info:
+      path: PaperMirrorWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: $(PM_APP_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID).widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_EMIT_LOC_STRINGS: NO
+        SKIP_INSTALL: YES
   PaperMirrorTests:
     type: bundle.unit-test
     platform: iOS
