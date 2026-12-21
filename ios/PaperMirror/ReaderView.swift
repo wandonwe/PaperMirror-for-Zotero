@@ -114,7 +114,8 @@ struct ReaderView: View {
             .onChange(of: original) { on in js("PaperMirrorReader.showOriginal(\(on))") }
             .onChange(of: scenePhase) { phase in
                 // M5d: the whole paper's page under way may finish in the background; the activity says when it paused.
-                if phase == .background, state.wholeRunning { LiveActivityController.shared.didEnterBackground() }
+                // M5f: the page under way too (about 30 s to finish it).
+                if phase == .background { LiveActivityController.shared.didEnterBackground() }
                 if phase == .active { LiveActivityController.shared.didBecomeActive() }
             }
             .onAppear {
@@ -484,6 +485,12 @@ final class ReaderState: ObservableObject {
                 progressLine = Self.describe(page: page, entry)
                 viewBusy = Self.busy(entry)
                 needsSettings = Self.needsSettings(entry)
+                // M5f: the page in view also drives a Live Activity (seen only when the reader leaves the app).
+                if !wholeRunning, #available(iOS 16.2, *), let n = Int(page) {
+                    LiveActivityController.shared.followPage(PaperMirrorActivityAttributes.ContentState.page(n, entry: entry),
+                                                             title: title ?? (documentFile as NSString).deletingPathExtension, file: documentFile)
+                    tests["activity"] = LiveActivityController.shared.log
+                }
             }
             if message["type"] as? String == "overlay", (entry["overlay.committed"] as? Int ?? 0) > 0, let n = Int(page) { translatedPages.insert(n) }
         case "structure":

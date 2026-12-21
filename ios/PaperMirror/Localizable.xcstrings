@@ -52,22 +52,6 @@
     "%lld / %lld": {
       "shouldTranslate": false
     },
-    "%lld 篇论文": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Papers"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 篇論文"
-          }
-        }
-      }
-    },
     "%lld 页": {
       "localizations": {
         "en": {
@@ -554,6 +538,22 @@
         }
       }
     },
+    "已暂停：回到 App 继续翻译第 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: return to the app to finish page %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停：回到 App 繼續翻譯第 %lld 頁"
+          }
+        }
+      }
+    },
     "已译 %lld / %lld 页": {
       "localizations": {
         "en": {
@@ -950,6 +950,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在翻譯第 %@ 頁…"
+          }
+        }
+      }
+    },
+    "正在翻译第 %lld 页…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translating page %lld…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在翻譯第 %lld 頁…"
           }
         }
       }
@@ -1366,6 +1382,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %lld 頁"
+          }
+        }
+      }
+    },
+    "第 %lld 页已译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %lld translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 頁已譯"
+          }
+        }
+      }
+    },
+    "第 %lld 页已译 · %lld 处保留原文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %1$lld translated · %2$lld kept in the original"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$lld 頁已譯 · %2$lld 處保留原文"
+          }
+        }
+      }
+    },
+    "第 %lld 页没译成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %lld not translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 頁沒譯成"
           }
         }
       }

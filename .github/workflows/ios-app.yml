@@ -405,6 +405,27 @@ jobs:
           MOCKW=$!
           sleep 1
           CONFW='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8789\",\"model\":\"mock-slow\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
+          # 13b. One page (M5f): Translate Page on the slow model, the app put away while it runs —
+          #      the page's Live Activity (island screenshot), started in the foreground; it ends
+          #      when the reader is back.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen arxiv-1706.03762.pdf -PMConfigure "$CONFW" -PMTranslate 1
+          sleep 9
+          xcrun simctl launch "$UDID" com.apple.Preferences || true
+          sleep 3
+          xcrun simctl io "$UDID" screenshot output/ios-app/islandpage.png
+          sleep 20
+          xcrun simctl launch "$UDID" "$BID" || true
+          sleep 4
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          a = (s.get('tests') or {}).get('activity') or {}
+          print('PMPAGEACTIVITY', json.dumps({'activity': a, 'page1': {k: v for k, v in ((s.get('translation') or {}).get('1') or {}).items() if k in ('status', 'blocks', 'translated', 'error', 'overlay.committed')}}), 'OK' if (a.get('pageStarted') or 0) >= 1 else 'FAILED')
+          sys.exit(0 if (a.get('pageStarted') or 0) >= 1 else 1)
+          PY
+
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
           xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMConfigure "$CONFW" -PMWholeTest
@@ -431,7 +452,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards resized minimized export ipad island; do
+          for shot in library reader translated compressed english tapped cards resized minimized export ipad island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

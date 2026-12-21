@@ -1,6 +1,8 @@
-// TRACE 6.0 (iOS M5d): the Live Activity's views. Restrained: it exists only
-// while the whole paper is being translated (never for a single page); it
-// changes once per page; numbers are tabular; colours are the plugin's states.
+// TRACE 6.0 (iOS M5d, M5f): the Live Activity's views. Restrained: the whole
+// paper (changes once per page) or, M5f, the page being translated (the same
+// ring as under the reader's title); numbers are tabular; colours are the
+// plugin's states. Seen only while the app is away (the system hides it in the
+// island while PaperMirror is on screen).
 // Where the Dynamic Island is narrow (iOS 27: isDynamicIslandLimitedInWidth —
 // landscape, iPhone Duo's side island, several activities), one ring with a
 // number, nothing else.
@@ -33,10 +35,30 @@ struct Ring: View {
     }
 }
 
-/// The ring's centre in the narrow island: the page count done, ✓ when finished, ! when something failed.
+/// The ring's centre in the narrow island: pages done (the page's number for one page), ✓ when finished, ! when something stayed or failed.
 private func centre(_ s: PaperMirrorActivityAttributes.ContentState) -> String {
-    if s.finished { return s.failed > 0 ? "!" : "✓" }
-    return "\(s.done)"
+    if s.finished { return s.failed > 0 || s.error ? "!" : "✓" }
+    return s.single ? "\(s.page)" : "\(s.done)"
+}
+
+/// The one line under the title (Lock Screen, expanded island).
+struct StateLine: View {
+    let state: PaperMirrorActivityAttributes.ContentState
+
+    var body: some View {
+        if state.single {
+            if state.error { Text("第 \(state.page) 页没译成") }
+            else if state.finished { state.failed > 0 ? Text("第 \(state.page) 页已译 · \(state.failed) 处保留原文") : Text("第 \(state.page) 页已译") }
+            else if state.paused { Text("已暂停：回到 App 继续翻译第 \(state.page) 页") }
+            else { Text("正在翻译第 \(state.page) 页…") }
+        } else if state.paused {
+            Text("已暂停：回到 App 继续 · 已译 \(state.done)/\(state.total) 页")
+        } else if state.failed > 0 {
+            Text("已译 \(state.done)/\(state.total) 页 · \(state.failed) 页没译成")
+        } else {
+            Text("已译 \(state.done)/\(state.total) 页")
+        }
+    }
 }
 
 /// The island's two compact sides, drawn for a normal or (iOS 27) a width-limited island.
@@ -51,8 +73,13 @@ private struct CompactSide: View {
                 Ring(state: state, size: 24, center: centre(state))
             } else {
                 HStack(spacing: 4) {
-                    Image(systemName: "book.fill")
-                    Text(verbatim: "\(state.done)/\(state.total)").monospacedDigit()
+                    if state.single {
+                        Image(systemName: "character.bubble.fill")
+                        Text("第 \(state.page) 页").monospacedDigit()
+                    } else {
+                        Image(systemName: "book.fill")
+                        Text(verbatim: "\(state.done)/\(state.total)").monospacedDigit()
+                    }
                 }
                 .font(.caption2.weight(.semibold))
             }
@@ -115,15 +142,7 @@ struct LockScreenView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: title).font(.headline).lineLimit(1)
                 ProgressView(value: state.fraction).tint(ActivityRing.color(state))
-                Group {
-                    if state.paused {
-                        Text("已暂停：回到 App 继续 · 已译 \(state.done)/\(state.total) 页")
-                    } else if state.failed > 0 {
-                        Text("已译 \(state.done)/\(state.total) 页 · \(state.failed) 页没译成")
-                    } else {
-                        Text("已译 \(state.done)/\(state.total) 页")
-                    }
-                }
+                StateLine(state: state)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
             }
@@ -145,7 +164,7 @@ struct PaperMirrorLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: context.attributes.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text("已译 \(context.state.done)/\(context.state.total) 页").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        StateLine(state: context.state).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
