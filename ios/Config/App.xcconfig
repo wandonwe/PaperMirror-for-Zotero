@@ -2,7 +2,7 @@
 // owner before TestFlight (M4); until then a placeholder, and the simulator
 // build is not signed.
 PM_BUNDLE_ID = org.example.papermirror.dev
-PM_APP_NAME = PaperMirror
+PM_APP_NAME = DuoLeaf
 DEVELOPMENT_TEAM =
 // The TestFlight build (.github/workflows/ios-testflight.yml) sets PM_BUNDLE_ID,
 // PM_APP_NAME and DEVELOPMENT_TEAM from the repository's variables and signs

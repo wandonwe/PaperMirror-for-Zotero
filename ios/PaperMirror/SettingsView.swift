@@ -173,7 +173,7 @@ struct SettingsView: View {
                     HStack(spacing: 14) {
                         Image("BrandMark").resizable().frame(width: 56, height: 56).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: "PaperMirror").font(.title3.weight(.semibold))
+                            Text("霜叶").font(.title3.weight(.semibold))
                             keyStatus
                         }
                     }
@@ -182,23 +182,23 @@ struct SettingsView: View {
                 Section {
                     Picker(selection: $provider) {
                         ForEach(Providers.all) { Text($0.name).tag($0.id) }
-                    } label: { Label { Text("服务商") } icon: { SettingsIcon(symbol: "sparkles", color: .accentColor) } }
+                    } label: { Label { Text("服务商") } icon: { SettingsIcon(symbol: "sparkles", color: DuoleafTheme.SettingsPalette.provider) } }
                     LabeledContent {
                         TextField("Base URL（留空用默认）", text: $baseURL, prompt: option.baseURLHint.isEmpty ? Text("默认") : Text(verbatim: option.baseURLHint))
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .multilineTextAlignment(.trailing)
-                    } label: { Label { Text("地址") } icon: { SettingsIcon(symbol: "link", color: .gray) } }
+                    } label: { Label { Text("地址") } icon: { SettingsIcon(symbol: "link", color: DuoleafTheme.SettingsPalette.neutral) } }
                     LabeledContent {
                         TextField("模型（留空用默认）", text: $model, prompt: Text("默认"))
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .multilineTextAlignment(.trailing)
-                    } label: { Label { Text("模型") } icon: { SettingsIcon(symbol: "cpu", color: .purple) } }
+                    } label: { Label { Text("模型") } icon: { SettingsIcon(symbol: "cpu", color: DuoleafTheme.SettingsPalette.model) } }
                 } header: { Text("翻译服务") }
                 // M5b: the plugin's own connection test, with the fields as typed.
                 Section {
                     Button { Task { await tester.run(provider: provider, baseURL: baseURL, model: model, typedKey: key) } } label: {
                         HStack {
-                            Label { Text("测试连接") } icon: { SettingsIcon(symbol: "bolt.horizontal.fill", color: .teal) }
+                            Label { Text("测试连接") } icon: { SettingsIcon(symbol: "bolt.horizontal.fill", color: DuoleafTheme.SettingsPalette.connection) }
                             Spacer()
                             switch tester.state {
                             case .idle: EmptyView()
@@ -223,7 +223,7 @@ struct SettingsView: View {
                             SecureField(hasKey ? LocalizedStringKey("已保存（输入新的以替换）") : LocalizedStringKey("API 密钥"), text: $key)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .multilineTextAlignment(.trailing)
-                        } label: { Label { Text("API 密钥") } icon: { SettingsIcon(symbol: "key.fill", color: .orange) } }
+                        } label: { Label { Text("API 密钥") } icon: { SettingsIcon(symbol: "key.fill", color: DuoleafTheme.SettingsPalette.apiKey) } }
                         if hasKey {
                             Button("删除已保存的密钥", role: .destructive) {
                                 try? settings.setKey(provider, "")
@@ -234,17 +234,17 @@ struct SettingsView: View {
                     } footer: { Label("密钥只存在本机钥匙串里，只发给你选的服务商。", systemImage: "lock.fill") }
                 }
                 Section {
-                    Toggle(isOn: $whileReading) { Label { Text("边读边译") } icon: { SettingsIcon(symbol: "book.fill", color: .green) } }
-                    Toggle(isOn: $references) { Label { Text("翻译参考文献") } icon: { SettingsIcon(symbol: "text.book.closed.fill", color: .brown) } }
+                    Toggle(isOn: $whileReading) { Label { Text("边读边译") } icon: { SettingsIcon(symbol: "book.fill", color: DuoleafTheme.SettingsPalette.reading) } }
+                    Toggle(isOn: $references) { Label { Text("翻译参考文献") } icon: { SettingsIcon(symbol: "text.book.closed.fill", color: DuoleafTheme.SettingsPalette.references) } }
                     Picker(selection: $target) {
                         Text("简体中文").tag("zh-CN")
                         Text("繁體中文").tag("zh-TW")
                         Text("English").tag("en")
-                    } label: { Label { Text("译文语言") } icon: { SettingsIcon(symbol: "globe", color: .blue) } }
+                    } label: { Label { Text("译文语言") } icon: { SettingsIcon(symbol: "globe", color: DuoleafTheme.SettingsPalette.language) } }
                 } header: { Text("阅读") } footer: { Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，不会重复收费。") }
                 Section {
-                    LabeledContent { Text(verbatim: version) } label: { Label { Text("版本") } icon: { SettingsIcon(symbol: "info", color: .gray) } }
-                    Label { Text("不收集任何数据：论文和译文只在这台设备上。") } icon: { SettingsIcon(symbol: "hand.raised.fill", color: .indigo) }
+                    LabeledContent { Text(verbatim: version) } label: { Label { Text("版本") } icon: { SettingsIcon(symbol: "info", color: DuoleafTheme.SettingsPalette.neutral) } }
+                    Label { Text("不收集任何数据：论文和译文只在这台设备上。") } icon: { SettingsIcon(symbol: "hand.raised.fill", color: DuoleafTheme.SettingsPalette.privacy) }
                         .font(.subheadline)
                 } header: { Text("关于") }
                 if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }

@@ -46,7 +46,7 @@ struct LibraryView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                     }
-                    .background(Color(uiColor: .systemGroupedBackground))
+                    .background(DuoleafTheme.groupedCanvas)
                 }
             }
             .searchable(text: $query, prompt: Text("搜索论文"))
@@ -198,7 +198,8 @@ struct PaperCard: View {
                         .foregroundStyle(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
-                        ProgressView(value: progress).tint(.accentColor)
+                        // DuoLeaf: the second leaf when every page is translated, the accent while some are left.
+                        ProgressView(value: progress).tint(progress >= 1 ? DuoleafTheme.secondaryLeaf : .accentColor)
                         Group {
                             if info.pages > 0 { Text("已译 \(info.translated.count) / \(info.pages) 页") } else { Text("已译 \(info.translated.count) 页") }
                         }
@@ -211,7 +212,7 @@ struct PaperCard: View {
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 4)
         }
         .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
@@ -239,7 +240,7 @@ struct EmptyLibrary: View {
             }
             .pmProminentButton()
             .controlSize(.large)
-            Text("也可以在别的 App 里用“分享 → PaperMirror”打开 PDF。")
+            Text("也可以在别的 App 里用“分享 → 霜叶”打开 PDF。")
                 .font(.footnote)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
