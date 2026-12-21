@@ -47,3 +47,6 @@ ios/*.xcodeproj/
 ios/PaperMirror/Info.plist
 ios/Web/
 ios/build/
+
+# iOS: personal signing for device builds (ios/Config/Local.xcconfig.example)
+ios/Config/Local.xcconfig

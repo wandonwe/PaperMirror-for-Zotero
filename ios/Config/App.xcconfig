@@ -12,3 +12,8 @@ DEVELOPMENT_TEAM =
 // signed app even in the simulator.
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
+
+// Running on your own iPhone from Xcode: put your own values in
+// ios/Config/Local.xcconfig (not committed; see Local.xcconfig.example).
+// It is read last, so it wins over everything above.
+#include? "Local.xcconfig"
