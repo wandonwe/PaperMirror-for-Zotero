@@ -15,6 +15,9 @@ final class LiveActivityController {
     private var activity: Any?
     private var background: UIBackgroundTaskIdentifier = .invalid
     private var current: (title: String, file: String, state: [String: Any])?
+    /// M5f: the activity follows one page (its number), not the whole paper.
+    private var single: Int?
+    private var lastPage: AnyHashable?
 
     /// A "whole" message from the reader page: start, update (only when a page settled), or end.
     func follow(_ message: [String: Any], title: String, file: String) {
@@ -23,6 +26,7 @@ final class LiveActivityController {
             done: message["done"] as? Int ?? 0, total: message["total"] as? Int ?? 0, failed: message["failed"] as? Int ?? 0,
             page: message["page"] as? Int ?? 0, running: message["running"] as? Bool ?? false, paused: false)
         current = (title, file, message)
+        if single != nil { endPage() } // the whole paper takes over from the page
         let key = ["done": state.done, "failed": state.failed, "running": state.running ? 1 : 0]
         if key == last, activity != nil { return } // once per page, not per request
         last = key
@@ -52,9 +56,50 @@ final class LiveActivityController {
         }
     }
 
+    /// M5f: the page in view while it is translated. Started in the foreground (where the island stays
+    /// hidden: the reader shows the state under the title); seen when the reader leaves the app. A page
+    /// finished in the foreground ends at once; one finished while away stays (green, or amber with what
+    /// was kept) until the reader is back.
+    func followPage(_ state: Any?, title: String, file: String) {
+        guard #available(iOS 16.2, *), activity == nil || single != nil else { return }
+        guard let state = state as? PaperMirrorActivityAttributes.ContentState else { return }
+        if let page = single, page != state.page { endPage() }
+        if activity == nil {
+            guard state.running, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+            do {
+                activity = try Activity.request(attributes: PaperMirrorActivityAttributes(title: title, file: file), content: ActivityContent(state: state, staleDate: nil))
+                single = state.page
+                lastPage = state
+                log["pageStarted"] = (log["pageStarted"] as? Int ?? 0) + 1
+            } catch {
+                log["error"] = String(describing: error)
+            }
+            return
+        }
+        guard let activity = activity as? Activity<PaperMirrorActivityAttributes>, lastPage != AnyHashable(state) else { return }
+        lastPage = state
+        if !state.running, UIApplication.shared.applicationState == .active {
+            endPage()
+            return
+        }
+        Task { await activity.update(ActivityContent(state: state, staleDate: nil)) }
+    }
+
+    /// M5f: the page's activity goes (another page, the whole paper, or the reader is back).
+    func endPage() {
+        guard #available(iOS 16.2, *), single != nil else { return }
+        if let activity = activity as? Activity<PaperMirrorActivityAttributes> {
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+        activity = nil
+        single = nil
+        lastPage = nil
+        log["pageEnded"] = (log["pageEnded"] as? Int ?? 0) + 1
+    }
+
     /// The app goes to the background: the page under way may finish (about 30 s); after that the activity says "paused".
     func didEnterBackground() {
-        guard #available(iOS 16.2, *), let activity = activity as? Activity<PaperMirrorActivityAttributes> else { return }
+        guard #available(iOS 16.2, *), let activity = activity as? Activity<PaperMirrorActivityAttributes>, activity.content.state.running else { return }
         background = UIApplication.shared.beginBackgroundTask(withName: "PaperMirror.whole") { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -73,7 +118,13 @@ final class LiveActivityController {
             UIApplication.shared.endBackgroundTask(background)
             background = .invalid
         }
-        guard #available(iOS 16.2, *), let activity = activity as? Activity<PaperMirrorActivityAttributes>, activity.content.state.paused else { return }
+        guard #available(iOS 16.2, *), let activity = activity as? Activity<PaperMirrorActivityAttributes> else { return }
+        // M5f: a page that finished while the reader was away has been seen; the reader shows it now.
+        if single != nil, !activity.content.state.running {
+            endPage()
+            return
+        }
+        guard activity.content.state.paused else { return }
         var s = activity.content.state
         s.paused = false
         Task { await activity.update(ActivityContent(state: s, staleDate: nil)) }

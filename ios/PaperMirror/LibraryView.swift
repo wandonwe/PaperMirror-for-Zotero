@@ -51,7 +51,6 @@ struct LibraryView: View {
             }
             .searchable(text: $query, prompt: Text("搜索论文"))
             .navigationTitle("文库")
-            .pmNavigationSubtitle(store.documents.isEmpty ? nil : Text("\(store.documents.count) 篇论文"))
             // M5b: PDFs dragged in (from Files, in split view) join the library.
             .dropDestination(for: URL.self) { urls, _ in store.importAll(urls) }
             // M5e: after Apple's own apps (Notes, Books, Files on iOS 26): the large title alone at the top
@@ -115,6 +114,8 @@ enum LibrarySort: String, CaseIterable {
 
 /// M5e: the library's bar. iOS 26 and later: "…" at the top trailing; at the bottom the search field and +,
 /// as in Notes. Before: both buttons at the top trailing, search under the title.
+/// M5f: as in Books, the large title sits on the same line as "…" and scrolls away with the papers
+/// (inlineLarge; an empty title item keeps the collapsed bar empty).
 private struct LibraryToolbar: ViewModifier {
     @Binding var sort: String
     let importPDF: () -> Void
@@ -142,7 +143,10 @@ private struct LibraryToolbar: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.toolbar {
+            content
+              .toolbarTitleDisplayMode(.inlineLarge)
+              .toolbar {
+                ToolbarItem(placement: .title) { Text(verbatim: "") }
                 ToolbarItem(placement: .topBarTrailing) { more }
                 DefaultToolbarItem(kind: .search, placement: .bottomBar)
                 ToolbarSpacer(.fixed, placement: .bottomBar)

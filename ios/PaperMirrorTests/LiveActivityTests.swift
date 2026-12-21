@@ -28,4 +28,29 @@ final class LiveActivityTests: XCTestCase {
         XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value, "9")
         XCTAssertNil(URLComponents(url: PaperMirrorActivityAttributes.link(file: "a.pdf", page: 0), resolvingAgainstBaseURL: false)?.queryItems)
     }
+
+    /// M5f: the page in view, from what the reader page reported, as the island draws it.
+    func testThePageInView() throws {
+        guard #available(iOS 16.1, *) else { throw XCTSkip("ActivityKit") }
+        typealias S = PaperMirrorActivityAttributes.ContentState
+        XCTAssertNil(S.page(4, entry: [:]))
+        let translating = try XCTUnwrap(S.page(4, entry: ["status": "translating", "blocks": 20, "translated": 5]))
+        XCTAssertTrue(translating.single && translating.running)
+        XCTAssertEqual(translating.fraction, 0.25, accuracy: 0.001)
+        XCTAssertEqual(ActivityRing.color(translating), ActivityRing.translating)
+        let laying = try XCTUnwrap(S.page(4, entry: ["status": "done", "blocks": 20, "translated": 20]))
+        XCTAssertTrue(laying.running)
+        XCTAssertEqual(laying.fraction, 1, accuracy: 0.001)
+        let kept = try XCTUnwrap(S.page(4, entry: ["status": "done", "blocks": 20, "overlay.committed": 23, "overlay.replaceable": 24]))
+        XCTAssertTrue(kept.finished)
+        XCTAssertEqual(kept.failed, 1)
+        XCTAssertEqual(ActivityRing.color(kept), ActivityRing.kept)
+        let done = try XCTUnwrap(S.page(4, entry: ["overlay.committed": 24, "overlay.replaceable": 24]))
+        XCTAssertEqual(ActivityRing.color(done), ActivityRing.done)
+        let failed = try XCTUnwrap(S.page(4, entry: ["status": "error", "error": "NETWORK", "blocks": 20, "translated": 3]))
+        XCTAssertTrue(failed.finished && failed.error)
+        XCTAssertEqual(ActivityRing.color(failed), ActivityRing.failed)
+        // the whole paper's states are unchanged
+        XCTAssertFalse(S(done: 1, total: 2, failed: 0, page: 2, running: true, paused: false).single)
+    }
 }

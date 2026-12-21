@@ -63,18 +63,6 @@ extension View {
     }
 }
 
-extension View {
-    /// M5e: a line under the navigation title (iOS 26 and later; nothing before).
-    @ViewBuilder
-    func pmNavigationSubtitle(_ text: Text?) -> some View {
-        if #available(iOS 26.0, *), let text {
-            self.navigationSubtitle(text)
-        } else {
-            self
-        }
-    }
-}
-
 /// M5b: glass shapes that sit together blend and morph as they appear and go (GlassEffectContainer on iOS 26+).
 struct PMGlassContainer<Content: View>: View {
     var spacing: CGFloat = 10

@@ -113,7 +113,13 @@ T = [
  ("排序方式", "Sort By", "排序方式"),
  ("最近阅读", "Recently Read", "最近閱讀"),
  ("标题", "Title", "標題"),
- ("%lld 篇论文", "%lld Papers", "%lld 篇論文"),
+ # M5f: the page's Live Activity
+ ("第 %lld 页", "Page %lld", "第 %lld 頁"),
+ ("第 %lld 页已译", "Page %lld translated", "第 %lld 頁已譯"),
+ ("第 %lld 页已译 · %lld 处保留原文", "Page %1$lld translated · %2$lld kept in the original", "第 %1$lld 頁已譯 · %2$lld 處保留原文"),
+ ("第 %lld 页没译成", "Page %lld not translated", "第 %lld 頁沒譯成"),
+ ("正在翻译第 %lld 页…", "Translating page %lld…", "正在翻譯第 %lld 頁…"),
+ ("已暂停：回到 App 继续翻译第 %lld 页", "Paused: return to the app to finish page %lld", "已暫停：回到 App 繼續翻譯第 %lld 頁"),
 ]
 INFO = [("NSLocalNetworkUsageDescription", "用于连接你在局域网里运行的本地翻译模型（如 Ollama）。", "Used to connect to a translation model you run on your local network (such as Ollama).", "用於連接你在區域網路裡執行的本地翻譯模型（如 Ollama）。")]
 # Language names stay in their own language: not translated.
