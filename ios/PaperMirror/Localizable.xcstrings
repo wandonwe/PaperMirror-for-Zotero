@@ -135,9 +135,6 @@
         }
       }
     },
-    "PaperMirror": {
-      "shouldTranslate": false
-    },
     "不收集任何数据：论文和译文只在这台设备上。": {
       "localizations": {
         "en": {
@@ -154,18 +151,18 @@
         }
       }
     },
-    "也可以在别的 App 里用“分享 → PaperMirror”打开 PDF。": {
+    "也可以在别的 App 里用“分享 → 霜叶”打开 PDF。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can also open a PDF from another app with Share → PaperMirror."
+            "value": "You can also open a PDF from another app with Share → DuoLeaf."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "也可以在別的 App 裡用「分享 → PaperMirror」打開 PDF。"
+            "value": "也可以在別的 App 裡用「分享 → 霜葉」打開 PDF。"
           }
         }
       }
@@ -1114,18 +1111,18 @@
         }
       }
     },
-    "点右上角 + 从“文件”导入 PDF，或在别的 App 里用“分享 → PaperMirror”打开。": {
+    "点右上角 + 从“文件”导入 PDF，或在别的 App 里用“分享 → 霜叶”打开。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap + to import a PDF from Files, or open one from another app with Share → PaperMirror."
+            "value": "Tap + to import a PDF from Files, or open one from another app with Share → DuoLeaf."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "點右上角 + 從「檔案」匯入 PDF，或在別的 App 裡用「分享 → PaperMirror」打開。"
+            "value": "點右上角 + 從「檔案」匯入 PDF，或在別的 App 裡用「分享 → 霜葉」打開。"
           }
         }
       }
@@ -1708,6 +1705,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "閱讀"
+          }
+        }
+      }
+    },
+    "霜叶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuoLeaf"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "霜葉"
           }
         }
       }

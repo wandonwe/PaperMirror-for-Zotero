@@ -551,7 +551,7 @@ struct ReaderWebView: UIViewRepresentable {
         view.navigationDelegate = context.coordinator
         state.webView = view
         view.isOpaque = false
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = DuoleafTheme.readerCanvas // as reader.html's page background
         view.scrollView.contentInsetAdjustmentBehavior = .automatic
         #if DEBUG
         if #available(iOS 16.4, *) { view.isInspectable = true }

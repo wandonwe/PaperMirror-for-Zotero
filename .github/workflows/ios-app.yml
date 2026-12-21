@@ -70,7 +70,7 @@ jobs:
           APP=build-release/Build/Products/Release-iphoneos/PaperMirror.app
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
           test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
-          # M5d: the icon comes from AppIcon.icon (Icon Composer), compiled into the asset catalog.
+          # DuoLeaf: the icon comes from Assets.xcassets/AppIcon.appiconset (light, dark, tinted).
           xcrun assetutil --info "$APP/Assets.car" | grep -q '"Name" : "AppIcon"' || { echo "::error::AppIcon not in Assets.car"; exit 1; }
           echo "PMICON $(xcrun assetutil --info "$APP/Assets.car" | grep -c '"Name" : "AppIcon"') renditions"
           test -d "$APP/PlugIns/PaperMirrorWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }

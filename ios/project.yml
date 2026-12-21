@@ -15,12 +15,8 @@ targets:
     type: application
     platform: iOS
     sources:
+      # DuoLeaf: the app icon is Assets.xcassets/AppIcon.appiconset (light, dark and tinted, 1024 px each).
       - path: PaperMirror
-        excludes: [AppIcon.icon]
-      # M5d: the app icon as an Icon Composer file (layers; the system draws glass, light, dark and tinted looks).
-      - path: PaperMirror/AppIcon.icon
-        type: file
-        buildPhase: resources
       - path: Shared
       - path: Web
         type: folder
@@ -33,6 +29,8 @@ targets:
       path: PaperMirror/Info.plist
       properties:
         CFBundleDisplayName: $(PM_APP_NAME)
+        # DuoLeaf: 霜叶 / 霜葉 / DuoLeaf by the system's language (InfoPlist.xcstrings).
+        LSHasLocalizedDisplayName: true
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleLocalizations: [zh-Hans, zh-Hant, en]
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -83,10 +81,13 @@ targets:
       - path: PaperMirrorWidgets
       - path: Shared
       - path: PaperMirror/Localizable.xcstrings
+      # DuoLeaf: the activity's app name in the system's language.
+      - path: PaperMirror/InfoPlist.xcstrings
     info:
       path: PaperMirrorWidgets/Info.plist
       properties:
         CFBundleDisplayName: $(PM_APP_NAME)
+        LSHasLocalizedDisplayName: true
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

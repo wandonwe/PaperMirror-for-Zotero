@@ -7,7 +7,7 @@ name: iOS TestFlight
 #   Variables (Settings → Secrets and variables → Actions → Variables):
 #     PM_BUNDLE_ID   the app's Bundle ID, as registered in App Store Connect
 #     PM_TEAM_ID     the Apple Developer Team ID (10 characters)
-#     PM_APP_NAME    the name under the icon (optional; default PaperMirror)
+#     PM_APP_NAME    the name under the icon (optional; default DuoLeaf; 霜叶 / 霜葉 on Chinese systems)
 #   Secrets:
 #     ASC_KEY_ID     App Store Connect API key ID
 #     ASC_ISSUER_ID  its issuer ID
@@ -32,7 +32,7 @@ jobs:
     env:
       PM_BUNDLE_ID: ${{ vars.PM_BUNDLE_ID }}
       PM_TEAM_ID: ${{ vars.PM_TEAM_ID }}
-      PM_APP_NAME: ${{ vars.PM_APP_NAME || 'PaperMirror' }}
+      PM_APP_NAME: ${{ vars.PM_APP_NAME || 'DuoLeaf' }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -90,7 +90,7 @@ jobs:
           APP="$RUNNER_TEMP/PaperMirror.xcarchive/Products/Applications/PaperMirror.app"
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
           test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
-          # M5d: the icon comes from AppIcon.icon (Icon Composer), compiled into the asset catalog.
+          # DuoLeaf: the icon comes from Assets.xcassets/AppIcon.appiconset (light, dark, tinted).
           xcrun assetutil --info "$APP/Assets.car" | grep -q '"Name" : "AppIcon"' || { echo "::error::AppIcon not in Assets.car"; exit 1; }
           echo "PMICON $(xcrun assetutil --info "$APP/Assets.car" | grep -c '"Name" : "AppIcon"') renditions"
           test -d "$APP/PlugIns/PaperMirrorWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }

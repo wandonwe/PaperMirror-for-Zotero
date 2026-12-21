@@ -7,7 +7,7 @@ T = [
  # key as Swift builds it at run time (interpolations become %@ / %lld, in order;
  # translations may reorder with %1$@), English, Traditional Chinese
  ("还没有论文", "No papers yet", "還沒有論文"),
- ("点右上角 + 从“文件”导入 PDF，或在别的 App 里用“分享 → PaperMirror”打开。", "Tap + to import a PDF from Files, or open one from another app with Share → PaperMirror.", "點右上角 + 從「檔案」匯入 PDF，或在別的 App 裡用「分享 → PaperMirror」打開。"),
+ ("点右上角 + 从“文件”导入 PDF，或在别的 App 里用“分享 → 霜叶”打开。", "Tap + to import a PDF from Files, or open one from another app with Share → DuoLeaf.", "點右上角 + 從「檔案」匯入 PDF，或在別的 App 裡用「分享 → 霜葉」打開。"),
  ("设置", "Settings", "設定"),
  ("导入 PDF", "Import PDF", "匯入 PDF"),
  ("无法导入", "Couldn’t Import", "無法匯入"),
@@ -71,7 +71,7 @@ T = [
  ("已译 %lld 页", "%lld pages translated", "已譯 %lld 頁"),
  ("对照原文，精读论文", "Read papers closely, against the original", "對照原文，精讀論文"),
  ("译文排在原文的位置上，图表、公式和版式不变；点一段就能核对原文。", "Translations sit where the original was, with figures, formulas and layout unchanged; tap a paragraph to check it against the original.", "譯文排在原文的位置上，圖表、公式和版式不變；點一段就能核對原文。"),
- ("也可以在别的 App 里用“分享 → PaperMirror”打开 PDF。", "You can also open a PDF from another app with Share → PaperMirror.", "也可以在別的 App 裡用「分享 → PaperMirror」打開 PDF。"),
+ ("也可以在别的 App 里用“分享 → 霜叶”打开 PDF。", "You can also open a PDF from another app with Share → DuoLeaf.", "也可以在別的 App 裡用「分享 → 霜葉」打開 PDF。"),
  ("显示译文", "Show Translation", "顯示譯文"),
  ("显示原文", "Show Original", "顯示原文"),
  ("第 %lld 页，共 %lld 页", "Page %1$lld of %2$lld", "第 %1$lld 頁，共 %2$lld 頁"),
@@ -113,6 +113,8 @@ T = [
  ("排序方式", "Sort By", "排序方式"),
  ("最近阅读", "Recently Read", "最近閱讀"),
  ("标题", "Title", "標題"),
+ # Brand: DuoLeaf (霜叶 / 霜葉)
+ ("霜叶", "DuoLeaf", "霜葉"),
  # M5f: the page's Live Activity
  ("第 %lld 页", "Page %lld", "第 %lld 頁"),
  ("第 %lld 页已译", "Page %lld translated", "第 %lld 頁已譯"),
@@ -121,9 +123,11 @@ T = [
  ("正在翻译第 %lld 页…", "Translating page %lld…", "正在翻譯第 %lld 頁…"),
  ("已暂停：回到 App 继续翻译第 %lld 页", "Paused: return to the app to finish page %lld", "已暫停：回到 App 繼續翻譯第 %lld 頁"),
 ]
-INFO = [("NSLocalNetworkUsageDescription", "用于连接你在局域网里运行的本地翻译模型（如 Ollama）。", "Used to connect to a translation model you run on your local network (such as Ollama).", "用於連接你在區域網路裡執行的本地翻譯模型（如 Ollama）。")]
+INFO = [("CFBundleDisplayName", "霜叶", "DuoLeaf", "霜葉"),
+        ("CFBundleName", "霜叶", "DuoLeaf", "霜葉"),
+        ("NSLocalNetworkUsageDescription", "用于连接你在局域网里运行的本地翻译模型（如 Ollama）。", "Used to connect to a translation model you run on your local network (such as Ollama).", "用於連接你在區域網路裡執行的本地翻譯模型（如 Ollama）。")]
 # Language names stay in their own language: not translated.
-KEEP = ["简体中文", "繁體中文", "English", "PaperMirror", "%lld / %lld"]
+KEEP = ["简体中文", "繁體中文", "English", "%lld / %lld"]
 
 def unit(v): return {"stringUnit": {"state": "translated", "value": v}}
 strings = {}
