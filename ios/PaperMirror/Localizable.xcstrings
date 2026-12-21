@@ -52,6 +52,22 @@
     "%lld / %lld": {
       "shouldTranslate": false
     },
+    "%lld 篇论文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Papers"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 篇論文"
+          }
+        }
+      }
+    },
     "%lld 页": {
       "localizations": {
         "en": {
@@ -698,6 +714,22 @@
         }
       }
     },
+    "排序方式": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort By"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排序方式"
+          }
+        }
+      }
+    },
     "搜索论文": {
       "localizations": {
         "en": {
@@ -810,6 +842,22 @@
         }
       }
     },
+    "最近阅读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recently Read"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近閱讀"
+          }
+        }
+      }
+    },
     "服务商": {
       "localizations": {
         "en": {
@@ -838,6 +886,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未讀"
+          }
+        }
+      }
+    },
+    "标题": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標題"
           }
         }
       }

@@ -109,6 +109,11 @@ T = [
  ("已译 %lld/%lld 页 · %lld 页没译成", "%1$lld of %2$lld pages · %3$lld not translated", "已譯 %1$lld/%2$lld 頁 · %3$lld 頁沒譯成"),
  ("打开第 %lld 页", "Open Page %lld", "打開第 %lld 頁"),
  ("打开论文", "Open Paper", "打開論文"),
+ # M5e
+ ("排序方式", "Sort By", "排序方式"),
+ ("最近阅读", "Recently Read", "最近閱讀"),
+ ("标题", "Title", "標題"),
+ ("%lld 篇论文", "%lld Papers", "%lld 篇論文"),
 ]
 INFO = [("NSLocalNetworkUsageDescription", "用于连接你在局域网里运行的本地翻译模型（如 Ollama）。", "Used to connect to a translation model you run on your local network (such as Ollama).", "用於連接你在區域網路裡執行的本地翻譯模型（如 Ollama）。")]
 # Language names stay in their own language: not translated.
