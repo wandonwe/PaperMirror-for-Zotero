@@ -40,6 +40,9 @@ enum RingState: Equatable {
         }
     }
 
+    /// M5e: a quiet state goes under the title; one that asks for something (settings, retry) or a page error, in the capsule.
+    static func belongsInTitle(error: String?, ring: RingState?) -> Bool { error == nil && ring?.action == nil }
+
     /// The state of a page from what the reader page reported about it.
     static func of(_ e: [String: Any]) -> RingState? {
         if let code = e["error"] as? String { return .failed(code) }
@@ -104,5 +107,54 @@ struct StatusCapsule: View {
         .gesture(DragGesture(minimumDistance: 12).onEnded { if $0.translation.height < -12 { dismiss() } })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("translationProgress")
+    }
+}
+
+/// M5e: the reader's title with the page's state under it — the plugin's ring and one quiet line,
+/// the way Apple's apps put a subtitle under the title (Mail, Notes).
+struct ReaderTitle: View {
+    let title: String
+    let ring: RingState?
+    let line: String?
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(verbatim: title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if let line {
+                HStack(spacing: 4) {
+                    if let ring { ProgressRing(state: ring, size: 9) }
+                    Text(line).lineLimit(1)
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("translationProgress")
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: 260)
+        .animation(.easeInOut(duration: 0.2), value: line)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// M5e: the bottom edge of the page fades into a blur under the controls (Apple's scroll edge effect,
+/// drawn here because the page scrolls inside the web view). Reduce Transparency: the system makes the
+/// material opaque.
+struct EdgeFade: View {
+    var height: CGFloat = 96
+
+    var body: some View {
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.85), location: 0.55), .init(color: .black, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+            .frame(height: height)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

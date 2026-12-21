@@ -12,12 +12,17 @@ struct LibraryView: View {
     @State private var deleting: URL?
     /// M5c: the paper open in this window (each window its own, side by side on iPad).
     @State private var opened: URL?
+    /// M5e: the library's order (the "…" menu), as Books and Files offer it.
+    @AppStorage("PaperMirror.librarySort") private var sort = LibrarySort.recent.rawValue
 
     private var shown: [URL] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return store.documents }
-        return store.documents.filter { $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(q) }
+        let all = (LibrarySort(rawValue: sort) ?? .recent).order(store.documents, title: title)
+        guard !q.isEmpty else { return all }
+        return all.filter { title($0).localizedCaseInsensitiveContains(q) || $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(q) }
     }
+
+    private func title(_ url: URL) -> String { store.info(for: url).title ?? url.deletingPathExtension().lastPathComponent }
 
     var body: some View {
         NavigationStack {
@@ -42,22 +47,16 @@ struct LibraryView: View {
                         .padding(.vertical, 8)
                     }
                     .background(Color(uiColor: .systemGroupedBackground))
-                    .searchable(text: $query, prompt: Text("搜索论文"))
                 }
             }
+            .searchable(text: $query, prompt: Text("搜索论文"))
             .navigationTitle("文库")
+            .pmNavigationSubtitle(store.documents.isEmpty ? nil : Text("\(store.documents.count) 篇论文"))
             // M5b: PDFs dragged in (from Files, in split view) join the library.
             .dropDestination(for: URL.self) { urls, _ in store.importAll(urls) }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("设置")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { importing = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("导入 PDF")
-                }
-            }
+            // M5e: after Apple's own apps (Notes, Books, Files on iOS 26): the large title alone at the top
+            // with one "…" menu (order, settings); search at the bottom with the add button beside it.
+            .modifier(LibraryToolbar(sort: $sort, importPDF: { importing = true }, openSettings: { showSettings = true }))
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
                 if case let .success(urls) = result, let url = urls.first, let target = store.open(importing: url) {
@@ -97,6 +96,65 @@ struct LibraryView: View {
             .alert("无法导入", isPresented: Binding(get: { store.lastError != nil }, set: { if !$0 { store.lastError = nil } })) {
                 Button("好") { store.lastError = nil }
             } message: { Text(store.lastError ?? "") }
+        }
+    }
+}
+
+/// M5e: how the library is ordered.
+enum LibrarySort: String, CaseIterable {
+    case recent, title
+
+    /// The papers in this order (they come most recently read first).
+    func order(_ papers: [URL], title: (URL) -> String) -> [URL] {
+        switch self {
+        case .recent: return papers
+        case .title: return papers.sorted { title($0).localizedStandardCompare(title($1)) == .orderedAscending }
+        }
+    }
+}
+
+/// M5e: the library's bar. iOS 26 and later: "…" at the top trailing; at the bottom the search field and +,
+/// as in Notes. Before: both buttons at the top trailing, search under the title.
+private struct LibraryToolbar: ViewModifier {
+    @Binding var sort: String
+    let importPDF: () -> Void
+    let openSettings: () -> Void
+
+    private var more: some View {
+        Menu {
+            Picker(selection: $sort) {
+                Label("最近阅读", systemImage: "clock").tag(LibrarySort.recent.rawValue)
+                Label("标题", systemImage: "textformat").tag(LibrarySort.title.rawValue)
+            } label: { Label("排序方式", systemImage: "arrow.up.arrow.down") }
+                .pickerStyle(.menu)
+            Divider()
+            Button(action: openSettings) { Label("设置", systemImage: "gearshape") }
+        } label: { Image(systemName: "ellipsis") }
+            .accessibilityLabel(Text("更多"))
+            .accessibilityIdentifier("libraryMenu")
+    }
+
+    private var add: some View {
+        Button(action: importPDF) { Image(systemName: "plus") }
+            .accessibilityLabel(Text("导入 PDF"))
+            .accessibilityIdentifier("importButton")
+    }
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                ToolbarItem(placement: .topBarTrailing) { more }
+                DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                ToolbarSpacer(.fixed, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) { add }
+            }
+        } else {
+            content.toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    add
+                    more
+                }
+            }
         }
     }
 }

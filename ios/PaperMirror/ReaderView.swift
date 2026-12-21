@@ -33,6 +33,9 @@ struct ReaderView: View {
             .ignoresSafeArea(edges: .bottom)
             // The controls belong to the translated pages (on the trailing leaf in a spread).
             .overlay(alignment: .top) { status }
+            // M5e: the page fades under the bottom controls (as a scroll edge does under Apple's bars),
+            // so the glass never sits on sharp text.
+            .overlay(alignment: .bottom) { if state.pages > 0, !state.chromeHidden { EdgeFade() } }
             .overlay(alignment: .bottom) { if state.pages > 0 { bottomBar } }
             // M5c: the printed leaf and the spine on the leading side when there is room; the reader itself stays.
             .safeAreaInset(edge: .leading, spacing: 0) {
@@ -52,6 +55,13 @@ struct ReaderView: View {
             .onChange(of: spread) { on in state.layout = on ? (fold != nil ? "spread-fold" : "spread") : "single" }
             .navigationTitle(state.title ?? document.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
+            // M5e: the page's state sits under the title (ring and one line), not over the paper.
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    ReaderTitle(title: state.title ?? document.deletingPathExtension().lastPathComponent,
+                                ring: inTitle ? state.ring : nil, line: inTitle ? state.progressLine : nil)
+                }
+            }
             // M5b/c: reading down tucks the app's own controls away (the status capsule; the bar becomes
             // a small capsule); the navigation bar stays — hiding it moved the page under the reader's
             // finger (the view's insets change) and, on iPhone Duo, the system places it (HIG).
@@ -121,7 +131,10 @@ struct ReaderView: View {
         return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
     }
 
-    /// M5b: the status capsule — the page's state with the plugin's ring and the action it calls for; a page error too.
+    /// M5e: the state goes under the title unless it calls for an action (then the capsule with its button).
+    private var inTitle: Bool { RingState.belongsInTitle(error: state.error, ring: state.ring) }
+
+    /// M5b: the status capsule — only for a state that asks something of the reader (settings, retry) or a page error.
     @ViewBuilder private var status: some View {
         if let error = state.error, !state.chromeHidden {
             StatusCapsule(ring: .failed("PAGE"), line: error, openSettings: {}, retry: {}, dismiss: { state.error = nil })
@@ -131,7 +144,7 @@ struct ReaderView: View {
                     try? await Task.sleep(nanoseconds: 8_000_000_000)
                     if state.error == error { state.error = nil }
                 }
-        } else if let line = state.progressLine, line != dismissedLine, !state.chromeHidden {
+        } else if !inTitle, let line = state.progressLine, line != dismissedLine, !state.chromeHidden {
             StatusCapsule(ring: state.ring, line: line,
                           openSettings: { showSettings = true },
                           retry: { js("PaperMirrorReader.translate(\(state.page))") },
@@ -174,37 +187,52 @@ struct ReaderView: View {
                         .pmGlass(in: Capsule())
                         .pmGlassID("slider", in: glass)
                     }
-                    HStack(spacing: 8) {
-                        Button { original.toggle() } label: {
-                            Image(systemName: original ? "doc.plaintext" : "doc.plaintext.fill").frame(width: 24, height: 24)
+                    HStack(spacing: 10) {
+                        // M5e: one capsule for the two quiet controls (original / translation, the page), as
+                        // Apple's bars group related buttons; the one prominent action beside it.
+                        HStack(spacing: 0) {
+                            Button { original.toggle() } label: {
+                                Image(systemName: original ? "doc.plaintext" : "doc.plaintext.fill")
+                                    .font(.body.weight(.medium))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(original ? Text("显示译文") : Text("显示原文"))
+                            .accessibilityIdentifier("originalToggle")
+                            Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
+                            Button {
+                                jumpTo = Double(state.page)
+                                jumping.toggle()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if let ring = state.ring { ProgressRing(state: ring, size: 12) }
+                                    Text(verbatim: "\(state.page) / \(state.pages)").font(.subheadline.monospacedDigit().weight(.medium))
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(minWidth: 64, minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
+                            .accessibilityIdentifier("pageIndicator")
                         }
-                        .pmGlassButton()
-                        .controlSize(.large)
-                        .accessibilityLabel(original ? Text("显示译文") : Text("显示原文"))
-                        .accessibilityIdentifier("originalToggle")
-                        .pmGlassID("original", in: glass)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.primary)
+                        .pmGlass(in: Capsule(), interactive: true)
+                        .pmGlassID("page", in: glass)
+                        Spacer(minLength: 0)
                         Button {
                             original = false
                             js("PaperMirrorReader.translate()")
                         } label: {
-                            Label("翻译本页", systemImage: "character.bubble.fill").font(.subheadline.weight(.semibold))
+                            Label("翻译本页", systemImage: "character.bubble.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 4)
                         }
                         .pmProminentButton()
                         .controlSize(.large)
                         .disabled(state.viewBusy)
                         .accessibilityIdentifier("translateButton")
                         .pmGlassID("bar", in: glass)
-                        Button {
-                            jumpTo = Double(state.page)
-                            jumping.toggle()
-                        } label: {
-                            Text(verbatim: "\(state.page) / \(state.pages)").font(.subheadline.monospacedDigit()).frame(minWidth: 44)
-                        }
-                        .pmGlassButton()
-                        .controlSize(.large)
-                        .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
-                        .accessibilityIdentifier("pageIndicator")
-                        .pmGlassID("page", in: glass)
                     }
                 }
             }
