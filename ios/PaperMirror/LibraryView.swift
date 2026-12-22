@@ -16,6 +16,25 @@ struct LibraryView: View {
     @AppStorage("PaperMirror.librarySort") private var sort = LibrarySort.recent.rawValue
     /// The papers have scrolled under the bar: the title goes (as in Books).
     @State private var scrolled = false
+    /// Books-A: covers on a shelf (grid) or compact rows (list), from the "…" menu.
+    @AppStorage("PaperMirror.libraryLayout") private var layout = LibraryLayout.grid.rawValue
+    /// Books-A: the cover the open paper grew out of (the zoom transition goes back into it).
+    @State private var openedFrom: String?
+    @Namespace private var bookZoom
+
+    /// Books-A: the paper to go on with, as Books' "Continue": the one read last, if it was read into or translated.
+    private var continuing: URL? {
+        guard query.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let read = store.documents.compactMap { url in store.info(for: url).opened.map { (url, $0) } }
+        guard let last = read.max(by: { $0.1 < $1.1 })?.0 else { return nil }
+        let info = store.info(for: last)
+        return info.lastPage > 1 || !info.translated.isEmpty ? last : nil
+    }
+
+    private func open(_ url: URL, from source: String) {
+        openedFrom = source
+        opened = url
+    }
 
     private var shown: [URL] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -33,19 +52,38 @@ struct LibraryView: View {
                     EmptyLibrary { importing = true }
                 } else {
                     ScrollView {
-                        // M5b: one column on a phone, more where there is room (iPad, landscape).
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 12) {
-                            ForEach(shown, id: \.self) { url in
-                                Button { opened = url } label: { PaperCard(url: url, info: store.info(for: url)) }
-                                    .buttonStyle(.plain)
-                                    .contextMenu {
-                                        ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
-                                        Button(role: .destructive) { deleting = url } label: { Label("删除", systemImage: "trash") }
+                        VStack(alignment: .leading, spacing: 22) {
+                            if let hero = continuing {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("继续阅读").font(.title3.weight(.bold))
+                                    Button { open(hero, from: "hero:\(hero.lastPathComponent)") } label: {
+                                        ContinueReadingCard(url: hero, info: store.info(for: hero))
+                                            .pmZoomSource(id: "hero:\(hero.lastPathComponent)", in: bookZoom)
                                     }
-                                    .accessibilityIdentifier("paperCard")
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("continueReading")
+                                }
+                                Text("全部论文").font(.title3.weight(.bold))
+                            }
+                            if LibraryLayout(rawValue: layout) == .list {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(shown, id: \.self) { url in
+                                        ShelfRow(url: url, info: store.info(for: url), open: { open(url, from: "row:\(url.lastPathComponent)") },
+                                                 delete: { deleting = url }, zoom: bookZoom)
+                                        Divider().padding(.leading, 62)
+                                    }
+                                }
+                            } else {
+                                // Books-A: covers standing on one shelf line, two columns on a phone, more where there is room.
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152, maximum: 210), spacing: 20)], alignment: .leading, spacing: 26) {
+                                    ForEach(shown, id: \.self) { url in
+                                        ShelfCell(url: url, info: store.info(for: url), open: { open(url, from: "cover:\(url.lastPathComponent)") },
+                                                  delete: { deleting = url }, zoom: bookZoom)
+                                    }
+                                }
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 20)
                         .padding(.vertical, 8)
                     }
                     .background(DuoleafTheme.groupedCanvas)
@@ -58,16 +96,17 @@ struct LibraryView: View {
             .dropDestination(for: URL.self) { urls, _ in store.importAll(urls) }
             // M5e: after Apple's own apps (Notes, Books, Files on iOS 26): the large title alone at the top
             // with one "…" menu (order, settings); search at the bottom with the add button beside it.
-            .modifier(LibraryToolbar(sort: $sort, scrolled: scrolled, importPDF: { importing = true }, openSettings: { showSettings = true }))
+            .modifier(LibraryToolbar(sort: $sort, layout: $layout, scrolled: scrolled, importPDF: { importing = true }, openSettings: { showSettings = true }))
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
                 if case let .success(urls) = result, let url = urls.first, let target = store.open(importing: url) {
                     _ = store.takeOpened()
+                    openedFrom = nil
                     opened = target
                 }
             }
             .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
-                if let url = opened { ReaderView(document: url) }
+                if let url = opened { ReaderView(document: url).pmZoomDestination(id: openedFrom, in: bookZoom) }
             }
             // M5c: "Open in PaperMirror" opens in the window it came to; a paper waiting at launch, in the first window.
             .onOpenURL { url in
@@ -79,11 +118,13 @@ struct LibraryView: View {
                         store.notePage(paper, page: page)
                     }
                     opened = nil
+                    openedFrom = nil
                     DispatchQueue.main.async { opened = paper }
                     return
                 }
                 if let target = store.open(importing: url) {
                     _ = store.takeOpened()
+                    openedFrom = nil
                     opened = target
                 }
             }
@@ -100,6 +141,11 @@ struct LibraryView: View {
             } message: { Text(store.lastError ?? "") }
         }
     }
+}
+
+/// Books-A: covers on a shelf or compact rows.
+enum LibraryLayout: String {
+    case grid, list
 }
 
 /// M5e: how the library is ordered.
@@ -120,12 +166,19 @@ enum LibrarySort: String, CaseIterable {
 /// M5f: as in Books, the large title sits on the same line as "…" and goes when the papers scroll under the bar.
 private struct LibraryToolbar: ViewModifier {
     @Binding var sort: String
+    @Binding var layout: String
     let scrolled: Bool
     let importPDF: () -> Void
     let openSettings: () -> Void
 
     private var more: some View {
         Menu {
+            // Books-A: the shelf or compact rows, above the order (as in Books).
+            Picker(selection: $layout) {
+                Label("网格", systemImage: "square.grid.2x2").tag(LibraryLayout.grid.rawValue)
+                Label("列表", systemImage: "list.bullet").tag(LibraryLayout.list.rawValue)
+            } label: { Label("显示方式", systemImage: "square.grid.2x2") }
+                .pickerStyle(.inline)
             Picker(selection: $sort) {
                 Label("最近阅读", systemImage: "clock").tag(LibrarySort.recent.rawValue)
                 Label("标题", systemImage: "textformat").tag(LibrarySort.title.rawValue)
@@ -199,57 +252,212 @@ private struct ScrolledPast: ViewModifier {
     }
 }
 
-/// One paper: its first page, title, pages, translation progress, last read.
-struct PaperCard: View {
+/// Books-A: what a paper's progress says in one short line: not read, how far read, or translated through.
+enum ShelfProgress: Equatable {
+    case unread
+    case read(percent: Int, translated: Double)
+    case translated
+
+    init(_ info: PaperInfo) {
+        if info.pages > 0, info.translated.count >= info.pages { self = .translated; return }
+        guard info.opened != nil else { self = .unread; return }
+        let percent = info.pages > 0 ? Int((Double(max(info.lastPage, 1)) / Double(info.pages) * 100).rounded()) : 0
+        self = .read(percent: min(100, percent), translated: info.pages > 0 ? Double(info.translated.count) / Double(info.pages) : 0)
+    }
+}
+
+/// The progress line under a cover: a small ring for the translated part, then "64%", "未读" or "已译完".
+struct ShelfProgressLabel: View {
+    let progress: ShelfProgress
+
+    var body: some View {
+        HStack(spacing: 5) {
+            switch progress {
+            case .unread:
+                Text("未读")
+            case let .read(percent, translated):
+                if translated > 0 {
+                    ZStack {
+                        Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 2)
+                        Circle().trim(from: 0, to: translated).stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 11, height: 11)
+                }
+                Text(verbatim: "\(percent)%").monospacedDigit()
+            case .translated:
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(DuoleafTheme.secondaryLeaf)
+                Text("已译完")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// Share and delete, from the small … beside a paper (and its long press).
+struct PaperMenu<Label: View>: View {
+    let url: URL
+    let delete: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        Menu {
+            ShareLink(item: url) { SwiftUI.Label("分享", systemImage: "square.and.arrow.up") }
+            Button(role: .destructive, action: delete) { SwiftUI.Label("删除", systemImage: "trash") }
+        } label: { label() }
+            .accessibilityLabel(Text("更多"))
+    }
+}
+
+/// Books-A: one book on the shelf — the cover standing on the shelf line, two lines of title, its progress and ….
+struct ShelfCell: View {
+    let url: URL
+    let info: PaperInfo
+    let open: () -> Void
+    let delete: () -> Void
+    let zoom: Namespace.ID
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 8) {
+                    // every cover in a box as tall as the tallest page, standing on its bottom edge
+                    Color.clear
+                        .aspectRatio(1 / 1.48, contentMode: .fit)
+                        .overlay(alignment: .bottomLeading) {
+                            BookCoverView(url: url).pmZoomSource(id: "cover:\(url.lastPathComponent)", in: zoom)
+                        }
+                    Text(info.title ?? url.deletingPathExtension().lastPathComponent)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2, reservesSpace: true)
+                        .multilineTextAlignment(.leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
+                Button(role: .destructive, action: delete) { Label("删除", systemImage: "trash") }
+            }
+            .accessibilityIdentifier("paperCard")
+            HStack {
+                ShelfProgressLabel(progress: ShelfProgress(info))
+                Spacer(minLength: 4)
+                PaperMenu(url: url, delete: delete) {
+                    Image(systemName: "ellipsis").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).frame(width: 32, height: 24).contentShape(Rectangle())
+                }
+            }
+        }
+    }
+}
+
+/// Books-A: the compact row for long libraries — a small cover, the title, pages and progress, ….
+struct ShelfRow: View {
+    let url: URL
+    let info: PaperInfo
+    let open: () -> Void
+    let delete: () -> Void
+    let zoom: Namespace.ID
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Button(action: open) {
+                HStack(spacing: 14) {
+                    BookCoverView(url: url, width: 44).pmZoomSource(id: "row:\(url.lastPathComponent)", in: zoom)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(info.title ?? url.deletingPathExtension().lastPathComponent)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        HStack(spacing: 6) {
+                            if info.pages > 0 { Text("\(info.pages) 页") }
+                            ShelfProgressLabel(progress: ShelfProgress(info))
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
+                Button(role: .destructive, action: delete) { Label("删除", systemImage: "trash") }
+            }
+            .accessibilityIdentifier("paperCard")
+            PaperMenu(url: url, delete: delete) {
+                Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 36, height: 36).contentShape(Rectangle())
+            }
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+/// Books-A: "Continue Reading" — the paper read last, large: its cover, title, where the reader is, how much is translated.
+struct ContinueReadingCard: View {
     let url: URL
     let info: PaperInfo
 
-    private var progress: Double { info.pages > 0 ? min(1, Double(info.translated.count) / Double(info.pages)) : 0 }
+    private var at: Int { max(info.lastPage, 1) }
+    private var read: Double { info.pages > 0 ? min(1, Double(at) / Double(info.pages)) : 0 }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            PaperThumbnail(url: url, width: 60)
-            VStack(alignment: .leading, spacing: 6) {
-                // M5b: the paper's own title when found, the file name under it.
+        HStack(alignment: .center, spacing: 16) {
+            BookCoverView(url: url, width: 88)
+            VStack(alignment: .leading, spacing: 8) {
                 Text(info.title ?? url.deletingPathExtension().lastPathComponent)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                if info.title != nil {
-                    Text(url.lastPathComponent).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
-                }
-                HStack(spacing: 6) {
-                    if info.pages > 0, info.lastPage > 1 { Text("读至第 \(info.lastPage) / \(info.pages) 页") }
-                    else if info.pages > 0 { Text("\(info.pages) 页") }
-                    if info.pages > 0, info.opened != nil { Text(verbatim: "·") }
-                    if let opened = info.opened { Text(opened.formatted(.relative(presentation: .named))) }
-                    if info.opened == nil { Text("未读") }
+                HStack(spacing: 4) {
+                    if info.pages > 0 { Text("读至第 \(at) / \(info.pages) 页") }
+                    if !info.translated.isEmpty {
+                        Text(verbatim: "·")
+                        Text("已译 \(info.translated.count) 页")
+                    }
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                if info.translated.isEmpty {
-                    Label("还没有翻译", systemImage: "character.bubble")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        // DuoLeaf: the second leaf when every page is translated, the accent while some are left.
-                        ProgressView(value: progress).tint(progress >= 1 ? DuoleafTheme.secondaryLeaf : .accentColor)
-                        Group {
-                            if info.pages > 0 { Text("已译 \(info.translated.count) / \(info.pages) 页") } else { Text("已译 \(info.translated.count) 页") }
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                }
+                .lineLimit(1)
+                ProgressView(value: read).tint(.accentColor)
+                Label("继续精读", systemImage: "book.pages")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color.accentColor.opacity(0.14), in: Capsule())
+                    .foregroundStyle(Color.accentColor)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 4)
         }
-        .padding(14)
+        .padding(16)
         .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+extension View {
+    /// Books-A: the cover a paper opens out of (iOS 18 and later).
+    @ViewBuilder
+    func pmZoomSource(id: String, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *) {
+            matchedTransitionSource(id: id, in: namespace)
+        } else {
+            self
+        }
+    }
+
+    /// Books-A: the reader grows out of that cover and goes back into it (iOS 18 and later; no cover, no zoom).
+    @ViewBuilder
+    func pmZoomDestination(id: String?, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *), let id {
+            navigationTransition(.zoom(sourceID: id, in: namespace))
+        } else {
+            self
+        }
     }
 }
 

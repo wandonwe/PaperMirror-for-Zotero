@@ -113,6 +113,14 @@ T = [
  ("排序方式", "Sort By", "排序方式"),
  ("最近阅读", "Recently Read", "最近閱讀"),
  ("标题", "Title", "標題"),
+ # Books-A: the shelf
+ ("继续阅读", "Continue Reading", "繼續閱讀"),
+ ("全部论文", "All Papers", "全部論文"),
+ ("网格", "Grid", "網格"),
+ ("列表", "List", "列表"),
+ ("显示方式", "View As", "顯示方式"),
+ ("已译完", "Translated", "已譯完"),
+ ("继续精读", "Keep Reading", "繼續精讀"),
  # Brand: DuoLeaf (霜叶 / 霜葉)
  ("霜叶", "DuoLeaf", "霜葉"),
  # M5f: the page's Live Activity
