@@ -89,7 +89,11 @@ struct BookCoverView: View {
             .shadow(color: .black.opacity(0.10), radius: 10, y: 5)
             .task(id: url) {
                 let w = width ?? loadWidth
-                image = Thumbnails.shared.cached(url, width: w, scale: displayScale) ?? (await Thumbnails.shared.image(for: url, width: w, scale: displayScale))
+                if let cached = Thumbnails.shared.cached(url, width: w, scale: displayScale) {
+                    image = cached
+                } else {
+                    image = await Thumbnails.shared.image(for: url, width: w, scale: displayScale)
+                }
             }
             .accessibilityHidden(true)
     }
