@@ -16,6 +16,16 @@ export function extractPanelTitles(items: SpanItem[], pageIndex: number, height:
 	];
 	for (const label of items.filter(i => /^(?:Table|Figure)\s+\d+$/.test(i.text.trim()))) {
 		const em = label.fontSize || 8;
+		// 6.0 (3384 p4, p6): a mention in running text ("… model shown in | Figure 2 and
+		// Supplementary Figures 1–9.") is set in its own bold run, so it matches the label
+		// pattern, and the neighbouring column's line then passes for its title: the
+		// sentence lost its end and the other column lost a line. Prose goes on beside a
+		// mention at word distance; a panel's label stands clear of its title.
+		const runsOn = items.some(i =>
+			i !== label && !/^[.:|\s]*$/.test(i.text) && Math.abs(i.rect[1] - label.rect[1]) <= em * .25 && Math.abs((i.fontSize || em) - em) < em * .1
+			&& (Math.abs(i.rect[0] - label.rect[2]) < em * .6 || Math.abs(label.rect[0] - i.rect[2]) < em * .6)
+		);
+		if (runsOn) continue;
 		const first =
 			items.filter(i =>
 				i !== label && !used.has(i) && i.text.trim().length > 15 && i.rect[0] >= label.rect[2] + em * .8 && i.rect[0] - label.rect[2] < em * 3

@@ -233,6 +233,33 @@ test('5.0 r22 (3036): an inline caption whose lines return under "Figure 1" is n
 	assert.equal(extractPanelTitles(badge, 1, 792).blocks.length, 2);
 });
 
+test('6.0 (3384 p4, p6): a figure mentioned in running text is not a panel title, and the next column keeps its line', () => {
+	const it = (text: string, x0: number, y: number, x1: number): SpanItem => ({ text, rect: [x0, y, x1, y + 9.5], fontSize: 9.46 });
+	// The mention opens the last line of a paragraph: its own bold run, then "and" a word away.
+	const opensLine = [
+		it('The outline obtained was the reconstructed model shown in', 44.8, 114.2, 290.2),
+		it('Figure 2', 44.8, 102.8, 77.4),
+		it('and', 79.6, 102.8, 93.9),
+		it('Supplementary Figures 1', 96.1, 102.8, 194.8),
+		it('values of the two areas stay stable and are not easily', 305.1, 102.9, 550.4),
+		it('disturbed by nearby metal or by cement in the region', 305.1, 91.4, 550.4)
+	];
+	const a = extractPanelTitles(opensLine, 3, 782);
+	assert.equal(a.blocks.length, 0);
+	assert.deepEqual(a.rest, opensLine);
+	// The mention closes a line: text runs up to it, and only a comma follows.
+	const closesLine = [
+		it('density between the later visits is given in the plot of', 44.8, 278.1, 255.4),
+		it('Figure 6', 255.4, 278.1, 288),
+		it(',', 288, 278.1, 290.2),
+		it('midpoint of each plane, and the position of the inner side', 305.1, 283.8, 550.4),
+		it('edges of the upper rim of the part were compared again', 305.1, 272.3, 503.3)
+	];
+	const b = extractPanelTitles(closesLine, 5, 782);
+	assert.equal(b.blocks.length, 0);
+	assert.deepEqual(b.rest, closesLine);
+});
+
 // ---- compress keeps the reference rule (3036 p5 on 4.99.22) ----
 
 test('5.0 r22 (3036 p5): a compressed reference keeps authors and journal, and asks with the reference rule', async () => {

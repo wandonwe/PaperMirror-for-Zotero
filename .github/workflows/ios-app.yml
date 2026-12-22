@@ -126,10 +126,16 @@ jobs:
           node scripts/ios/sample-pdf.mjs /tmp/sample.pdf
           curl -fsSL --retry 2 -o /tmp/arxiv-1706.03762.pdf "https://arxiv.org/pdf/1706.03762v7" || echo "download failed: arxiv"
           curl -fsSL --retry 2 -o /tmp/plos-pmed.0020124.pdf "https://journals.plos.org/plosmedicine/article/file?id=10.1371/journal.pmed.0020124&type=printable" || echo "download failed: plos"
+          # The paper of the 2026-12-21 device report (CC BY): figure mentions in running text
+          # were cut out as captions on pages 4 and 6.
+          for URL in "https://www.frontiersin.org/articles/10.3389/fsurg.2022.809699/pdf" "https://europepmc.org/articles/PMC8882580?pdf=render"; do
+            curl -fsSL --retry 2 --max-time 60 -o /tmp/fsurg.2022.809699.pdf "$URL" && head -c 5 /tmp/fsurg.2022.809699.pdf | grep -q '%PDF' && break
+            echo "download failed: fsurg from $URL"; rm -f /tmp/fsurg.2022.809699.pdf
+          done
           DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
           mkdir -p "$DATA/Documents/Library"
           FAILED=0
-          for PAPER in sample arxiv-1706.03762 plos-pmed.0020124; do
+          for PAPER in sample arxiv-1706.03762 plos-pmed.0020124 fsurg.2022.809699; do
             [ -s "/tmp/$PAPER.pdf" ] || { echo "PMCHECK $PAPER skipped (not downloaded)"; continue; }
             head -c 5 "/tmp/$PAPER.pdf" | grep -q '%PDF' || { echo "PMCHECK $PAPER skipped (not a PDF)"; continue; }
             cp "/tmp/$PAPER.pdf" "$DATA/Documents/Library/$PAPER.pdf"
@@ -151,6 +157,8 @@ jobs:
           st = app.get('structure') or {}
           ok = app.get('pages') == node['pages'] and app.get('rendered', 0) >= 1 and not app.get('error') and st.get('blocks') == node['blocks']
           diff = [i + 1 for i, (a, b) in enumerate(zip(st.get('blocks') or [], node['blocks'])) if a != b]
+          if name == 'fsurg.2022.809699':  # page 4: caption, heading, two columns of text, four page-furniture lines
+              ok = ok and (st.get('blocks') or [0] * 4)[3] == 8
           print('PMCHECK', name, json.dumps({'pages': app.get('pages'), 'rendered': app.get('rendered'), 'error': app.get('error'),
                 'webkit_blocks': sum(st.get('blocks') or []), 'node_blocks': sum(node['blocks']), 'pages_differ': diff,
                 'types_webkit': st.get('types'), 'types_node': node['types'], 'structure_ms': st.get('ms')}), 'OK' if ok else 'FAILED')
