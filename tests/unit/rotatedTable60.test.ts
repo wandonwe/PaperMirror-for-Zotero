@@ -183,7 +183,7 @@ test('the plugin turns refiners on only by name; none by default', async () => {
 	assert.equal(refinerSignature(none.refiners), '');
 	const turned = builtinRefiners(['rotated-table']);
 	assert.equal(turned.mode, 'on');
-	assert.equal(refinerSignature(turned.refiners), 'rotated-table@2');
+	assert.equal(refinerSignature(turned.refiners), 'rotated-table@3');
 });
 
 test('the caption line left on its own joins the caption (3386 p9)', () => {
@@ -216,4 +216,36 @@ test('the caption line left on its own joins the caption (3386 p9)', () => {
 	// Far below, or a table cell: not joined.
 	assert.equal(joinCaption([cap, b('n', 'paragraph', 'Note: values are means.', 600), cell]).length, 3);
 	assert.equal(joinCaption([cap, cell]).length, 2);
+});
+
+/**
+ * 3244 p5: six map panels over a column of chart panels, each with its own
+ * sideways axis title. Together the titles pass the size of a small table; the
+ * panels' upright titles, legends and tick labels outweigh them.
+ */
+test('the axis titles of a many-panel chart are not a sideways table (3244 p5, p7)', () => {
+	const runs: RefineRun[] = [];
+	const add = (text: string, rect: Rect) => runs.push({ sid: runs.length, text, rect, fontSize: 7 });
+	const axes = ['outdoor temp (°C)', 'outdoor RH (%)', 'indoor RH (%)', 'indoor RH / outdoor RH'];
+	for (let row = 0; row < 4; row++) {
+		for (let col = 0; col < 3; col++) add(axes[row]!, [80 + 160 * col, 600 - 130 * row, 87 + 160 * col, 660 - 130 * row]);
+	}
+	const sideways = runs.length;
+	// The panels' tick labels are dropped with the axis titles (short runs in their box).
+	for (let row = 0; row < 4; row++) {
+		for (let col = 0; col < 3; col++) {
+			for (let t = 0; t < 14; t++) add(String(10 * (t + 1)), [95 + 160 * col + 7 * t, 600 - 130 * row, 100 + 160 * col + 7 * t, 607 - 130 * row]);
+		}
+	}
+	const dropped = runs.length;
+	for (let row = 0; row < 4; row++) {
+		for (let col = 0; col < 3; col++) {
+			add('collective outbreak timeline', [95 + 160 * col, 662 - 130 * row, 190 + 160 * col, 669 - 130 * row]);
+			add('month of calendar year 2020', [95 + 160 * col, 590 - 130 * row, 190 + 160 * col, 597 - 130 * row]);
+		}
+	}
+	const page: RefineInput = { ...input(90), runs, blocks: [], drops: runs.slice(0, dropped).map(r => ({ sid: r.sid, reason: 'rotated-table' })) };
+	assert.ok(runs.slice(0, sideways).reduce((n, r) => n + r.text.replace(/\s+/g, '').length, 0) >= 120, 'as much sideways text as a small table');
+	assert.equal(rotatedTableRefiner.applies(page), false);
+	assert.equal(rotatedTableRefiner.refine(page), null);
 });

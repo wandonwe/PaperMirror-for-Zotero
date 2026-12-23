@@ -18,7 +18,7 @@
 import type { SourceBlock } from '../../types/models';
 import type { SpanItem } from '../spanTypes';
 import { structureSpanPage } from '../pagePipeline';
-import { ROTATED_TABLE_MIN_CHARS } from '../spanBlockBuilder';
+import { isSidewaysRun, ROTATED_TABLE_MIN_CHARS } from '../spanBlockBuilder';
 import type { RefineInput, RefineProposal, RefineRun, SingleRefiner, Rect } from './types';
 
 export type Turn = 90 | 270;
@@ -28,6 +28,29 @@ const LABEL = /^\s*(?:supplementary\s+)?(?:table|tab\.?)\s*[A-Z]?\d|^\s*T\s*A\s*
 export function rotatedRuns(input: RefineInput): RefineRun[] {
 	const dropped = new Set((input.drops ?? []).filter(d => d.reason === 'rotated-table').map(d => d.sid));
 	return input.runs.filter(r => dropped.has(r.sid) && r.text.trim());
+}
+
+const chars = (runs: readonly RefineRun[]): number => runs.reduce((n, r) => n + r.text.replace(/\s+/g, '').length, 0);
+
+/**
+ * 5.6 acceptance (3244 p5, p7): the axis titles of a many-panel chart add up to
+ * as much sideways text as a small table. Read as one, each became a block that
+ * found no room, and the panels' upright titles were cut into pieces around
+ * them. Inside a sideways table nearly everything is sideways (upright runs:
+ * 4–16% of its characters over the corpus); inside a chart the upright text is
+ * the larger part (180–380%). Judged by each run's shape, not by its drop
+ * reason: a chart's short tick labels are dropped with the table's.
+ */
+export function isChartAxisText(input: RefineInput): boolean {
+	const sideways = rotatedRuns(input).filter(r => isSidewaysRun(r));
+	if (!sideways.length) return false;
+	const x0 = Math.min(...sideways.map(r => r.rect[0])), x1 = Math.max(...sideways.map(r => r.rect[2]));
+	const y0 = Math.min(...sideways.map(r => r.rect[1])), y1 = Math.max(...sideways.map(r => r.rect[3]));
+	const inside = input.runs.filter(r => {
+		const x = (r.rect[0] + r.rect[2]) / 2, y = (r.rect[1] + r.rect[3]) / 2;
+		return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+	});
+	return chars(inside) > 2 * chars(sideways);
 }
 
 /** 90: read bottom-to-top (first line on the left); 270: top-to-bottom. */
@@ -139,8 +162,7 @@ export function joinCaption(blocks: SourceBlock[]): SourceBlock[] {
 /** The rotated table's blocks, set back on the page; null when there is none to read. */
 export function rotatedTableBlocks(input: RefineInput): SourceBlock[] | null {
 	const runs = rotatedRuns(input);
-	const chars = runs.reduce((n, r) => n + r.text.replace(/\s+/g, '').length, 0);
-	if (chars < ROTATED_TABLE_MIN_CHARS) return null;
+	if (chars(runs) < ROTATED_TABLE_MIN_CHARS || isChartAxisText(input)) return null;
 	const turn = turnOf(runs);
 	const f = frame(runs, turn);
 	const items: SpanItem[] = runs.map(r => {
@@ -158,8 +180,11 @@ export function rotatedTableBlocks(input: RefineInput): SourceBlock[] | null {
 
 export const rotatedTableRefiner: SingleRefiner = {
 	id: 'rotated-table',
-	version: 2,
-	applies: input => rotatedRuns(input).reduce((n, r) => n + r.text.replace(/\s+/g, '').length, 0) >= ROTATED_TABLE_MIN_CHARS,
+	version: 3,
+	applies(input) {
+		const runs = rotatedRuns(input);
+		return chars(runs) >= ROTATED_TABLE_MIN_CHARS && !isChartAxisText(input);
+	},
 	refine(input): RefineProposal | null {
 		const blocks = rotatedTableBlocks(input);
 		if (!blocks) return null;
