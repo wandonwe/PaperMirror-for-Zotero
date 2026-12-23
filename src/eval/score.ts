@@ -325,6 +325,21 @@ export function linksWithin(pages: readonly GoldPage[]): GoldPage[] {
 	}));
 }
 
+/**
+ * 5.7 · a reader's verdict on a disputed seam, kept beside the gold pages
+ * (`link-review.json`), which are not changed. The annotation started from the
+ * links of the rules of its day, so a link those rules missed is often missing
+ * from the gold too: 8 of the 10 "false" links of the 5.7 rules on the
+ * development set read as one sentence. `linked: null` is "cannot tell": the
+ * seam counts neither way.
+ */
+export interface LinkVerdict {
+	doc: string;
+	from: string;
+	to: string;
+	linked: boolean | null;
+}
+
 export interface LinkScore {
 	tp: number;
 	fp: number;
@@ -333,6 +348,17 @@ export interface LinkScore {
 	merged?: number;
 	/** Predicted links with an end outside the annotated pages: not judged (sampled pages are not contiguous). */
 	unjudged?: number;
+	/** 5.7: each miss and false link, for `--links` on the development set. */
+	details?: LinkError[];
+}
+
+export interface LinkError {
+	kind: 'missed' | 'false';
+	/** Predicted block ids at the two sides of the seam (undefined: the run is in no block). */
+	from: string | undefined;
+	to: string | undefined;
+	goldFrom: string;
+	goldTo: string;
 }
 
 /**
@@ -345,7 +371,12 @@ export interface LinkScore {
  * seam are different and not linked; seams outside annotated content are not
  * judged. `pred` holds the predicted blocks of the annotated pages, by page number.
  */
-export function scoreLinks(gold: readonly GoldPage[], pred: ReadonlyMap<number, readonly SourceBlock[]>, predicted: readonly [string, string][]): LinkScore {
+export function scoreLinks(
+	gold: readonly GoldPage[],
+	pred: ReadonlyMap<number, readonly SourceBlock[]>,
+	predicted: readonly [string, string][],
+	verdicts: readonly LinkVerdict[] = []
+): LinkScore {
 	const goldOwner = new Map<string, string>();
 	// Reading-order rank of every annotated run: page, block position, run index.
 	const rank = new Map<string, number>();
@@ -376,12 +407,20 @@ export function scoreLinks(gold: readonly GoldPage[], pred: ReadonlyMap<number, 
 	}
 	const predSet = new Set(predicted.map(([a, b]) => `${a}>${b}`));
 	const goldSet = new Set(goldLinks(gold).map(([a, b]) => `${a}>${b}`));
+	const open = new Set<string>();
+	for (const v of verdicts) {
+		const key = `${v.from}>${v.to}`;
+		if (v.linked) goldSet.add(key);
+		else goldSet.delete(key);
+		if (v.linked === null) open.add(key);
+	}
 	const goldBlock = (q: string) => {
 		const m = /^p(\d+):(.+)$/.exec(q)!;
 		const page = Number(m[1]);
 		return { page, block: gold.find(g => g.page === page)?.blocks.find(b => b.id === m[2]) };
 	};
 	let tp = 0, fn = 0, merged = 0;
+	const details: LinkError[] = [];
 	for (const key of goldSet) {
 		const [a, b] = key.split('>') as [string, string];
 		const A = goldBlock(a), B = goldBlock(b);
@@ -394,7 +433,10 @@ export function scoreLinks(gold: readonly GoldPage[], pred: ReadonlyMap<number, 
 		if (oa && ob && (oa === ob || predSet.has(`${oa}>${ob}`))) {
 			tp++;
 			if (oa === ob) merged++;
-		} else fn++;
+		} else {
+			fn++;
+			details.push({ kind: 'missed', from: oa, to: ob, goldFrom: a, goldTo: b });
+		}
 	}
 	let fp = 0, unjudged = 0;
 	for (const key of predSet) {
@@ -407,9 +449,12 @@ export function scoreLinks(gold: readonly GoldPage[], pred: ReadonlyMap<number, 
 		const tail = byRank(P.page, P.spans, true), head = byRank(Q.page, Q.spans, false);
 		if (tail === undefined || head === undefined) continue;
 		const A = goldOwner.get(`${P.page}:${tail}`)!, B = goldOwner.get(`${Q.page}:${head}`)!;
-		if (A !== B && !goldSet.has(`${A}>${B}`)) fp++;
+		if (A !== B && !goldSet.has(`${A}>${B}`) && !open.has(`${A}>${B}`)) {
+			fp++;
+			details.push({ kind: 'false', from: p, to: q, goldFrom: A, goldTo: B });
+		}
 	}
-	return { tp, fp, fn, merged, unjudged };
+	return { tp, fp, fn, merged, unjudged, details };
 }
 
 const f1 = (tp: number, fp: number, fn: number) => (2 * tp + fp + fn ? (2 * tp) / (2 * tp + fp + fn) : 1);
