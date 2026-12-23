@@ -338,7 +338,7 @@ function scriptRowAnchors(items: SpanItem[]): Map<SpanItem, SpanItem> {
 }
 
 /** A run set sideways: far taller than wide (the same test groupIntoRows drops). */
-function isSidewaysRun(i: SpanItem): boolean {
+export function isSidewaysRun(i: Pick<SpanItem, 'text' | 'rect' | 'fontSize'>): boolean {
 	if (i.text.trim().length < 2) return false;
 	const w = i.rect[2] - i.rect[0], h = i.rect[3] - i.rect[1];
 	// 5.0 (校验 r22, 3322): a short word turned 90° ("ARTICLE" on the edge tab,

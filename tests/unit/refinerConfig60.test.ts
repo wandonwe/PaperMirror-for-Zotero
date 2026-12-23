@@ -22,11 +22,11 @@ test('two refiner configurations do not change each other', () => {
 	const b = builtinRefiners([]);
 	const c = builtinRefiners([...DEFAULT_REFINERS]);
 	assert.equal(registry.refinerSignature(a.refiners), before, 'configuring others leaves the first alone');
-	assert.equal(before, 'rotated-table@2');
+	assert.equal(before, 'rotated-table@3');
 	assert.equal(registry.refinerSignature(b.refiners), '');
 	assert.equal(b.mode, 'off');
 	// The structure cache key keeps the string format it had (old caches stay valid).
-	assert.equal(registry.refinerSignature(c.refiners), 'rotated-table@2,table-spill@2');
+	assert.equal(registry.refinerSignature(c.refiners), 'rotated-table@3,table-spill@2');
 	assert.ok(Object.isFrozen(a.refiners) && Object.isFrozen(a.refiners.entries), 'a set cannot be changed after it is made');
 });
 
