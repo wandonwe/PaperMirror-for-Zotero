@@ -1,0 +1,32 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "2897",
+	"page": 11,
+	"extraction": {
+		"runs": 11,
+		"fingerprint": "fnv1a:11:1c5033b3"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b1",
+			"type": "caption",
+			"spans": [0, 1, 2, 3],
+			"translate": true
+		}
+	],
+	"regions": [
+		{
+			"id": "f1",
+			"kind": "figure",
+			"bbox": [160, 548.6, 511.3, 727.9]
+		}
+	],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [4, 5, 6, 7, 8, 9, 10]
+		}
+	],
+	"annotatedAt": "2026-12-02T12:20:08.276Z"
+}

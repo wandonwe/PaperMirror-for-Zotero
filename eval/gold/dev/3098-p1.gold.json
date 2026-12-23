@@ -1,0 +1,32 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3098",
+	"page": 1,
+	"extraction": {
+		"runs": 5,
+		"fingerprint": "fnv1a:5:34bc41f9"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b2",
+			"type": "title",
+			"spans": [0, 1],
+			"translate": true
+		},
+		{
+			"id": "b3",
+			"type": "heading",
+			"spans": [2, 3],
+			"translate": true
+		}
+	],
+	"regions": [],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [4]
+		}
+	],
+	"annotatedAt": "2026-12-02T12:32:32.925Z"
+}

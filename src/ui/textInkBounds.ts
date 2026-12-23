@@ -1,3 +1,4 @@
+import { deviceSnapRatio } from './deviceSnap';
 /** Scroll height includes font whitespace; clipping must instead protect glyph ink. */
 export interface VerticalBounds {
 	top: number;
@@ -39,6 +40,18 @@ export function deviceFontBox(ascent: number, descent: number, rectHeight: numbe
 	if (Math.abs(rectHeight * ratio - Math.round(rectHeight * ratio)) > 0.02) return undefined;
 	const a = Math.ceil(ascent * ratio - eps) / ratio, d = Math.ceil(descent * ratio - eps) / ratio;
 	return Math.abs(a + d - rectHeight) <= 0.02 ? { ascent: a, descent: d } : undefined;
+}
+
+/**
+ * TRACE 6.0 (iOS M0.5): the font box layout used when it is the font's own,
+ * unrounded box (WebKit), or undefined. `ascent` / `descent` come from the
+ * canvas at FONT_BOX_REFERENCE_PX, scaled by `unit` (font px / reference px),
+ * so each carries up to half a unit of rounding. A layout box within 0.02 px
+ * plus that rounding of their sum was laid out with them.
+ */
+export function unroundedFontBox(ascent: number, descent: number, rectHeight: number, unit: number): { ascent: number; descent: number } | undefined {
+	if (![ascent, descent, rectHeight, unit].every(Number.isFinite) || ascent <= 0 || descent < 0 || rectHeight <= 0 || unit <= 0) return undefined;
+	return Math.abs(ascent + descent - rectHeight) <= 0.02 + unit ? { ascent, descent } : undefined;
 }
 
 /**
@@ -171,6 +184,15 @@ export function verticalInkFits(ink: VerticalBounds, box: VerticalBounds): boole
 }
 
 /** Undo a whole-page quarter turn before applying horizontal-font metrics. */
+/**
+ * TRACE B2: how far the glyphs of a node stand turned clockwise on screen —
+ * the page's turn plus, for text set sideways in its own box, the text's:
+ * bottom-to-top (90) is a further quarter counter-clockwise, i.e. 270 clockwise.
+ */
+export function inkTurn(pageTurn: number, textTurn: number): number {
+	return (((pageTurn + (textTurn === 90 ? 270 : textTurn === 270 ? 90 : 0)) % 360) + 360) % 360;
+}
+
 export function uprightVerticalBounds(
 	rect: VerticalBounds & { left: number; right: number },
 	clip: VerticalBounds & { left: number; right: number },
@@ -200,6 +222,10 @@ export const SIDE_OVERSAMPLE = 4;
  * of that is left as margin. Firefox gate on macOS, fixture page 22: at 0.25
  * two of three faint left-edge losses remained. */
 export const SIDE_OVERHANG_TOLERANCE_DEVICE_PX = 0.125;
+/** TRACE 6.0 (iOS M0.5): with blocks on the device grid, a quarter-covered column counts (the gate's own loss threshold). */
+export const SNAPPED_SIDE_INK_ALPHA = 64;
+/** …and only layout rounding (gate: 0.015 device px) is tolerated. */
+export const SNAPPED_SIDE_TOLERANCE_DEVICE_PX = 0.05;
 
 /**
  * Glyphs designed inside their em box: CJK ideographs, kana, hangul and their
@@ -250,10 +276,17 @@ export function paintedSideOverhang(
  * phases: a page scrolls vertically, and its horizontal position only changes
  * with a relayout, which runs this check again.
  */
-export function horizontalInkOverflow(inkLeft: number, inkRight: number, clipLeft: number, clipRight: number, ratio: number): { left: number; right: number } {
+export function horizontalInkOverflow(
+	inkLeft: number,
+	inkRight: number,
+	clipLeft: number,
+	clipRight: number,
+	ratio: number,
+	tolerance = SIDE_OVERHANG_TOLERANCE_DEVICE_PX
+): { left: number; right: number } {
 	const r = validRatio(ratio);
 	const left = Math.round(clipLeft * r) - inkLeft * r, right = inkRight * r - Math.round(clipRight * r);
-	return { left: left > SIDE_OVERHANG_TOLERANCE_DEVICE_PX ? left / r : 0, right: right > SIDE_OVERHANG_TOLERANCE_DEVICE_PX ? right / r : 0 };
+	return { left: left > tolerance ? left / r : 0, right: right > tolerance ? right / r : 0 };
 }
 
 export interface InkFailure {
@@ -318,17 +351,49 @@ export function inkBleedOf(node: Element): number {
 export function maxInkBleed(fontPx: number): number {
 	return Math.min(3, Math.max(0, fontPx * 0.2));
 }
+/** TRACE 6.0 (iOS M0.5): set where a bleed is painted by a taller box (no overflow-clip-margin). */
+export const INK_BLEED_BOX_ATTR = 'data-pm-ink-bleed-box';
 export function setInkBleed(node: HTMLElement, px: number): void {
+	const boxed = node.hasAttribute?.(INK_BLEED_BOX_ATTR);
 	if (px > 0) {
+		if (inkBleedPaints(node) && !boxed) {
+			node.setAttribute(INK_BLEED_ATTR, px.toFixed(2));
+			node.style.overflow = 'clip';
+			node.style.setProperty('overflow-clip-margin', `${px.toFixed(2)}px`);
+			return;
+		}
+		// TRACE 6.0 (iOS M0.5): WebKit has no overflow-clip-margin. The box grows
+		// by the bleed with padding below the text, so the text stays where it is
+		// and the clip edge moves down; the strip was checked to be blank.
+		if (!boxed) {
+			node.setAttribute(INK_BLEED_BOX_ATTR, JSON.stringify({ padding: node.style.paddingBottom ?? '', height: node.style.height ?? '' }));
+		}
+		const saved = JSON.parse(node.getAttribute(INK_BLEED_BOX_ATTR)!) as { padding: string; height: string };
 		node.setAttribute(INK_BLEED_ATTR, px.toFixed(2));
-		node.style.overflow = 'clip';
-		node.style.setProperty('overflow-clip-margin', `${px.toFixed(2)}px`);
+		node.style.paddingBottom = saved.padding ? `calc(${saved.padding} + ${px.toFixed(2)}px)` : `${px.toFixed(2)}px`;
+		if (/px$/.test(saved.height)) node.style.height = `${(parseFloat(saved.height) + px).toFixed(2)}px`;
+	} else if (boxed) {
+		const saved = JSON.parse(node.getAttribute(INK_BLEED_BOX_ATTR)!) as { padding: string; height: string };
+		node.style.paddingBottom = saved.padding;
+		node.style.height = saved.height;
+		node.removeAttribute(INK_BLEED_BOX_ATTR);
+		node.removeAttribute(INK_BLEED_ATTR);
 	} else if (node.hasAttribute(INK_BLEED_ATTR)) {
 		node.removeAttribute(INK_BLEED_ATTR);
 		node.style.overflow = 'hidden';
 		node.style.removeProperty('overflow-clip-margin');
 	}
 }
+/**
+ * TRACE 6.0 (iOS M0.5): whether the engine paints overflow-clip-margin (Gecko
+ * since Firefox 102; not WebKit, which clips at the box edge). When the engine
+ * cannot be asked, as before: yes. Otherwise setInkBleed grows the box.
+ */
+export function inkBleedPaints(node: Element): boolean {
+	const css = (node.ownerDocument?.defaultView as { CSS?: { supports?(property: string, value: string): boolean } } | null | undefined)?.CSS;
+	return typeof css?.supports === 'function' ? css.supports('overflow-clip-margin', '1px') : true;
+}
+
 /**
  * Try the smallest bleed that lets every glyph's bottom ink fit (pure policy
  * over the guard). Only a bottom-only failure qualifies; `stripFree(px)` must
@@ -364,6 +429,13 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 	const ctx = canvas.getContext('2d');
 	const failures = new WeakMap<HTMLElement, InkFailure>();
 	const overhangs = new Map<string, { left: number; right: number }>();
+	// TRACE 6.0 (iOS M0.5): where blocks sit on the device grid (the iOS
+	// stylesheet asks for it, deviceSnap.ts), the side check counts the faint
+	// fringe too: WebKit paints line-start glyphs a little wider than Firefox,
+	// whose gate the 4.10.1 values were tuned on.
+	const snapped = deviceSnapRatio(doc) > 0;
+	const sideAlpha = snapped ? SNAPPED_SIDE_INK_ALPHA : SIDE_INK_ALPHA;
+	const sideTolerance = snapped ? SNAPPED_SIDE_TOLERANCE_DEVICE_PX : SIDE_OVERHANG_TOLERANCE_DEVICE_PX;
 	// Paint the glyph and read where its ink really is. Any failure (no canvas,
 	// a test double, a tainted read) leaves the glyph unchecked, as before 4.10.
 	let sideCanvas: HTMLCanvasElement | undefined, sideCtx: CanvasRenderingContext2D | null | undefined;
@@ -388,7 +460,7 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 			sideCtx.fillText(glyph, pad / zoom, size * 2);
 			const data = sideCtx.getImageData(0, 0, width, height).data, alpha = new Uint8Array(width * height);
 			for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3]!;
-			const cols = paintedSideOverhang(alpha, width, height, pad, pad + Math.round(advance * zoom));
+			const cols = paintedSideOverhang(alpha, width, height, pad, pad + Math.round(advance * zoom), sideAlpha);
 			return { left: cols.left / zoom, right: cols.right / zoom };
 		} catch {
 			return unknownSide;
@@ -397,10 +469,14 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 	const guard = (node: HTMLElement): boolean => {
 		failures.delete(node);
 		const clientClip = node.getBoundingClientRect();
-		const rotation = Number(node.closest?.('[data-pm-page-turn]')?.getAttribute('data-pm-page-turn') ?? 0);
+		const rotation = inkTurn(
+			Number(node.closest?.('[data-pm-page-turn]')?.getAttribute('data-pm-page-turn') ?? 0),
+			Number(node.getAttribute?.('data-pm-text-turn') ?? 0)
+		);
 		// 5.0: a descender bleed granted by the layout (data-pm-ink-bleed, painted
 		// through overflow-clip-margin) moves the effective bottom clip edge.
-		const bleed = inkBleedOf(node);
+		// A boxed bleed (WebKit) is already inside the box's own edge.
+		const bleed = node.hasAttribute?.(INK_BLEED_BOX_ATTR) ? 0 : inkBleedOf(node);
 		const baseClip = uprightVerticalBounds(clientClip, clientClip, rotation);
 		const clip = bleed > 0 ? { ...baseClip, bottom: baseClip.bottom + bleed } : baseClip;
 		const upright = (rect: DOMRect): VerticalBounds => uprightVerticalBounds(rect, clientClip, rotation);
@@ -438,7 +514,7 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 				const glyph = glyphs[start]!;
 				if (!glyph.trim()) return true;
 				let measured: InkMetrics | undefined;
-				let reference: { ascent: number; descent: number } | undefined;
+				let reference: { ascent: number; descent: number; unit: number } | undefined;
 				if (ctx && style) {
 					const m = ctx.measureText(glyph);
 					measured = {
@@ -452,7 +528,7 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 						const realFont = ctx.font;
 						ctx.font = `${style.fontStyle} ${style.fontWeight} ${FONT_BOX_REFERENCE_PX}px ${style.fontFamily}`;
 						const r = ctx.measureText(glyph), k = fontPx / FONT_BOX_REFERENCE_PX;
-						reference = { ascent: r.fontBoundingBoxAscent * k, descent: r.fontBoundingBoxDescent * k };
+						reference = { ascent: r.fontBoundingBoxAscent * k, descent: r.fontBoundingBoxDescent * k, unit: k };
 						ctx.font = realFont;
 					}
 				}
@@ -464,9 +540,19 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 					// layout provably used substituted. Substituting it everywhere passed six
 					// more blocks on device but gave one unconfirmed 1 px reading; not taken.
 					const consistent = !!measured && Math.abs(measured.fontBoundingBoxAscent + measured.fontBoundingBoxDescent - (box.bottom - box.top)) <= 1;
-					const exact = measured && reference && !consistent
-						? deviceFontBox(reference.ascent, reference.descent, box.bottom - box.top, axis.ratio)
+					// TRACE 6.0 (iOS M0.5): WebKit lays text out with the font's unrounded
+					// box (PingFang SC: 1.4 em, baseline 0.34 em above its bottom) while the
+					// canvas font box is rounded to whole pixels, so the check above passes
+					// with a baseline up to 0.4 px off. When the layout box is the unrounded
+					// one, that box decides the baseline. Gecko rounds ascent and descent
+					// on their own, so it never takes this branch unless both agree.
+					const unrounded = measured && reference
+						? unroundedFontBox(reference.ascent, reference.descent, box.bottom - box.top, reference.unit)
 						: undefined;
+					const exact = unrounded ??
+						(measured && reference && !consistent
+							? deviceFontBox(reference.ascent, reference.descent, box.bottom - box.top, axis.ratio)
+							: undefined);
 					const metrics = measured && exact ? { ...measured, fontBoundingBoxAscent: exact.ascent, fontBoundingBoxDescent: exact.descent } : measured;
 					// Both contracts must hold: the 4.7 outline check (unchanged in every
 					// engine) and the device-raster check that Gecko actually paints.
@@ -510,13 +596,20 @@ export function createTextInkGuard(doc: Document): TextInkGuard {
 					}
 					// The clip can move at most half a device pixel into the box, so ink
 					// that starts further inside than that can never be reached.
-					const reach = (0.5 - SIDE_OVERHANG_TOLERANCE_DEVICE_PX) / ratio;
+					const reach = (0.5 - sideTolerance) / ratio;
 					if (side.left <= -reach && side.right <= -reach) continue;
 					range.setStart(text, offsets[i]!);
 					range.setEnd(text, offsets[i + 1]!);
 					for (const rect of Array.from(range.getClientRects())) {
 						if (rect.width <= 0) continue;
-						const over = horizontalInkOverflow(rect.left - side.left, rect.right + side.right, clientClip.left, clientClip.right, ratio);
+						const over = horizontalInkOverflow(
+							rect.left - side.left,
+							rect.right + side.right,
+							clientClip.left,
+							clientClip.right,
+							ratio,
+							sideTolerance
+						);
 						if (over.left <= worst.left && over.right <= worst.right) continue;
 						if (!worst.left && !worst.right) {
 							worst.at = {

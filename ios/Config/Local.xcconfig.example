@@ -1,0 +1,11 @@
+// Copy to Local.xcconfig (same folder) to run PaperMirror on your own iPhone.
+// Local.xcconfig is ignored by git; xcodegen generate keeps it.
+//
+// Team ID: Xcode > Settings > Accounts > your Apple ID > the team's ID,
+// or developer.apple.com > Membership. A free Personal Team works for a
+// device build (the app then expires after 7 days).
+DEVELOPMENT_TEAM = ABCDE12345
+// A Bundle ID nobody else uses; the Live Activity extension becomes <this>.widgets.
+PM_BUNDLE_ID = com.yourname.papermirror
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development

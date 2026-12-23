@@ -1,0 +1,80 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3200",
+	"page": 15,
+	"extraction": {
+		"runs": 17,
+		"fingerprint": "fnv1a:17:3754f0cc"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b8",
+			"type": "table",
+			"spans": [2, 3, 4],
+			"translate": true
+		},
+		{
+			"id": "b9",
+			"type": "table",
+			"spans": [5, 6],
+			"translate": true
+		},
+		{
+			"id": "b10",
+			"type": "table",
+			"spans": [7, 8],
+			"translate": true
+		},
+		{
+			"id": "b11",
+			"type": "table",
+			"spans": [9, 10],
+			"translate": true
+		},
+		{
+			"id": "b2",
+			"type": "reference",
+			"spans": [11],
+			"translate": true
+		},
+		{
+			"id": "b3",
+			"type": "reference",
+			"spans": [13],
+			"translate": true
+		},
+		{
+			"id": "b4",
+			"type": "reference",
+			"spans": [15],
+			"translate": true
+		},
+		{
+			"id": "b5",
+			"type": "reference",
+			"spans": [12],
+			"translate": false
+		},
+		{
+			"id": "b6",
+			"type": "reference",
+			"spans": [14],
+			"translate": false
+		},
+		{
+			"id": "b7",
+			"type": "reference",
+			"spans": [16],
+			"translate": false
+		}
+	],
+	"regions": [],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [0, 1]
+		}
+	],
+	"annotatedAt": "2026-12-02T13:05:51.943Z"
+}

@@ -1,0 +1,126 @@
+# TRACE 6.0 (iOS M2a): the iPhone app. Generate the Xcode project with
+#   brew install xcodegen && (cd ios && xcodegen generate)
+# after `npm run build:web` and copying build/web/ to ios/Web/ (CI: .github/workflows/ios-app.yml).
+name: PaperMirror
+options:
+  developmentLanguage: zh-Hans
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
+targets:
+  PaperMirror:
+    type: application
+    platform: iOS
+    sources:
+      # DuoLeaf: the app icon is Assets.xcassets/AppIcon.appiconset (light, dark and tinted, 1024 px each).
+      - path: PaperMirror
+      - path: Shared
+      - path: Web
+        type: folder
+        buildPhase: resources
+    # M5d: the Live Activity's views live in a widget extension.
+    dependencies:
+      - target: PaperMirrorWidgets
+        embed: true
+    info:
+      path: PaperMirror/Info.plist
+      properties:
+        CFBundleDisplayName: $(PM_APP_NAME)
+        # DuoLeaf: 霜叶 / 霜葉 / DuoLeaf by the system's language (InfoPlist.xcstrings).
+        LSHasLocalizedDisplayName: true
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleLocalizations: [zh-Hans, zh-Hant, en]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        # M5c: several windows (two papers side by side on iPad); every orientation on iPad.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # PDFs reach the app from the Files app (import) and from "Open in…" / the share sheet (a copy).
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+        LSSupportsOpeningDocumentsInPlace: false
+        UIFileSharingEnabled: true
+        ITSAppUsesNonExemptEncryption: false
+        # HTTPS everywhere; plain HTTP only on the local network (a local model server).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: 用于连接你在局域网里运行的本地翻译模型（如 Ollama）。
+        # M5d: "Translate the whole paper" shows its progress as a Live Activity; its link opens pm-open://doc/<file>?page=<n>.
+        NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PM_BUNDLE_ID).open
+            CFBundleURLSchemes: [pm-open]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID)
+        # M5c: iPhone and iPad.
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        ENABLE_PREVIEWS: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # M5a: the string catalogs are written by scripts/ios/strings.py; Xcode does not rewrite them on build.
+        SWIFT_EMIT_LOC_STRINGS: NO
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  PaperMirrorWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.2"
+    sources:
+      - path: PaperMirrorWidgets
+      - path: Shared
+      - path: PaperMirror/Localizable.xcstrings
+      # DuoLeaf: the activity's app name in the system's language.
+      - path: PaperMirror/InfoPlist.xcstrings
+    info:
+      path: PaperMirrorWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: $(PM_APP_NAME)
+        LSHasLocalizedDisplayName: true
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID).widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_EMIT_LOC_STRINGS: NO
+        SKIP_INSTALL: YES
+  PaperMirrorTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PaperMirrorTests
+    dependencies:
+      - target: PaperMirror
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID).tests
+        SWIFT_VERSION: "5.0"
+schemes:
+  PaperMirror:
+    build:
+      targets:
+        PaperMirror: all
+        PaperMirrorTests: [test]
+    test:
+      config: Debug
+      targets:
+        - PaperMirrorTests

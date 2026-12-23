@@ -1,0 +1,46 @@
+/*
+ * TRACE 6.0 (iOS M0.5): styles the iOS app adds on top of translationPane.css.
+ *
+ * iOS draws text with plain grayscale antialiasing; macOS WebKit by default
+ * also "smooths" (darkens) glyph stems, painting ink a fraction of a pixel
+ * past the outline the ink guard measures on a canvas. The iOS WebKit gate
+ * (macOS) loads this file so it renders text as the iPhone does; on iOS
+ * itself the property changes nothing.
+ */
+.pm-repage-block,
+.pm-repage-block .pm-flow-piece {
+	-webkit-font-smoothing: antialiased;
+}
+
+/* Block edges on whole device pixels (src/ui/deviceSnap.ts): a line-start
+   glyph is never cut by a clip edge drawn on the device grid. The iOS shell
+   places each page on the device grid. */
+:root {
+	--pm-snap-device-x: 1;
+}
+
+/* One device pixel of room left of the text on a snapped page (deviceSnap.ts):
+   the box reaches that far left and the padding keeps the text where it was,
+   so a line-start glyph painted a fraction past its origin is not cut. A rule,
+   not an inline style: the layout resets inline padding between attempts. */
+.pm-repage-block[data-pm-gutter],
+.pm-repage-block[data-pm-gutter] .pm-flow-piece[data-pm-gutter] {
+	box-sizing: border-box;
+	padding-left: var(--pm-gutter, 0);
+}
+
+/* M4d: the reader's "original" switch hides the translations; the page
+   underneath is the PDF as drawn. */
+.pm-show-original .pm-repage {
+	visibility: hidden;
+}
+
+/* M5b: the reader's own double tap (zoom to a column) and hold (the original
+   in place): no browser double-tap zoom, no text-selection callout on hold;
+   pinch-zoom stays. Only in the app's reader page (the WebKit gate loads this file too). */
+html.pm-app body {
+	touch-action: manipulation;
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}

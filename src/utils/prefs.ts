@@ -1,7 +1,9 @@
 /**
  * Typed access to plugin preferences.
  * All keys live under extensions.zotero.bilingualReader.*
+ * Stored through the platform (TRACE 6.0 iOS M1a): Zotero.Prefs in the plugin.
  */
+import { platform } from '../platform';
 
 const NS = 'bilingualReader.';
 
@@ -43,11 +45,12 @@ export type PrefKey =
 	| 'glossaryGlobal'
 	| 'apiKeyFallback'
 	| 'parallelProviders'
-	| 'layoutMigration';
+	| 'layoutMigration'
+	| 'refiners';
 
 export function getPref<T = unknown>(key: PrefKey, fallback?: T): T {
 	try {
-		const value = Zotero.Prefs.get(NS + key);
+		const value = platform().prefs.get(NS + key);
 		if (value === undefined || value === null) {
 			return fallback as T;
 		}
@@ -59,12 +62,12 @@ export function getPref<T = unknown>(key: PrefKey, fallback?: T): T {
 }
 
 export function setPref(key: PrefKey, value: unknown): void {
-	Zotero.Prefs.set(NS + key, value as never);
+	platform().prefs.set(NS + key, value);
 }
 
 export function clearPref(key: PrefKey): void {
 	try {
-		Zotero.Prefs.clear(NS + key);
+		platform().prefs.clear(NS + key);
 	}
 	catch {
 		// ignore
@@ -72,11 +75,11 @@ export function clearPref(key: PrefKey): void {
 }
 
 export function registerPrefObserver(key: PrefKey, handler: (value: unknown) => void): symbol | string {
-	return Zotero.Prefs.registerObserver(NS + key, handler);
+	return platform().prefs.observe(NS + key, handler);
 }
 
 export function unregisterPrefObserver(id: symbol | string): void {
-	Zotero.Prefs.unregisterObserver(id);
+	platform().prefs.unobserve(id);
 }
 
 /**

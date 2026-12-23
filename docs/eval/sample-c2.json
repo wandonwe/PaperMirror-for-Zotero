@@ -1,0 +1,69 @@
+{
+ "schema": "pm-sample/1",
+ "name": "sample-c2",
+ "note": "TRACE 6.0 C2 (2026-12-10): 5 papers added to the dev set for vector-figure labels and boxed tables. Picked from 30 PDFs drawn at random (seed 60) from the user's library outside sample-v1 by rendering pages with many painted segments and short table blocks. Dev only: never the lockbox. PDFs are not in the repo.",
+ "dev": [
+  {
+   "doc": "3008",
+   "pages": [
+    6,
+    7,
+    9
+   ],
+   "why": "vector box plots and a line chart; a large numeric table",
+   "tags": {
+    "publisher": "unknown",
+    "set": "c2"
+   }
+  },
+  {
+   "doc": "3009",
+   "pages": [
+    7,
+    8
+   ],
+   "why": "vector ROC curves next to boxed tables",
+   "tags": {
+    "publisher": "unknown",
+    "set": "c2"
+   }
+  },
+  {
+   "doc": "3085",
+   "pages": [
+    5,
+    6,
+    8
+   ],
+   "why": "preprint with vector line plots",
+   "tags": {
+    "publisher": "unknown",
+    "set": "c2"
+   }
+  },
+  {
+   "doc": "3101",
+   "pages": [
+    3,
+    4
+   ],
+   "why": "diagram with plotted curves",
+   "tags": {
+    "publisher": "unknown",
+    "set": "c2"
+   }
+  },
+  {
+   "doc": "3244",
+   "pages": [
+    7,
+    14
+   ],
+   "why": "many boxed tables, a 2x2 table",
+   "tags": {
+    "publisher": "unknown",
+    "set": "c2"
+   }
+  }
+ ]
+}

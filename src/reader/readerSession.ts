@@ -1,3 +1,5 @@
+import { noTranslateTerms } from '../translation/noTranslateList';
+import { platform } from '../platform';
 import { contextualSourceText } from '../translation/sourceContinuity';
 import { ContinuationUnitStore } from '../translation/continuationUnitStore';
 import { sourceBlockAtPoint } from './sourceBlockAtPoint';
@@ -14,7 +16,6 @@ import { hashSourceTexts, type CacheKeyParts, type SegmentContextParts } from '.
 import { buildAttachmentSelectURI, explanationToPlainText, saveExplanationNote, saveTranslationNote } from '../notes/noteService';
 import { getApiKey, providersWithSavedKeys } from '../security/credentialStore';
 import { configuredProviderIds } from '../translation/providerAvailability';
-import { registerUrlCredentials } from '../security/logSanitizer';
 import { getProvider, listProviders } from '../translation/providers/registry';
 import {
 	buildPool,
@@ -51,22 +52,10 @@ import { writeCorpusJsonl, type CorpusExportResult } from '../export/corpusJsonl
 import { writeDiagnosticsJsonl, ExportStageError } from '../export/diagnosticsJsonl';
 import { exportFileName, type ExportKind } from '../export/exportNaming';
 import { pluginVersion } from '../export/pluginVersion';
-import {
-	FileJsonlSink,
-	pickSavePath,
-	prepareTarget,
-	ensureNoOverwrite,
-	uniquePathIn,
-	revealFile,
-	stageLabel,
-	pickerPath,
-	MODE_SAVE,
-	RETURN_OK,
-	RETURN_REPLACE,
-	type PickerHandle
-} from '../export/fileSink';
+import { FileJsonlSink, pickSavePath, prepareTarget, ensureNoOverwrite, uniquePathIn, revealFile, stageLabel, type PickerHandle } from '../export/fileSink';
 import { parseGlossaryJSON, serializeGlossary, dedupeLearnedTerms } from '../translation/glossary';
-import { parseProviderProfiles, effectiveProviderConfig } from '../translation/providerProfiles';
+import { parseProviderProfiles } from '../translation/providerProfiles';
+import { providerSettingsFromPrefs } from '../translation/providerSettings';
 import type { GlossaryRule, ProviderSettings, SourceBlock, TranslatedBlock, TranslationRequest, TranslationResponse } from '../types/models';
 import { PaperMirrorError } from '../types/models';
 import { TranslationPane, type PageRenderResult, type PaneStrings } from '../ui/translationPane';
@@ -242,7 +231,7 @@ function languageLabel(code: string): string {
  * 2.7.8 起三处共用: 提示词掩蔽、抽取期表格短格证据、严格排版期表格短格证据。
  */
 function readNoTranslateList(): string[] {
-	return String(getPref<string>('noTranslateList', '') ?? '').split(/\r?\n/).map(l => l.trim()).filter(l => l.length >= 2 && !l.startsWith('#'));
+	return noTranslateTerms(getPref<string>('noTranslateList', ''));
 }
 
 export class ReaderSession {
@@ -1089,28 +1078,8 @@ export class ReaderSession {
 	 * model into a Gemini request was the cross-provider bleed this replaces.
 	 */
 	private async providerSettingsFor(providerId: string): Promise<ProviderSettings & { allowInsecureHTTP?: boolean }> {
-		const profiles = parseProviderProfiles(getPref<string>('providerProfiles', '{}'));
-		const { apiBaseURL, model } = effectiveProviderConfig(profiles, providerId);
-		const profile = profiles[providerId] ?? {};
-		// 注册 URL 内凭据 (2.1.0, 审核 S1): ?key=… 形式的密钥不经 getApiKey,
-		// 在这里入库让 sanitizer 精确替换能命中它(诊断/日志/回显)。
-		registerUrlCredentials(apiBaseURL);
-		registerUrlCredentials((profile.apiPath ?? '').trim());
-		const apiKey = await getApiKey(providerId);
-		return {
-			providerId,
-			apiBaseURL,
-			apiKey,
-			model,
-			timeoutMs: getPref<number>('timeoutMs', 60000),
-			customPrompt: getPref<string>('customPrompt', ''),
-			allowInsecureHTTP: getPref<boolean>('allowHTTPEndpoint', false),
-			// Advanced, opt-in per-provider params (unset → request unchanged).
-			apiPath: (profile.apiPath ?? '').trim() || undefined,
-			reasoning: profile.reasoning,
-			maxOutputTokens: profile.maxOutputTokens,
-			temperature: profile.temperature
-		};
+		// TRACE 6.0 (iOS M3b): shared with the iOS app (src/translation/providerSettings.ts).
+		return providerSettingsFromPrefs(providerId);
 	}
 
 	/** Rebuild the pool: primary + every checked extra that is actually usable. */
@@ -2469,7 +2438,7 @@ export class ReaderSession {
 				this.pushExport('failed', { message: `${getString('papermirror-export-failed')}: ${getString('papermirror-error-pdf-missing')}` });
 				return;
 			}
-			const bytes = new Uint8Array(await IOUtils.read(String(filePath)));
+			const bytes = new Uint8Array(await platform().files.read(String(filePath)));
 			// 导出恒走内置生成 (2.1.6): 零配置、无外部依赖、无网络面。此前的
 			// 「完整 PDF 服务模式」(BabelDOC 本地 HTTP 桥接)连同其令牌/握手安全面
 			// 一并移除 —— 无界面、少人用,且带来一整套本地服务攻击面。
@@ -2495,17 +2464,16 @@ export class ReaderSession {
 						return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 					}
 				})();
-				const tmp = PathUtils.join((PathUtils as unknown as { tempDir: string }).tempDir, `${stem}.${suffix}.${rand}.pdf`);
+				const tmp = platform().paths.join(platform().paths.tempDir, `${stem}.${suffix}.${rand}.pdf`);
 				try {
-					await IOUtils.write(tmp, data);
+					await platform().files.write(tmp, data);
 					try {
-						await (IOUtils as unknown as { setPermissions?(path: string, permissions: number): Promise<void> }).setPermissions?.(tmp, 0o600);
+						await platform().files.setPermissions(tmp, 0o600);
 					}
 					catch { /* 权限收紧尽力而为 */ }
-					await (Zotero as unknown as {
-						Attachments: { importFromFile(options: { file: string; parentItemID?: number; title?: string }): Promise<unknown> };
-					}).Attachments.importFromFile({
-						file: tmp,
+					const library = platform().library;
+					if (!library) throw new Error('no reference library on this platform');
+					await library.importAttachment(tmp, {
 						parentItemID: parentID,
 						title: getString(suffix === 'mono' ? 'papermirror-attachment-mono' : 'papermirror-attachment-bilingual', { name: stem })
 					});
@@ -2514,7 +2482,7 @@ export class ReaderSession {
 					// A failed write/import can still leave a complete private PDF.
 					// Clean it on every outcome, including attachment import failure.
 					try {
-						await IOUtils.remove(tmp, { ignoreAbsent: true });
+						await platform().files.remove(tmp, { ignoreAbsent: true });
 					}
 					catch { /* temp cleanup is best-effort */ }
 				}
@@ -2801,8 +2769,7 @@ export class ReaderSession {
 		// 5.2 (审核 D-02): the text says what happens — the shared segment store is
 		// not deleted, but no segment is taken from it for this document. A prompt
 		// that cannot be shown no longer means yes.
-		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
-		if (confirmDestructive(win, getString('papermirror-confirm-retranslate-title'), getString('papermirror-confirm-retranslate'))) {
+		if (confirmDestructive(platform().ui.mainWindow(), getString('papermirror-confirm-retranslate-title'), getString('papermirror-confirm-retranslate'))) {
 			void this.retranslateAll();
 		}
 	}
@@ -3076,7 +3043,7 @@ export class ReaderSession {
 			pageNumber: this.lastExplanation.pageNumber
 		});
 		try {
-			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(text);
+			platform().ui.copyText(text);
 			this.flashNotice(getString('papermirror-toast-copied'));
 		}
 		catch (e) {
@@ -3158,10 +3125,6 @@ export class ReaderSession {
 					return session;
 				})(),
 				render: this.pane?.renderMetrics() ?? null,
-				// 2.9.5: 路径 1(不依赖渲染的 char 流)每页的结局分布。
-				// `charsPathMs` 约 1 ms/页 说明它是立刻失败或立刻返回空 —— 到底是
-				// 哪一种,这里回答。它若能修好,整条"等文本层渲染"的时序难题就绕过去了。
-				charsPath: this.extractor.charsPathOutcomes(),
 				// 2.9.9: 路径 1.5 每页的结局 —— 2.9.7 一页都没走通,而日志里一个字都没有。
 				textContentPath: this.extractor.textContentOutcomes(),
 				// 2.9.6: 出路探针 —— 标准 PDF.js 的 getTextContent 在不在。
@@ -3297,18 +3260,18 @@ export class ReaderSession {
 
 	/** 语料的隐私确认。**弹不出对话框就不导出** —— 含全文的文件不能默默写出去。 */
 	private confirmCorpusPrivacy(): boolean {
-		const prompt = (Services as unknown as { prompt?: { confirm(parent: unknown, title: string, text: string): boolean } }).prompt;
-		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
-		if (!prompt?.confirm) {
-			this.flashNotice(getString('papermirror-notice-corpus-no-dialog'));
-			return false;
-		}
+		let answer: boolean | undefined;
 		try {
-			return prompt.confirm(win, getString('papermirror-confirm-corpus-title'), getString('papermirror-confirm-corpus'));
+			answer = platform().ui.confirm(getString('papermirror-confirm-corpus-title'), getString('papermirror-confirm-corpus'));
 		}
 		catch {
 			return false;
 		}
+		if (answer === undefined) {
+			this.flashNotice(getString('papermirror-notice-corpus-no-dialog'));
+			return false;
+		}
+		return answer;
 	}
 
 	/**
@@ -3317,11 +3280,16 @@ export class ReaderSession {
 	 * 对话框拉不起来时**弹一次询问**再写备用目录 —— 绝不自动把含全文的语料
 	 * 写到用户没点头的地方。
 	 */
+	/** The platform's save dialog (Zotero: src/platform/zotero.ts), logging through this session. */
+	private createSavePicker(fileName: string, title: string, win: unknown): PickerHandle | null {
+		return platform().ui.savePicker(fileName, title, win, (m, e) => logger.debug(MODULE, m, e));
+	}
+
 	private async resolveSavePath(fileName: string, kind: ExportKind): Promise<string | null> {
-		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
+		const win = platform().ui.mainWindow();
 		const fallbackDir = ((): string | null => {
 			try {
-				return (Zotero as unknown as { DataDirectory?: { dir: string } }).DataDirectory?.dir ?? null;
+				return platform().paths.dataDir() || null;
 			}
 			catch {
 				return null;
@@ -3351,13 +3319,12 @@ export class ReaderSession {
 			this.flashNotice(getString('papermirror-notice-no-save-dialog'));
 			return null;
 		}
-		const prompt = (Services as unknown as { prompt?: { confirm(parent: unknown, title: string, text: string): boolean } }).prompt;
 		const agreed = ((): boolean => {
 			try {
-				return prompt?.confirm(
-					win,
+				return platform().ui.confirm(
 					getString('papermirror-confirm-no-save-dialog-title'),
-					getString('papermirror-confirm-no-save-dialog', { dir: target.suggestedDir })
+					getString('papermirror-confirm-no-save-dialog', { dir: target.suggestedDir }),
+					win
 				) === true;
 			}
 			catch {
@@ -3371,111 +3338,10 @@ export class ReaderSession {
 		return uniquePathIn(target.suggestedDir, fileName);
 	}
 
-	/**
-	 * 拉起保存对话框的三级尝试 (2.8.8 真机修正)。
-	 *
-	 * 2.8.8 首版只走裸 `nsIFilePicker.init(window, …)`,在真机上直接落到了"无法打开
-	 * 保存对话框"的回落分支 —— **Firefox 111+ 起 `init()` 的第一个参数是
-	 * BrowsingContext,不是 window**,传错就抛。Zotero 7 自带的 `FilePicker` 包装
-	 * 正是为了抹平这件事,所以把它放在第一位:
-	 *
-	 *   1. `chrome://zotero/content/modules/filePicker.mjs` 的 `FilePicker`
-	 *      (`show()` 返回 Promise;`file` 直接就是路径字符串);
-	 *   2. 裸 `nsIFilePicker` + **BrowsingContext**;
-	 *   3. 裸 `nsIFilePicker` + window(更老的 Zotero)。
-	 *
-	 * 三条都不成才回落到"询问备用目录" —— 那条分支仍然保留,平台再变也不会变成
-	 * "默默写到某个地方"。
-	 */
-	private createSavePicker(fileName: string, title: string, win: unknown): PickerHandle | null {
-		const zoteroPicker = ((): PickerHandle | null => {
-			try {
-				const mod = (ChromeUtils as unknown as { importESModule(url: string): Record<string, unknown> }).importESModule(
-					'chrome://zotero/content/modules/filePicker.mjs'
-				);
-				const Ctor = mod.FilePicker as
-					(new() => {
-						init(win: unknown, title: string, mode: number): void;
-						appendFilter(title: string, filter: string): void;
-						defaultString: string;
-						show(): Promise<number>;
-						file: unknown;
-						modeSave?: number;
-						returnOK?: number;
-						returnReplace?: number;
-					}) |
-					undefined;
-				if (!Ctor) {
-					return null;
-				}
-				const fp = new Ctor();
-				fp.init(win, title, fp.modeSave ?? MODE_SAVE);
-				fp.appendFilter('JSON Lines', '*.jsonl');
-				fp.defaultString = fileName;
-				return {
-					// 判"成功"而不是判"取消": 常量取不到时(包装没暴露 returnCancel
-					// 就是这种情况)未知取值会被当成 ok,于是取消也走进了后面的读路径,
-					// 而那一步一抛就被算成"没有对话框" —— 2.8.9 真机上的原样。
-					show: async () => {
-						const result = await fp.show();
-						return result === (fp.returnOK ?? RETURN_OK) || result === (fp.returnReplace ?? RETURN_REPLACE) ? 'ok' : 'cancel';
-					},
-					path: () => pickerPath(fp.file)
-				};
-			}
-			catch (e) {
-				logger.debug(MODULE, 'Zotero FilePicker unavailable', e);
-				return null;
-			}
-		})();
-		if (zoteroPicker) {
-			return zoteroPicker;
-		}
-
-		const raw = Components.classes['@mozilla.org/filepicker;1']?.createInstance(Components.interfaces.nsIFilePicker) as {
-			init(parent: unknown, title: string, mode: number): void;
-			appendFilter(title: string, filter: string): void;
-			defaultString: string;
-			open(cb: (result: number) => void): void;
-			file: unknown;
-			modeSave?: number;
-			returnOK?: number;
-			returnReplace?: number;
-		} | undefined;
-		if (!raw) {
-			return null;
-		}
-		// Firefox 111+ 要 BrowsingContext;更老的要 window。两个都试,谁不抛用谁。
-		const parents = [(win as { browsingContext?: unknown } | null)?.browsingContext, win].filter(p => p !== undefined && p !== null);
-		let initialised = false;
-		for (const parent of parents) {
-			try {
-				raw.init(parent, title, raw.modeSave ?? MODE_SAVE);
-				initialised = true;
-				break;
-			}
-			catch (e) {
-				logger.debug(MODULE, 'nsIFilePicker.init rejected this parent', e);
-			}
-		}
-		if (!initialised) {
-			return null;
-		}
-		raw.appendFilter('JSON Lines', '*.jsonl');
-		raw.defaultString = fileName;
-		return {
-			show: async () => {
-				const result = await new Promise<number>(resolve => raw.open(resolve));
-				return result === (raw.returnOK ?? RETURN_OK) || result === (raw.returnReplace ?? RETURN_REPLACE) ? 'ok' : 'cancel';
-			},
-			path: () => pickerPath(raw.file)
-		};
-	}
-
-	/** `Zotero.File.reveal` 不一定存在 —— 拿不到就返回 undefined,由调用方回落到路径提示。 */
+	/** The platform's "show in file manager" (Zotero: `Zotero.File.reveal`); undefined → the caller falls back to telling the path. */
 	private revealFn(): ((path: string) => void) | undefined {
-		const file = (Zotero as unknown as { File?: { reveal?(path: string): void } }).File;
-		return typeof file?.reveal === 'function' ? (path: string) => file.reveal!(path) : undefined;
+		const ui = platform().ui;
+		return typeof ui.reveal === 'function' ? (path: string) => ui.reveal!(path) : undefined;
 	}
 
 	/**
@@ -3700,9 +3566,7 @@ export class ReaderSession {
 				render: this.pane?.renderMetrics() ?? null,
 				cacheWrites: cacheManager.cacheWriteStats()
 			};
-			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(
-				JSON.stringify(payload, null, 2)
-			);
+			platform().ui.copyText(JSON.stringify(payload, null, 2));
 			this.flashNotice(getString('papermirror-notice-diagnostics-copied'));
 		}
 		catch (e) {
@@ -3731,9 +3595,7 @@ export class ReaderSession {
 				note: 'CONTAINS SOURCE TEXT of the current page (layout corpus for regression tests).',
 				currentPageCorpus: corpus
 			};
-			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(
-				JSON.stringify(payload, null, 2)
-			);
+			platform().ui.copyText(JSON.stringify(payload, null, 2));
 			this.flashNotice(getString('papermirror-notice-corpus-copied'));
 		}
 		catch (e) {
@@ -3752,7 +3614,7 @@ export class ReaderSession {
 	private copyTermsTsv(terms: { source: string; target: string }[]): void {
 		try {
 			const tsv = terms.map(t => `${t.source}\t${t.target}`).join('\n');
-			Components.classes['@mozilla.org/widget/clipboardhelper;1'].getService(Components.interfaces.nsIClipboardHelper).copyString(tsv);
+			platform().ui.copyText(tsv);
 			this.flashNotice(getString('papermirror-notice-terms-copied', { count: terms.length }));
 		}
 		catch (e) {
@@ -3778,35 +3640,18 @@ export class ReaderSession {
 		const existing = parseGlossaryJSON(existingJson);
 		// 去重: 先对既有词汇表,再对本篇自身(纯函数,单测覆盖)。
 		const fresh = dedupeLearnedTerms(existing, terms);
-		const prompt =
-			(Services as unknown as {
-				prompt?: {
-					confirm(parent: unknown, title: string, text: string): boolean;
-					confirmEx?(
-						parent: unknown,
-						title: string,
-						text: string,
-						flags: number,
-						b0: string | null,
-						b1: string | null,
-						b2: string | null,
-						check: string | null,
-						state: { value: boolean }
-					): number;
-				};
-			}).prompt;
-		const win = (Zotero as unknown as { getMainWindow?(): unknown }).getMainWindow?.() ?? null;
+		const ui = platform().ui;
 		if (!fresh.length) {
 			// 全部已在词汇表 → 提供撤销上次保存(若有)。
-			if (this.glossaryUndo && prompt?.confirm) {
-				const undo = this.glossaryUndo;
-				if (
-					prompt.confirm(
-						win,
-						getString('papermirror-confirm-terms-undo-title'),
-						getString('papermirror-confirm-terms-undo', { count: terms.length, added: undo.added })
-					)
-				) {
+			const undo = this.glossaryUndo;
+			const undoAnswer = undo
+				? ui.confirm(
+					getString('papermirror-confirm-terms-undo-title'),
+					getString('papermirror-confirm-terms-undo', { count: terms.length, added: undo.added })
+				)
+				: undefined;
+			if (undo && undoAnswer !== undefined) {
+				if (undoAnswer) {
 					setPref('glossaryGlobal', undo.json);
 					this.glossaryUndo = null;
 					this.flashNotice(getString('papermirror-notice-terms-undone', { added: undo.added }));
@@ -3828,24 +3673,12 @@ export class ReaderSession {
 			+ `\n${getString('papermirror-terms-preview-note')}`;
 		let choice = 0; // 0=保存 1=仅复制TSV 2=取消
 		try {
-			if (prompt?.confirmEx) {
-				// STD flags: (BUTTON_TITLE_IS_STRING=127) 每键位 <<0/8/16。
-				const IS_STRING = 127;
-				choice = prompt.confirmEx(
-					win,
-					getString('papermirror-terms-dialog-title'),
-					text,
-					IS_STRING | (IS_STRING << 8) | (IS_STRING << 16),
+			choice =
+				ui.choose(getString('papermirror-terms-dialog-title'), text, [
 					getString('papermirror-terms-save'),
 					getString('papermirror-terms-copy-tsv'),
-					getString('papermirror-cancel'),
-					null,
-					{ value: false }
-				);
-			}
-			else if (prompt?.confirm) {
-				choice = prompt.confirm(win, getString('papermirror-terms-dialog-title'), text) ? 0 : 2;
-			}
+					getString('papermirror-cancel')
+				]) ?? 0;
 		}
 		catch {
 			choice = 2; // 无法弹框时不做破坏性动作
@@ -3929,9 +3762,7 @@ export class ReaderSession {
 
 	private openSettings(): void {
 		try {
-			(Zotero as unknown as { Utilities: { Internal: { openPreferences?: (pane: string) => void } } }).Utilities.Internal.openPreferences?.(
-				'papermirror-prefpane'
-			);
+			platform().ui.openSettings();
 		}
 		catch (e) {
 			logger.warn(MODULE, 'openSettings failed', e);

@@ -103,3 +103,10 @@ RichTextPlaceholder 成对样式占位符)、`midend/detect_scanned_file.py`
 - Provider brand marks are from
   [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons) (MIT). Each mark
   is a trademark of its respective owner, used only to identify the service.
+
+## PDF.js (iOS app)
+
+- The iOS app bundles [PDF.js](https://github.com/mozilla/pdf.js)
+  (`pdfjs-dist`: the library, its worker, CMaps and standard font data),
+  Copyright Mozilla Foundation, licensed under the Apache License 2.0. The
+  Zotero plugin uses the copy that comes with Zotero.

@@ -1,0 +1,56 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3098",
+	"page": 14,
+	"extraction": {
+		"runs": 18,
+		"fingerprint": "fnv1a:18:368c801b"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b1",
+			"type": "reference",
+			"spans": [0, 1, 2, 3],
+			"translate": true
+		},
+		{
+			"id": "b2",
+			"type": "reference",
+			"spans": [4, 5, 6],
+			"translate": true
+		},
+		{
+			"id": "b3",
+			"type": "reference",
+			"spans": [7, 8, 9, 10],
+			"translate": true
+		},
+		{
+			"id": "b4",
+			"type": "reference",
+			"spans": [11, 12],
+			"translate": true
+		},
+		{
+			"id": "b5",
+			"type": "reference",
+			"spans": [13, 14],
+			"translate": true
+		},
+		{
+			"id": "b6",
+			"type": "reference",
+			"spans": [15, 16],
+			"translate": true
+		}
+	],
+	"regions": [],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [17]
+		}
+	],
+	"annotatedAt": "2026-12-02T12:38:01.740Z"
+}

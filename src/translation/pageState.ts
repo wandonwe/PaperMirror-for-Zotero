@@ -180,7 +180,8 @@ export interface PageDiagnostics {
 	 */
 	extractPhases?: {
 		obstaclesMs: number;
-		charsPathMs: number;
+		/** Path 1 was removed in TRACE 6.0 (B3); older diagnostics still have it. */
+		charsPathMs?: number;
 		textContentMs?: number;
 		textLayerMs: number;
 		textLayerWaitMs?: number;
@@ -188,6 +189,21 @@ export interface PageDiagnostics {
 		buildMs: number;
 		/** 5.0: 旋转排版正文字符数(旋转表格保留原文)。 */
 		rotatedTextChars?: number;
+		/**
+		 * 5.5 结构置信度(影子模式,只进诊断;都是数字):等级 0 高 / 1 中 / 2 低;
+		 * 总分;各信号次数;可疑块数。见 structureConfidence.ts。
+		 */
+		structureLevel?: number;
+		structurePoints?: number;
+		structureConflictBreaks?: number;
+		structureBreaks?: number;
+		structureFragments?: number;
+		structureGiants?: number;
+		structureCrossGutter?: number;
+		structureOverImage?: number;
+		structureOddChars?: number;
+		structureNoStyle?: number;
+		structureSuspects?: number;
 		/** 5.0 全篇样式(数字,见 ExtractPhases)。 */
 		documentStyleState?: number;
 		documentStyleMs?: number;

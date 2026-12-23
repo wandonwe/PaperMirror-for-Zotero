@@ -1,0 +1,563 @@
+name: iOS app
+
+# TRACE 6.0 (iOS M2a/M2b): build the iPhone app (unsigned, simulator), start
+# it in an iPhone simulator, open papers and take screenshots. The reader
+# writes its status to Documents/pm-status.json; the job fails unless, for
+# each paper, all pages opened, one was drawn, there was no error, and the
+# blocks per page found in WebKit equal those of the same pipeline in Node
+# (scripts/ios/structure-counts.mjs). Papers: a synthetic one, and two openly
+# licensed ones fetched at run time (only counts are printed). M3a: the
+# platform self-test against a local mock server must pass every check. M3b:
+# page 1 translated through the plugin's path with the mock model, at least
+# 60% of its translatable blocks laid over the page. M3c: the same page again
+# after a restart comes from the cache (no request); with too-long
+# translations the app asks for shorter texts and accounts for every block.
+# M4: the Release build for devices compiles, carries the privacy manifest and
+# the icon, and has none of the CI hooks. M4b: started in English, the app
+# and its page speak English (screenshot) and the page comes from the cache.
+# M4c: a tap on a paragraph opens the sheet with its original and translation.
+# M4d: the library keeps a reading record per paper (cards screenshot).
+# M5a: a 48-page paper scrolled through keeps at most 8 canvases alive; a new
+# width redraws the page and its translation at that width. M5b: reading down
+# tucks the bars away; the card explains a paragraph; the translated PDF exports.
+# M5c: on iPad the paper as printed and the translated page sit side by side.
+# M5d: the whole paper with its Live Activity (Dynamic Island screenshot). Screenshots are
+# uploaded and also printed (base64, PMSHOT lines) for reviewers without
+# artifact access.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [trace/6.0]
+    paths: ['ios/**', 'src/web/**', 'src/reader/**', 'src/platform/**', 'src/security/**', 'src/translation/**', 'src/utils/**', 'scripts/build-web.mjs', 'scripts/ios/**', '.github/workflows/ios-app.yml', 'package.json', 'package-lock.json']
+
+jobs:
+  simulator:
+    runs-on: macos-latest
+    name: iPhone simulator
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Web part (core, reader, PDF.js)
+        run: |
+          npm run build:web
+          rm -rf ios/Web && cp -R build/web ios/Web
+
+      - name: Xcode project (XcodeGen)
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Build for the simulator (signed to run locally)
+        run: |
+          cd ios
+          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -sdk iphonesimulator -configuration Debug \
+            -derivedDataPath build build | tail -n 40
+
+      - name: Release build for devices (unsigned; M4 checks)
+        run: |
+          cd ios
+          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-release \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 20
+          APP=build-release/Build/Products/Release-iphoneos/PaperMirror.app
+          test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
+          test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
+          # DuoLeaf: the icon comes from Assets.xcassets/AppIcon.appiconset (light, dark, tinted).
+          xcrun assetutil --info "$APP/Assets.car" | grep -q '"Name" : "AppIcon"' || { echo "::error::AppIcon not in Assets.car"; exit 1; }
+          echo "PMICON $(xcrun assetutil --info "$APP/Assets.car" | grep -c '"Name" : "AppIcon"') renditions"
+          test -d "$APP/PlugIns/PaperMirrorWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }
+          # DuoLeaf: the name under the icon in each language (app and extension).
+          for dir in "$APP" "$APP/PlugIns/PaperMirrorWidgets.appex"; do
+            for lang in zh-Hans zh-Hant en; do
+              n=$(plutil -extract CFBundleDisplayName raw -o - "$dir/$lang.lproj/InfoPlist.strings" 2>/dev/null || echo missing)
+              echo "PMNAME $(basename "$dir") $lang $n"
+              [ "$n" != missing ] || { echo "::error::no localized name ($lang) in $(basename "$dir")"; exit 1; }
+            done
+          done
+          test -f "$APP/PaperMirror" || { echo "::error::no app binary (the build failed)"; exit 1; }
+          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest)|pm-status.json'; then
+            echo "::error::CI hooks found in the Release binary"; exit 1
+          fi
+          plutil -lint "$APP/PrivacyInfo.xcprivacy"
+          echo "PMRELEASE OK $(du -sh "$APP" | cut -f1)"
+
+      - name: Pick an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          phones=[x for rt,xs in d.items() if 'iOS' in rt for x in xs if x['name'].startswith('iPhone') and 'SE' not in x['name']]
+          phones.sort(key=lambda x:x['name'])
+          print(phones[-1]['udid'])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$UDID" || true
+
+      - name: Unit tests (XCTest, in the simulator)
+        run: |
+          cd ios
+          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -destination "id=$UDID" \
+            -derivedDataPath build-tests test | grep -E "Test Case|Executed|error:|TEST (SUCCEEDED|FAILED)" | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Run in an iPhone simulator
+        run: |
+          set -euo pipefail
+          APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p output/ios-app
+          # 1. Empty library.
+          xcrun simctl launch "$UDID" "$BID"
+          sleep 8
+          xcrun simctl io "$UDID" screenshot output/ios-app/library.png
+          xcrun simctl terminate "$UDID" "$BID" || true
+          # 2. Papers in the reader: the synthetic one, and two openly licensed papers
+          #    fetched now (not kept in the repository; only counts are printed).
+          node scripts/ios/sample-pdf.mjs /tmp/sample.pdf
+          curl -fsSL --retry 2 -o /tmp/arxiv-1706.03762.pdf "https://arxiv.org/pdf/1706.03762v7" || echo "download failed: arxiv"
+          curl -fsSL --retry 2 -o /tmp/plos-pmed.0020124.pdf "https://journals.plos.org/plosmedicine/article/file?id=10.1371/journal.pmed.0020124&type=printable" || echo "download failed: plos"
+          # The paper of the 2026-12-21 device report (CC BY): figure mentions in running text
+          # were cut out as captions on pages 4 and 6.
+          for URL in "https://www.frontiersin.org/articles/10.3389/fsurg.2022.809699/pdf" "https://europepmc.org/articles/PMC8882580?pdf=render"; do
+            curl -fsSL --retry 2 --max-time 60 -o /tmp/fsurg.2022.809699.pdf "$URL" && head -c 5 /tmp/fsurg.2022.809699.pdf | grep -q '%PDF' && break
+            echo "download failed: fsurg from $URL"; rm -f /tmp/fsurg.2022.809699.pdf
+          done
+          DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
+          mkdir -p "$DATA/Documents/Library"
+          FAILED=0
+          for PAPER in sample arxiv-1706.03762 plos-pmed.0020124 fsurg.2022.809699; do
+            [ -s "/tmp/$PAPER.pdf" ] || { echo "PMCHECK $PAPER skipped (not downloaded)"; continue; }
+            head -c 5 "/tmp/$PAPER.pdf" | grep -q '%PDF' || { echo "PMCHECK $PAPER skipped (not a PDF)"; continue; }
+            cp "/tmp/$PAPER.pdf" "$DATA/Documents/Library/$PAPER.pdf"
+            rm -f "$DATA/Documents/pm-status.json"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -PMOpen "$PAPER.pdf"
+            for i in $(seq 1 90); do
+              sleep 2
+              [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('structure') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+            done
+            if [ "$PAPER" = sample ]; then
+              sleep 2
+              xcrun simctl io "$UDID" screenshot output/ios-app/reader.png
+            fi
+            node scripts/ios/structure-counts.mjs "/tmp/$PAPER.pdf" > "/tmp/$PAPER.node.json"
+            python3 - "$PAPER" "$DATA/Documents/pm-status.json" "/tmp/$PAPER.node.json" <<'PY' || FAILED=1
+          import json, sys
+          name, app, node = sys.argv[1], json.load(open(sys.argv[2])), json.load(open(sys.argv[3]))
+          st = app.get('structure') or {}
+          ok = app.get('pages') == node['pages'] and app.get('rendered', 0) >= 1 and not app.get('error') and st.get('blocks') == node['blocks']
+          diff = [i + 1 for i, (a, b) in enumerate(zip(st.get('blocks') or [], node['blocks'])) if a != b]
+          if name == 'fsurg.2022.809699':  # page 4: caption, heading, two columns of text, four page-furniture lines
+              ok = ok and (st.get('blocks') or [0] * 4)[3] == 8
+          print('PMCHECK', name, json.dumps({'pages': app.get('pages'), 'rendered': app.get('rendered'), 'error': app.get('error'),
+                'webkit_blocks': sum(st.get('blocks') or []), 'node_blocks': sum(node['blocks']), 'pages_differ': diff,
+                'types_webkit': st.get('types'), 'types_node': node['types'], 'structure_ms': st.get('ms')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          done
+          # 3. The platform self-test (M3a): prefs, Keychain, URLSession, files, through the core.
+          # Its own log: a background node sharing this step's stdout leaves it non-blocking (EAGAIN later).
+          node scripts/ios/mock-server.mjs 8787 > /tmp/mock-server.log 2>&1 < /dev/null &
+          MOCK=$!
+          sleep 1
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMSelfTest http://127.0.0.1:8787
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('selftest') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          r = (json.load(open(sys.argv[1])).get('selftest') or {})
+          ok = bool(r) and all(v == 'ok' for v in r.values())
+          print('PMSELFTEST', json.dumps(r, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          # 4. Translate page 1 (M3b): the plugin's translation path in WebKit, the "ollama"
+          #    provider pointed at the mock model, the result laid over the page.
+          CONF='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8787\",\"model\":\"mock\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONF" -PMTranslate 1
+          for i in $(seq 1 60); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 2
+          xcrun simctl io "$UDID" screenshot output/ios-app/translated.png
+          echo "PMMOCK $(curl -s http://127.0.0.1:8787/stats)"
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('translation') or {}).get('1') or {}
+          rep, com = t.get('overlay.replaceable', 0), t.get('overlay.committed', 0)
+          ok = t.get('status') == 'done' and not t.get('error') and not s.get('error') and com >= 5 and com >= 0.6 * rep
+          print('PMTRANSLATE', json.dumps({'page': 1, **t, 'error_page': s.get('error')}, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          # 5. The page cache (M3c): the app opened again, same paper and settings — no request to the model.
+          BEFORE=$(curl -s http://127.0.0.1:8787/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONF" -PMTranslate 1
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          AFTER=$(curl -s http://127.0.0.1:8787/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          python3 - "$DATA/Documents/pm-status.json" "$BEFORE" "$AFTER" <<'PY' || FAILED=1
+          import json, sys
+          t = (json.load(open(sys.argv[1])).get('translation') or {}).get('1') or {}
+          ok = t.get('overlay.cached') is True and sys.argv[2] == sys.argv[3] and t.get('overlay.committed', 0) >= 5
+          print('PMCACHE', json.dumps({'requests_before': int(sys.argv[2]), 'requests_after': int(sys.argv[3]), **t}, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          kill "$MOCK" 2>/dev/null || true
+
+          # 6. Too long to fit (M3c): translations three times as long; the app asks for shorter
+          #    texts (at most two rounds) and accounts for every block (placed or kept original).
+          MOCK_LONG=1 node scripts/ios/mock-server.mjs 8788 > /tmp/mock-long.log 2>&1 < /dev/null &
+          MOCKL=$!
+          sleep 1
+          CONFL='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8788\",\"model\":\"mock-long\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONFL" -PMTranslate 1
+          for i in $(seq 1 60); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/compressed.png
+          echo "PMMOCKLONG $(curl -s http://127.0.0.1:8788/stats)"
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          t = (json.load(open(sys.argv[1])).get('translation') or {}).get('1') or {}
+          rep, com, ab = t.get('overlay.replaceable', 0), t.get('overlay.committed', 0), t.get('overlay.abandoned', 0)
+          ok = t.get('status') == 'done' and t.get('overlay.compressRequests', 0) >= 1 and com + ab == rep and com >= 5
+          print('PMCOMPRESS', json.dumps(t, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 7. In English (M4b): the app and its page in the reader's language; page 1,
+          #    translated in step 6, comes from the cache (page 2 may be fetched ahead).
+          BEFORE=$(curl -s http://127.0.0.1:8788/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(en)" -AppleLocale en_US -PMOpen sample.pdf -PMTranslate 1
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/english.png
+          AFTER=$(curl -s http://127.0.0.1:8788/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          python3 - "$DATA/Documents/pm-status.json" "$BEFORE" "$AFTER" <<'PY' || FAILED=1
+          import json, sys
+          t = (json.load(open(sys.argv[1])).get('translation') or {}).get('1') or {}
+          # Page 1 from the cache; requests may grow by the pages ahead (translate while reading).
+          ok = t.get('overlay.cached') is True and t.get('overlay.committed', 0) >= 5
+          print('PMENGLISH', json.dumps({'requests_before': int(sys.argv[2]), 'requests_after': int(sys.argv[3]), 'cached': t.get('overlay.cached'), 'committed': t.get('overlay.committed')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 8. A tap on a paragraph (M4c): the page shows its original in place and the
+          #    app's sheet shows the original and the translation (lengths only here).
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMTapBlock 1 -PMExplainTest
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('tap') and (s.get('tests') or {}).get('explanation') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 2
+          xcrun simctl io "$UDID" screenshot output/ios-app/tapped.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          st = json.load(open(sys.argv[1]))
+          tap = st.get('tap') or {}
+          ex = (st.get('tests') or {}).get('explanation') or {}
+          ok = tap.get('kind') == 'translated' and tap.get('page') == 1 and tap.get('source', 0) > 20 and tap.get('translation', 0) > 5 and ex.get('sections', 0) >= 1
+          print('PMTAP', json.dumps({**tap, 'explanation': ex}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 9. The library (M4d): a card per paper; the sample shows its pages and the
+          #    pages translated in the steps above (the app's reading record).
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)"
+          sleep 6
+          xcrun simctl io "$UDID" screenshot output/ios-app/cards.png
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          sleep 1
+          # Books-A: the same papers as compact rows (the "…" menu's List, given here as a launch default).
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PaperMirror.libraryLayout list
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/rows.png
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          sleep 1
+          python3 - "$DATA/Library/Preferences/$BID.plist" <<'PY' || FAILED=1
+          import plistlib, sys, json
+          lib = plistlib.load(open(sys.argv[1], 'rb')).get('PaperMirror.library', {})
+          sample = lib.get('sample.pdf', {})
+          ok = sample.get('pages') == 3 and 1 in sample.get('translated', []) and sample.get('opened', 0) > 0
+          print('PMLIBRARY', json.dumps({k: {'pages': v.get('pages'), 'translated': v.get('translated')} for k, v in lib.items()}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 10. Memory (M5a): a 48-page paper scrolled from the first page to the last; pages far
+          #     from view let their pixels go, so few canvases are alive at once.
+          node scripts/ios/sample-pdf.mjs "$DATA/Documents/Library/long.pdf" 48
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMScrollTest
+          for i in $(seq 1 90); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('scrolltest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/minimized.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('tests') or {}).get('scrolltest') or {}
+          st = s.get('structure') or {}
+          chrome = (s.get('tests') or {}).get('chrome') or {}
+          ok = t.get('pages') == 48 and 0 < t.get('maxCanvases', 99) <= 8 and t.get('last') == 48 and not s.get('error') and chrome.get('hidden') is True
+          print('PMSCROLL', json.dumps({**t, 'structure_ms': st.get('ms'), 'rendered': s.get('rendered'), 'bars_hidden_reading_down': chrome.get('hidden'), 'bars': chrome.get('log')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 11. A new width (M5a, as on rotation): page 1, translated (from the cache), narrows to
+          #     70 %; the drawing and its translation follow the new width.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMResizeTest
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('resizetest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/resized.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('tests') or {}).get('resizetest') or {}
+          w = t.get('width', 0)
+          ok = w > 0 and abs(t.get('canvas', 0) - w) <= 2 and abs(t.get('overlay', 0) - w) <= 2 and t.get('placed', 0) >= 5
+          print('PMRESIZE', json.dumps({**t, 'relayout': (s.get('tests') or {}).get('relayout')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 12. The translated PDF (M5b): page 1 laid over (from the cache), exported with the
+          #     plugin's exporter and font, written to the app's temporary folder.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMExportTest
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('exported') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 2
+          xcrun simctl io "$UDID" screenshot output/ios-app/export.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys, os
+          e = (json.load(open(sys.argv[1])).get('tests') or {}).get('exported') or {}
+          path = e.get('path') or ''
+          head = open(path, 'rb').read(5) if path and os.path.exists(path) else b''
+          ok = head == b'%PDF-' and e.get('pages', 0) >= 1
+          print('PMEXPORT', json.dumps({'pages': e.get('pages'), 'kept': e.get('kept'), 'bytes': os.path.getsize(path) if head else 0, 'error': e.get('error')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 13. iPad (M5c): the open book — the paper as printed on the leading leaf, the translated
+          #     page on the trailing leaf, on the same page; page 1 translated (mock model).
+          IPAD=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          pads=[x for rt,xs in d.items() if 'iOS' in rt for x in xs if x['name'].startswith('iPad')]
+          pads.sort(key=lambda x:(('Pro' not in x['name']), x['name']))
+          print(pads[0]['udid'] if pads else '')")
+          if [ -z "$IPAD" ]; then echo "PMIPAD skipped (no iPad simulator)"; else
+            xcrun simctl boot "$IPAD" || true
+            xcrun simctl bootstatus "$IPAD" -b
+            xcrun simctl install "$IPAD" "$APP"
+            IDATA=$(xcrun simctl get_app_container "$IPAD" "$BID" data)
+            mkdir -p "$IDATA/Documents/Library"
+            cp /tmp/sample.pdf "$IDATA/Documents/Library/sample.pdf"
+            # A new simulator's first WebKit start can take minutes: warm it up once.
+            xcrun simctl launch "$IPAD" "$BID" -PMOpen sample.pdf
+            sleep 30
+            xcrun simctl terminate "$IPAD" "$BID" || true
+            rm -f "$IDATA/Documents/pm-status.json"
+            xcrun simctl launch "$IPAD" "$BID" -PMOpen sample.pdf -PMConfigure "$CONFL" -PMTranslate 1
+            for i in $(seq 1 90); do
+              sleep 2
+              [ -f "$IDATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$IDATA/Documents/pm-status.json" && break
+            done
+            sleep 3
+            xcrun simctl io "$IPAD" screenshot output/ios-app/ipad.png
+            python3 - "$IDATA/Documents/pm-status.json" "$(xcrun simctl list devices | grep "$IPAD" | sed 's/ (.*//;s/^ *//')" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('translation') or {}).get('1') or {}
+          ok = s.get('layout') in ('spread', 'spread-fold') and t.get('overlay.committed', 0) >= 5
+          print('PMIPAD', json.dumps({'device': sys.argv[2], 'layout': s.get('layout'), 'pages': s.get('pages'), 'rendered': s.get('rendered'), 'error': s.get('error'), 'status': t.get('status'), 'tr_error': t.get('error'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'), 'blocks': sum((s.get('structure') or {}).get('blocks') or []), 'recoveries': s.get('recoveries', 0)}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+            xcrun simctl shutdown "$IPAD" || true
+          fi
+
+          # 14. The whole paper (M5d): 48 pages translated one after another (mock model) with a
+          #     Live Activity, once per page; the app is put away for a while (Dynamic Island
+          #     screenshot) and brought back; every page ends translated and the activity ends.
+          #     The model answers 1.5 s late, so the run is still going when the app is put away.
+          MOCK_DELAY_MS=1500 node scripts/ios/mock-server.mjs 8789 > /tmp/mock-slow.log 2>&1 < /dev/null &
+          MOCKW=$!
+          sleep 1
+          CONFW='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8789\",\"model\":\"mock-slow\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
+          # 13b. One page (M5f): Translate Page on the slow model, the app put away while it runs —
+          #      the page's Live Activity (island screenshot), started in the foreground; it ends
+          #      when the reader is back.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen arxiv-1706.03762.pdf -PMConfigure "$CONFW" -PMTranslate 1
+          sleep 9
+          xcrun simctl launch "$UDID" com.apple.Preferences || true
+          sleep 3
+          xcrun simctl io "$UDID" screenshot output/ios-app/islandpage.png
+          sleep 20
+          xcrun simctl launch "$UDID" "$BID" || true
+          sleep 4
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          a = (s.get('tests') or {}).get('activity') or {}
+          print('PMPAGEACTIVITY', json.dumps({'activity': a, 'page1': {k: v for k, v in ((s.get('translation') or {}).get('1') or {}).items() if k in ('status', 'blocks', 'translated', 'error', 'overlay.committed')}}), 'OK' if (a.get('pageStarted') or 0) >= 1 else 'FAILED')
+          sys.exit(0 if (a.get('pageStarted') or 0) >= 1 else 1)
+          PY
+
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMConfigure "$CONFW" -PMWholeTest
+          sleep 12
+          xcrun simctl launch "$UDID" com.apple.Preferences || true
+          sleep 4
+          xcrun simctl io "$UDID" screenshot output/ios-app/island.png
+          sleep 40
+          BG=$(python3 -c "import json,sys; s=json.load(open(sys.argv[1])); print(json.dumps((s.get('tests') or {}).get('whole')))" "$DATA/Documents/pm-status.json" 2>/dev/null || echo null)
+          xcrun simctl launch "$UDID" "$BID" || true
+          for i in $(seq 1 150); do
+            sleep 2
+            python3 -c "import json,sys; w=(json.load(open(sys.argv[1])).get('tests') or {}).get('whole') or {}; sys.exit(0 if w and not w.get('running') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
+          done
+          python3 - "$DATA/Documents/pm-status.json" "$BG" <<'PY' || FAILED=1
+          import json, sys
+          t = json.load(open(sys.argv[1])).get('tests') or {}
+          w, a = t.get('whole') or {}, t.get('activity') or {}
+          away = json.loads(sys.argv[2] or 'null') or {}
+          # while away the run was still going (the island showed it), and it finished after coming back
+          ok = w.get('total') == 48 and w.get('done') == 48 and not w.get('running') and a.get('started') is True and a.get('ended') is True and (away.get('done') or 0) < 48
+          print('PMWHOLE', json.dumps({'whole': w, 'activity': a, 'while_away': away}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
+          kill "$MOCKW" "$MOCKL" 2>/dev/null || true
+          for shot in library reader translated compressed english tapped cards rows resized minimized export ipad island islandpage; do
+            [ -f "output/ios-app/$shot.png" ] || continue
+            sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
+            base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
+          done
+          exit $FAILED
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-app-screenshots
+          path: output/ios-app
+          if-no-files-found: warn
+
+  # M5c: iPhone Duo — needs Xcode 27.1 (its SDK has the fold, ReservedRegion .division, and its
+  # simulator). Report only: the Xcode 27 runner image may not carry the Duo runtime.
+  duo:
+    runs-on: xcode-27
+    name: iPhone Duo (report only)
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - name: Web part
+        run: |
+          npm run build:web
+          rm -rf ios/Web && cp -R build/web ios/Web
+      - name: Xcode 27.1 or later, and an iPhone Duo simulator
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          XC=$(ls -d /Applications/Xcode_27.[1-9]*.app 2>/dev/null | sort -V | tail -n 1)
+          [ -n "$XC" ] || XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)
+          echo "Using ${XC:-default}"
+          [ -n "$XC" ] && sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+          xcrun simctl list devicetypes | grep -i -E "duo|iPad Pro" || true
+          xcrun simctl list runtimes || true
+          DUO=$(xcrun simctl list devicetypes -j | python3 -c "
+          import json,sys
+          t=[x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if 'Duo' in x['name']]
+          print(t[0] if t else '')")
+          echo "DUO_TYPE=$DUO" >> "$GITHUB_ENV"
+          echo "PMDUO devicetype: ${DUO:-none}"
+      - name: Build (with the iOS 27.1 fold API)
+        if: env.DUO_TYPE != ''
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -sdk iphonesimulator -configuration Debug \
+            -derivedDataPath build OTHER_SWIFT_FLAGS='$(inherited) -DPM_SDK_27_1' build | tail -n 30
+          test -d build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+      - name: Run on iPhone Duo
+        if: env.DUO_TYPE != ''
+        run: |
+          set -uo pipefail
+          RT=$(xcrun simctl list runtimes -j | python3 -c "
+          import json,sys
+          r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and 'iOS' in x['name']]
+          print(sorted(r)[-1] if r else '')")
+          UDID=$(xcrun simctl create pm-duo "$DUO_TYPE" "$RT")
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
+          mkdir -p "$DATA/Documents/Library" output/ios-app
+          node scripts/ios/sample-pdf.mjs "$DATA/Documents/Library/sample.pdf"
+          node scripts/ios/mock-server.mjs 8787 > /tmp/mock.log 2>&1 < /dev/null &
+          sleep 1
+          CONF='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8787\",\"model\":\"mock\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONF" -PMTranslate 1
+          for i in $(seq 1 60); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 3
+          xcrun simctl io "$UDID" screenshot output/ios-app/duo.png || true
+          python3 -c "
+          import json,sys
+          s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}
+          print('PMDUO', json.dumps({'layout': s.get('layout'), 'committed': t.get('overlay.committed'), 'error': t.get('error') or s.get('error')}))" "$DATA/Documents/pm-status.json" || true
+          sips -Z 900 output/ios-app/duo.png --out /tmp/duo-small.png >/dev/null && base64 -i /tmp/duo-small.png | fold -w 8000 | sed "s/^/PMSHOT duo /" || true

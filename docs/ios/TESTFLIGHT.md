@@ -1,0 +1,26 @@
+# iPhone app: TestFlight（M4）
+
+## 所有者一次性准备（代理不经手密钥）
+
+1. **App Store Connect → 证书、标识符与描述文件 → 标识符**：注册 Bundle ID（显式，如 `com.<你的域名>.papermirror`），不需要额外功能。
+2. **App Store Connect → App → 新建 App**：平台 iOS，名称、主要语言、上面的 Bundle ID、SKU 任填。
+3. **用户和访问 → 集成 → App Store Connect API → 团队密钥**：新建密钥，角色 **App 管理**；记下 Key ID、Issuer ID，下载 `.p8`（只能下载一次）。
+4. **GitHub 仓库 → Settings → Secrets and variables → Actions**：
+   - Variables：`PM_BUNDLE_ID`、`PM_TEAM_ID`（开发者账号页“会员资格”里的 10 位 Team ID）、`PM_APP_NAME`（图标下的名字，可选）。
+   - Secrets：`ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8`（`.p8` 文件全文）。
+5. 隐私政策（`docs/ios/PRIVACY.md`）放到一个公开网址；App Store Connect 的“App 隐私”填 **不收集数据**。
+
+## 每次上传
+
+Actions → **iOS TestFlight** → Run workflow（分支 `trace/6.0`）。工作流：
+
+- 检查变量与密钥齐全、Bundle ID 不是占位值；
+- 构建 web 部分 → XcodeGen → Release 归档，用 API 密钥自动签名（`-allowProvisioningUpdates`）；
+- 检查 Release 包带隐私清单和图标、**不含** CI 测试钩子（`-PMConfigure` 等只在 Debug 编译）；
+- 导出并上传；构建号 = 运行编号。密钥写在临时文件里，结束即删。
+
+上传后约 10–30 分钟出现在 TestFlight；首次需在 App Store Connect 里填出口合规（App 只用 HTTPS，`ITSAppUsesNonExemptEncryption = NO` 已写入 Info.plist，通常不再询问）和测试信息，然后把自己加入内部测试组，用 TestFlight App 安装。
+
+## 实机验收（M4）
+
+在你的 iPhone 上用真实论文：导入 → 阅读翻页 → 设置服务商与密钥 → 翻译第 1 页 → 退出重开不再请求（缓存）→ 边读边译。记录块数、保留原文数、有无裁切。

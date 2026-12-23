@@ -1,0 +1,44 @@
+// TRACE 6.0 (iOS brand: DuoLeaf 霜叶): the app's colours as semantic tokens —
+// by day 碧海青玉 (deep-sea blue and jade, the light icon's two leaves), by night
+// 霜叶红于二月花 (maple crimson and frost amber, the dark icon's). The accent
+// itself is Assets.xcassets/AccentColor. The reader's status ring keeps the
+// plugin's five state colours (ReaderChrome.RingState): those are states, not brand.
+import SwiftUI
+import UIKit
+
+enum DuoleafTheme {
+    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? rgb(dark) : rgb(light) })
+    }
+
+    private static func rgb(_ hex: UInt32) -> UIColor {
+        UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+
+    /// The accent: deep-sea blue #0866E8 by day, maple amber #F0623A by night.
+    static let accent = Color.accentColor
+    /// The second leaf (a paper fully translated): jade #1E9E76 / frost amber #F59A3E.
+    static let secondaryLeaf = dynamic(light: 0x1E9E76, dark: 0xF59A3E)
+    /// Where the two leaves overlap: clear cyan #12A8C9 / cinnabar #EB4838.
+    static let overlapGlow = dynamic(light: 0x12A8C9, dark: 0xEB4838)
+    /// The library's background: pearl #F3F5F8 / winter obsidian #0D0F14.
+    static let groupedCanvas = dynamic(light: 0xF3F5F8, dark: 0x0D0F14)
+    /// Behind the reader's pages (reader.html's background): #EDF0F4 / #0D0F14.
+    static let readerCanvas = UIColor { $0.userInterfaceStyle == .dark ? rgb(0x0D0F14) : rgb(0xEDF0F4) }
+    /// A card on it: white / warm ink #171920.
+    static let cardSurface = dynamic(light: 0xFFFFFF, dark: 0x171920)
+
+    /// The settings' icons: one family of mineral colours (blue–jade by day, maple–amber by night)
+    /// in place of the system's rainbow.
+    enum SettingsPalette {
+        static let provider = Color.accentColor
+        static let connection = overlapGlow
+        static let model = dynamic(light: 0x3878C7, dark: 0xD65C70)
+        static let apiKey = dynamic(light: 0xD1871F, dark: 0xED9438)
+        static let reading = secondaryLeaf
+        static let references = dynamic(light: 0x3D8C85, dark: 0xB87557)
+        static let language = dynamic(light: 0x148FC2, dark: 0xE8734D)
+        static let privacy = dynamic(light: 0x45617F, dark: 0x7A879E)
+        static let neutral = dynamic(light: 0x7A828F, dark: 0x707380)
+    }
+}

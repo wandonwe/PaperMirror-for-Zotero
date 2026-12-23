@@ -68,9 +68,9 @@ test('geometric 过滤不再排除表题 (结构性回归闸, 2.8.14)', () => {
 test('表题、图注和独立图例不参与表格几何推断，已归属的单元格不再推断', () => {
 	const src = read('src/ui/strictPageReplacement.ts');
 	assert.ok(
-		/const tabular = geometric\.filter\(b => b\.type !== 'table' && b\.type !== 'caption' && b\.sourceRegion\?\.kind !== 'legend-item' && !isTableCellBlock\(b\)\);/
+		/const tabular = geometric\.filter\(b =>\s*b\.type !== 'table' && b\.type !== 'caption' && b\.sourceRegion\?\.kind !== 'legend-item' && !b\.figureLabel && !isTableCellBlock\(b\)\s*\);/
 			.test(src),
-		'表题和图注不当区域种子或单元格成员，避免图片外框把完整图注改写为矮表格格子'
+		'表题、图注和图内标签(TRACE B1)不当区域种子或单元格成员，避免图片外框把完整图注改写为矮表格格子'
 	);
 	assert.ok(/detectTableRegions\(\s*\n?\s*tabular\.map/.test(src), '区域探测喂 tabular,不喂 geometric —— 这一版只放表题进排版,不动表格判定');
 	assert.ok(/const members: CellMember\[\] = tabular\b/.test(src), '单元格成员也取自 tabular —— 否则表题会被收进某个格子当成员');

@@ -1,0 +1,54 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3384",
+	"page": 7,
+	"extraction": {
+		"runs": 61,
+		"fingerprint": "fnv1a:61:3a45f61e"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b1",
+			"type": "caption",
+			"spans": [2, 3, 4, 5, 6, 7, 8, 9, 10],
+			"translate": true
+		},
+		{
+			"id": "b2",
+			"type": "heading",
+			"spans": [11],
+			"translate": true
+		},
+		{
+			"id": "b3",
+			"type": "paragraph",
+			"spans": [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24],
+			"translate": true
+		},
+		{
+			"id": "b4",
+			"type": "paragraph",
+			"spans": [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57],
+			"translate": true
+		}
+	],
+	"regions": [
+		{
+			"id": "f1",
+			"kind": "figure",
+			"bbox": [117, 299.4, 476.3, 709.4]
+		}
+	],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [0, 1, 58, 60]
+		},
+		{
+			"reason": "stray",
+			"spans": [59]
+		}
+	],
+	"annotatedAt": "2026-12-02T14:18:50.417Z"
+}

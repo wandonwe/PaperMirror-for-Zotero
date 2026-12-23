@@ -150,6 +150,7 @@ test('extractor coalesces concurrent work, reuses stable structure and invalidat
 	x.pathByPage = new Map();
 	x.phasesByPage = new Map();
 	x.legendSegments = new Map([[0, []]]); // Confirmed empty painted-path evidence is stable.
+	x.refiners = (await import('../../src/reader/refine/registry')).NO_REFINERS; // TRACE B2: each reader holds its own.
 	let option = false, calls = 0;
 	x.currentExtractInputs = () => ({ includeReferences: option });
 	x.extractPageUncached = async (page: number) => {

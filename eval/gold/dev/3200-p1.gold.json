@@ -1,0 +1,14 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3200",
+	"page": 1,
+	"extraction": {
+		"runs": 0,
+		"fingerprint": "fnv1a:0:811c9dc5"
+	},
+	"status": "corrected",
+	"blocks": [],
+	"regions": [],
+	"ignore": [],
+	"annotatedAt": "2026-12-02T13:05:24.476Z"
+}

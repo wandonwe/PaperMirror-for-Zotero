@@ -1,4 +1,5 @@
 import { preserveCollapsedPlotPanels } from './compositePlotGuard';
+import { preserveFormulaTables } from './formulaTables';
 import { auditTableModel, tableCellBounds } from '../ir/tableModel';
 import { auditTableOwnership } from './tableOwnership';
 /**
@@ -23,6 +24,7 @@ import { auditTableOwnership } from './tableOwnership';
 import { detectTableRegions, looksTabular } from './tableGuard';
 import { columnOfX, rowOfTop, type BorderGrid } from './tableBorders';
 import type { SourceBlock } from '../types/models';
+import { mergedSpanIds, withSpanIds } from './spanProvenance';
 
 /** 指南推荐表的等级格:Class I / IIa / IIb / III,Level A / B / C。翻译即原样,别浪费请求 (2.12.14)。 */
 const CLASS_LEVEL = /^(?:[IVX]{1,4}[ab]?|[A-C])$/;
@@ -708,7 +710,9 @@ function contained(box: Box, region: Box): number {
 export function structureTableCells(...args: Parameters<typeof structureTableCellsUnchecked>): SourceBlock[] {
 	const result = structureTableCellsUnchecked(...args);
 	const issues = [...auditTableOwnership(args[0], result), ...auditTableModel(result.filter(b => tableCellBounds(b)))];
-	return preserveCollapsedPlotPanels(issues.length ? args[0].map(b => ({ ...b, tableStructureIssue: issues.slice(0, 8).join(';') })) : result);
+	return preserveFormulaTables(
+		preserveCollapsedPlotPanels(issues.length ? args[0].map(b => ({ ...b, tableStructureIssue: issues.slice(0, 8).join(';') })) : result)
+	);
 }
 
 function structureTableCellsUnchecked(
@@ -904,6 +908,8 @@ function structureTableCellsUnchecked(
 							order: originals[0]!.order,
 							type: 'paragraph',
 							sourceText: cell.text,
+							...withSpanIds(mergedSpanIds(originals)),
+							...withSpanIds(mergedSpanIds(originals)),
 							boundingBox: { x: cell.box.left, y: cell.box.top, width: cell.box.width, height: cell.box.height },
 							...cellPdfBounds(cell.box, originals, pageHeight),
 							tableGeometry: 'border' as const,
@@ -1009,6 +1015,7 @@ function structureTableCellsUnchecked(
 				order: Math.min(...originals.map(b => b.order)),
 				type: 'paragraph',
 				sourceText: cell.text,
+				...withSpanIds(mergedSpanIds(originals)),
 				boundingBox: { x: cell.box.left, y: cell.box.top, width: cell.box.width, height: cell.box.height },
 				tableGeometry: 'inferred' as const,
 				tableId: `page-${pageIndex}-inferred-${tableIndex}`,

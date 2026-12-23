@@ -10,14 +10,28 @@
  */
 import type { SourceBlock } from '../types/models';
 import type { FurnitureLine } from './documentStyle';
-import { finalizePageRegions } from './pageRegions';
+import { assignPageRegions, finalizePageRegions } from './pageRegions';
 import { orderBlocksForReading } from './readingOrder';
 import { buildBlocksFromSpans, type SpanItem } from './spanBlockBuilder';
 import { structureTableCells } from './tableStructure';
 import type { BorderGrid } from './tableBorders';
 import { hasOrigin, normalizeItems, shiftBlock, shiftGrid, shiftRect, type Origin } from './pageOrigin';
 
+import { observeBreakDecisions, type BreakDecision } from './paragraphHeuristics';
+import { assessPageStructure, type StructureConfidence } from './structureConfidence';
+import { assignSpanIds, observeDrops, type DropRecord } from './spanProvenance';
+import { NO_REFINERS, runRefiners, type RefinerSet } from './refine/registry';
+import type { RefineDiagnostic, RefineMode } from './refine/types';
 type Rect = [number, number, number, number];
+
+/** Characters of the dropped runs, by drop reason. */
+function droppedChars(items: readonly SpanItem[], drops: readonly DropRecord[]): Partial<Record<string, number>> {
+	const bySid = new Map<number, SpanItem>();
+	for (const it of items) if (it.sid !== undefined) bySid.set(it.sid, it);
+	const out: Partial<Record<string, number>> = {};
+	for (const d of drops) out[d.reason] = (out[d.reason] ?? 0) + (bySid.get(d.sid)?.text.replace(/\s+/g, '').length ?? 0);
+	return out;
+}
 
 export interface SpanPage {
 	items: SpanItem[];
@@ -42,6 +56,8 @@ export interface PageContext {
 	bodyFontSize: number;
 	/** 全篇样式给出的栏沟 x(没有则空)。 */
 	knownGutters?: number[];
+	/** 5.5: whether the document style was ready for this page (confidence only; never affects the blocks). */
+	styleReady?: boolean;
 	/** 全篇样式:本页是否开始一段参考文献(未知则不填)。 */
 	referencesStartHere?: boolean;
 	/** 全篇样式:实测的段首缩进(pt,0/不填 = 未知)。 */
@@ -54,6 +70,10 @@ export interface PageContext {
 	grid?: BorderGrid | null;
 	grids?: BorderGrid[];
 	legendSegmentsPdf?: Parameters<typeof buildBlocksFromSpans>[1]['legendSegmentsPdf'];
+	/** TRACE P3: how the refiners run — off (default), shadow (diagnostics only) or on. */
+	refine?: RefineMode;
+	/** TRACE 6.0 (B2): the caller's refiners; none when absent. */
+	refiners?: RefinerSet;
 }
 
 export interface PageStructure {
@@ -62,9 +82,17 @@ export interface PageStructure {
 	sourceBlockCount: number;
 	/** 本页是否进入了参考文献。 */
 	referencesStarted: boolean;
+	/** 5.5: how sure the rules are about this page (shadow only — the blocks are unaffected). */
+	confidence: StructureConfidence;
+	/** TRACE P1.6: runs deliberately left out, with the reason (first reason per run). */
+	drops: DropRecord[];
+	/** TRACE P3: what each refiner did on this page (only when refine is not off). */
+	refine?: RefineDiagnostic[];
 }
 
 export function structureSpanPage(page: SpanPage, context: PageContext): PageStructure {
+	// TRACE P1.6: every run carries its index, so blocks can say which runs they hold.
+	page = { ...page, items: assignSpanIds(page.items) };
 	const origin = page.origin;
 	if (hasOrigin(origin)) {
 		const [ox, oy] = origin;
@@ -81,6 +109,58 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 		return { ...result, blocks: result.blocks.map(b => shiftBlock(b, ox, oy)) };
 	}
 	const obstacles = context.obstacles ?? [];
+	const breaks: BreakDecision[] = [];
+	const drops: DropRecord[] = [];
+	const seen = new Set<number>();
+	const built = observeDrops(d => {
+		if (!seen.has(d.sid)) {
+			seen.add(d.sid);
+			drops.push(d);
+		}
+	}, () => observeBreakDecisions(d => breaks.push(d), () => structurePage(page, context, obstacles)));
+	const confidence = assessPageStructure({
+		blocks: built.blocks,
+		breaks,
+		pageWidth: page.pageWidth,
+		bodyFontSize: context.bodyFontSize,
+		knownGutters: context.knownGutters,
+		styleReady: context.styleReady ?? context.knownGutters !== undefined,
+		imageRectsPdf: obstacles,
+		droppedChars: droppedChars(page.items, drops)
+	});
+	const mode = context.refine ?? 'off';
+	if (mode === 'off') return { ...built, confidence, drops };
+	const refined = runRefiners(
+		{
+			pageIndex: context.pageIndex,
+			pageWidth: page.pageWidth,
+			pageHeight: page.pageHeight,
+			runs: page.items.map((it, i) => ({
+				sid: it.sid ?? i,
+				text: it.text,
+				rect: it.rect as [number, number, number, number],
+				fontSize: it.fontSize,
+				...(it.bold ? { bold: true } : {})
+			})),
+			blocks: built.blocks,
+			confidence,
+			drops,
+			...(context.legendSegmentsPdf?.length ? { segments: context.legendSegmentsPdf as Rect[] } : {})
+		},
+		mode,
+		context.refiners ?? NO_REFINERS
+	);
+	// TRACE 6.0 (B1, external review 1.2): regions were assigned before the
+	// refiners ran, so a block a refiner made (body text restored from a spilled
+	// table column) had none — and sentence continuity only links body blocks
+	// that own a body column when the page has any. Blocks that already have a
+	// region keep it; only the new ones are assigned, by the same rule.
+	const changed = refined.blocks !== built.blocks && refined.blocks.some(b => !b.sourceRegion);
+	const blocks = changed ? assignPageRegions(refined.blocks, page.pageHeight) : refined.blocks;
+	return { ...built, blocks, confidence, drops, refine: refined.diagnostics };
+}
+
+function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]): Omit<PageStructure, 'confidence' | 'drops'> {
 	const result = buildBlocksFromSpans(page.items, {
 		pageIndex: context.pageIndex,
 		pageHeight: page.pageHeight,

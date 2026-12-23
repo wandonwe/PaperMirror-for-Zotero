@@ -22,7 +22,8 @@ test('parseProviderProfiles: tolerates junk, keeps only known string fields', ()
 });
 
 test('serialize + parse round-trips', () => {
-	const map = { openai: { model: 'gpt-5-mini' }, gemini: { apiBaseUrl: 'https://g' } };
+	// A model with no scheduled migration: since 2026-12-11 'gpt-5-mini' becomes 'gpt-6.1-terra' on parse (modelMigrations), which is not what this test checks.
+	const map = { openai: { model: 'example-model-1' }, gemini: { apiBaseUrl: 'https://g' } };
 	assert.deepEqual(parseProviderProfiles(serializeProviderProfiles(map)), map);
 });
 

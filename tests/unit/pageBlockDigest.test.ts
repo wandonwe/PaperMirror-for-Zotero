@@ -196,7 +196,7 @@ test('宿主把抽取路径接上了 (结构性回归闸, 2.8.5)', () => {
 		'诊断里的 extractPath 必须来自抽取器实际走通的那条路径'
 	);
 	const extractor = readFileSync(join(process.cwd(), 'src/reader/textExtractor.ts'), 'utf8');
-	for (const path of ['chars', 'text-layer', 'plain-text', 'rendered-recovery', 'empty']) {
+	for (const path of ['text-content', 'text-layer', 'plain-text', 'rendered-recovery', 'empty']) {
 		assert.ok(extractor.includes(`this.pathByPage.set(pageIndex, '${path}')`), `抽取路径 ${path} 的出口必须记路径 —— 漏一个就会把上一次的路径当成这次的`);
 	}
 });

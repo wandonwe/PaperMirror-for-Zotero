@@ -1,0 +1,404 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3225",
+	"page": 137,
+	"extraction": {
+		"runs": 140,
+		"fingerprint": "fnv1a:140:beffccca"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b89",
+			"type": "list",
+			"spans": [10, 11, 12, 13],
+			"translate": true
+		},
+		{
+			"id": "b90",
+			"type": "list",
+			"spans": [14, 15, 16],
+			"translate": true
+		},
+		{
+			"id": "b91",
+			"type": "list",
+			"spans": [17, 18],
+			"translate": true
+		},
+		{
+			"id": "b92",
+			"type": "list",
+			"spans": [20, 21, 22, 23, 24],
+			"translate": true
+		},
+		{
+			"id": "b93",
+			"type": "list",
+			"spans": [26, 27, 28, 29],
+			"translate": true
+		},
+		{
+			"id": "b94",
+			"type": "list",
+			"spans": [30, 31, 32],
+			"translate": true
+		},
+		{
+			"id": "b95",
+			"type": "list",
+			"spans": [33, 34, 35, 36],
+			"translate": true
+		},
+		{
+			"id": "b96",
+			"type": "list",
+			"spans": [37, 38],
+			"translate": true
+		},
+		{
+			"id": "b7",
+			"type": "list",
+			"spans": [19],
+			"translate": true
+		},
+		{
+			"id": "b17",
+			"type": "list",
+			"spans": [120],
+			"translate": false
+		},
+		{
+			"id": "b20",
+			"type": "list",
+			"spans": [40],
+			"translate": true
+		},
+		{
+			"id": "b21",
+			"type": "list",
+			"spans": [128],
+			"translate": false
+		},
+		{
+			"id": "b24",
+			"type": "list",
+			"spans": [46],
+			"translate": true
+		},
+		{
+			"id": "b26",
+			"type": "list",
+			"spans": [136],
+			"translate": false
+		},
+		{
+			"id": "b30",
+			"type": "list",
+			"spans": [55],
+			"translate": true
+		},
+		{
+			"id": "b33",
+			"type": "list",
+			"spans": [58],
+			"translate": true
+		},
+		{
+			"id": "b36",
+			"type": "list",
+			"spans": [62],
+			"translate": true
+		},
+		{
+			"id": "b39",
+			"type": "list",
+			"spans": [67],
+			"translate": true
+		},
+		{
+			"id": "b40",
+			"type": "list",
+			"spans": [68],
+			"translate": true
+		},
+		{
+			"id": "b41",
+			"type": "list",
+			"spans": [69],
+			"translate": false
+		},
+		{
+			"id": "b54",
+			"type": "list",
+			"spans": [92],
+			"translate": false
+		},
+		{
+			"id": "b56",
+			"type": "list",
+			"spans": [96],
+			"translate": true
+		},
+		{
+			"id": "b57",
+			"type": "list",
+			"spans": [97, 98, 99],
+			"translate": true
+		},
+		{
+			"id": "b64",
+			"type": "list",
+			"spans": [106, 107, 108],
+			"translate": true
+		},
+		{
+			"id": "b71",
+			"type": "list",
+			"spans": [117],
+			"translate": true
+		},
+		{
+			"id": "b72",
+			"type": "list",
+			"spans": [118],
+			"translate": true
+		},
+		{
+			"id": "b73",
+			"type": "list",
+			"spans": [119],
+			"translate": true
+		},
+		{
+			"id": "b78",
+			"type": "list",
+			"spans": [129, 130],
+			"translate": true
+		},
+		{
+			"id": "b84",
+			"type": "list",
+			"spans": [25],
+			"translate": false
+		},
+		{
+			"id": "b85",
+			"type": "list",
+			"spans": [39],
+			"translate": false
+		},
+		{
+			"id": "b86",
+			"type": "list",
+			"spans": [41],
+			"translate": false
+		},
+		{
+			"id": "b87",
+			"type": "list",
+			"spans": [45],
+			"translate": true
+		},
+		{
+			"id": "b88",
+			"type": "list",
+			"spans": [47],
+			"translate": false
+		},
+		{
+			"id": "b97",
+			"type": "list",
+			"spans": [42, 43, 44],
+			"translate": true
+		},
+		{
+			"id": "b98",
+			"type": "list",
+			"spans": [48],
+			"translate": true
+		},
+		{
+			"id": "b99",
+			"type": "list",
+			"spans": [49, 50, 51],
+			"translate": true
+		},
+		{
+			"id": "b100",
+			"type": "list",
+			"spans": [52, 53, 54],
+			"translate": true
+		},
+		{
+			"id": "b101",
+			"type": "list",
+			"spans": [56, 57],
+			"translate": true
+		},
+		{
+			"id": "b102",
+			"type": "list",
+			"spans": [59, 60, 61],
+			"translate": true
+		},
+		{
+			"id": "b103",
+			"type": "list",
+			"spans": [63],
+			"translate": true
+		},
+		{
+			"id": "b104",
+			"type": "list",
+			"spans": [64, 65, 66],
+			"translate": true
+		},
+		{
+			"id": "b105",
+			"type": "list",
+			"spans": [70],
+			"translate": true
+		},
+		{
+			"id": "b106",
+			"type": "list",
+			"spans": [71],
+			"translate": true
+		},
+		{
+			"id": "b107",
+			"type": "list",
+			"spans": [72],
+			"translate": true
+		},
+		{
+			"id": "b108",
+			"type": "list",
+			"spans": [73, 74, 75, 76],
+			"translate": true
+		},
+		{
+			"id": "b109",
+			"type": "list",
+			"spans": [77, 78],
+			"translate": true
+		},
+		{
+			"id": "b110",
+			"type": "list",
+			"spans": [79],
+			"translate": true
+		},
+		{
+			"id": "b111",
+			"type": "list",
+			"spans": [80, 81],
+			"translate": true
+		},
+		{
+			"id": "b112",
+			"type": "list",
+			"spans": [82],
+			"translate": true
+		},
+		{
+			"id": "b113",
+			"type": "list",
+			"spans": [83, 84],
+			"translate": true
+		},
+		{
+			"id": "b114",
+			"type": "list",
+			"spans": [85, 86, 87, 88, 89, 90, 91],
+			"translate": true
+		},
+		{
+			"id": "b115",
+			"type": "list",
+			"spans": [93, 94, 95],
+			"translate": true
+		},
+		{
+			"id": "b116",
+			"type": "list",
+			"spans": [100, 101],
+			"translate": true
+		},
+		{
+			"id": "b117",
+			"type": "list",
+			"spans": [102, 103],
+			"translate": true
+		},
+		{
+			"id": "b118",
+			"type": "list",
+			"spans": [104, 105],
+			"translate": true
+		},
+		{
+			"id": "b119",
+			"type": "list",
+			"spans": [109, 110, 111, 112],
+			"translate": true
+		},
+		{
+			"id": "b67",
+			"type": "list",
+			"spans": [113, 114],
+			"translate": true
+		},
+		{
+			"id": "b68",
+			"type": "list",
+			"spans": [115, 116],
+			"translate": true
+		},
+		{
+			"id": "b66",
+			"type": "list",
+			"spans": [121, 122, 123, 124, 125],
+			"translate": true
+		},
+		{
+			"id": "b65",
+			"type": "list",
+			"spans": [126, 127],
+			"translate": true
+		},
+		{
+			"id": "b69",
+			"type": "list",
+			"spans": [131],
+			"translate": true
+		},
+		{
+			"id": "b63",
+			"type": "list",
+			"spans": [132, 133, 134, 135],
+			"translate": true
+		},
+		{
+			"id": "b70",
+			"type": "list",
+			"spans": [137, 138],
+			"translate": true
+		},
+		{
+			"id": "b74",
+			"type": "list",
+			"spans": [139],
+			"translate": true
+		}
+	],
+	"regions": [],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+		}
+	],
+	"annotatedAt": "2026-12-02T13:22:35.369Z"
+}

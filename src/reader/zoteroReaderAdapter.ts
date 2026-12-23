@@ -33,7 +33,26 @@ import { canonicalPagePoint, pageQuarterTurn, type PageQuarterTurn } from './ove
  * ============================================================================
  */
 
-import type { PageData } from '../types/models';
+import type {
+	ReaderLike,
+	RawPageInfo,
+	TextContentApiState,
+	FullTextInfo,
+	PageViewHandle,
+	TextLayerItem,
+	TextLayerPage,
+	ImageBackgroundDiagnostics
+} from './pageSource';
+export type {
+	ReaderLike,
+	RawPageInfo,
+	TextContentApiState,
+	FullTextInfo,
+	PageViewHandle,
+	TextLayerItem,
+	TextLayerPage,
+	ImageBackgroundDiagnostics
+} from './pageSource';
 import { PaperMirrorError } from '../types/models';
 import * as logger from '../utils/logger';
 import { imageRectsFromOperatorList, isFaintPageBackground } from './imageObstacles';
@@ -53,18 +72,6 @@ export function lastEdgeScanStats(): SegmentScanStats | null {
 const MODULE = 'readerAdapter';
 
 /** Loose type for a ReaderInstance (ReaderTab). */
-export interface ReaderLike {
-	itemID?: number;
-	tabID?: string;
-	type?: string;
-	_item?: ZoteroItem;
-	_iframe?: any;
-	_iframeWindow?: Window & { document: Document };
-	_internalReader?: any;
-	_tabContainer?: any;
-	_window?: any;
-	navigate?: (location: unknown) => void;
-}
 
 export function getAllReaders(): ReaderLike[] {
 	try {
@@ -382,12 +389,6 @@ export async function repairTextLayerSymbols(reader: ReaderLike, pageIndex: numb
 	};
 }
 
-export interface RawPageInfo {
-	pageData: PageData;
-	pageWidth: number;
-	pageHeight: number;
-}
-
 /**
  * 路径 1(`pdfDocument.getPageData`)到底断在哪一环 (2.9.6)。
  *
@@ -437,70 +438,10 @@ export function probePageDataApi(reader: ReaderLike): PageDataApiState {
  *
  * 同步、不发 RPC:只看函数在不在。
  */
-export type TextContentApiState = 'available' | 'no-pdfdocument' | 'no-getpage' | 'unreachable';
 
-/**
- * 一个 `getTextContent()` 条目 → PDF 用户空间的轴对齐包围盒 (2.9.7) — pure。
- *
- * PDF.js 给的是 `transform = [a, b, c, d, e, f]`(文本空间 → 用户空间)、
- * 加上已经换算到用户空间的 `width`。于是:
- *
- *   - 原点 `(e, f)` 是这一串字的**基线左端**;
- *   - 前进方向是 `(a, b)` 的单位向量,长度 `width`;
- *   - 上方向是 `(c, d)`,长度就是字高 `hypot(c, d)`。
- *
- * 四个角取 min/max 就是包围盒。**这样写而不是 `[e, f, e+width, f+height]`,
- * 是因为竖排的页边水印(真机上那条 "Downloaded from …")的 transform 是旋转的**
- * —— 直接加宽高会得到一个横躺的盒子,把半页正文都框进去。
- *
- * ## 2.10.1: em 盒**跨骑**基线,不是坐在基线上
- *
- * 2.9.7 写成从基线 `(e, f)` 向上一个 em —— 也就是盒子的下沿**恰好是基线**,
- * 基线以下一点空间都没有。可逗号、分号、以及 g/p/y/j 的尾巴全在基线**以下**。
- *
- * 这个错误在 2.9.9 之前是看不见的:那时这条路径根本没跑通(Xray),
- * 所有行矩形都来自 DOM 文本层的 `getBoundingClientRect()`,而 PDF.js 给 span
- * 的盒子本来就含下伸部。2.9.9 把路径修通,错误的几何第一次真的上了页面 ——
- * 真机表现是原文被遮罩盖住之后,**每一行的逗号分号尾巴从遮罩下沿漏出来**,
- * 在译文页上留下一片规则排布的小点(作者名单那种标点密集的段落最明显)。
- *
- * 遮罩的 padding 补不了这个:它是按字号 8% 算、上限 3px,而下伸部约 0.22em ——
- * 小字号下差一个数量级。要修的是矩形本身。
- *
- * 标准字体的量度:上伸约 0.78em、下伸约 0.22em,合起来一个 em。所以把这一个
- * em 的盒子沿字高方向**下移 0.22em**:上沿仍然刚好盖住上伸部,下沿这才盖住
- * 下伸部。盒子高度不变,只是放对了位置 —— 行与行的相对几何不受影响。
- */
-
-/**
- * 基线以下的比例。多数正文字体的 descent 在 0.20–0.25 em 之间,
- * 取 0.22 是个保守的中值:小了盖不住逗号尾巴,大了会吃到下一行的上伸部
- * (常见行距 1.15–1.2 em,0.22 + 0.78 = 1.0,仍留有余量)。
- */
-const DESCENDER_EM = 0.22;
-
-export function textContentItemRect(transform: number[], width: number): { rect: [number, number, number, number]; fontSize: number } | null {
-	const [a, b, c, d, e, f] = transform as [number, number, number, number, number, number];
-	if (![a, b, c, d, e, f, width].every(Number.isFinite)) {
-		return null;
-	}
-	const fontSize = Math.hypot(c, d);
-	const advance = Math.hypot(a, b);
-	// 前进方向的单位向量;退化(缩放为 0)时按水平处理,总比丢掉整串字强。
-	const ux = advance > 0 ? a / advance : 1;
-	const uy = advance > 0 ? b / advance : 0;
-	// 字高方向的单位向量 —— 旋转文本(页边水印)也必须沿**它自己的**下方向让开,
-	// 不能一律往 -y 挪,否则竖排水印的盒子会横向错位。
-	const dx = fontSize > 0 ? c / fontSize : 0;
-	const dy = fontSize > 0 ? d / fontSize : 1;
-	const drop = fontSize * DESCENDER_EM;
-	// 基线原点先沿字高方向的反方向退 0.22em,盒子于是跨骑基线。
-	const ox = e - dx * drop;
-	const oy = f - dy * drop;
-	const xs = [ox, ox + ux * width, ox + c, ox + ux * width + c];
-	const ys = [oy, oy + uy * width, oy + d, oy + uy * width + d];
-	return { rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], fontSize: fontSize > 0 ? fontSize : undefined as unknown as number };
-}
+// TRACE 6.0 (iOS M2b): textContentItemRect moved to ./textContentRect (pure; shared with the iOS reader).
+export { textContentItemRect } from './textContentRect';
+import { textContentItemRect } from './textContentRect';
 
 /**
  * 读一页的文字 —— **不依赖这一页有没有被渲染** (2.9.7)。
@@ -797,13 +738,6 @@ export async function getPageData(reader: ReaderLike, pageIndex: number): Promis
 	return { pageData: { chars: copied, viewBox: pageData.viewBox, pageLabel: pageData.pageLabel }, pageWidth, pageHeight };
 }
 
-export interface FullTextInfo {
-	/** Whole-document plain text. NOTE: Zotero does NOT insert page delimiters. */
-	text: string;
-	extractedPages: number;
-	totalPages: number;
-}
-
 /**
  * Fallback text extraction without coordinates via the public-ish
  * Zotero.PDFWorker.getFullText.
@@ -841,22 +775,6 @@ export async function getFullTextInfo(itemID: number): Promise<FullTextInfo> {
  * the app depends on. Zotero paints annotations on a <canvas>; our overlay is
  * a sibling DOM layer inside page.div and does not collide with it.
  * ------------------------------------------------------------------------ */
-
-export interface PageViewHandle {
-	/** The .page element PDF.js renders into. */
-	div: HTMLElement;
-	/** Converts PDF coordinates to CSS pixels within `div`. */
-	toCss(xPdf: number, yPdf: number): [number, number];
-	/** Document of the inner PDF.js iframe (for creating nodes/styles). */
-	doc: Document;
-	/** Reader's additional rotation, relative to the PDF's intrinsic turn. */
-	rotation: PageQuarterTurn;
-	/** The affine viewport mapping, for same-size rotation/crop invalidation. */
-	viewportKey: string;
-	/** Unrounded viewport size; clientWidth/clientHeight lose subpixel zoom. */
-	viewportWidth: number;
-	viewportHeight: number;
-}
 
 /** Canonical bitmap orientation; viewer-only turns must not change this. */
 export function getPageIntrinsicRotation(reader: ReaderLike, pageIndex: number): PageQuarterTurn {
@@ -939,35 +857,6 @@ function operatorListOnce(page: { getOperatorList?: () => Promise<unknown> }): P
 		}, 30000);
 	}
 	return pending;
-}
-
-export interface TextLayerItem {
-	text: string;
-	/** PDF.js font identity when the layer exposes it; CSS generic families are not identities. */
-	fontName?: string;
-	/** [x1, y1, x2, y2] in raw PDF coordinates (origin bottom-left). */
-	rect: [number, number, number, number];
-	fontSize?: number;
-	/** 5.1: the run is set in a bold face (from the embedded font's PostScript name). */
-	bold?: boolean;
-}
-
-export interface TextLayerPage {
-	fontRepair?: {
-		controlRuns: number;
-		resolvedFonts: number;
-		encodingFonts: number;
-		remainingRuns: number;
-		error: string;
-		symbolGlyphs?: number;
-		symbolFonts?: number;
-		weights?: string;
-	};
-	items: TextLayerItem[];
-	pageWidth: number;
-	pageHeight: number;
-	/** 5.2 (审核 B-N2): crop box origin [view[0], view[1]] when not (0, 0); items stay in user space. */
-	origin?: [number, number];
 }
 
 /** Crop box origin of a pdf.js view box, or undefined at (0, 0). */
@@ -1432,16 +1321,6 @@ export function getAllPageSizes(reader: ReaderLike): { width: number; height: nu
  * promises are never awaited. Returns null when the operator list cannot be
  * had (caller falls back to the luminance grid).
  */
-export interface ImageBackgroundDiagnostics {
-	repeatedRefs: number;
-	candidates: number;
-	pending: number;
-	missingRef: number;
-	nonRepeated: number;
-	sampled: number;
-	excluded: number;
-	errors: string[];
-}
 const imageBackgroundDiagnostics = new WeakMap<object, Map<number, ImageBackgroundDiagnostics>>();
 export function getImageBackgroundDiagnostics(reader: ReaderLike, pageIndex: number): ImageBackgroundDiagnostics | undefined {
 	return imageBackgroundDiagnostics.get(reader)?.get(pageIndex);

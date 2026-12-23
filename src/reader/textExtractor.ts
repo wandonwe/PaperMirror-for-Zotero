@@ -1,14 +1,21 @@
-import { finalizePageRegions } from './pageRegions';
+import type { StructureConfidence } from './structureConfidence';
 import { StructureCache } from './structureCache';
+import { NO_REFINERS, refinerSignature, type RefinerSet } from './refine/registry';
+import { builtinRefiners, DEFAULT_REFINERS, parseRefinerList } from './refine/builtin';
+import type { RefineMode } from './refine/types';
+import { getPref } from '../utils/prefs';
 /**
  * Per-page text extraction.
  *
  * Three independent paths are tried in order, because each can fail on its own
  * for reasons that have nothing to do with the PDF actually lacking text:
  *
- *   1. adapter.getPageData()  — Zotero's PDF.js fork; richest data (break
- *      flags, font names). Can return empty or throw in a system-principal
- *      sandbox for reasons unrelated to the document.
+ *   1. (removed in TRACE 6.0, B3) readerPages().getPageData(), the PDF.js fork's
+ *      char stream. On device it failed on every page (Zotero 10.0.9, 54/54
+ *      pages of 18 papers, DataCloneError — docs/4.10-clone-diagnosis.md), and
+ *      every structure rule, refiner, evaluation and acceptance run is built on
+ *      the text-content runs below. `diagnose()` still probes it.
+ *   1.5 getTextContent() — standard PDF.js, independent of rendering.
  *   2. rendered text-layer DOM — the spans the user can select with the mouse.
  *      Plain DOM, no wrapper concerns. Structure inferred from geometry.
  *   3. Zotero.PDFWorker.getFullText() — document-level plain text, used mainly
@@ -20,18 +27,19 @@ import { StructureCache } from './structureCache';
  */
 
 import { hashSourceTexts } from '../cache/cacheSchema';
-import { failureKind } from '../export/jsonlWriter';
 import type { SourceBlock } from '../types/models';
 import { PaperMirrorError } from '../types/models';
 import * as logger from '../utils/logger';
-import { buildBlocks, buildBlocksFromPlainText, medianFontSize } from './blockBuilder';
+import { buildBlocksFromPlainText, medianFontSize } from './blockBuilder';
 import { sidewaysBodyChars, ROTATED_TABLE_MIN_CHARS } from './spanBlockBuilder';
 import { structureSpanPage } from './pagePipeline';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from './documentStyle';
 import { borderGrid, borderGrids, columnOfX, rowOfTop, type BorderGrid } from './tableBorders';
-import { orderBlocksForReading } from './readingOrder';
-import { structureTableCells } from './tableStructure';
 import * as adapter from './zoteroReaderAdapter';
+import { platform, type PageSource } from '../platform';
+
+/** The reader's pages: the platform's (iOS), else Zotero's reader (TRACE 6.0 iOS M1b). */
+const readerPages = (): PageSource => platform().reader ?? adapter;
 import type { ReaderLike } from './zoteroReaderAdapter';
 import { validatePageIR, type PageParser } from '../ir/documentIR';
 import { normalizeItems } from './pageOrigin';
@@ -86,6 +94,7 @@ export interface PathReport {
  *
  * 只记枚举,不记内容。
  */
+/** 'chars' is no longer produced (TRACE 6.0, B3); kept so diagnostics recorded before still read. */
 export type ExtractPath = 'chars' | 'text-content' | 'text-layer' | 'plain-text' | 'rendered-recovery' | 'empty';
 //                                  ^^^^^^^^^^^^^^ 2.9.7: 标准 PDF.js `getTextContent()`
 // —— **不依赖这一页有没有被渲染**。与 `text-layer` 的区别正在这里:后者读的是 DOM,
@@ -121,8 +130,7 @@ export interface ExtractInputs {
  * **一次请求都没发**(`requests: 0, fromCache: true`)—— 用户感到的"越翻越慢"
  * 落在抽取里,不在网络上。可 `extractMs` 是个总数,回答不了"等在哪":
  *
- *   - `charsPathMs`   路径 1(fork 的 char 流)整趟。本文档 30/30 页最终都落到
- *                     text-layer,说明这趟**每次都白跑** —— 它到底多贵,要量;
+ *   - `charsPathMs`   路径 1(fork 的 char 流)整趟。6.0 起路径 1 已移除,不再记录;
  *   - `textLayerWaitMs` 等 PDF.js 把文本层渲染稳定的纯等待;
  *   - `textLayerMs`   路径 2 整趟(含上面那段等待 + 建块);
  *   - `plainTextMs`   路径 3(PDFWorker 全文)。
@@ -182,6 +190,21 @@ export interface ExtractPhases {
 	/** 5.0: 旋转 90° 排版的正文字符数(旋转表格,保留原文)。 */
 	rotatedTextChars?: number;
 	/**
+	 * 5.5 结构置信度(影子模式,只进诊断;都是数字):等级 0 高 / 1 中 / 2 低;
+	 * 总分;各信号次数;可疑块数。见 structureConfidence.ts。
+	 */
+	structureLevel?: number;
+	structurePoints?: number;
+	structureConflictBreaks?: number;
+	structureBreaks?: number;
+	structureFragments?: number;
+	structureGiants?: number;
+	structureCrossGutter?: number;
+	structureOverImage?: number;
+	structureOddChars?: number;
+	structureNoStyle?: number;
+	structureSuspects?: number;
+	/**
 	 * 5.0 全篇样式(都是数字 —— 诊断文件不含原文的隐私闸要求每个字段都是 number):
 	 * 状态 0 未开始 / 1 计算中 / 2 就绪 / 3 失败 / 4 超时;耗时;正文字号;
 	 * 本页所在(否则第一段)参考文献范围的首尾页码(1 起,0 = 没有)。
@@ -193,7 +216,8 @@ export interface ExtractPhases {
 	referencesLastPage?: number;
 	/** 取网格耗时。 */
 	gridMs?: number;
-	charsPathMs: number;
+	/** Path 1 (removed in TRACE 6.0, B3): no longer recorded; older diagnostics still have it. */
+	charsPathMs?: number;
 	/** 2.9.7: 标准 PDF.js `getTextContent()` 整趟 —— 不依赖渲染的那条路。 */
 	textContentMs?: number;
 	textLayerMs: number;
@@ -206,10 +230,18 @@ export class TextExtractor implements PageParser {
 	private structureCache = new StructureCache();
 	private extracting = new Map<string, Promise<SourceBlock[]>>();
 	private structureKey(pageIndex: number): string {
-		return JSON.stringify(['structure-4.5.0', pageIndex, this.currentExtractInputs(pageIndex)]);
+		// TRACE P3 (C5): enabling or upgrading a refiner changes the structure, so its
+		// id and version are part of the key. Translations are keyed by source text,
+		// so only pages whose text the refiner changed are translated again.
+		return JSON.stringify(['structure-4.5.0', refinerSignature(this.refiners), pageIndex, this.currentExtractInputs(pageIndex)]);
 	}
 
 	private reader: ReaderLike;
+	private refineMode: RefineMode = 'off';
+	/** TRACE 6.0 (B2): this reader's own refiners. */
+	private refiners: RefinerSet = NO_REFINERS;
+	/** TRACE B2: pages whose sideways table the rotated-table refiner read. */
+	private turnedTablePages = new Set<number>();
 	private includeReferences: boolean;
 	private referencesStartedByPage = new Map<number, boolean>();
 	private fullText: adapter.FullTextInfo | null = null;
@@ -229,16 +261,6 @@ export class TextExtractor implements PageParser {
 	/** 网格取证的计数,随网格一起缓存 (2.12.14):重抽取时从缓存拿网格,遥测也得跟着回填 ——
 	 *  真机 2.12.13 的 p12–18 就是这样:gridInside 有值,edgeSegments/gridCols 全空。 */
 	private gridPhases = new Map<number, Partial<ExtractPhases>>();
-	/**
-	 * PageData captured by prime() for the page open at startup, reused ONCE by
-	 * the first extractPage() of that page. Without this, opening the reader
-	 * fetches the current page's char stream twice — prime() for the body font
-	 * size, then extractPage() for the real work — up to two 8 s round-trips
-	 * back to back on a slow PDF. One-shot: cleared on use so a re-translate
-	 * always re-reads fresh data.
-	 */
-	private primedPageData: { pageIndex: number; data: Awaited<ReturnType<typeof adapter.getPageData>> } | null = null;
-
 	/** 2.7.8: 用户不译词表读取器 —— 表格短格的 glossary 不译证据来源。 */
 	private readonly noTranslate: () => string[];
 
@@ -250,22 +272,6 @@ export class TextExtractor implements PageParser {
 	private phasesByPage = new Map<number, ExtractPhases>();
 	/** 5.0: 每页旋转排版正文的字符数(旋转表格不抽取,保留原文)。 */
 	private sidewaysCharsByPage = new Map<number, number>();
-	/**
-	 * 路径 1(fork 的 char 流)每页的结局,按枚举计数 (2.9.5)。
-	 *
-	 * 真机第七轮:`charsPathMs` 整轮 **80 ms / 85 页**,约 **1 ms 一页** ——
-	 * PDFWorker 的 RPC 往返不可能这么快,这不是"慢",是**立刻失败或立刻返回空**。
-	 * 而路径 1 是唯一**不依赖页面渲染**的抽取方式:它若能用,整条"等文本层渲染"
-	 * 的时序难题(2.9.0–2.9.4 五个版本都在绕它)就从根上绕过去了。
-	 * 所以它为什么不出活是眼下最值得问的问题,而现有日志一个字都没有。
-	 *
-	 * 只记枚举与计数,不含页码以外的任何内容。
-	 */
-	private charsOutcome = new Map<string, number>();
-
-	private noteCharsOutcome(pageIndex: number, outcome: string | null): void {
-		this.noteOutcome(this.charsOutcome, this.charsNoted, pageIndex, outcome);
-	}
 
 	/**
 	 * 路径 1.5(`getTextContent`)每页的结局 (2.9.9)。
@@ -291,13 +297,6 @@ export class TextExtractor implements PageParser {
 		return Object.fromEntries([...this.textContentOutcome.entries()].sort((a, b) => b[1] - a[1]));
 	}
 
-	private charsNoted = new Set<number>();
-
-	/** 路径 1 的结局分布 (2.9.5) —— 纯枚举计数。 */
-	charsPathOutcomes(): Record<string, number> {
-		return Object.fromEntries([...this.charsOutcome.entries()].sort((a, b) => b[1] - a[1]));
-	}
-
 	/**
 	 * **出路探针** (2.9.6): 标准 PDF.js 的 `getPage(n).getTextContent()` 在不在。
 	 *
@@ -306,13 +305,17 @@ export class TextExtractor implements PageParser {
 	 * 「文本层只对渲染着的页存在」就有了从根上绕开的办法。同步,不发 RPC。
 	 */
 	textContentApiState(): string {
-		return adapter.probeTextContentApi(this.reader);
+		return readerPages().probeTextContentApi(this.reader);
 	}
 
 	constructor(reader: ReaderLike, options: { includeReferences: boolean; noTranslate?: () => string[] }) {
 		this.reader = reader;
 		this.includeReferences = options.includeReferences;
 		this.noTranslate = options.noTranslate ?? (() => []);
+		// TRACE P3: the refiners that passed the gates run by default; the pref overrides (acceptance runs, or '' = none).
+		const configured = builtinRefiners(parseRefinerList(getPref('refiners', DEFAULT_REFINERS.join(','))));
+		this.refiners = configured.refiners;
+		this.refineMode = configured.mode;
 	}
 
 	private noTranslateSafe(): string[] {
@@ -362,19 +365,6 @@ export class TextExtractor implements PageParser {
 		}
 	}
 
-	/**
-	 * getPageData for a page, reusing prime()'s one-shot capture for the page it
-	 * primed so the current page is never fetched twice on open.
-	 */
-	private async getPageData(pageIndex: number): Promise<Awaited<ReturnType<typeof adapter.getPageData>>> {
-		if (this.primedPageData && this.primedPageData.pageIndex === pageIndex) {
-			const cached = this.primedPageData.data;
-			this.primedPageData = null; // one-shot: re-translate must re-read fresh
-			return cached;
-		}
-		return withTimeout(adapter.getPageData(this.reader, pageIndex), PAGE_DATA_TIMEOUT_MS, `getPageData(page ${pageIndex + 1})`);
-	}
-
 	/** Figure rects for a page (best-effort, cached; never throws). */
 	private async obstaclesFor(pageIndex: number): Promise<[number, number, number, number][]> {
 		const cached = this.imageRects.get(pageIndex);
@@ -383,7 +373,7 @@ export class TextExtractor implements PageParser {
 		}
 		let rects: [number, number, number, number][] = [];
 		try {
-			const got = await withTimeout(adapter.getImageRectsPdf(this.reader, pageIndex), 2500, 'getImageRectsPdf');
+			const got = await withTimeout(readerPages().getImageRectsPdf(this.reader, pageIndex), 2500, 'getImageRectsPdf');
 			rects = got ?? [];
 		}
 		catch {
@@ -393,7 +383,7 @@ export class TextExtractor implements PageParser {
 		const phases = this.phasesByPage.get(pageIndex);
 		if (phases) {
 			phases.imageRects = rects.length;
-			phases.imageBackground = adapter.getImageBackgroundDiagnostics(this.reader, pageIndex);
+			phases.imageBackground = readerPages().getImageBackgroundDiagnostics(this.reader, pageIndex);
 		}
 		return rects;
 	}
@@ -419,7 +409,7 @@ export class TextExtractor implements PageParser {
 		let segCount = 0;
 		let pathsReady = false;
 		try {
-			const segs = await withTimeout(adapter.getPageEdgesPdf(this.reader, pageIndex), 3000, 'getPageEdgesPdf');
+			const segs = await withTimeout(readerPages().getPageEdgesPdf(this.reader, pageIndex), 3000, 'getPageEdgesPdf');
 			segCount = segs?.length ?? 0;
 			pathsReady = Array.isArray(segs);
 			if (pathsReady) this.legendSegments.set(pageIndex, segs!);
@@ -437,7 +427,7 @@ export class TextExtractor implements PageParser {
 		if (phases) {
 			phases.gridMs = (phases.gridMs ?? 0) + (Date.now() - started);
 			phases.edgeSegments = segCount;
-			const scan = adapter.lastEdgeScanStats();
+			const scan = readerPages().lastEdgeScanStats();
 			if (scan) {
 				phases.edgeOps = scan.ops;
 				phases.edgeByCode = scan.byCode;
@@ -532,7 +522,7 @@ export class TextExtractor implements PageParser {
 			const blocks = await work, path = this.pathByPage.get(pageIndex);
 			// DOM text layers may still be changing. Cache only PDF-coordinate sources.
 			// A late path list must be allowed to refine marker ownership on revisit.
-			if (blocks.length && (path === 'chars' || path === 'text-content') && this.legendSegments.has(pageIndex)) this.structureCache.put(key, blocks);
+			if (blocks.length && path === 'text-content' && this.legendSegments.has(pageIndex)) this.structureCache.put(key, blocks);
 			return blocks;
 		} finally {
 			if (this.extracting.get(key) === work) this.extracting.delete(key);
@@ -545,11 +535,11 @@ export class TextExtractor implements PageParser {
 		// 2.8.15: 分段计时。真机 30 页里有 15 页 `extractMs` 在 0.8–2.6 秒,而这些页
 		// **一次接口请求都没发**(requests:0, fromCache:true)—— 用户感到的"翻到后面
 		// 越来越慢"落在抽取里,不在网络上。但 `extractMs` 是个总数,分不清等在哪:
-		// 是 getPageData 这趟 PDFWorker 往返(本文档 30/30 页都落到 text-layer,
-		// 说明这趟每次都白跑),还是文本层就绪轮询。同一条路最快的页只要 14 ms,
-		// 所以那 2.6 秒是**等**,不是算 —— 到底等谁,这三个数字才回答得了。
+		// 是那趟 char 流往返(当时 30/30 页都白跑;6.0 起整条路径已移除),还是
+		// 文本层就绪轮询。同一条路最快的页只要 14 ms,所以那 2.6 秒是**等**,
+		// 不是算 —— 到底等谁,分段的数字才回答得了。
 		const t0 = Date.now();
-		const phases: ExtractPhases = { obstaclesMs: 0, charsPathMs: 0, textContentMs: 0, textLayerMs: 0, plainTextMs: 0, buildMs: 0 };
+		const phases: ExtractPhases = { obstaclesMs: 0, textContentMs: 0, textLayerMs: 0, plainTextMs: 0, buildMs: 0 };
 		this.phasesByPage.set(pageIndex, phases);
 		{
 			const st = this.documentStyleSummary();
@@ -564,84 +554,6 @@ export class TextExtractor implements PageParser {
 		// labels stay out of the flow, and nothing merges across a figure.
 		const obstacles = await this.obstaclesFor(pageIndex);
 		phases.obstaclesMs = Date.now() - t0;
-		// --- path 1: the fork's char stream (best structure) -----------------
-		const charsStartedAt = Date.now();
-		try {
-			const { pageData, pageWidth, pageHeight } = await this.getPageData(pageIndex);
-			// 2.9.5: 路径 1 到底**为什么**没产出块 —— 枚举,不是猜。
-			//
-			// 真机第七轮量到一个说不通的数: `charsPathMs` 整轮 **80 ms / 85 页**,
-			// 约 **1 ms 一页**。PDFWorker 的 RPC 往返不可能这么快 —— 这不是"慢",
-			// 是**立刻失败或立刻返回空**。而路径 1 是唯一**不依赖页面渲染**的抽取
-			// 方式:它能用,整条"等文本层渲染"的时序难题就绕过去了。所以它为什么
-			// 不出活,是眼下最值得问的一个问题,而现有日志一个字都没有。
-			this.noteCharsOutcome(pageIndex, !Array.isArray(pageData.chars) ? 'no-chars-array' : pageData.chars.length === 0 ? 'empty-chars' : null);
-			// 扫描件/坏字体页检测 (参照 BabelDOC midend/detect_scanned_file.py 的
-			// 思想): char 流大半是未解码的 (cid:N) 时,buildBlocks 只会产出乱码
-			// 块并送去翻译烧请求 —— 按"无可用文本"处理,落到文本层路径,那边
-			// 拿到的是 PDF.js 真正渲染出的字符。
-			if (pageData.chars.length >= 10) {
-				const cid = pageData.chars.filter(c => (c.c ?? '').startsWith('(cid:')).length;
-				if (cid / pageData.chars.length > 0.6) {
-					logger.warn(MODULE, `Page ${pageIndex + 1}: ${cid}/${pageData.chars.length} chars are undecoded (cid:) — treating char stream as unusable`);
-					pageData.chars = [];
-					this.noteCharsOutcome(pageIndex, 'undecoded-cid');
-				}
-			}
-			if (pageData.chars.length) {
-				await this.gridFor(pageIndex, pageHeight);
-				const result = buildBlocks(pageData.chars, {
-					pageIndex,
-					pageWidth,
-					pageHeight,
-					bodyFontSize: this.bodyFontSize || undefined,
-					includeReferences: this.includeReferences,
-					referencesAlreadyStarted: this.referencesAlreadyStarted(pageIndex),
-					imageRectsPdf: obstacles,
-					legendSegmentsPdf: this.legendSegments.get(pageIndex)
-				});
-				const sourceBlockCount = result.blocks.length;
-				// Canonical reading order BEFORE coalescing: row-wise streams
-				// interleave the columns, and the coalescer only merges adjacent
-				// blocks — without this, one-line shreds never rejoin.
-				const structured = structureTableCells(
-					orderBlocksForReading(result.blocks),
-					pageIndex,
-					this.bodyFontSize || 10,
-					this.noTranslateSafe(),
-					(await this.gridFor(pageIndex, pageHeight), this.allBorderGrids.get(pageIndex)),
-					true,
-					pageHeight
-				);
-				result.blocks = finalizePageRegions(structured, pageHeight, obstacles);
-				this.logGrouping(pageIndex, sourceBlockCount, result.blocks.length);
-				if (result.blocks.length) {
-					this.referencesStartedByPage.set(pageIndex, result.referencesStarted);
-					this.auditIR(pageIndex, result.blocks);
-					this.pathByPage.set(pageIndex, 'chars');
-					this.noteCharsOutcome(pageIndex, 'ok');
-					return result.blocks;
-				}
-				this.noteCharsOutcome(pageIndex, 'chars-but-no-blocks');
-			}
-			logger.debug(MODULE, `getPageData returned no usable text for page ${pageIndex}; trying the text layer`);
-		}
-		catch (e) {
-			if (e instanceof PaperMirrorError && e.code === 'PDF_ENCRYPTED') {
-				throw e;
-			}
-			// 抛错的**种类**是排查这条路的关键,而它此前只进了 logger。
-			// 只取枚举化的 code 或异常类名 —— message 可能带路径或内容,一个字不带。
-			//
-			// 2.9.6: `EXTRACTION_FAILED` 太笼统了 —— 真机 98/98 页全落在它上面,
-			// 而"调用抛错"与"这个 API 根本不存在"是两件修法完全不同的事。
-			// 这里补一个**同步、不发 RPC** 的探针,直接看方法在不在。
-			this.noteCharsOutcome(pageIndex, `threw:${failureKind(e)}/${adapter.probePageDataApi(this.reader)}`);
-			logger.warn(MODULE, `getPageData path failed for page ${pageIndex}; trying the text layer`, e);
-		}
-		// 走通与走不通都记 —— 走不通的那趟正是"白付的往返",它的耗时才是问题。
-		phases.charsPathMs = Date.now() - charsStartedAt;
-
 		// --- path 1.5: 标准 PDF.js getTextContent —— **不依赖渲染** (2.9.7) ----
 		//
 		// 这一条摆在 DOM 文本层**之前**,因为它没有文本层那个固有毛病:
@@ -691,7 +603,7 @@ export class TextExtractor implements PageParser {
 		// 永久标成"已完成、无可译内容",用户翻到那一页时一个字都没译,也不会
 		// 重试。真机 19 页里有 6 页栽在这上面 —— 而导出时那几页重解析出了
 		// 12–14 个块、约 200 个 span,证明文字一直都在。
-		if (!adapter.textLayerExists(this.reader, pageIndex)) {
+		if (!readerPages().textLayerExists(this.reader, pageIndex)) {
 			throw new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-text-layer-not-rendered', { page: pageIndex + 1 }), {
 				retryable: true
 			});
@@ -727,6 +639,8 @@ export class TextExtractor implements PageParser {
 	/** 这一页最近一次抽取的分段耗时 (2.8.15);没抽过则 undefined。 */
 	/** 5.0: 这一页有旋转排版的表格,按策略保留原文(5.1 再做旋转译文)。 */
 	hasRotatedTable(pageIndex: number): boolean {
+		// TRACE B2: a sideways table the refiner read is translated, not kept.
+		if (this.turnedTablePages.has(pageIndex)) return false;
 		return (this.sidewaysCharsByPage.get(pageIndex) ?? 0) >= ROTATED_TABLE_MIN_CHARS;
 	}
 
@@ -763,12 +677,12 @@ export class TextExtractor implements PageParser {
 			// 代价是已就绪的页多付一次采样(约 100 ms)—— 与实测 0.8–2.6 秒的抽取
 			// 等待相比是噪声,而少抽半页是用户直接看得见的错。
 			const waitStartedAt = Date.now();
-			await adapter.waitForTextLayer(this.reader, pageIndex);
+			await readerPages().waitForTextLayer(this.reader, pageIndex);
 			const phases = this.phasesByPage.get(pageIndex);
 			if (phases) {
 				phases.textLayerWaitMs = (phases.textLayerWaitMs ?? 0) + (Date.now() - waitStartedAt);
 			}
-			const page = await adapter.repairTextLayerSymbols(this.reader, pageIndex, adapter.getTextLayerItems(this.reader, pageIndex));
+			const page = await readerPages().repairTextLayerSymbols(this.reader, pageIndex, readerPages().getTextLayerItems(this.reader, pageIndex));
 
 			const grid = page ? await this.gridFor(pageIndex, page.pageHeight) : null;
 			return this.blocksFromSpanPage(pageIndex, page, obstacles, 'the text layer', grid);
@@ -789,7 +703,7 @@ export class TextExtractor implements PageParser {
 	 */
 	private async extractFromTextContent(pageIndex: number, obstacles: [number, number, number, number][] = []): Promise<SourceBlock[] | null> {
 		try {
-			const page = await adapter.getTextContentItems(
+			const page = await readerPages().getTextContentItems(
 				this.reader,
 				pageIndex,
 				reason => this.noteOutcome(this.textContentOutcome, this.textContentNoted, pageIndex, reason)
@@ -833,6 +747,7 @@ export class TextExtractor implements PageParser {
 			referencesAlreadyStarted: this.referencesAlreadyStarted(pageIndex),
 			bodyFontSize: this.bodyFontSize,
 			knownGutters: this.documentStyle?.columnGutters ?? [],
+			styleReady: !!this.documentStyle,
 			...(this.documentStyle ?
 				{
 					referencesStartHere: this.documentStyle.referenceRanges.some(([a]) => a === pageIndex),
@@ -844,8 +759,22 @@ export class TextExtractor implements PageParser {
 			obstacles,
 			grid,
 			grids: this.allBorderGrids.get(pageIndex),
-			legendSegmentsPdf: this.legendSegments.get(pageIndex)
+			legendSegmentsPdf: this.legendSegments.get(pageIndex),
+			refine: this.refineMode,
+			refiners: this.refiners
 		});
+		if (result.refine?.some(d => d.refiner === 'rotated-table' && d.outcome === 'applied')) this.turnedTablePages.add(pageIndex);
+		else this.turnedTablePages.delete(pageIndex);
+		for (const d of result.refine ?? []) {
+			if (d.outcome !== 'not-applicable') {
+				logger.info(
+					MODULE,
+					`Page ${pageIndex + 1}: refiner ${d.refiner}@${d.version} ${d.outcome}${d.violations.length ? ` (${d.violations.join('; ')})` : ''}${
+						d.note ? ` — ${d.note}` : ''
+					}`
+				);
+			}
+		}
 		// Rebuild semantic regions from whatever fragments extraction
 		// produced: whole regions translate as whole sentences.
 		const sourceBlockCount = result.sourceBlockCount;
@@ -865,6 +794,7 @@ export class TextExtractor implements PageParser {
 		if (phases) {
 			phases.buildMs += Date.now() - buildStartedAt;
 		}
+		if (phases) Object.assign(phases, confidencePhases(result.confidence));
 		this.logGrouping(pageIndex, sourceBlockCount, result.blocks.length);
 		this.referencesStartedByPage.set(pageIndex, result.referencesStarted);
 		logger.info(MODULE, `Page ${pageIndex + 1}: extracted ${result.blocks.length} block(s) from ${sourceLabel}`);
@@ -881,7 +811,7 @@ export class TextExtractor implements PageParser {
 			return null;
 		}
 		try {
-			this.fullText = await withTimeout(adapter.getFullTextInfo(itemID), PAGE_DATA_TIMEOUT_MS * 2, 'PDFWorker.getFullText');
+			this.fullText = await withTimeout(readerPages().getFullTextInfo(itemID), PAGE_DATA_TIMEOUT_MS * 2, 'PDFWorker.getFullText');
 			return this.fullText;
 		}
 		catch (e) {
@@ -903,7 +833,7 @@ export class TextExtractor implements PageParser {
 		if (!info || !info.text.trim()) {
 			return '';
 		}
-		const pageCount = info.totalPages || adapter.getPageCount(this.reader);
+		const pageCount = info.totalPages || readerPages().getPageCount(this.reader);
 		if (pageCount <= 1) {
 			return pageIndex === 0 ? info.text : '';
 		}
@@ -913,28 +843,19 @@ export class TextExtractor implements PageParser {
 	/**
 	 * Does this document have ANY extractable text? Checks the PDFWorker text
 	 * first (cheap, whole-document), then samples a couple of other pages
-	 * through paths 1 and 2 before concluding the PDF is scanned.
+	 * through their text layers before concluding the PDF is scanned.
 	 */
 	private async documentHasText(originPage: number): Promise<boolean> {
 		const info = await this.loadFullText();
 		if (info && info.text.trim().length > 0) {
 			return true;
 		}
-		const count = adapter.getPageCount(this.reader);
+		const count = readerPages().getPageCount(this.reader);
 		const samples = [0, Math.floor(count / 2), count - 1].filter(p => p >= 0 && p < count && p !== originPage).filter((p, i, a) => a.indexOf(p) === i)
 			.slice(0, 2);
 		for (const page of samples) {
-			if (adapter.hasRenderedTextLayer(this.reader, page)) {
+			if (readerPages().hasRenderedTextLayer(this.reader, page)) {
 				return true;
-			}
-			try {
-				const { pageData } = await withTimeout(adapter.getPageData(this.reader, page), PAGE_DATA_TIMEOUT_MS, `getPageData(sample ${page + 1})`);
-				if (pageData.chars.length > 10) {
-					return true;
-				}
-			}
-			catch {
-				// treat as empty
 			}
 		}
 		return false;
@@ -944,7 +865,11 @@ export class TextExtractor implements PageParser {
 	async diagnose(pageIndex: number): Promise<PathReport[]> {
 		const reports: PathReport[] = [];
 		try {
-			const { pageData, pageWidth, pageHeight } = await withTimeout(adapter.getPageData(this.reader, pageIndex), PAGE_DATA_TIMEOUT_MS, 'getPageData');
+			const { pageData, pageWidth, pageHeight } = await withTimeout(
+				readerPages().getPageData(this.reader, pageIndex),
+				PAGE_DATA_TIMEOUT_MS,
+				'getPageData'
+			);
 			reports.push({
 				path: 'getPageData',
 				ok: pageData.chars.length > 0,
@@ -955,8 +880,8 @@ export class TextExtractor implements PageParser {
 			reports.push({ path: 'getPageData', ok: false, detail: e instanceof Error ? e.message : String(e) });
 		}
 		try {
-			const rendered = adapter.hasRenderedTextLayer(this.reader, pageIndex);
-			const page = adapter.getTextLayerItems(this.reader, pageIndex);
+			const rendered = readerPages().hasRenderedTextLayer(this.reader, pageIndex);
+			const page = readerPages().getTextLayerItems(this.reader, pageIndex);
 			reports.push({
 				path: 'textLayerDOM',
 				ok: !!page && page.items.length > 0,
@@ -992,7 +917,7 @@ export class TextExtractor implements PageParser {
 		const startedAt = Date.now();
 		this.documentStylePromise = (async () => {
 			try {
-				const count = adapter.getPageCount(this.reader);
+				const count = readerPages().getPageCount(this.reader);
 				if (!count) throw new Error(`page count ${count}`);
 				// 5.1: over DOCUMENT_STYLE_SAMPLE pages, read a sample instead of giving up.
 				const indices = documentStyleSample(count);
@@ -1001,7 +926,7 @@ export class TextExtractor implements PageParser {
 				const worker = async (): Promise<void> => {
 					while (next < indices.length) {
 						const k = next++;
-						pages[k] = (await adapter.getTextContentItemsLight(this.reader, indices[k]!)) ?? { items: [], pageWidth: 612, pageHeight: 792 };
+						pages[k] = (await readerPages().getTextContentItemsLight(this.reader, indices[k]!)) ?? { items: [], pageWidth: 612, pageHeight: 792 };
 					}
 				};
 				await Promise.all(Array.from({ length: Math.min(4, indices.length) }, worker));
@@ -1063,25 +988,10 @@ export class TextExtractor implements PageParser {
 		if (this.bodyFontSize > 0) {
 			return;
 		}
-		const pageIndex = adapter.getCurrentPageIndex(this.reader);
+		// TRACE 6.0 (B3): from the text layer only; the fork's char stream is gone.
+		const pageIndex = readerPages().getCurrentPageIndex(this.reader);
 		try {
-			const result = await withTimeout(adapter.getPageData(this.reader, pageIndex), PAGE_DATA_TIMEOUT_MS, 'getPageData(prime)');
-			// Keep the char stream so the first extractPage() of this page reuses
-			// it instead of paying for a second round-trip.
-			this.primedPageData = { pageIndex, data: result };
-			const sizes = result.pageData.chars.filter(c => typeof c.fontSize === 'number' && !c.ignorable).map(c => c.fontSize as number).sort((a, b) =>
-				a - b
-			);
-			if (sizes.length) {
-				this.bodyFontSize = sizes[Math.floor(sizes.length / 2)] ?? 0;
-				return;
-			}
-		}
-		catch {
-			// priming is best-effort
-		}
-		try {
-			const page = adapter.getTextLayerItems(this.reader, pageIndex);
+			const page = readerPages().getTextLayerItems(this.reader, pageIndex);
 			const sizes = (page?.items ?? []).map(i => i.fontSize ?? 0).filter(s => s > 0).sort((a, b) => a - b);
 			if (sizes.length) {
 				this.bodyFontSize = sizes[Math.floor(sizes.length / 2)] ?? 0;
@@ -1094,3 +1004,20 @@ export class TextExtractor implements PageParser {
 }
 
 export { medianFontSize };
+
+/** 5.5: the page's structure confidence as diagnostics numbers (no text, no ids). */
+export function confidencePhases(c: StructureConfidence): Partial<ExtractPhases> {
+	return {
+		structureLevel: c.level === 'high' ? 0 : c.level === 'medium' ? 1 : 2,
+		structurePoints: c.points,
+		structureConflictBreaks: c.stats.conflictBreaks,
+		structureBreaks: c.stats.breaks,
+		structureFragments: c.signals.fragment ?? 0,
+		structureGiants: c.signals.giant ?? 0,
+		structureCrossGutter: c.signals['cross-gutter'] ?? 0,
+		structureOverImage: c.signals['over-image'] ?? 0,
+		structureOddChars: c.stats.oddChars,
+		structureNoStyle: c.signals['no-style'] ?? 0,
+		structureSuspects: c.suspects.length
+	};
+}

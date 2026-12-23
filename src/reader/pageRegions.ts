@@ -3,6 +3,7 @@ import { tableCellBounds } from '../ir/tableModel';
 import { coalesceRegions } from './regionCoalescer';
 import { orderBlocksForReading } from './readingOrder';
 import { repairBodyColumnOwnership } from './bodyColumnContinuity';
+import { mergedSpanIds, withSpanIds } from './spanProvenance';
 type Rect = [number, number, number, number];
 function union(rects: Rect[]): Rect {
 	return [Math.min(...rects.map(r => r[0])), Math.min(...rects.map(r => r[1])), Math.max(...rects.map(r => r[2])), Math.max(...rects.map(r => r[3]))];
@@ -120,6 +121,7 @@ export function joinContactRecords(blocks: SourceBlock[]): SourceBlock[] {
 			...name,
 			sourceText: `${name.sourceText.trim()} ${mail.sourceText.trim()}`,
 			lineRectsPdf: [a, e],
+			...withSpanIds(mergedSpanIds([name, mail])),
 			...(name.tableContentRectPdf
 				? {
 					tableContentRectPdf: [

@@ -2,6 +2,8 @@
  * HTTP layer shared by providers.
  *
  * Transport priority:
+ *   0. The platform's native transport, when it has one (the iOS app, whose
+ *      WKWebView cannot make cross-origin requests). Zotero has none.
  *   1. Zotero.HTTP.request — the canonical Zotero path. It is proven inside
  *      the plugin sandbox, handles timeouts/headers/redirects, and exposes the
  *      underlying XHR through requestObserver so we can abort.
@@ -19,6 +21,7 @@
 import { PaperMirrorError } from '../../types/models';
 import { mapHTTPError } from '../errors';
 import { getPref } from '../../utils/prefs';
+import { platform } from '../../platform';
 
 /** Loopback hosts — the only ones local-only mode lets a request reach. */
 export function isLoopbackHost(hostname: string): boolean {
@@ -140,6 +143,39 @@ async function send(
 	}
 	assertLocalOnlyAllows(url);
 	const started = Date.now();
+
+	// ---- 0. the platform's native transport (TRACE 6.0 iOS M1a) ------------
+	// The iOS app supplies one (URLSession through its bridge): requests from a
+	// WKWebView page to a translation API are cross-origin. Zotero supplies
+	// none, so the plugin goes straight on to Zotero.HTTP as before.
+	const native = platform().http;
+	if (native) {
+		try {
+			const r = await native.request(method, url, { headers, body, timeoutMs, signal });
+			if (!r.status) {
+				if (signal?.aborted) throw new PaperMirrorError('CANCELLED', 'Translation was cancelled.', { retryable: false });
+				throw new PaperMirrorError('NETWORK', 'Network error: the request did not complete (no response from the server).', { retryable: true });
+			}
+			if (r.finalURL) assertLocalOnlyAllows(r.finalURL);
+			return {
+				status: r.status,
+				text: r.text,
+				finalURL: r.finalURL || undefined,
+				retryAfterMs: parseRetryAfter(r.retryAfter ?? null),
+				elapsedMs: Date.now() - started
+			};
+		}
+		catch (e) {
+			if (e instanceof PaperMirrorError) throw e;
+			if (signal?.aborted) throw new PaperMirrorError('CANCELLED', 'Translation was cancelled.', { retryable: false });
+			const message = e instanceof Error ? e.message : String(e);
+			if (/timed? ?out/i.test(message) || (e as { name?: string })?.name === 'TimeoutError') {
+				throw new PaperMirrorError('TIMEOUT', `The request timed out after ${timeoutMs} ms.`, { retryable: true });
+			}
+			throw new PaperMirrorError('NETWORK', `Network error while contacting the translation service: ${message}`, { retryable: true });
+		}
+	}
+
 	const http = zoteroHTTP();
 
 	if (http) {

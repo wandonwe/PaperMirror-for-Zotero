@@ -187,6 +187,16 @@ const SALVAGE_BATCH_SIZE = 4;
 const UNSTABLE_MISSING_RATIO = 0.25;
 
 /**
+ * 5.5 (5.3 item 2, no UI change): a paragraph the service did not return in a
+ * page run is retried on its own in the background — after the first delay,
+ * and once more after the second — then left (dashed mark) for the user's own
+ * 重新翻译本页. Only paragraphs that failed in THIS run ('unrecovered'); not
+ * the ones already skipped after two failed runs, and never a translated
+ * paragraph that did not fit (retrying would not change its size).
+ */
+export const AUTO_RETRY_DELAYS_MS = [15_000, 60_000] as const;
+
+/**
  * Scheduler priorities. The current visible page and its work always dominate
  * neighbour prefetch, so the page the reader is looking at is never queued
  * behind pages they have not scrolled to yet. Numeric gaps leave room to insert
@@ -203,6 +213,8 @@ const PRIORITY = {
 	NEXT_PAGE: 100,
 	PREVIOUS_PAGE: 80,
 	SECOND_NEXT_PAGE: 20,
+	/** 5.5: a paragraph the service did not return, retried on its own in the background. */
+	AUTO_RETRY: 15,
 	/** 被释放的页补回来 (2.9.0) —— 比预取低,绝不跟当前页抢。 */
 	RELEASED_RETRY: 10
 } as const;
@@ -754,6 +766,9 @@ export class TranslationManager {
 	 * 而非时间戳: 同一毫秒内先后发起的运行时间戳无法区分先后。
 	 */
 	private failedSegments = new Map<string, { count: number; seq: number }>();
+	/** 5.5: automatic single-paragraph retries made so far, per `${page}:${blockId}`. */
+	private autoRetryAttempts = new Map<string, number>();
+	private autoRetryTimers = new Set<ReturnType<typeof setTimeout>>();
 	/** 单调递增的 translatePage 运行序号 (P3): 供止损轮次判定。 */
 	private runSeq = 0;
 	/**
@@ -1399,6 +1414,8 @@ export class TranslationManager {
 		}
 		this.pages.delete(pageIndex);
 		this.unstableFired.delete(pageIndex); // a fresh run may report anew
+		// 5.5: the user's own refresh starts the automatic retries afresh.
+		for (const key of [...this.autoRetryAttempts.keys()]) if (key.startsWith(`${pageIndex}:`)) this.autoRetryAttempts.delete(key);
 		// 2.9.0: 用户亲手点的重译要**清掉释放计数** —— 自动重试有界(MAX_RELEASES)
 		// 是为了不空转,不该用来挡住用户自己发起的那一次。
 		this.released.delete(pageIndex);
@@ -1434,7 +1451,7 @@ export class TranslationManager {
 	 * updates state + caches, notifies once. Returns whether a valid
 	 * translation landed.
 	 */
-	async retranslateBlock(pageIndex: number, blockId: string): Promise<boolean> {
+	async retranslateBlock(pageIndex: number, blockId: string, options: { priority?: number; foreground?: boolean } = {}): Promise<boolean> {
 		const state = this.pages.get(pageIndex);
 		const block = state?.blocks.find(b => b.id === blockId);
 		if (this.disposed || !state || !block) {
@@ -1445,7 +1462,7 @@ export class TranslationManager {
 		const text = reg.text;
 		this.failedSegments.delete(blockSegmentHash(block, source, target, pageTableHeaders(state.blocks).get(block.id)));
 		try {
-			return await this.scheduler.enqueue(`page-${pageIndex}-seg-${blockId}`, PRIORITY.CURRENT_RETRANSLATE, async (signal) => {
+			return await this.scheduler.enqueue(`page-${pageIndex}-seg-${blockId}`, options.priority ?? PRIORITY.CURRENT_RETRANSLATE, async (signal) => {
 				const live = (): boolean => !this.disposed && !signal.aborted && this.pages.get(pageIndex) === state;
 				if (!live()) return false;
 				// 2.7.5 (审核 P2): 单段重译也走计量入口 —— 此前绕过 meteredTranslate,
@@ -1498,7 +1515,7 @@ export class TranslationManager {
 					await this.persistPage(state, pageCacheRows(state, state.blocks));
 				}
 				return live();
-			}, { foreground: true, lane: this.laneFor(pageIndex), maxRetries: 0 });
+			}, { foreground: options.foreground ?? true, lane: this.laneFor(pageIndex), maxRetries: 0 });
 		}
 		catch (e) {
 			if (!(e instanceof PaperMirrorError && e.code === 'CANCELLED')) {
@@ -1922,6 +1939,8 @@ export class TranslationManager {
 
 	dispose(): void {
 		this.disposed = true;
+		for (const timer of this.autoRetryTimers) clearTimeout(timer);
+		this.autoRetryTimers.clear();
 		if (this.prefetchTimer !== null) {
 			clearTimeout(this.prefetchTimer);
 			this.prefetchTimer = null;
@@ -3484,5 +3503,42 @@ export class TranslationManager {
 				`Page ${pageIndex + 1} left uncached (${untranslatedCount} untranslated, ${provisionalShown} provisional block(s)) so a revisit retries`
 			);
 		}
+		if (untranslatedCount > 0) this.scheduleAutoRetry(pageIndex, state);
+	}
+
+	/**
+	 * 5.5: retry, one paragraph at a time and in the background, the paragraphs
+	 * this page's run could not get back from the service. Each one gets
+	 * AUTO_RETRY_DELAYS_MS.length tries at most per session; a refresh of the
+	 * page (a new state) or closing the reader ends them.
+	 */
+	private scheduleAutoRetry(pageIndex: number, state: PageTranslationState): void {
+		if (this.disposed) return;
+		const due = [...(state.keepOrigin ?? new Map<string, string>())].filter(([id, reason]) => reason === 'unrecovered' && !state.translations.has(id)).map((
+			[id]
+		) => id).filter(id => (this.autoRetryAttempts.get(`${pageIndex}:${id}`) ?? 0) < AUTO_RETRY_DELAYS_MS.length);
+		if (!due.length) return;
+		// All of this page's due paragraphs share the earliest attempt number's delay.
+		const attempt = Math.min(...due.map(id => this.autoRetryAttempts.get(`${pageIndex}:${id}`) ?? 0));
+		const timer = setTimeout(() => {
+			this.autoRetryTimers.delete(timer);
+			void this.runAutoRetry(pageIndex, state, due);
+		}, AUTO_RETRY_DELAYS_MS[attempt]);
+		this.autoRetryTimers.add(timer);
+		logger.info(MODULE, `Page ${pageIndex + 1}: ${due.length} paragraph(s) will be retried on their own in ${AUTO_RETRY_DELAYS_MS[attempt]! / 1000} s`);
+	}
+
+	private async runAutoRetry(pageIndex: number, state: PageTranslationState, ids: string[]): Promise<void> {
+		const live = (): boolean => !this.disposed && this.pages.get(pageIndex) === state;
+		let failed = false;
+		for (const id of ids) {
+			if (!live()) return;
+			if (state.translations.has(id)) continue;
+			const key = `${pageIndex}:${id}`;
+			this.autoRetryAttempts.set(key, (this.autoRetryAttempts.get(key) ?? 0) + 1);
+			const ok = await this.retranslateBlock(pageIndex, id, { priority: PRIORITY.AUTO_RETRY, foreground: false }).catch(() => false);
+			if (!ok) failed = true;
+		}
+		if (failed && live()) this.scheduleAutoRetry(pageIndex, state);
 	}
 }

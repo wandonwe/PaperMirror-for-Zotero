@@ -1,0 +1,346 @@
+// TRACE 6.0 (iOS M3b): translation settings. Written where the shared core
+// reads them: prefs in NativeBridge's UserDefaults dictionary, the API key in
+// the Keychain under the provider's id (src/security/credentialStore.ts).
+// The free web engines (Bing, Google) are not offered in the iOS app.
+import SwiftUI
+
+struct ProviderOption: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let needsKey: Bool
+    let baseURLHint: String
+}
+
+enum Providers {
+    static let all: [ProviderOption] = [
+        .init(id: "openai", name: "OpenAI", needsKey: true, baseURLHint: "https://api.openai.com"),
+        .init(id: "anthropic", name: "Anthropic Claude", needsKey: true, baseURLHint: "https://api.anthropic.com"),
+        .init(id: "gemini", name: "Google Gemini", needsKey: true, baseURLHint: "https://generativelanguage.googleapis.com"),
+        .init(id: "deepseek", name: "DeepSeek", needsKey: true, baseURLHint: "https://api.deepseek.com"),
+        .init(id: "qwen", name: String(localized: "通义千问 Qwen"), needsKey: true, baseURLHint: ""),
+        .init(id: "moonshot", name: "Moonshot Kimi", needsKey: true, baseURLHint: ""),
+        .init(id: "zhipu", name: String(localized: "智谱 GLM"), needsKey: true, baseURLHint: ""),
+        .init(id: "openrouter", name: "OpenRouter", needsKey: true, baseURLHint: ""),
+        .init(id: "siliconflow", name: "SiliconFlow", needsKey: true, baseURLHint: ""),
+        .init(id: "groq", name: "Groq", needsKey: true, baseURLHint: ""),
+        .init(id: "deepl", name: "DeepL", needsKey: true, baseURLHint: ""),
+        .init(id: "openai-compatible", name: String(localized: "OpenAI 兼容接口"), needsKey: true, baseURLHint: "https://…"),
+        .init(id: "ollama", name: String(localized: "Ollama（局域网）"), needsKey: false, baseURLHint: "http://192.168.x.x:11434")
+    ]
+}
+
+/// The prefs and keys the settings page edits, in the stores the core reads.
+@MainActor
+struct TranslationSettings {
+    static let ns = "bilingualReader."
+    let defaults: UserDefaults
+    let keychain: Keychain
+
+    init(defaults: UserDefaults = .standard, keychain: Keychain = Keychain(service: "PaperMirror.apiKeys")) {
+        self.defaults = defaults
+        self.keychain = keychain
+    }
+
+    private var prefs: [String: Any] {
+        get { defaults.dictionary(forKey: NativeBridge.prefsKey) ?? [:] }
+        nonmutating set { defaults.set(newValue, forKey: NativeBridge.prefsKey) }
+    }
+
+    func pref(_ key: String) -> Any? { prefs[Self.ns + key] }
+    func setPref(_ key: String, _ value: Any?) {
+        var p = prefs
+        p[Self.ns + key] = value
+        prefs = p
+    }
+
+    var provider: String {
+        get { pref("provider") as? String ?? "openai" }
+        nonmutating set { setPref("provider", newValue) }
+    }
+    /// The plugin's autoPrefetch: after the first Translate in a paper, pages are translated as they come into view.
+    /// M5b: the plugin's translateReferences (the references section is translated too); read when a paper opens.
+    var translateReferences: Bool {
+        get { pref("translateReferences") as? Bool ?? true }
+        nonmutating set { setPref("translateReferences", newValue) }
+    }
+    var translateWhileReading: Bool {
+        get { pref("autoPrefetch") as? Bool ?? true }
+        nonmutating set { setPref("autoPrefetch", newValue) }
+    }
+    var targetLanguage: String {
+        get { pref("targetLanguage") as? String ?? "zh-CN" }
+        nonmutating set { setPref("targetLanguage", newValue) }
+    }
+
+    /// One provider's Base URL / model, kept in the JSON the core parses (providerProfiles, apiBaseUrl / model).
+    func profile(_ id: String) -> (baseURL: String, model: String) {
+        let all = profiles()
+        let p = all[id] as? [String: Any] ?? [:]
+        return (p["apiBaseUrl"] as? String ?? "", p["model"] as? String ?? "")
+    }
+    func setProfile(_ id: String, baseURL: String, model: String) {
+        var all = profiles()
+        var p = all[id] as? [String: Any] ?? [:]
+        p["apiBaseUrl"] = baseURL.trimmingCharacters(in: .whitespaces).isEmpty ? nil : baseURL.trimmingCharacters(in: .whitespaces)
+        p["model"] = model.trimmingCharacters(in: .whitespaces).isEmpty ? nil : model.trimmingCharacters(in: .whitespaces)
+        all[id] = p
+        if let data = try? JSONSerialization.data(withJSONObject: all), let s = String(data: data, encoding: .utf8) { setPref("providerProfiles", s) }
+    }
+    /// M5a: the profiles' contents (order and empty entries aside), to tell whether they changed.
+    var profilesNormalized: [String: [String: String]] {
+        var out: [String: [String: String]] = [:]
+        for (id, value) in profiles() {
+            let fields = (value as? [String: Any] ?? [:]).compactMapValues { $0 as? String }.filter { !$0.value.isEmpty }
+            if !fields.isEmpty { out[id] = fields }
+        }
+        return out
+    }
+    private func profiles() -> [String: Any] {
+        guard let s = pref("providerProfiles") as? String, let data = s.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return obj
+    }
+
+    func hasKey(_ id: String) -> Bool { ((try? keychain.all()) ?? []).contains { $0.account == id } }
+    func setKey(_ id: String, _ key: String) throws {
+        if key.isEmpty { try keychain.remove(account: id) } else { try keychain.set(account: id, secret: key) }
+    }
+}
+
+/// M5a: what a reader page reads from the settings when it loads; a reader reloads only when it changed.
+struct SettingsSnapshot: Equatable {
+    let provider: String
+    let target: String
+    let whileReading: Bool
+    let references: Bool
+    let profiles: [String: [String: String]]
+
+    @MainActor init(_ settings: TranslationSettings) {
+        provider = settings.provider
+        target = settings.targetLanguage
+        whileReading = settings.translateWhileReading
+        references = settings.translateReferences
+        profiles = settings.profilesNormalized
+    }
+}
+
+/// M5a: what was typed for a provider and not saved yet — kept while another provider is looked at.
+struct ProviderDraft: Equatable {
+    var baseURL: String
+    var model: String
+    var key: String
+}
+
+struct SettingsView: View {
+    private let settings: TranslationSettings
+    /// M5a: called after Save with whether anything a reader page reads changed (Cancel calls nothing).
+    private let onSaved: ((Bool) -> Void)?
+    @Environment(\.dismiss) private var dismiss
+    @State private var provider = "openai"
+    /// M5a: the provider whose fields are shown, and the other providers' unsaved fields.
+    @State private var shownProvider = ""
+    @State private var drafts: [String: ProviderDraft] = [:]
+    @State private var before: SettingsSnapshot?
+    @State private var keyChanged = false
+
+    @MainActor init(settings: TranslationSettings? = nil, onSaved: ((Bool) -> Void)? = nil) {
+        self.settings = settings ?? TranslationSettings()
+        self.onSaved = onSaved
+    }
+    @State private var baseURL = ""
+    @State private var model = ""
+    @State private var key = ""
+    @State private var hasKey = false
+    @State private var target = "zh-CN"
+    @State private var whileReading = true
+    @State private var references = true
+    /// M5b: "Test connection".
+    @StateObject private var tester = ConnectionTester()
+    @State private var error: String?
+
+    private var option: ProviderOption { Providers.all.first { $0.id == provider } ?? Providers.all[0] }
+
+    private var version: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return b.isEmpty ? v : "\(v) (\(b))"
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 14) {
+                        Image("BrandMark").resizable().frame(width: 56, height: 56).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("霜叶").font(.title3.weight(.semibold))
+                            keyStatus
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                Section {
+                    Picker(selection: $provider) {
+                        ForEach(Providers.all) { Text($0.name).tag($0.id) }
+                    } label: { Label { Text("服务商") } icon: { SettingsIcon(symbol: "sparkles", color: DuoleafTheme.SettingsPalette.provider) } }
+                    LabeledContent {
+                        TextField("Base URL（留空用默认）", text: $baseURL, prompt: option.baseURLHint.isEmpty ? Text("默认") : Text(verbatim: option.baseURLHint))
+                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                    } label: { Label { Text("地址") } icon: { SettingsIcon(symbol: "link", color: DuoleafTheme.SettingsPalette.neutral) } }
+                    LabeledContent {
+                        TextField("模型（留空用默认）", text: $model, prompt: Text("默认"))
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                    } label: { Label { Text("模型") } icon: { SettingsIcon(symbol: "cpu", color: DuoleafTheme.SettingsPalette.model) } }
+                } header: { Text("翻译服务") }
+                // M5b: the plugin's own connection test, with the fields as typed.
+                Section {
+                    Button { Task { await tester.run(provider: provider, baseURL: baseURL, model: model, typedKey: key) } } label: {
+                        HStack {
+                            Label { Text("测试连接") } icon: { SettingsIcon(symbol: "bolt.horizontal.fill", color: DuoleafTheme.SettingsPalette.connection) }
+                            Spacer()
+                            switch tester.state {
+                            case .idle: EmptyView()
+                            case .running: ProgressView()
+                            case let .finished(result):
+                                if result.ok {
+                                    Label { Text(verbatim: "\(result.ms) ms") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                                } else {
+                                    Label { Text(verbatim: result.detail ?? "") } icon: { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red) }
+                                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                    .disabled(tester.state == .running || (option.needsKey && !hasKey && key.isEmpty))
+                    .accessibilityIdentifier("testConnection")
+                }
+                if option.needsKey {
+                    Section {
+                        LabeledContent {
+                            SecureField(hasKey ? LocalizedStringKey("已保存（输入新的以替换）") : LocalizedStringKey("API 密钥"), text: $key)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .multilineTextAlignment(.trailing)
+                        } label: { Label { Text("API 密钥") } icon: { SettingsIcon(symbol: "key.fill", color: DuoleafTheme.SettingsPalette.apiKey) } }
+                        if hasKey {
+                            Button("删除已保存的密钥", role: .destructive) {
+                                try? settings.setKey(provider, "")
+                                hasKey = false
+                                keyChanged = true
+                            }
+                        }
+                    } footer: { Label("密钥只存在本机钥匙串里，只发给你选的服务商。", systemImage: "lock.fill") }
+                }
+                Section {
+                    Toggle(isOn: $whileReading) { Label { Text("边读边译") } icon: { SettingsIcon(symbol: "book.fill", color: DuoleafTheme.SettingsPalette.reading) } }
+                    Toggle(isOn: $references) { Label { Text("翻译参考文献") } icon: { SettingsIcon(symbol: "text.book.closed.fill", color: DuoleafTheme.SettingsPalette.references) } }
+                    Picker(selection: $target) {
+                        Text("简体中文").tag("zh-CN")
+                        Text("繁體中文").tag("zh-TW")
+                        Text("English").tag("en")
+                    } label: { Label { Text("译文语言") } icon: { SettingsIcon(symbol: "globe", color: DuoleafTheme.SettingsPalette.language) } }
+                } header: { Text("阅读") } footer: { Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，不会重复收费。") }
+                Section {
+                    LabeledContent { Text(verbatim: version) } label: { Label { Text("版本") } icon: { SettingsIcon(symbol: "info", color: DuoleafTheme.SettingsPalette.neutral) } }
+                    Label { Text("不收集任何数据：论文和译文只在这台设备上。") } icon: { SettingsIcon(symbol: "hand.raised.fill", color: DuoleafTheme.SettingsPalette.privacy) }
+                        .font(.subheadline)
+                } header: { Text("关于") }
+                if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            }
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.fontWeight(.semibold) }
+            }
+            .onAppear(perform: load)
+            .onDisappear { tester.cancel() }
+            .onChange(of: provider) { next in
+                // M5a: switching providers keeps what was typed for the one left.
+                if !shownProvider.isEmpty, shownProvider != next { drafts[shownProvider] = ProviderDraft(baseURL: baseURL, model: model, key: key) }
+                loadProvider()
+            }
+        }
+    }
+
+    /// Whether translating can start: the service and whether its key is saved.
+    @ViewBuilder private var keyStatus: some View {
+        if !option.needsKey {
+            Label { Text("\(option.name) · 不需要密钥") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                .font(.subheadline).foregroundStyle(.secondary)
+        } else if hasKey || !key.isEmpty {
+            Label { Text("\(option.name) · 密钥已保存") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                .font(.subheadline).foregroundStyle(.secondary)
+        } else {
+            Label { Text("\(option.name) · 还没有密钥") } icon: { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange) }
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private func load() {
+        before = SettingsSnapshot(settings)
+        provider = settings.provider
+        target = settings.targetLanguage
+        whileReading = settings.translateWhileReading
+        references = settings.translateReferences
+        loadProvider()
+    }
+
+    private func loadProvider() {
+        shownProvider = provider
+        hasKey = settings.hasKey(provider)
+        if let draft = drafts[provider] {
+            baseURL = draft.baseURL
+            model = draft.model
+            key = draft.key
+            return
+        }
+        let p = settings.profile(provider)
+        baseURL = p.baseURL
+        model = p.model
+        key = ""
+    }
+
+    private func save() {
+        drafts[provider] = ProviderDraft(baseURL: baseURL, model: model, key: key)
+        settings.provider = provider
+        settings.targetLanguage = target
+        settings.translateWhileReading = whileReading
+        settings.translateReferences = references
+        do {
+            // Every provider edited in this visit, not only the one shown.
+            for (id, draft) in drafts {
+                settings.setProfile(id, baseURL: draft.baseURL, model: draft.model)
+                if !draft.key.isEmpty {
+                    try settings.setKey(id, draft.key)
+                    keyChanged = true
+                }
+            }
+            let changed = before != SettingsSnapshot(settings) || keyChanged
+            dismiss()
+            onSaved?(changed)
+        } catch {
+            self.error = String(localized: "密钥没能存进钥匙串：\(error.localizedDescription)")
+        }
+    }
+}
+
+/// M5b: the state of "Test connection".
+@MainActor
+final class ConnectionTester: ObservableObject {
+    enum State: Equatable { case idle, running, finished(ConnectionProbe.Result) }
+    @Published var state: State = .idle
+    private let probe = ConnectionProbe()
+
+    func run(provider: String, baseURL: String, model: String, typedKey: String) async {
+        state = .running
+        state = .finished(await probe.run(provider: provider, baseURL: baseURL, model: model, typedKey: typedKey))
+    }
+
+    func cancel() {
+        probe.cancel()
+        if state == .running { state = .idle }
+    }
+}

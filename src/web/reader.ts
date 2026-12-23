@@ -1,0 +1,566 @@
+/**
+ * TRACE 6.0 (iOS M2a): the reader page of the iOS app's WKWebView. PDF.js
+ * draws the pages, one under the other at the width of the screen, each only
+ * when it comes near the view. The app loads
+ *   pm://app/reader.html#doc=<url of the PDF>
+ * and hears back through window.webkit.messageHandlers.pm:
+ *   { type: 'opened', pages } · { type: 'rendered', page } · { type: 'page', page } · { type: 'error', message }
+ *   { type: 'structure', blocks: [per page], types, ms } (M2b)
+ * M2b: once the pages are placed, the whole document goes through the plugin's
+ * structure pipeline (src/reader/pdfDocumentStructure.ts, shared with the
+ * corpus tools), so the app finds the blocks the corpus measures.
+ * Translation and the overlay come with M3.
+ */
+import { getDocument, GlobalWorkerOptions, OPS, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { setPlatform } from '../platform';
+import { iosPlatform, type Boot } from './iosPlatform';
+import { selfTest } from './selfTest';
+import { applyAppLocale } from './locale';
+import { listenForTaps, ownerBlock, type TapMessage } from './blockTap';
+import { buildStrictPage } from '../ui/strictPageReplacement';
+import { displayTranslations, type PageTranslationState } from '../translation/translationManager';
+import { createTranslation, providerId } from './translateSession';
+import { placePage } from './placement';
+import { getPref } from '../utils/prefs';
+import type { PageStructure } from '../reader/pagePipeline';
+import type { PdfRect } from '../reader/imageObstacles';
+import { readDocumentOnce, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
+import { structureOptions } from './structureOptions';
+import { explainPassage, exportTranslatedPdf, meaningfulTitle } from './readerActions';
+import { platform } from '../platform';
+import { runProbe, type Probe } from './probe';
+import { WholePaper } from './wholePaper';
+
+type Message =
+	| { type: 'opened'; pages: number }
+	| { type: 'rendered'; page: number }
+	| { type: 'page'; page: number }
+	| { type: 'structure'; blocks: number[]; types: Record<string, number>; ms: number; refine?: string; readMs?: number }
+	| { type: 'selftest'; results: Record<string, string> }
+	| { type: 'translation'; page: number; status: string; translated: number; blocks: number; error?: string }
+	| {
+		type: 'overlay';
+		page: number;
+		replaceable: number;
+		committed: number;
+		abandoned: number;
+		ms: number;
+		compressRequests: number;
+		compressedBlocks: number;
+		cached: boolean;
+	}
+	| TapMessage
+	| { type: 'relayout'; width: number }
+	| { type: 'scrolltest' | 'resizetest'; [k: string]: unknown }
+	| { type: 'probe'; ok: boolean; ms: number; httpStatus?: number; code?: string; message?: string }
+	| { type: 'chrome'; hidden: boolean; why?: string; top?: number; dy?: number }
+	| { type: 'whole'; done: number; total: number; failed: number; page: number; running: boolean }
+	| { type: 'position'; page: number; fraction: number }
+	| { type: 'haptic' }
+	| { type: 'zoom'; x: number; y: number; width: number; height: number }
+	| { type: 'title'; title: string }
+	| { type: 'explanation'; id: string; sections?: { label: string; text: string }[]; error?: string }
+	| { type: 'retranslated'; id: string; ok: boolean }
+	| { type: 'exported'; path?: string; pages?: number; kept?: number; error?: string }
+	| { type: 'error'; message: string };
+
+function post(message: Message): void {
+	const handler = (window as unknown as { webkit?: { messageHandlers?: { pm?: { postMessage(m: unknown): void } } } }).webkit?.messageHandlers?.pm;
+	if (handler) handler.postMessage(message);
+	else console.log('pm', JSON.stringify(message));
+}
+
+/** Pages are drawn when within this many screen heights of the view. */
+const NEAR = 1;
+/** M5a: pages further than this many screens away let their pixels go (drawn again when near). */
+const FAR = 1.75;
+/** Gap between pages, CSS px. */
+const GAP = 8;
+
+export async function openDocument(url: string, root: HTMLElement): Promise<PDFDocumentProxy> {
+	GlobalWorkerOptions.workerSrc = 'pdf.worker.min.mjs';
+	document.documentElement.classList.add('pm-app');
+	// CJK encodings and the 14 standard fonts come with the app (Web/cmaps, Web/standard_fonts).
+	const pdf = await getDocument({ url, isEvalSupported: false, cMapUrl: 'cmaps/', cMapPacked: true, standardFontDataUrl: 'standard_fonts/' }).promise;
+	post({ type: 'opened', pages: pdf.numPages });
+	// M5a: the width follows the view (rotation, split view); pages are redrawn when it changes.
+	let width = root.clientWidth || window.innerWidth;
+	const ratio = Math.max(1, window.devicePixelRatio || 1);
+	const slots: Slot[] = [];
+	// M4c/M5a: the translated pages shown, by index — taps read them; a page drawn again is restored from them.
+	const shownStates = new Map<number, PageTranslationState>();
+	// Every page gets its place first (sized from page 1, corrected when drawn), so scrolling is stable.
+	const first = await pdf.getPage(1);
+	const base = first.getViewport({ scale: 1 });
+	for (let i = 1; i <= pdf.numPages; i++) {
+		const el = document.createElement('div');
+		el.className = 'pm-ios-page';
+		el.setAttribute('data-page', String(i));
+		el.style.height = `${Math.round((width / base.width) * base.height)}px`;
+		el.style.marginBottom = `${GAP}px`;
+		root.appendChild(el);
+		slots.push({ el, page: i, drawn: false, aspect: base.height / base.width, generation: 0 });
+		el.style.position = 'relative';
+	}
+	const draw = (slot: Slot): Promise<void> => (slot.drawing ??= drawSlot(slot));
+	// M5a: a canvas let go gives its pixels back at once (WebKit keeps them otherwise).
+	const release = (canvas: HTMLCanvasElement): void => {
+		canvas.width = 0;
+		canvas.height = 0;
+		canvas.remove();
+	};
+	/** M5a: a page far from view keeps its place (height) but not its pixels; its translation stays in memory. */
+	const evict = (slot: Slot, force = false): void => {
+		if (slot.placing && !force) return;
+		slot.placing = undefined;
+		for (const c of slot.el.querySelectorAll('canvas')) release(c);
+		slot.el.querySelector('.pm-repage')?.remove();
+		slot.canvas = undefined;
+		slot.viewport = undefined;
+		slot.drawn = false;
+		slot.drawing = undefined;
+		slot.generation++;
+		slot.evicted = true;
+	};
+	const drawSlot = async (slot: Slot): Promise<void> => {
+		slot.drawn = true;
+		const generation = slot.generation;
+		try {
+			const page = await pdf.getPage(slot.page);
+			const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+			const canvas = document.createElement('canvas');
+			canvas.width = Math.floor(viewport.width * ratio);
+			canvas.height = Math.floor(viewport.height * ratio);
+			canvas.style.width = `${viewport.width}px`;
+			canvas.style.height = `${viewport.height}px`;
+			slot.aspect = viewport.height / viewport.width;
+			slot.el.style.height = `${viewport.height}px`;
+			slot.el.replaceChildren(canvas);
+			await page.render({ canvasContext: canvas.getContext('2d')!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined }).promise;
+			// M5a: dropped (scrolled far away, or the width changed) while drawing: let it go.
+			if (slot.generation !== generation || !canvas.isConnected) {
+				release(canvas);
+				return;
+			}
+			slot.canvas = canvas;
+			slot.viewport = viewport;
+			post({ type: 'rendered', page: slot.page });
+			// M5a: a page drawn again (its pixels were let go) shows its translation again, from memory (no request).
+			const shown = slot.evicted ? shownStates.get(slot.page - 1) : undefined;
+			slot.evicted = false;
+			if (shown && !slot.placing) void overlay(shown, true);
+		} catch (e) {
+			if (slot.generation !== generation) return;
+			slot.drawn = false;
+			slot.drawing = undefined;
+			post({ type: 'error', message: `page ${slot.page}: ${String((e as Error)?.message ?? e)}` });
+		}
+	};
+	let current = 0;
+	let lastTop = { page: 0, fraction: -1 };
+	const update = (): void => {
+		const top = window.scrollY, bottom = top + window.innerHeight, margin = window.innerHeight * NEAR, far = window.innerHeight * FAR;
+		for (const slot of slots) {
+			const r = slot.el.offsetTop, h = slot.el.offsetHeight;
+			if (r + h >= top - margin && r <= bottom + margin) void draw(slot);
+			else if ((slot.drawn || slot.canvas) && (r + h < top - far || r > bottom + far)) evict(slot);
+		}
+		const middle = top + window.innerHeight / 2;
+		const at = slots.find(s => s.el.offsetTop + s.el.offsetHeight + GAP > middle)?.page ?? 1;
+		if (at !== current) post({ type: 'page', page: current = at });
+		// M5c: where the top of the view is (page and fraction), for the printed leaf beside it.
+		const atTop = slots.find(s => s.el.offsetTop + s.el.offsetHeight > top);
+		if (atTop) {
+			const fraction = Math.round(Math.min(1, Math.max(0, (top - atTop.el.offsetTop) / Math.max(1, atTop.el.offsetHeight))) * 100) / 100;
+			if (atTop.page !== lastTop.page || Math.abs(fraction - lastTop.fraction) >= 0.02) {
+				lastTop = { page: atTop.page, fraction };
+				post({ type: 'position', page: atTop.page, fraction });
+			}
+		}
+		// M5b: reading down (40 pt or more) tucks the bars away; scrolling up, or the top, brings them back.
+		// The bars going or coming change the view's height and shift the scroll position by their
+		// height, while they animate: that shift is not the reader scrolling (else the bars would
+		// flicker back at once), so for 0.9 s after a change the position is only followed.
+		if (window.innerHeight !== chromeViewHeight || performance.now() - chromeToggled < 900) {
+			chromeViewHeight = window.innerHeight;
+			chromeFrom = top;
+			return;
+		}
+		// The bounce past either end settles back by itself: measured from inside the scrollable range.
+		const maxTop = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+		chromeFrom = Math.min(chromeFrom, maxTop);
+		const dy = Math.min(top, maxTop) - chromeFrom;
+		// Only a finger brings the bars back (dragging, or the glide after it): the view moving by
+		// itself (insets settling, a jump to a page) is not the reader asking for them.
+		const byFinger = touching || performance.now() - touchEnded < 1200;
+		if (top < 10 || (dy < -12 && byFinger)) {
+			chromeFrom = top;
+			if (chromeHidden) {
+				chromeToggled = performance.now();
+				post({ type: 'chrome', hidden: chromeHidden = false, why: top < 10 ? 'top' : 'up', top: Math.round(top), dy: Math.round(dy) });
+			}
+		}
+		else if (dy > 40) {
+			chromeFrom = top;
+			// Likewise only the reader's own reading down tucks them away (not a jump to a page, a new width).
+			if (!chromeHidden && byFinger) {
+				chromeToggled = performance.now();
+				post({ type: 'chrome', hidden: chromeHidden = true, why: 'down', top: Math.round(top), dy: Math.round(dy) });
+			}
+		}
+		else if (chromeHidden && dy > 0) chromeFrom = top;
+	};
+	let chromeFrom = 0, chromeHidden = false, chromeToggled = 0, chromeViewHeight = window.innerHeight;
+	let touching = false, touchEnded = 0;
+	window.addEventListener('touchstart', () => (touching = true), { passive: true });
+	const touchUp = (): void => {
+		touching = false;
+		touchEnded = performance.now();
+	};
+	window.addEventListener('touchend', touchUp, { passive: true });
+	window.addEventListener('touchcancel', touchUp, { passive: true });
+	window.addEventListener('scroll', update, { passive: true });
+	// M5a: a new width (rotation, split view): every page takes the new width — the one in
+	// view stays where it was — and is drawn again when near, its translation laid over again
+	// from memory.
+	const relayout = (): void => {
+		const next = root.clientWidth || window.innerWidth;
+		if (Math.abs(next - width) < 2) return;
+		const anchor = slots.find(s => s.el.offsetTop + s.el.offsetHeight > window.scrollY);
+		const within = anchor ? (window.scrollY - anchor.el.offsetTop) / Math.max(1, anchor.el.offsetHeight) : 0;
+		width = next;
+		for (const slot of slots) {
+			evict(slot, true);
+			slot.el.style.height = `${Math.round(width * slot.aspect)}px`;
+		}
+		if (anchor) window.scrollTo(0, anchor.el.offsetTop + within * anchor.el.offsetHeight);
+		post({ type: 'relayout', width: Math.round(width) });
+		update();
+	};
+	let resizeTimer = 0;
+	const relayoutSoon = (): void => {
+		window.clearTimeout(resizeTimer);
+		resizeTimer = window.setTimeout(relayout, 150);
+	};
+	if (typeof ResizeObserver !== 'undefined') new ResizeObserver(relayoutSoon).observe(root);
+	window.addEventListener('resize', () => {
+		update();
+		relayoutSoon();
+	});
+	update();
+	// M2b: the structure, after the first pages are drawn (it reads every page's text and drawing).
+	const structured = new Promise<Structured>((resolve, reject) => {
+		window.setTimeout(() => structure(pdf).then(resolve, reject), 300);
+	});
+	structured.catch(e => post({ type: 'error', message: `structure: ${String((e as Error)?.message ?? e)}` }));
+	// M5b: the paper's title for the library: its metadata title when it reads like one,
+	// else the first title block on page 1 (once structured).
+	const title = meaningfulTitle(String(((await pdf.getMetadata().catch(() => null))?.info as { Title?: string } | undefined)?.Title ?? ''));
+	void structured.then(s => {
+		const found = title || meaningfulTitle(s.pages[0]?.blocks.find(b => b.type === 'title')?.sourceText ?? '');
+		if (found) post({ type: 'title', title: found });
+	}).catch(() => {});
+	// M3b: translation on request (the app's Translate button), laid over the page.
+	// M3c: "translate while reading" (the plugin's autoPrefetch): the page in view, then the next ones.
+	const auto = getPref<boolean>('autoPrefetch', true);
+	const fromCache = new Set<number>();
+	const manager = createTranslation({
+		docKey: pdf.fingerprints?.[0] ?? `pages-${pdf.numPages}`,
+		prefetch: auto,
+		pageCount: pdf.numPages,
+		title,
+		blocksFor: async pageIndex => (await structured).pages[pageIndex]?.blocks ?? [],
+		onPage: state => {
+			if (state.fromCache) fromCache.add(state.pageIndex);
+			post({
+				type: 'translation',
+				page: state.pageIndex + 1,
+				status: state.status,
+				translated: state.translations.size,
+				blocks: state.blocks.length,
+				...(state.error ? { error: state.error.code } : {})
+			});
+			if (state.status === 'done' && state.translations.size) void overlay(state);
+			whole.note(state.pageIndex, state.status);
+		}
+	});
+	// M5d: the whole paper, page by page (the app's Live Activity follows it).
+	const whole = new WholePaper(
+		pdf.numPages,
+		pageIndex => structured.then(() => manager.ensurePage(pageIndex, 0, { foreground: false })),
+		p => post({ type: 'whole', ...p })
+	);
+	let exportTest = !!new URLSearchParams(location.hash.slice(1)).get('exporttest');
+	let resizeTest = new URLSearchParams(location.hash.slice(1)).get('resizetest') ? 1 : 0;
+	let tapPage = Number(new URLSearchParams(location.hash.slice(1)).get('tapblock')) || 0;
+	// M4c: a tap on a paragraph shows its original in place and in the app's sheet.
+	const unpeek = listenForTaps(
+		root,
+		(pageIndex, id) => {
+			const block = ownerBlock(shownStates.get(pageIndex)?.blocks ?? [], id);
+			return block ? { text: block.sourceText, type: block.type } : undefined;
+		},
+		post,
+		{
+			// M5b: hold to see the original (with a light tap of feedback), double tap to zoom to the
+			// column, two fingers held for every page's original; a tap moves the paragraph up first.
+			doubleTapMs: 260,
+			onHold: () => post({ type: 'haptic' }),
+			onDoubleTap: box => post({ type: 'zoom', ...box }),
+			showOriginal: on => root.classList.toggle('pm-show-original', on),
+			scrollIntoUpperHalf: async node => {
+				const r = node.getBoundingClientRect();
+				const delta = r.top + Math.min(r.height, window.innerHeight * 0.4) / 2 - window.innerHeight * 0.28;
+				if (Math.abs(delta) < 24) return;
+				window.scrollBy({ top: delta, behavior: 'smooth' });
+				await new Promise(done => setTimeout(done, 320));
+			}
+		}
+	);
+	/** Lays a translated page over its drawing. `restore`: shown before, so fitted from memory, without asking for shorter texts. */
+	const overlay = async (state: PageTranslationState, restore = false): Promise<void> => {
+		shownStates.set(state.pageIndex, state);
+		const slot = slots[state.pageIndex];
+		if (!slot) return;
+		await draw(slot);
+		if (!slot.canvas || !slot.viewport || slot.placing) return;
+		const started = performance.now(), viewport = slot.viewport;
+		const images = (await structured).images[state.pageIndex];
+		const built = buildStrictPage(document, {
+			blocks: state.blocks,
+			translations: displayTranslations(state),
+			pageIndex: state.pageIndex,
+			render: {
+				canvas: slot.canvas,
+				viewportWidth: viewport.width,
+				viewportHeight: viewport.height,
+				scale: viewport.scale,
+				toViewport: (x, y) => viewport.convertToViewportPoint(x, y) as [number, number]
+			},
+			imageRectsPdf: images,
+			final: true
+		});
+		if (!built) return;
+		built.element.style.position = 'absolute';
+		built.element.style.left = '0';
+		built.element.style.top = '0';
+		slot.el.querySelector('.pm-repage')?.remove();
+		slot.el.appendChild(built.element);
+		// M3c: the plugin's order — widen, shrink, ask for a shorter text (two rounds), else keep the original.
+		const element = built.element;
+		slot.placing = element;
+		const stats = await placePage(element, state.pageIndex, manager, providerId(), () => element.isConnected, { compress: !restore }).finally(() => {
+			if (slot.placing === element) slot.placing = undefined;
+		});
+		if (!stats) return;
+		post({
+			type: 'overlay',
+			page: state.pageIndex + 1,
+			...stats,
+			ms: Math.round(performance.now() - started),
+			cached: fromCache.has(state.pageIndex),
+			...(restore ? { restored: true } : {})
+		});
+		// CI (M5b): `exporttest=1` exports the translated PDF once page 1 is laid over.
+		if (exportTest && !restore) {
+			exportTest = false;
+			void (window as unknown as { PaperMirrorReader: { exportPdf(): Promise<void> } }).PaperMirrorReader.exportPdf();
+		}
+		// CI (M5a): `resizetest=1` — the view narrows (as on rotation); the page and its translation must follow.
+		if (resizeTest === 1 && !restore) {
+			resizeTest = 2;
+			root.style.width = `${Math.round(width * 0.7)}px`;
+		}
+		else if (resizeTest === 2 && restore) {
+			resizeTest = 0;
+			const canvasWidth = slot.canvas?.getBoundingClientRect().width ?? 0, overlayWidth = element.getBoundingClientRect().width;
+			post({ type: 'resizetest', width: Math.round(width), canvas: Math.round(canvasWidth), overlay: Math.round(overlayWidth), placed: stats.committed });
+			root.style.width = '';
+		}
+		// CI (M4c): `tapblock=N` taps the middle of page N's first placed paragraph, as a finger would.
+		if (tapPage === state.pageIndex + 1) {
+			tapPage = 0;
+			const node = [...element.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => !n.hasAttribute('data-pm-unfit'));
+			if (node) {
+				node.scrollIntoView({ block: 'center' });
+				await new Promise(r => setTimeout(r, 300));
+				const r = node.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+				document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
+				// CI (M5b): `explaintest=1` — the card's "Explain" on the paragraph tapped.
+				if (new URLSearchParams(location.hash.slice(1)).get('explaintest')) {
+					const id = node.getAttribute('data-pm-block') ?? '';
+					setTimeout(
+						() =>
+							void (window as unknown as { PaperMirrorReader: { explain(p: number, id: string): Promise<void> } }).PaperMirrorReader.explain(
+								state.pageIndex + 1,
+								id
+							),
+						900
+					);
+				}
+			}
+		}
+	};
+	// M3c: translating while reading follows the page in view — once the reader
+	// has asked for a translation in this paper (opening one costs nothing).
+	let reading = false;
+	const start = (page: number): void => {
+		reading = auto;
+		void structured.then(() => manager.ensurePage(page - 1, 0, { foreground: true }));
+	};
+	if (auto) {
+		let last = 0;
+		window.addEventListener('scroll', () => {
+			if (reading && current && current !== last) {
+				last = current;
+				void structured.then(() => manager.ensurePage(current - 1, 0, { foreground: true }));
+			}
+		}, { passive: true });
+	}
+	// CI: translate=<page> in the hash translates that page once its structure is known.
+	// CI (M5d): `wholetest=1` translates the whole paper.
+	if (new URLSearchParams(location.hash.slice(1)).get('wholetest')) void structured.then(() => whole.run(0));
+	const asked = Number(new URLSearchParams(location.hash.slice(1)).get('translate'));
+	if (asked > 0) start(asked);
+	// CI (M5a): `scrolltest=1` scrolls from the first page to the last as a reader would and
+	// reports the most canvases alive at once (pixels let go behind the reader).
+	if (new URLSearchParams(location.hash.slice(1)).get('scrolltest')) {
+		void (async () => {
+			await new Promise(r => setTimeout(r, 800));
+			// Scrolled as a finger would (the bars respond to a reader's scrolling only).
+			touching = true;
+			let most = 0, pixels = 0;
+			const step = window.innerHeight * 0.8;
+			for (let y = 0; y <= document.documentElement.scrollHeight; y += step) {
+				window.scrollTo(0, y);
+				update();
+				await new Promise(r => setTimeout(r, 120));
+				const canvases = [...document.querySelectorAll('canvas')];
+				most = Math.max(most, canvases.length);
+				pixels = Math.max(pixels, canvases.reduce((n, c) => n + c.width * c.height, 0));
+			}
+			window.scrollTo(0, document.documentElement.scrollHeight);
+			update();
+			await new Promise(r => setTimeout(r, 300));
+			await Promise.all(slots.map(s => s.drawing));
+			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, maxMegapixels: Math.round(pixels / 1e5) / 10, last: current });
+		})();
+	}
+	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = {
+		/** Translates a page (1-based; default: the one in view). */
+		translate: (page?: number) => start(page ?? (current || 1)),
+		/** M4c: the sheet closed — the tapped paragraph shows its translation again. */
+		unpeek,
+		/** M4d: the original switch — every page as the PDF draws it, or with its translation. */
+		showOriginal: (on: boolean) => {
+			unpeek();
+			root.classList.toggle('pm-show-original', on);
+		},
+		/** M4d: the page slider — scrolls to a page (1-based). */
+		goTo: (page: number) => slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el.scrollIntoView({ block: 'start' }),
+		/** M5b: the sheet's "Explain" — the plugin's deep explanation of the paragraph's original. */
+		explain: async (page: number, id: string) => {
+			const block = ownerBlock(shownStates.get(page - 1)?.blocks ?? (await structured).pages[page - 1]?.blocks ?? [], id);
+			try {
+				if (!block) throw new Error('NO_BLOCK');
+				post({ type: 'explanation', id, sections: await explainPassage(block.sourceText, title) });
+			}
+			catch (e) {
+				post({ type: 'explanation', id, error: String((e as { code?: string })?.code ?? (e as Error)?.message ?? e) });
+			}
+		},
+		/** M5b: the sheet's "Translate again" — this paragraph only, then laid over the page again. */
+		retranslate: async (page: number, id: string) => {
+			const ok = await manager.retranslateBlock(page - 1, id.replace(/::p\d+$/, ''), { foreground: true }).catch(() => false);
+			post({ type: 'retranslated', id, ok });
+		},
+		/** M5d: translate the whole paper, from the page in view; `stopWhole` ends it after the page under way. */
+		translateWhole: () => void whole.run(Math.max(0, (current || 1) - 1)),
+		stopWhole: () => whole.stop(),
+		/** M5b: the translated PDF (the plugin's exporter): every translated page, written to the app's temporary folder. */
+		exportPdf: async () => {
+			try {
+				const source = new Uint8Array(await (await fetch(url)).arrayBuffer());
+				const out = await exportTranslatedPdf(source, shownStates.values());
+				const name = decodeURIComponent(url.split('/').pop() ?? 'paper.pdf').replace(/\.pdf$/i, '');
+				const path = platform().paths.join(platform().paths.tempDir, `${name} (translated).pdf`);
+				await platform().files.write(path, out.bytes, { mode: 'overwrite' });
+				post({ type: 'exported', path, pages: out.pages, kept: out.kept });
+			}
+			catch (e) {
+				post({ type: 'exported', error: String((e as Error)?.message ?? e) });
+			}
+		}
+	};
+	return pdf;
+}
+
+interface Slot {
+	el: HTMLElement;
+	page: number;
+	drawn: boolean;
+	/** M5a: height / width of the page (page 1's until drawn). */
+	aspect: number;
+	/** M5a: bumped when the slot lets its pixels go; a drawing of an older generation is dropped. */
+	generation: number;
+	/** M5a: its pixels were let go; drawn again, its translation is laid over again from memory. */
+	evicted?: boolean;
+	/** M5a: the translation being fitted (the page keeps its pixels meanwhile, unless the width changes). */
+	placing?: HTMLElement;
+	drawing?: Promise<void>;
+	canvas?: HTMLCanvasElement;
+	viewport?: { width: number; height: number; scale: number; convertToViewportPoint(x: number, y: number): number[] };
+}
+interface Structured {
+	pages: PageStructure[];
+	images: PdfRect[][];
+}
+
+/** Blocks per page and per type, as the plugin's pipeline finds them; the pages' structures for translation. */
+export async function structure(pdf: PDFDocumentProxy): Promise<Structured> {
+	const started = performance.now();
+	const doc = pdf as unknown as PdfjsDocument, ops = OPS as unknown as Record<string, number>;
+	// M5a: each page's text and drawing read once (not three times), its PDF.js data released after.
+	const spans = await readDocumentOnce('doc', doc, ops);
+	const read = Math.round(performance.now() - started);
+	// M5a: the refiners the plugin runs by default (TextExtractor), the same preference
+	// overriding them — so the app finds the plugin's blocks, and its cache keys.
+	const options = structureOptions();
+	const blocks: number[] = [], types: Record<string, number> = {}, pages: PageStructure[] = [];
+	structureDocumentSpans(spans, (_runs, pageIndex, result) => {
+		pages[pageIndex] = result;
+		blocks[pageIndex] = result.blocks.length;
+		for (const b of result.blocks) types[b.type] = (types[b.type] ?? 0) + 1;
+	}, options);
+	post({ type: 'structure', blocks, types, refine: options.enabled.join(','), ms: Math.round(performance.now() - started), readMs: read });
+	return { pages, images: spans.images ?? [] };
+}
+
+function start(): void {
+	// M3a: the app's platform (prefs, Keychain, URLSession, files), before any core code runs.
+	const boot = (window as unknown as { __pmBoot?: Boot }).__pmBoot;
+	if (boot) setPlatform(iosPlatform(boot));
+	// M4b: the page's own strings in the app's language (a browser: its own).
+	applyAppLocale(boot?.locale ?? navigator.language);
+	// M5b: the settings' "Test connection": the plugin's own test, then nothing else.
+	const probe = (window as unknown as { __pmProbe?: Probe }).__pmProbe;
+	if (boot && probe) {
+		void runProbe(probe).then(result => post({ type: 'probe', ...result }));
+		return;
+	}
+	const params = new URLSearchParams(location.hash.slice(1));
+	const mock = params.get('selftest');
+	if (boot && mock) {
+		selfTest(mock).then(results => post({ type: 'selftest', results }), e => post({ type: 'error', message: `selftest: ${String(e)}` }));
+	}
+	const doc = params.get('doc');
+	const root = document.getElementById('pages');
+	if (!doc || !root) {
+		post({ type: 'error', message: 'no document' });
+		return;
+	}
+	openDocument(doc, root).catch(e => post({ type: 'error', message: String((e as Error)?.message ?? e) }));
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else start();

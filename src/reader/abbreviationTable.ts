@@ -1,6 +1,7 @@
 import { auditTableOwnership } from './tableOwnership';
 import type { SpanItem } from './spanTypes';
 import type { SourceBlock } from '../types/models';
+import { spanIdsOf, withSpanIds } from './spanProvenance';
 type Rect = [number, number, number, number];
 
 /** Explicit paired headers plus repeated aligned short keys identify a glossary,
@@ -85,6 +86,7 @@ export function extractAbbreviationTables(
 					fontSize: font,
 					boundingBox: { x: rect[0], y: pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 					lineRectsPdf: [rect],
+					...withSpanIds(spanIdsOf(parts)),
 					tableRow: row,
 					tableCol: col,
 					tableGeometry: 'inferred',
@@ -149,6 +151,7 @@ function extractContinuation(items: SpanItem[], pageIndex: number, pageWidth: nu
 					fontSize: font,
 					boundingBox: { x: rect[0], y: pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 					lineRectsPdf: parts.map(i => i.rect),
+					...withSpanIds(spanIdsOf(parts)),
 					tableId: `page-${pageIndex}-continuation`,
 					tableRow: row,
 					tableCol: col,
@@ -212,6 +215,7 @@ export function extractInlineDefinitions(
 				fontSize: font,
 				boundingBox: { x: rect[0], y: pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 				lineRectsPdf: parts.map(i => i.rect),
+				...withSpanIds(spanIdsOf(parts)),
 				tableId: `page-${pageIndex}-inline-abbreviations`,
 				tableRow: row,
 				tableCol: 0,
@@ -246,6 +250,7 @@ export function extractInlineDefinitions(
 				translationMode: 'translate',
 				boundingBox: { x: rect[0], y: pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 				lineRectsPdf: heading.map(i => i.rect),
+				...withSpanIds(spanIdsOf(heading)),
 				sourceRegion: { id: `page-${pageIndex}-abbreviation-heading`, kind: 'caption', boundsPdf: rect, evidence: 'label-aligned-lines' }
 			});
 			return { cells, rest: items.filter(i => !used.has(i)) };
@@ -310,6 +315,7 @@ function extractTitledPairs(items: SpanItem[], pageIndex: number, pageWidth: num
 					fontSize: font,
 					boundingBox: { x: rect[0], y: pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 					lineRectsPdf: parts.map(i => i.rect),
+					...withSpanIds(spanIdsOf(parts)),
 					memberIds: parts.map(i => ids.get(i)!),
 					tableId,
 					tableRow: n,
@@ -335,6 +341,7 @@ function extractTitledPairs(items: SpanItem[], pageIndex: number, pageWidth: num
 			memberIds: [ids.get(head)!],
 			boundingBox: { x: left, y: pageHeight - head.rect[3], width: right - left, height: head.rect[3] - head.rect[1] },
 			lineRectsPdf: [head.rect],
+			...withSpanIds(spanIdsOf([head])),
 			sourceRegion: { id: `${tableId}-heading`, kind: 'caption', boundsPdf: head.rect, evidence: 'label-aligned-lines' }
 		});
 	}

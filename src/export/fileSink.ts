@@ -24,17 +24,10 @@
  * 第一行之前先建目录并**确认目标文件不存在**,之后每行只管追加。
  */
 
+import { platform } from '../platform';
 import * as logger from '../utils/logger';
 import { ExportStageError, type JsonlSink } from './jsonlWriter';
 import { getString } from '../utils/l10n';
-
-declare const IOUtils: {
-	write(path: string, data: Uint8Array, options?: { mode?: string }): Promise<number>;
-	exists(path: string): Promise<boolean>;
-	makeDirectory(path: string, options?: { createAncestors?: boolean; ignoreExisting?: boolean }): Promise<void>;
-	remove(path: string, options?: { ignoreAbsent?: boolean }): Promise<void>;
-};
-declare const PathUtils: { join(...parts: string[]): string; parent(path: string): string | null };
 
 const MODULE = 'exportFileSink';
 
@@ -61,7 +54,7 @@ export class FileJsonlSink implements JsonlSink {
 	 * 磁盘上一个文件都没有。
 	 */
 	async append(line: string): Promise<void> {
-		await IOUtils.write(this.path, this.encoder.encode(line), { mode: this.started ? 'append' : 'create' });
+		await platform().files.write(this.path, this.encoder.encode(line), { mode: this.started ? 'append' : 'create' });
 		this.started = true;
 	}
 
@@ -74,7 +67,7 @@ export class FileJsonlSink implements JsonlSink {
 			return;
 		}
 		try {
-			await IOUtils.remove(this.path, { ignoreAbsent: true });
+			await platform().files.remove(this.path, { ignoreAbsent: true });
 		}
 		catch (e) {
 			logger.debug(MODULE, 'could not remove the partial export file', e);
@@ -101,44 +94,8 @@ export type SaveTarget =
  * 于是这里只定义**结果**,具体怎么拉起来由宿主按顺序尝试 —— 决策逻辑(取消即
  * 结束、拉不起来就交回调用方去问)留在这里,平台差异不污染它。
  */
-/**
- * `nsIFilePicker` 的三个返回值与 modeSave —— **写死数值**。
- *
- * 2.8.9 真机教训: 这些常量在不同包装上不一定读得到(`fp.returnCancel` 是
- * undefined),而拿 undefined 去比较,任何取值都成了"不是取消",于是**取消被当成
- * 选好了**。数值是 XPCOM 接口的稳定契约,直接写死比读一个可能不存在的属性可靠。
- */
-export const RETURN_OK = 0;
-export const RETURN_CANCEL = 1;
-export const RETURN_REPLACE = 2;
-export const MODE_SAVE = 1;
-
-/**
- * 从 picker 的 `file` 里安全地取出路径。
- *
- * 三种形态都认: Zotero 包装给的是**路径字符串**,裸 XPCOM 给的是 nsIFile(取
- * `.path`),取消后可能是 null、空串,**也可能一读就抛**(2.8.9 真机上就是它把
- * "用户取消"变成了"没有对话框")。任何情况下都不抛。
- */
-export function pickerPath(file: unknown): string | null {
-	try {
-		if (typeof file === 'string') {
-			return file || null;
-		}
-		const path = (file as { path?: unknown } | null | undefined)?.path;
-		return typeof path === 'string' && path ? path : null;
-	}
-	catch {
-		return null;
-	}
-}
-
-export interface PickerHandle {
-	/** 拉起对话框并等用户选完。 */
-	show(): Promise<'ok' | 'cancel'>;
-	/** 用户选定的路径;取消或没选时为 null。 */
-	path(): string | null;
-}
+export { MODE_SAVE, pickerPath, RETURN_CANCEL, RETURN_OK, RETURN_REPLACE, type PickerHandle } from './picker';
+import type { PickerHandle } from './picker';
 
 /**
  * 拉起保存对话框。**拉不起来时返回 `no-picker`,绝不自己挑地方写。**
@@ -199,12 +156,12 @@ export async function uniquePathIn(dir: string, fileName: string, limit = 50): P
 	const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
 	const ext = dot > 0 ? fileName.slice(dot) : '';
 	for (let n = 1; n <= limit; n++) {
-		const candidate = PathUtils.join(dir, n === 1 ? fileName : `${stem}_${n}${ext}`);
-		if (!(await IOUtils.exists(candidate))) {
+		const candidate = platform().paths.join(dir, n === 1 ? fileName : `${stem}_${n}${ext}`);
+		if (!(await platform().files.exists(candidate))) {
 			return candidate;
 		}
 	}
-	return PathUtils.join(dir, `${stem}_${Date.now()}${ext}`);
+	return platform().paths.join(dir, `${stem}_${Date.now()}${ext}`);
 }
 
 /**
@@ -212,21 +169,21 @@ export async function uniquePathIn(dir: string, fileName: string, limit = 50): P
  * 但**我们的语义是绝不覆盖** —— 覆盖掉的可能是上一次导出的唯一一份证据。
  */
 export async function ensureNoOverwrite(path: string): Promise<string> {
-	if (!(await IOUtils.exists(path))) {
+	if (!(await platform().files.exists(path))) {
 		return path;
 	}
-	const dir = PathUtils.parent(path);
+	const dir = platform().paths.parent(path);
 	const name = path.slice((dir?.length ?? -1) + 1);
 	return dir ? uniquePathIn(dir, name) : path;
 }
 
 /** 落盘前把目录建出来。目标文件必须**不存在** —— 追加写到旧文件上会拼出两份。 */
 export async function prepareTarget(path: string): Promise<void> {
-	const dir = PathUtils.parent(path);
+	const dir = platform().paths.parent(path);
 	if (dir) {
-		await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
+		await platform().files.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
 	}
-	if (await IOUtils.exists(path)) {
+	if (await platform().files.exists(path)) {
 		// 走到这里说明避让逻辑被绕过了 —— 宁可不导出,也不把两份内容拼在一个文件里。
 		throw new ExportStageError('prepare', 'refusing to append to an existing export file');
 	}

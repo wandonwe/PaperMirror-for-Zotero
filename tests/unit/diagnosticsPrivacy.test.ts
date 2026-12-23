@@ -218,7 +218,7 @@ test('第五批只加计量、不改行为: 缓存与补译路径原样 (结构�
 	assert.ok(!/if \(writeStats/.test(src), '计量绝不参与任何分支判断 —— 那就不是"只量"了');
 	// 真的分片会带来"按哈希选文件"的逻辑;注释里提到"分片"是说明动机,不算实现。
 	assert.ok(!/shardOf|shardPath|segmentsPath\([^)]*shard/.test(src), '第五批不做分片,先量再改');
-	assert.equal(src.split('await IOUtils.writeJSON(').length - 1, 2, '仍然是页缓存 + 段落库两处整体写盘,没有引入新的写盘路径');
+	assert.equal(src.split('await platform().files.writeJSON(').length - 1, 2, '仍然是页缓存 + 段落库两处整体写盘,没有引入新的写盘路径');
 });
 
 test('extractPath 是枚举,永远装不下真实文件路径 (2.8.5 P0)', async () => {
@@ -237,7 +237,7 @@ test('extractPath 是枚举,永远装不下真实文件路径 (2.8.5 P0)', async
 	);
 	// 记录现场也只能写这几个字面量,不能写变量。
 	const sets = [...src.matchAll(/this\.pathByPage\.set\(pageIndex, ([^)]+)\)/g)].map(m => m[1]!.trim());
-	assert.equal(sets.length, 6, '六个出口各记一次(2.9.7 起多了 text-content)');
+	assert.equal(sets.length, 5, '五个出口各记一次(2.9.7 起多了 text-content;6.0 去掉了 chars,枚举值留着读旧诊断)');
 	for (const value of sets) {
 		assert.ok(values.includes(value), `记的必须是枚举字面量,实际 ${value}`);
 	}

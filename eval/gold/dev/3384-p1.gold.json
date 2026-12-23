@@ -1,0 +1,114 @@
+{
+	"schema": "papermirror.gold/1",
+	"doc": "3384",
+	"page": 1,
+	"extraction": {
+		"runs": 125,
+		"fingerprint": "fnv1a:125:4b612e2b"
+	},
+	"status": "corrected",
+	"blocks": [
+		{
+			"id": "b2",
+			"type": "title",
+			"spans": [46, 47, 48, 49, 50],
+			"translate": true
+		},
+		{
+			"id": "b3",
+			"type": "paragraph",
+			"spans": [51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70],
+			"translate": true
+		},
+		{
+			"id": "b20",
+			"type": "paragraph",
+			"spans": [71, 72, 73, 74, 75, 76],
+			"translate": true
+		},
+		{
+			"id": "b21",
+			"type": "paragraph",
+			"spans": [77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87],
+			"translate": true
+		},
+		{
+			"id": "b22",
+			"type": "paragraph",
+			"spans": [88, 89, 90, 91],
+			"translate": true
+		},
+		{
+			"id": "b12",
+			"type": "paragraph",
+			"spans": [92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124],
+			"translate": true
+		},
+		{
+			"id": "b5",
+			"type": "heading",
+			"spans": [6, 10, 17],
+			"translate": true
+		},
+		{
+			"id": "b13",
+			"type": "paragraph",
+			"spans": [7, 8, 9],
+			"translate": true
+		},
+		{
+			"id": "b14",
+			"type": "heading",
+			"spans": [11, 12, 13, 14, 15, 16],
+			"translate": true
+		},
+		{
+			"id": "b15",
+			"type": "paragraph",
+			"spans": [18, 19, 20, 21, 22, 23],
+			"translate": true
+		},
+		{
+			"id": "b8",
+			"type": "heading",
+			"spans": [24],
+			"translate": true
+		},
+		{
+			"id": "b16",
+			"type": "list",
+			"spans": [25, 26, 27, 28],
+			"translate": true
+		},
+		{
+			"id": "b17",
+			"type": "paragraph",
+			"spans": [29, 30, 31, 32, 33, 34],
+			"translate": true
+		},
+		{
+			"id": "b18",
+			"type": "heading",
+			"spans": [35],
+			"translate": true
+		},
+		{
+			"id": "b19",
+			"type": "paragraph",
+			"spans": [36, 37, 38, 39, 40, 41, 42, 43, 44, 45],
+			"translate": true
+		}
+	],
+	"regions": [],
+	"ignore": [
+		{
+			"reason": "furniture",
+			"spans": [0, 1, 2, 3, 5]
+		},
+		{
+			"reason": "stray",
+			"spans": [4]
+		}
+	],
+	"annotatedAt": "2026-12-02T14:13:19.507Z"
+}

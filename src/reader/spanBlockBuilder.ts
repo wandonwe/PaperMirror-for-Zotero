@@ -88,6 +88,7 @@ import {
 
 // 5.4: span types live in spanTypes.ts (the extractor modules import them without importing this builder).
 import type { SpanItem, SpanLine } from './spanTypes';
+import { keptAfter, lineSpanIds, noteDropped, withSpanIds } from './spanProvenance';
 export type { SpanItem, SpanLine } from './spanTypes';
 
 // 字间空格标题 (2.7.2, 审核 C-2): jacc2020-p15 "R E F E R E N C E S" 排成字距体,
@@ -193,7 +194,7 @@ function sizeOf(items: SpanItem[]): number {
  * short punctuation, and table rows of missing-value dashes remain content. */
 export function removeDecorativeTextRules(items: SpanItem[]): SpanItem[] {
 	const rules = new Set(decorativeTextRows(items).flat());
-	return rules.size ? items.filter(i => !rules.has(i)) : items;
+	return rules.size ? keptAfter(items, items.filter(i => !rules.has(i)), 'decorative-rule') : items;
 }
 
 function decorativeTextRows(items: SpanItem[]): SpanItem[][] {
@@ -337,7 +338,7 @@ function scriptRowAnchors(items: SpanItem[]): Map<SpanItem, SpanItem> {
 }
 
 /** A run set sideways: far taller than wide (the same test groupIntoRows drops). */
-function isSidewaysRun(i: SpanItem): boolean {
+export function isSidewaysRun(i: Pick<SpanItem, 'text' | 'rect' | 'fontSize'>): boolean {
 	if (i.text.trim().length < 2) return false;
 	const w = i.rect[2] - i.rect[0], h = i.rect[3] - i.rect[1];
 	// 5.0 (校验 r22, 3322): a short word turned 90° ("ARTICLE" on the edge tab,
@@ -410,6 +411,7 @@ export function groupIntoRows(items: SpanItem[]): SpanItem[][] {
 		// get concatenated into it ("1307− 冠状动脉…"). A normal narrow glyph
 		// ("I", "1") is a single character and is kept.
 		if (isSidewaysRun(i)) {
+			noteDropped([i], 'sideways');
 			return false;
 		}
 		return true;
@@ -669,8 +671,10 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 		const at = l.items.findIndex(i => isPublisherBoilerplateLine(i.text));
 		const prefix = at > 0 ? l.items.slice(0, at) : [];
 		if (keepsProsePrefix(prefix)) {
+			noteDropped(l.items.slice(at), 'boilerplate');
 			return [{ items: prefix, rect: rectOf(prefix), fontSize: sizeOf(prefix) }];
 		}
+		noteDropped(l.items, 'boilerplate');
 		return [];
 	});
 
@@ -1093,9 +1097,23 @@ export function isBareFigureLabel(text: string): boolean {
 	return /^(figure|fig\.?|图)\s*\d+\s*[.:：]?\s*$/i.test(text.trim());
 }
 
+/**
+ * TRACE P2 (A11): a caption label set in spaced capitals — "F I G U R E 2",
+ * "T A B L E 2", "TA B L E 1" (Wiley, JACC) — read with its spaces closed up, so
+ * it is recognised like "FIGURE 2". Only a spaced run that closes up to FIGURE,
+ * FIG or TABLE is touched.
+ */
+export function closeSpacedLabel(text: string): string {
+	const m = /^\s*((?:[A-Z]{1,2} ){2,}[A-Z]{1,2})(?= ?\d)/.exec(text);
+	if (!m) return text;
+	const word = m[1]!.replace(/ /g, '');
+	return /^(?:FIGURE|FIG|TABLE)$/.test(word) ? word + text.slice(m[0].length) : text;
+}
+
 function classify(text: string, fontSize: number, bodySize: number, lineCount: number, lines: string[] = [], isTableLine = false, allBold = false): BlockType {
-	if (/^(figure|fig\.?|table|图|表|圖)\s*\d+/i.test(text)) {
-		return /^(table|表)/i.test(text) ? 'table' : 'caption';
+	const label = closeSpacedLabel(text);
+	if (/^(figure|fig\.?|table|图|表|圖)\s*\d+/i.test(label)) {
+		return /^(table|表)/i.test(label) ? 'table' : 'caption';
 	}
 	const ratio = bodySize > 0 ? fontSize / bodySize : 1;
 	// 5.1: the weight the text layer never had. Before the list arms: "4."
@@ -1403,9 +1421,9 @@ function dropWatermarkWords(items: SpanItem[]): SpanItem[] {
 }
 
 export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOptions): SpanBuildResult {
-	items = removeCollapsedTextCopies(items);
-	items = dropWatermarkWords(items);
-	items = dropRotatedTableRemnants(items, options.pageWidth || 612);
+	items = keptAfter(items, removeCollapsedTextCopies(items), 'collapsed-copy');
+	items = keptAfter(items, dropWatermarkWords(items), 'watermark');
+	items = keptAfter(items, dropRotatedTableRemnants(items, options.pageWidth || 612), 'rotated-table');
 	if (options.legendSegmentsPdf?.length) {
 		const legends = extractLegendItems(items, {
 			pageIndex: options.pageIndex,
@@ -1422,7 +1440,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 	const ruleRows = decorativeTextRows(items);
 	const rules = new Set(ruleRows.flat());
 	if (rules.size) {
-		items = items.filter(i => !rules.has(i));
+		items = keptAfter(items, items.filter(i => !rules.has(i)), 'decorative-rule');
 		options = { ...options, textRuleRectsPdf: [...(options.textRuleRectsPdf ?? []), ...ruleRows.map(rectOf)] };
 	}
 	// A structured full-width abstract can outvote the two small columns below
@@ -1496,7 +1514,9 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			obstacles
 		)
 		: [];
-	const filteredItems = obstacles.length ? items.filter(i => !insideObstacle(i.rect, obstacles) || withinCaption(i.rect, captionRegions)) : items;
+	const filteredItems = obstacles.length
+		? keptAfter(items, items.filter(i => !insideObstacle(i.rect, obstacles) || withinCaption(i.rect, captionRegions)), 'inside-image')
+		: items;
 	if (!options.regionsAssigned) {
 		const owned = captionOwnership(groupIntoRows(filteredItems), options.pageIndex, pageWidth);
 		if (owned.length) {
@@ -1513,6 +1533,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 					type: 'caption',
 					sourceText: joinLines(lines.map(lineText)),
 					lineRectsPdf: lines.map(l => l.rect),
+					...withSpanIds(lineSpanIds(lines)),
 					fontSize: sizeOf(rows.flat()),
 					boundingBox: { x: rect[0], y: options.pageHeight - rect[3], width: rect[2] - rect[0], height: rect[3] - rect[1] },
 					column: columnOf(rect, ownerBands, pageWidth),
@@ -1673,11 +1694,13 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			? (replacementFontSize(group.map(l => l.fontSize)) || repSize)
 			: repSize;
 		return { group, text, rect, column: columnOf(rect, bands, pageWidth), type, fontSize, gapAfter: undefined as number | undefined, isTableLine: false };
-	}).filter(p =>
-		p.text.length >= 2 ||
-		(p.text.length === 1 &&
-			gridList.some(g => columnOfX(g, (p.rect[0] + p.rect[2]) / 2) >= 0 && rowOfTop(g, options.pageHeight - (p.rect[1] + p.rect[3]) / 2) >= 0))
-	);
+	}).filter(p => {
+		const kept = p.text.length >= 2 ||
+			(p.text.length === 1 &&
+				gridList.some(g => columnOfX(g, (p.rect[0] + p.rect[2]) / 2) >= 0 && rowOfTop(g, options.pageHeight - (p.rect[1] + p.rect[3]) / 2) >= 0));
+		if (!kept) noteDropped(p.group.flatMap(l => l.items), 'fragment');
+		return kept;
+	});
 	// 5.1: a bold heading that wraps after a function word ("Diseases of the" /
 	// "Biliary Tract", 3165) arrives as two short lines; rejoin them.
 	for (let i = draft.length - 1; i > 0; i--) {
@@ -1706,6 +1729,28 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			!/[.:!?)\]]$/.test(prev.text.trim()) && linesShareColumn(prev.rect, p.rect)
 			&& prev.gapAfter !== undefined && prev.gapAfter <= size * 1.2 && prev.gapAfter >= -size * 0.5
 		) p.type = 'paragraph';
+	}
+
+	// TRACE A12: a short bold line over text of its own size is a heading, at any
+	// size — the back-matter heads of 2757 p7 ("Abbreviations", "Authors’
+	// contributions", "Competing interests") are set at 7.5 pt over 7.5 pt notes,
+	// below the 0.9 × body that the bold-heading rule in classify asks for.
+	for (let i = 0; i + 1 < draft.length; i++) {
+		const p = draft[i]!, next = draft[i + 1]!;
+		if (p.type !== 'paragraph' || p.group.length !== 1 || !p.group.every(lineIsBold) || next.group.every(lineIsBold)) continue;
+		const t = p.text.trim();
+		if (t.length > 60 || !/^\p{Lu}/u.test(t) || /[.,;:]$/.test(t) || !/\p{L}{3}/u.test(t) || /\d/.test(t)) continue;
+		// Not in the page's top or bottom margin, where a bold running head sits ("Instructions for Use", 3225).
+		if (p.rect[1] < options.pageHeight * 0.08 || p.rect[3] > options.pageHeight * 0.92) continue;
+		const size = p.fontSize > 0 ? p.fontSize : 10;
+		if (Math.abs(next.fontSize - size) > size * 0.05 || !linesShareColumn(p.rect, next.rect)) continue;
+		if (p.gapAfter === undefined || p.gapAfter > size * 1.5 || p.gapAfter < -size * 0.5) continue;
+		// Not the end of a sentence carried from the line above.
+		const prev = draft[i - 1];
+		if (prev && linesShareColumn(prev.rect, p.rect) && prev.gapAfter !== undefined && prev.gapAfter <= size * 1.2 && !/[.:!?)\]]$/.test(prev.text.trim())) {
+			continue;
+		}
+		p.type = 'heading';
 	}
 
 	// An index page keeps its one-entry-per-line paragraphs (校验 r23, 3200).
@@ -1929,6 +1974,7 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 		// in the original layout, which errs conservative.
 		if (p.isTableLine) {
 			if (referencesStarted && !options.includeReferences) {
+				noteDropped(p.group.flatMap(l => l.items), 'reference-excluded');
 				continue;
 			}
 		}
@@ -1992,14 +2038,18 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 			? referenceByGeometry(p.rect, referencesHeadingRect, bandedStamp)
 			: referencesStarted;
 		const preserveReference = isRef && !options.includeReferences && !REFERENCES_HEADINGS.test(p.text);
+		const furnitureLine = furnitureSet.size && p.group.every(l => furnitureSet.has(l));
+		const entry = !furnitureLine && (indexPage || p.group.some(l => ENTRY_LINES.has(l))) && !p.isTableLine;
 		blocks.push({
 			id: `page-${options.pageIndex}-block-${order}`,
 			pageIndex: options.pageIndex,
 			order,
-			type: p.type,
+			// TRACE A10: an entry of an abbreviation list or an index is a list item, not a paragraph.
+			type: entry && p.type === 'paragraph' ? 'list' : p.type,
 			sourceText: p.text,
 			boundingBox: { x: p.rect[0], y: options.pageHeight - p.rect[3], width: p.rect[2] - p.rect[0], height: p.rect[3] - p.rect[1] },
 			lineRectsPdf: p.group.map(l => [...l.rect] as Rect),
+			...withSpanIds(lineSpanIds(p.group)),
 			...layoutBarriersFor(p.rect),
 			fontSize: p.fontSize,
 			column: stampColumn(p.rect, !!p.isTableLine),
