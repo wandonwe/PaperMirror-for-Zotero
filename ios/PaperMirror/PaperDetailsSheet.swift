@@ -14,21 +14,12 @@ struct PaperDetailsSheet: View {
 
     private var info: PaperInfo { store.info(for: url) }
 
-    /// The record found is about another paper, by its title: a wrong DOI was read.
-    static func differs(_ a: String?, _ b: String?) -> Bool {
-        guard let a, let b else { return false }
-        let words = { (s: String) in Set(s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 3 }) }
-        let x = words(a), y = words(b)
-        guard x.count > 2, y.count > 2 else { return false }
-        return Double(x.intersection(y).count) < 0.4 * Double(min(x.count, y.count))
-    }
-
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     Text(info.title ?? url.deletingPathExtension().lastPathComponent).font(.headline)
-                    if let m = info.metrics {
+                    if let m = info.verified {
                         if m.retracted {
                             Label("这篇论文已被撤稿", systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red)
                         }
@@ -37,10 +28,22 @@ struct PaperDetailsSheet: View {
                         if let open = m.openAccess { LabeledContent { open ? Text("是") : Text("否") } label: { Text("开放获取") } }
                     }
                 }
-                if let m = info.metrics {
-                    if let other = m.title, Self.differs(info.title, other) {
-                        Section { Label("查到的是另一篇：\(other)。请核对 DOI。", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                // iOS audit: a record that may be another paper's: both titles side by side, and the reader decides.
+                if let m = info.metrics, info.match != .same {
+                    Section {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("查到的论文").font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: m.title ?? "—")
+                            Text(verbatim: [m.journal, m.year.map(String.init), m.doi].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Button("就是这篇") { store.confirmRecord(url); loadNote() }
+                        Button("不是，解除关联", role: .destructive) { store.dropRecord(url); doi = "" }
+                    } header: { Text("请核对") } footer: {
+                        if info.match == .other { Text("标题和这篇论文不同，读到的可能是参考文献的 DOI。确认前不显示引用数和撤稿状态。") }
+                        else { Text("没能确认是不是同一篇。确认前不显示引用数和撤稿状态。") }
                     }
+                }
+                if let m = info.verified {
                     Section {
                         if let n = m.citations { row("被引次数", "\(n)") }
                         if let f = m.fwci { row("领域加权影响力", f.formatted(.number.precision(.fractionLength(1)))) }
@@ -62,7 +65,7 @@ struct PaperDetailsSheet: View {
                 }
                 Section {
                     LabeledContent {
-                        TextField(text: $doi, prompt: Text(verbatim: "10.…")) { Text(verbatim: "DOI") }
+                        TextField(text: $doi, prompt: Text("自动识别，或手动填写")) { Text(verbatim: "DOI") }
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL).multilineTextAlignment(.trailing)
                     } label: { Text(verbatim: "DOI") }
                     Button(action: lookUp) {

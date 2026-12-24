@@ -25,9 +25,9 @@ final class ShelfTests: XCTestCase {
         XCTAssertEqual(ShelfProgress(info), .unread)
         info.opened = Date()
         info.lastPage = 16
-        XCTAssertEqual(ShelfProgress(info), .read(percent: 64, translated: 0))
+        XCTAssertEqual(ShelfProgress(info), .read(page: 16, translated: 0, of: 25))
         info.translated = [1, 2, 3, 4, 5]
-        XCTAssertEqual(ShelfProgress(info), .read(percent: 64, translated: 0.2))
+        XCTAssertEqual(ShelfProgress(info), .read(page: 16, translated: 5, of: 25))
         info.translated = Set(1 ... 25)
         XCTAssertEqual(ShelfProgress(info), .translated)
     }

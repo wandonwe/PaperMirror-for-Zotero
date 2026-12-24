@@ -31,8 +31,55 @@ final class PaperMetricsTests: XCTestCase {
     }
 
     func testAnotherPapersRecordIsNoticed() {
-        XCTAssertTrue(PaperDetailsSheet.differs("Preliminary study on immediate postoperative images", "Deep learning for retinal vessel segmentation"))
-        XCTAssertFalse(PaperDetailsSheet.differs("Why Most Published Research Findings Are False", "Why most published research findings are false."))
+        func match(_ paper: String?, _ record: String?) -> RecordMatch {
+            var m = PaperMetrics(doi: "10.1/x")
+            m.title = record
+            return RecordMatch(m, title: paper)
+        }
+        XCTAssertEqual(match("Preliminary study on immediate postoperative images", "Deep learning for retinal vessel segmentation"), .other)
+        XCTAssertEqual(match("Why Most Published Research Findings Are False", "Why most published research findings are false."), .same)
+        // Chinese titles have no spaces to compare words by.
+        XCTAssertEqual(match("冠状动脉成像与临床应用研究", "深度学习在视网膜血管分割中的进展"), .other)
+        XCTAssertEqual(match("冠状动脉成像与临床应用研究", "冠状动脉成像与临床应用研究"), .same)
+        XCTAssertEqual(match(nil, "A Study"), .unsure)
+        XCTAssertEqual(match("A Study", nil), .unsure)
+    }
+
+    // iOS audit 2026-12-24: another paper's retraction was shown on this one.
+    func testNothingIsSaidOfThePaperBeforeItsRecordIsChecked() throws {
+        let name = "match-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let paper = folder.appendingPathComponent("a.pdf")
+        try Data("%PDF-1.4".utf8).write(to: paper)
+        var m = PaperMetrics(doi: "10.1/Ref")
+        m.title = "Deep learning for retinal vessel segmentation"
+        m.citations = 45
+        m.retracted = true
+        var info = PaperInfo()
+        info.title = "Preliminary study on immediate postoperative images"
+        info.metrics = m
+        defaults.set(["a.pdf": info.dict], forKey: DocumentStore.infoKey)
+        let store = DocumentStore(folder: folder, arguments: [], defaults: defaults)
+        let url = try XCTUnwrap(store.documents.first)
+        XCTAssertNil(store.info(for: url).verified)
+        XCTAssertFalse(try XCTUnwrap(store.metricsLine(for: url)).contains("45"))
+        store.confirmRecord(url)
+        XCTAssertEqual(store.info(for: url).verified?.retracted, true)
+        XCTAssertTrue(try XCTUnwrap(store.metricsLine(for: url)).contains("45"))
+        store.dropRecord(url)
+        XCTAssertNil(store.metricsLine(for: url))
+        XCTAssertEqual(DocumentStore(folder: folder, arguments: [], defaults: defaults).info(for: url).notThese, ["10.1/ref"])
+    }
+
+    func testATitleAtTheHeadOfThePageIsThePapers() {
+        let page = "Radiology 2023\nDeep Learning for Retinal Ves-\nsel Segmentation\nA. Author" + String(repeating: " text", count: 600) + " Another Paper Cited At The Foot Of The Page"
+        XCTAssertTrue(RecordMatch.isPrinted("Deep learning for retinal vessel segmentation", onFirstPage: page))
+        XCTAssertFalse(RecordMatch.isPrinted("Another paper cited at the foot of the page", onFirstPage: page))
+        XCTAssertFalse(RecordMatch.isPrinted("Radiology", onFirstPage: page), "too short to tell")
     }
 
     func testJournalNotesAndTheAutomaticList() throws {
