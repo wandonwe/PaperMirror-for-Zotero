@@ -72,7 +72,7 @@ final class SpreadLayoutTests: XCTestCase {
         settle()
         XCTAssertEqual(leaf.top?.page, 1)
         // The translation moves: the leaf goes along, exactly, and answers nothing.
-        for (page, fraction) in [(8, 0.5), (3, 0.0), (15, 0.25)] {
+        for (page, fraction) in [(8, 0.5), (3, 0.0), (13, 0.25)] {
             leaf.show(page, fraction: fraction)
             settle()
             XCTAssertEqual(leaf.top?.page, page)
