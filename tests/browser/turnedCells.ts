@@ -65,10 +65,16 @@ export function checkTurnedCells(gallery?: HTMLElement): void {
 		const sizes = kept.map(b => {
 			const node = Array.from(built.element.querySelectorAll<HTMLElement>('[data-pm-text-turn]')).find(n => n.getAttribute('data-pm-block') === b.id);
 			if (!node) return '';
-			const tight = ['1', '1.02', '1.1', '1.24'].map(lh => {
-				node.style.lineHeight = lh;
-				return `${lh}: ${node.scrollWidth}x${node.scrollHeight} ${JSON.stringify(createTextInkGuard(document).failure(node))}`;
-			});
+			const tight = ['6.5px', '5.72px', '5.33px'].flatMap(size =>
+				['0.92', '1', '1.02', '1.24'].map(lh => {
+					node.style.fontSize = size;
+					node.style.lineHeight = lh;
+					const guard = createTextInkGuard(document), ok = guard(node), f = guard.failure(node);
+					return `${size}/${lh}: ${node.scrollWidth}x${node.scrollHeight} ${
+						ok ? 'ink ok' : `ink ${f?.topOverflow.toFixed(2)}/${f?.bottomOverflow.toFixed(2)}`
+					}`;
+				})
+			);
 			const ctx = document.createElement('canvas').getContext('2d')!;
 			ctx.font = `100px ${getComputedStyle(node).fontFamily}`;
 			const glyphs = [...node.textContent!].map(c => {
