@@ -100,6 +100,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	document.documentElement.classList.add('pm-app');
 	// CJK encodings and the 14 standard fonts come with the app (Web/cmaps, Web/standard_fonts).
 	const pdf = await getDocument({ url, isEvalSupported: false, cMapUrl: 'cmaps/', cMapPacked: true, standardFontDataUrl: 'standard_fonts/' }).promise;
+	// The app answers "opened" with the paper and the room under its bars, at once: what it calls must be there
+	// already. The rest of the interface follows when the pages stand; an answer that came earlier used to be lost.
+	const bridge: Record<string, unknown> = { setPaper, setInsets };
+	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = bridge;
 	post({ type: 'opened', pages: pdf.numPages });
 	// M5a: the width follows the view (rotation, split view); pages are redrawn when it changes.
 	let width = root.clientWidth || window.innerWidth;
@@ -523,7 +527,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			});
 		})();
 	}
-	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = {
+	Object.assign(bridge, {
 		/** Translates a page (1-based; default: the one in view). */
 		translate: (page?: number) => start(page ?? (current || 1)),
 		/** M4c: the sheet closed — the tapped paragraph shows its translation again. */
@@ -580,7 +584,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				post({ type: 'exported', error: String((e as Error)?.message ?? e) });
 			}
 		}
-	};
+	});
+
 	return pdf;
 }
 
