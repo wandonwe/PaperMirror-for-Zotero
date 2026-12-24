@@ -65,6 +65,9 @@ export function checkTurnedCells(gallery?: HTMLElement): void {
 		p.pmRevert(p.pmShrinkFit(p.pmExpandFit(pending.map((b: any) => b.id))));
 		const kept = probeStrictPlacement(built.element, false)!.filter(b => b.state !== 'committed');
 		if (!gallery) place.remove();
-		if (kept.length) throw Error(`turned heads left in the original at ${scale}: ${kept.map(b => `${b.id} ${b.abandonReason ?? b.state}`).join(', ')}`);
+		// In the gallery only the pixels are looked at; the suite's own run reports these.
+		if (kept.length && !gallery) {
+			throw Error(`turned heads left in the original at ${scale}: ${kept.map(b => `${b.id} ${b.abandonReason ?? b.state}`).join(', ')}`);
+		}
 	}
 }

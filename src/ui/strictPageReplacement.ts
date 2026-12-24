@@ -231,6 +231,13 @@ export function oneLineFirst(
 }
 
 /**
+ * A line set sideways in a box one line thick, tried last: a font box taller than the em sets the ink low in
+ * the line (3386 p9: 0.7 px free above it, 0.25 px past the box below), and a line height under 1 lifts it
+ * back to the middle. There is no second line to run into: two lines would not fit the box.
+ */
+const TURNED_LINE_STEPS = [0.96, 0.92, 0.88].map(lineHeight => ({ lineHeight, letterSpacingEm: 0 }));
+
+/**
  * LAST-RESORT font shrink, tried only after the compress-and-retry rounds are
  * exhausted (or unavailable — the free engines ignore character budgets).
  * This is a deliberate, bounded deviation from the fixed-font-size rule:
@@ -1464,16 +1471,20 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				}
 			};
 			// A flowed block's pieces are one line each when its tallest piece is.
-			for (const step of oneLineFirst(
-				ladderFor(item.minLineHeight),
-				// A block set sideways stacks its lines across the page: one line is as thick as the box is wide (3386 p9).
-				item.flowBoxes
-					? Math.max(...item.flowBoxes.map(b => b.height))
-					: item.node.hasAttribute('data-pm-text-turn')
-					? item.box.width
-					: item.box.height,
-				item.fontPx
-			)) {
+			const turnedLine = item.node.hasAttribute('data-pm-text-turn') && !item.flowBoxes && item.box.width <= item.fontPx * 1.3;
+			for (const step of [
+				...oneLineFirst(
+					ladderFor(item.minLineHeight),
+					// A block set sideways stacks its lines across the page: one line is as thick as the box is wide (3386 p9).
+					item.flowBoxes
+						? Math.max(...item.flowBoxes.map(b => b.height))
+						: item.node.hasAttribute('data-pm-text-turn')
+						? item.box.width
+						: item.box.height,
+					item.fontPx
+				),
+				...(turnedLine ? TURNED_LINE_STEPS : [])
+			]) {
 				item.node.style.lineHeight = String(step.lineHeight);
 				item.node.style.letterSpacing = step.letterSpacingEm ? `${step.letterSpacingEm}em` : '';
 				// A side inset belongs to one tested layout; never carry it to the next.
