@@ -452,9 +452,11 @@ test('3.1.5:ladderFits 的高度容差按字号算,不是固定 1.5px', () => {
 	assert.match(src, /const heightSlack = \(item: StrictItem\): number => Math\.max\(1\.5, item\.fontPx \* 0\.35\);/, '容差 = max(1.5px, 0.35em)');
 	assert.match(
 		src,
-		/measured\.height <= Math\.round\(item\.box\.height \+ heightSlack\(item\)\)/,
+		/size\.height <= Math\.round\(item\.box\.height \+ heightSlack\(item\)\)/,
 		'梯子的高度判据必须用字号容差 —— 固定 1.5px 让每个单行 7–9pt 块都放弃'
 	);
+	assert.match(src, /size\.width <= Math\.round\(item\.box\.width \+ heightSlack\(item\)\)/, '竖排的块,行厚方向是宽度');
+	assert.match(src, /boxFits\(item, measured\) && textInkFits\(item\.node\)/, '梯子用同一判据,再由墨迹检查把关');
 	assert.ok(!/item\.node\.scrollHeight <= item\.box\.height \+ 1\.5\b/.test(src), '固定 1.5px 的旧判据不许留在梯子里');
 });
 

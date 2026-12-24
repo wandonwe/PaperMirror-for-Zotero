@@ -231,6 +231,13 @@ export function oneLineFirst(
 }
 
 /**
+ * A line set sideways in a box one line thick, tried last: a font box taller than the em sets the ink low in
+ * the line (3386 p9: 0.7 px free above it, 0.25 px past the box below), and a line height under 1 lifts it
+ * back to the middle. There is no second line to run into: two lines would not fit the box.
+ */
+const TURNED_LINE_STEPS = [0.96, 0.92, 0.88].map(lineHeight => ({ lineHeight, letterSpacingEm: 0 }));
+
+/**
  * LAST-RESORT font shrink, tried only after the compress-and-retry rounds are
  * exhausted (or unavailable — the free engines ignore character budgets).
  * This is a deliberate, bounded deviation from the fixed-font-size rule:
@@ -1391,6 +1398,15 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	const sideInset = new WeakSet<HTMLElement>();
 	const heightSlack = (item: StrictItem): number => Math.max(1.5, item.fontPx * 0.35);
 	/**
+	 * Whether text of this size lies in the block's box. Across the lines the line box may overhang by the
+	 * slack (what may be cut there is judged by the ink itself); along them not at all. Text set sideways
+	 * has the two the other way round.
+	 */
+	const boxFits = (item: StrictItem, size: { width: number; height: number }): boolean =>
+		item.node.hasAttribute('data-pm-text-turn')
+			? size.width <= Math.round(item.box.width + heightSlack(item)) && layoutWidthFits(size.height, item.node.clientHeight)
+			: size.height <= Math.round(item.box.height + heightSlack(item)) && layoutWidthFits(size.width, item.node.clientWidth);
+	/**
 	 * May a descender bleed of `px` go below `piece` (5.0)? The strip must be
 	 * blank on the page bitmap (this block's own source lines excepted, they
 	 * are masked), clear of figures and preserved ink, inside this block's
@@ -1455,11 +1471,20 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				}
 			};
 			// A flowed block's pieces are one line each when its tallest piece is.
-			for (const step of oneLineFirst(
-				ladderFor(item.minLineHeight),
-				item.flowBoxes ? Math.max(...item.flowBoxes.map(b => b.height)) : item.box.height,
-				item.fontPx
-			)) {
+			const turnedLine = item.node.hasAttribute('data-pm-text-turn') && !item.flowBoxes && item.box.width <= item.fontPx * 1.3;
+			for (const step of [
+				...oneLineFirst(
+					ladderFor(item.minLineHeight),
+					// A block set sideways stacks its lines across the page: one line is as thick as the box is wide (3386 p9).
+					item.flowBoxes
+						? Math.max(...item.flowBoxes.map(b => b.height))
+						: item.node.hasAttribute('data-pm-text-turn')
+						? item.box.width
+						: item.box.height,
+					item.fontPx
+				),
+				...(turnedLine ? TURNED_LINE_STEPS : [])
+			]) {
 				item.node.style.lineHeight = String(step.lineHeight);
 				item.node.style.letterSpacing = step.letterSpacingEm ? `${step.letterSpacingEm}em` : '';
 				// A side inset belongs to one tested layout; never carry it to the next.
@@ -1549,10 +1574,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				}
 				// CSSOM scroll sizes are integers; compare in the same rounded units.
 				const measured = measurementCache.measure(item.node, markup, () => ({ height: item.node.scrollHeight, width: item.node.scrollWidth }));
-				if (
-					measured.height <= Math.round(item.box.height + heightSlack(item))
-					&& layoutWidthFits(measured.width, item.node.clientWidth) && textInkFits(item.node)
-				) {
+				if (boxFits(item, measured) && textInkFits(item.node)) {
 					item.lastOverflow = 'none';
 					return true;
 				}
@@ -1561,7 +1583,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				// 5.0: only descenders reach below the box — bleed into blank space below it.
 				if (
 					inkFailure && inkFailure.bottomOverflow > 0 && !inkFailure.topOverflow && !inkFailure.leftOverflow && !inkFailure.rightOverflow
-					&& measured.height <= Math.round(item.box.height + heightSlack(item)) && layoutWidthFits(measured.width, item.node.clientWidth)
+					&& boxFits(item, measured)
 					&& tryInkBleed(item.node, textInkFits, item.fontPx, px => bleedStripFree(item, item.box, px))
 				) {
 					item.lastOverflow = 'none';
@@ -1571,14 +1593,12 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 				// that side inside the same rectangle and re-test everything.
 				if (
 					inkFailure && (inkFailure.leftOverflow || inkFailure.rightOverflow)
-					&& measured.height <= Math.round(item.box.height + heightSlack(item)) && layoutWidthFits(measured.width, item.node.clientWidth)
+					&& boxFits(item, measured)
 					&& insetSideInk(
 						item.node,
 						textInkFits,
 						item.fontPx * 0.25,
-						() =>
-							item.node.scrollHeight <= Math.round(item.box.height + heightSlack(item)) &&
-							layoutWidthFits(item.node.scrollWidth, item.node.clientWidth)
+						() => boxFits(item, { width: item.node.scrollWidth, height: item.node.scrollHeight })
 					)
 				) {
 					sideInset.add(item.node);
