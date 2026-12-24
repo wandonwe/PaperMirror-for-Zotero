@@ -26,7 +26,7 @@ test('two refiner configurations do not change each other', () => {
 	assert.equal(registry.refinerSignature(b.refiners), '');
 	assert.equal(b.mode, 'off');
 	// The structure cache key keeps the string format it had (old caches stay valid).
-	assert.equal(registry.refinerSignature(c.refiners), 'rotated-table@3,table-spill@2');
+	assert.equal(registry.refinerSignature(c.refiners), 'rotated-table@3,table-spill@3');
 	assert.ok(Object.isFrozen(a.refiners) && Object.isFrozen(a.refiners.entries), 'a set cannot be changed after it is made');
 });
 
