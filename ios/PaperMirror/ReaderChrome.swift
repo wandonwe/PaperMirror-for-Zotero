@@ -141,20 +141,25 @@ struct ReaderTitle: View {
     }
 }
 
-/// M5e: the bottom edge of the page fades into a blur under the controls (Apple's scroll edge effect,
+/// M5e, Books-B: the page's edge fades into a blur under the bars (Apple's scroll edge effect,
 /// drawn here because the page scrolls inside the web view). Reduce Transparency: the system makes the
 /// material opaque.
 struct EdgeFade: View {
-    var height: CGFloat = 96
+    var edge: VerticalEdge
+    var height: CGFloat
 
     var body: some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.85), location: 0.55), .init(color: .black, location: 1)],
-                                 startPoint: .top, endPoint: .bottom))
-            .frame(height: height)
-            .ignoresSafeArea(edges: .bottom)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        VStack(spacing: 0) {
+            if edge == .bottom { Spacer(minLength: 0) }
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.85), location: 0.55), .init(color: .black, location: 1)],
+                                     startPoint: edge == .bottom ? .top : .bottom, endPoint: edge == .bottom ? .bottom : .top))
+                .frame(height: max(0, height))
+            if edge == .top { Spacer(minLength: 0) }
+        }
+        .ignoresSafeArea(edges: .vertical) // not sideways: in an open book the printed leaf is there
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

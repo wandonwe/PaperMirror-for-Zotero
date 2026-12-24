@@ -154,3 +154,17 @@ test('a paragraph the overlay split off (<id>::pN) is found in its page block, a
 	assert.equal(ownerBlock(blocks, 'page-0-region-4')?.sourceText, 'other');
 	assert.equal(ownerBlock(blocks, 'page-0-region-9::p1'), undefined);
 });
+
+test("Books-B: a tap beside the paragraphs, or on a page not translated yet, is the bars' tap; one on a paragraph is not", async () => {
+	const { root, tap, fire } = fakePage();
+	const sent: TapMessage[] = [];
+	let empty = 0;
+	listenForTaps(root as unknown as HTMLElement, (_p, id) => ({ text: id, type: 'paragraph' }), m => sent.push(m), { onEmptyTap: () => empty++ });
+	tap(50, 75);
+	fire('click', { clientX: 50, clientY: 20, target: { closest: () => null } });
+	assert.equal(empty, 2);
+	tap(50, 20);
+	await tick();
+	assert.equal(empty, 2);
+	assert.equal(sent.length, 1);
+});

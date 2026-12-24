@@ -130,6 +130,11 @@ T = [
  ("第 %lld 页没译成", "Page %lld not translated", "第 %lld 頁沒譯成"),
  ("正在翻译第 %lld 页…", "Translating page %lld…", "正在翻譯第 %lld 頁…"),
  ("已暂停：回到 App 继续翻译第 %lld 页", "Paused: return to the app to finish page %lld", "已暫停：回到 App 繼續翻譯第 %lld 頁"),
+ # Books-B: the paper's look
+ ("外观", "Appearance", "外觀"),
+ ("原纸", "Original", "原紙"),
+ ("棉纸", "Cotton", "棉紙"),
+ ("暖黄", "Warm", "暖黃"),
  # Books-C: the contents, the pages, and back from a jump
  ("目录", "Contents", "目錄"),
  ("页面", "Pages", "頁面"),
