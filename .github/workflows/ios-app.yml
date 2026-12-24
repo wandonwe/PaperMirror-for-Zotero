@@ -424,18 +424,18 @@ jobs:
           PY
 
           # 11b. A paper opened again, nothing asked of it (iOS audit): page 1 shows the translation kept
-          #      from before, without a request.
-          BEFORE=$(curl -s http://127.0.0.1:8787/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          #      from before, without a request (the settings and the slow-text mock model of step 6).
+          BEFORE=$(curl -s http://127.0.0.1:8788/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONF"
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf
           for i in $(seq 1 45); do
             sleep 2
             [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t else 1)" "$DATA/Documents/pm-status.json" && break
           done
           sleep 2
           xcrun simctl io "$UDID" screenshot output/ios-app/reopened.png
-          AFTER=$(curl -s http://127.0.0.1:8787/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          AFTER=$(curl -s http://127.0.0.1:8788/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
           python3 - "$DATA/Documents/pm-status.json" "$BEFORE" "$AFTER" <<'PY' || FAILED=1
           import json, sys
           t = (json.load(open(sys.argv[1])).get('translation') or {}).get('1') or {}
