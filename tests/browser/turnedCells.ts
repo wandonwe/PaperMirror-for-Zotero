@@ -1,4 +1,5 @@
 import { buildStrictPage, probeStrictPlacement } from '../../src/ui/strictPageReplacement';
+import { createTextInkGuard } from '../../src/ui/textInkBounds';
 import type { SourceBlock } from '../../src/types/models';
 
 /**
@@ -61,7 +62,17 @@ export function checkTurnedCells(gallery?: HTMLElement): void {
 		const pending = p.pmSettleStrict(true);
 		p.pmRevert(p.pmShrinkFit(p.pmExpandFit(pending.map((b: any) => b.id))));
 		const kept = probeStrictPlacement(built.element, false)!.filter(b => b.state !== 'committed');
+		const sizes = kept.map(b => {
+			const node = Array.from(built.element.querySelectorAll<HTMLElement>('[data-pm-text-turn]')).find(n => n.getAttribute('data-pm-block') === b.id);
+			return node
+				? ` scroll ${node.scrollWidth}x${node.scrollHeight} client ${node.clientWidth}x${node.clientHeight} font ${getComputedStyle(node).fontSize}/${
+					getComputedStyle(node).lineHeight
+				} ${JSON.stringify(createTextInkGuard(document).failure(node))}`
+				: '';
+		});
 		if (!gallery) place.remove();
-		if (kept.length) throw Error(`turned heads left in the original at ${scale}: ${kept.map(b => `${b.id} ${b.abandonReason ?? b.state}`).join(', ')}`);
+		if (kept.length) {
+			throw Error(`turned heads left in the original at ${scale}: ${kept.map((b, i) => `${b.id} ${b.abandonReason ?? b.state}${sizes[i]}`).join(', ')}`);
+		}
 	}
 }
