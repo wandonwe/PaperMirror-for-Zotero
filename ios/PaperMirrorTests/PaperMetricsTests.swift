@@ -22,8 +22,8 @@ final class PaperMetricsTests: XCTestCase {
         XCTAssertEqual(m.journalMean ?? 0, 8.31, accuracy: 0.001)
         XCTAssertEqual(m.journalH, 320)
         XCTAssertEqual(PaperMetrics(m.dict)?.dict as NSDictionary?, m.dict as NSDictionary)
-        XCTAssertTrue(m.line(note: JournalNote(impactFactor: "12.1", quartile: "Q1")).hasSuffix("IF 12.1 · Q1"))
-        XCTAssertTrue(m.line(note: nil).hasPrefix("Radiology · 2023"))
+        XCTAssertTrue(m.line(note: JournalNote(impactFactor: "12.1", quartile: "Q1")).hasSuffix("IF 12.1 · Q1 · 2023 · Radiology"))
+        XCTAssertTrue(m.line(note: nil).hasSuffix(" · 2023 · Radiology"))
         // A record without a journal or numbers is still a record.
         XCTAssertNil(try XCTUnwrap(OpenAlex.work(Data(#"{"title":null,"primary_location":null,"fwci":null}"#.utf8), doi: "10.1/x")).journal)
         XCTAssertEqual(OpenAlex.workURL(doi: "10.1016/S0140-6736(20)30183-5")?.path, "/works/doi:10.1016/S0140-6736(20)30183-5")

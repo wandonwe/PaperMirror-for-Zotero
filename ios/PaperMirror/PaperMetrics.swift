@@ -55,14 +55,14 @@ struct PaperMetrics: Equatable {
         return d
     }
 
-    /// Under a title in the library: "Radiology · 2023 · 被引 45 · IF 12.1".
+    /// Under a title in the library, the numbers first (a narrow cover cuts the end off): "被引 45 · IF 12.1 · 2023 · Radiology".
     func line(note: JournalNote?) -> String {
         var parts: [String] = []
-        if let journal { parts.append(journal) }
-        if let year { parts.append(String(year)) }
         if let citations { parts.append(String(localized: "被引 \(citations)")) }
         if let note, !note.impactFactor.isEmpty { parts.append("IF \(note.impactFactor)") }
         if let note, !note.quartile.isEmpty { parts.append(note.quartile) }
+        if let year { parts.append(String(year)) }
+        if let journal { parts.append(journal) }
         return parts.joined(separator: " · ")
     }
 }

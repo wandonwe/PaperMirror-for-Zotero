@@ -233,7 +233,7 @@ jobs:
           CONFL='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8788\",\"model\":\"mock-long\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONFL" -PMTranslate 1
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONFL" -PMTranslate 1 -PaperMirror.fitText NO
           for i in $(seq 1 60); do
             sleep 2
             [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break

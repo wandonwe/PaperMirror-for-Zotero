@@ -34,6 +34,9 @@ struct LibraryView: View {
         return info.lastPage > 1 || !info.translated.isEmpty ? last : nil
     }
 
+    /// Covers beside one with its details keep an empty line for them, so the rows stay level.
+    private var anyFacts: Bool { store.documents.contains { store.info(for: $0).metrics != nil } }
+
     private func open(_ url: URL, from source: String) {
         openedFrom = source
         opened = url
@@ -77,7 +80,7 @@ struct LibraryView: View {
                                 // Books-A: covers standing on one shelf line, two columns on a phone, more where there is room.
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 152, maximum: 210), spacing: 20)], alignment: .leading, spacing: 20) {
                                     ForEach(shown, id: \.self) { url in
-                                        ShelfCell(url: url, info: store.info(for: url), facts: store.metricsLine(for: url), open: { open(url, from: "cover:\(url.lastPathComponent)") },
+                                        ShelfCell(url: url, info: store.info(for: url), facts: store.metricsLine(for: url) ?? (anyFacts ? " " : nil), open: { open(url, from: "cover:\(url.lastPathComponent)") },
                                                   details: { detailed = DetailedPaper(url: url) }, delete: { deleting = url }, zoom: bookZoom)
                                     }
                                 }
