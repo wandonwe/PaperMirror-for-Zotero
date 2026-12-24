@@ -64,11 +64,20 @@ export function checkTurnedCells(gallery?: HTMLElement): void {
 		const kept = probeStrictPlacement(built.element, false)!.filter(b => b.state !== 'committed');
 		const sizes = kept.map(b => {
 			const node = Array.from(built.element.querySelectorAll<HTMLElement>('[data-pm-text-turn]')).find(n => n.getAttribute('data-pm-block') === b.id);
-			return node
-				? ` scroll ${node.scrollWidth}x${node.scrollHeight} client ${node.clientWidth}x${node.clientHeight} font ${getComputedStyle(node).fontSize}/${
-					getComputedStyle(node).lineHeight
-				} ${JSON.stringify(createTextInkGuard(document).failure(node))}`
-				: '';
+			if (!node) return '';
+			const tight = ['1', '1.02', '1.1', '1.24'].map(lh => {
+				node.style.lineHeight = lh;
+				return `${lh}: ${node.scrollWidth}x${node.scrollHeight} ${JSON.stringify(createTextInkGuard(document).failure(node))}`;
+			});
+			const ctx = document.createElement('canvas').getContext('2d')!;
+			ctx.font = `100px ${getComputedStyle(node).fontFamily}`;
+			const glyphs = [...node.textContent!].map(c => {
+				const m = ctx.measureText(c);
+				return [c, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent, m.fontBoundingBoxAscent, m.fontBoundingBoxDescent].map(v =>
+					typeof v === 'number' ? v.toFixed(0) : v
+				).join('/');
+			});
+			return ` client ${node.clientWidth}x${node.clientHeight} ${tight.join(' ; ')} ${glyphs.join(' ')}`;
 		});
 		if (!gallery) place.remove();
 		if (kept.length) {
