@@ -139,6 +139,7 @@ test('a page is translated in the app path: structure, manager, provider, mock m
 		assert.ok(stats.chat >= 1, 'the mock model was asked');
 	}
 	finally {
+		await new Promise(r => setTimeout(r, 900)); // the store's last writes (500 ms window)
 		setPlatform(null);
 		server.kill();
 	}
@@ -191,6 +192,7 @@ test('a page translated once comes from the cache the next time, without asking 
 		assert.ok(files.some(f => /\.json$/.test(String(f))), 'written as files in the data folder');
 	}
 	finally {
+		await new Promise(r => setTimeout(r, 900)); // the store's last writes (500 ms window)
 		setPlatform(null);
 		server.kill();
 	}
@@ -227,6 +229,7 @@ test('the glossary and the no-translate list reach the model, as the cache ident
 		assert.match(all, /zoom levels/, 'the no-translate term is named in the prompt');
 	}
 	finally {
+		await new Promise(r => setTimeout(r, 900)); // the store's last writes (500 ms window)
 		setPlatform(null);
 		server.kill();
 	}
@@ -244,6 +247,7 @@ test('M5b: Test connection runs the plugin test with the fields as typed: the mo
 		assert.equal(bad.ok, false);
 	}
 	finally {
+		await new Promise(r => setTimeout(r, 900)); // the store's last writes (500 ms window)
 		setPlatform(null);
 		server.kill();
 	}
@@ -316,7 +320,7 @@ test('a page translated before is read back without a request: whole, or in part
 		assert.equal(other.length, 0);
 	}
 	finally {
-		await new Promise(r => setTimeout(r, 1000)); // the last writes
+		await new Promise(r => setTimeout(r, 900)); // the store's last writes (500 ms window)
 		setPlatform(null);
 		server.kill();
 	}
