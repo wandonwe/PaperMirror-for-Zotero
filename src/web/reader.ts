@@ -211,7 +211,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				post({ type: 'chrome', hidden: chromeHidden = true, why: 'down', top: Math.round(top), dy: Math.round(dy) });
 			}
 		}
-		else if (chromeHidden && dy > 0) chromeFrom = top;
+		// A jump (the contents, the slider) is followed too: reading on from there starts from there.
+		else if (!byFinger || (chromeHidden && dy > 0)) chromeFrom = top;
 	};
 	let chromeFrom = 0, chromeHidden = false, chromeToggled = 0, chromeViewHeight = window.innerHeight;
 	let touching = false, touchEnded = 0;
@@ -448,7 +449,20 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			update();
 			await new Promise(r => setTimeout(r, 300));
 			await Promise.all(slots.map(s => s.drawing));
-			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, maxMegapixels: Math.round(pixels / 1e5) / 10, last: current });
+			const last = current;
+			// The bars, at a reader's pace. On a slow machine WebKit reports the step before once more
+			// after a scrollTo, which reads as a finger going up; steps 0.12 s apart cannot tell the two
+			// apart. So: a jump back without a finger, then a few steps down with time to settle.
+			touching = false;
+			window.scrollTo(0, Math.max(0, window.scrollY - step * 4));
+			await new Promise(r => setTimeout(r, 1500));
+			touching = true;
+			for (let i = 0; i < 3; i++) {
+				window.scrollBy(0, step / 2);
+				await new Promise(r => setTimeout(r, 1200));
+			}
+			touching = false;
+			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, maxMegapixels: Math.round(pixels / 1e5) / 10, last });
 		})();
 	}
 	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = {
