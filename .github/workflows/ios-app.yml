@@ -472,14 +472,16 @@ jobs:
 
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMConfigure "$CONFW" -PMWholeTest
+          PID1=$(xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMConfigure "$CONFW" -PMWholeTest | awk '{print $NF}')
           sleep 12
           xcrun simctl launch "$UDID" com.apple.Preferences || true
           sleep 4
           xcrun simctl io "$UDID" screenshot output/ios-app/island.png
           sleep 40
           BG=$(python3 -c "import json,sys; s=json.load(open(sys.argv[1])); print(json.dumps((s.get('tests') or {}).get('whole')))" "$DATA/Documents/pm-status.json" 2>/dev/null || echo null)
-          xcrun simctl launch "$UDID" "$BID" || true
+          # the same process as before: the system did not end the app when its background time ran out
+          PID2=$(xcrun simctl launch "$UDID" "$BID" | awk '{print $NF}')
+          echo "PMWHOLEPID $PID1 $PID2"
           for i in $(seq 1 150); do
             sleep 2
             python3 -c "import json,sys; w=(json.load(open(sys.argv[1])).get('tests') or {}).get('whole') or {}; sys.exit(0 if w and not w.get('running') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
