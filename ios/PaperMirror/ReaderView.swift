@@ -63,7 +63,10 @@ struct ReaderView: View {
                 if spread, state.pages > 0 {
                     let split = SpreadLayout.split(width: width, fold: fold)
                     HStack(spacing: 0) {
-                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction, desk: paper.deskColor) { page in js("PaperMirrorReader.goTo(\(page))") }
+                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction, under: insets.top, desk: paper.deskColor,
+                                     placed: { page, fraction in state.leafPlaced(page, fraction) }) { page, fraction in
+                            js("PaperMirrorReader.follow(\(page), \(fraction))")
+                        }
                             .overlay { if paper != .original { paper.tintColor.blendMode(.multiply).allowsHitTesting(false) } }
                             .frame(width: split.leading)
                         Spine(width: split.spine)
@@ -518,6 +521,36 @@ final class ReaderState: ObservableObject {
         error = nil
         tapped = nil
         rendered = 0
+        // iOS audit: nor do the pages shown, or the whole paper under way: it ended with that page (its
+        // translated pages are kept), and the menu offers it again.
+        translatedPages = []
+        if wholeRunning {
+            whole["running"] = false
+            LiveActivityController.shared.follow(whole, title: title ?? (documentFile as NSString).deletingPathExtension, file: documentFile)
+        }
+        whole = [:]
+    }
+
+    /// CI: where the printed leaf stands beside the translation.
+    func leafPlaced(_ page: Int, _ fraction: Double) {
+        #if DEBUG
+        tests["leaf"] = ["page": page, "fraction": (fraction * 100).rounded() / 100, "to": position.page, "toFraction": position.fraction]
+        // After the view update that placed it.
+        DispatchQueue.main.async { self.record(["type": "leaf"]) }
+        #endif
+    }
+
+    /// iOS audit: a page's state after a message. A new run replaces what the last one said (its error stayed
+    /// for good); the layout's numbers stay until a run starts again.
+    static func merged(_ entry: [String: Any], _ message: [String: Any]) -> [String: Any] {
+        let overlay = message["type"] as? String == "overlay"
+        var next = entry
+        if !overlay {
+            let done = message["status"] as? String == "done"
+            next = entry.filter { done && $0.key.hasPrefix("overlay.") }
+        }
+        for (k, v) in message where k != "type" && k != "page" { next[overlay ? "overlay.\(k)" : k] = v }
+        return next
     }
 
     /// M5a: WebKit ended the page's process (memory pressure): load the page again, at the page in view.
@@ -553,6 +586,7 @@ final class ReaderState: ObservableObject {
             case "INVALID_MODEL": return String(localized: "第 \(page) 页没译：服务商不认这个模型")
             case "QUOTA_EXCEEDED": return String(localized: "第 \(page) 页没译：服务商额度用完了")
             case "NETWORK", "TIMEOUT": return String(localized: "第 \(page) 页没译：连不上服务商")
+            case "BAD_RESPONSE": return String(localized: "第 \(page) 页没译：服务的回答不能用，可以再试一次")
             case "NO_TEXT_LAYER": return String(localized: "第 \(page) 页没有文字层（可能是扫描件）")
             default: return String(localized: "第 \(page) 页没译（\(code)）")
             }
@@ -639,8 +673,7 @@ final class ReaderState: ObservableObject {
             lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "source": $0.source.count, "translation": $0.translation.count] }
         case "translation", "overlay":
             let page = "\(message["page"] as? Int ?? 0)"
-            var entry = translation[page] ?? [:]
-            for (k, v) in message where k != "type" && k != "page" { entry[message["type"] as? String == "overlay" ? "overlay.\(k)" : k] = v }
+            let entry = Self.merged(translation[page] ?? [:], message)
             translation[page] = entry
             // The line is about the page in view, not the page ahead that was translated last.
             if page == "\(self.page)" || self.page == 0 {

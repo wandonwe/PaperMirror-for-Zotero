@@ -2584,7 +2584,8 @@ export class TranslationManager {
 		try {
 			await this.runChunks(run);
 			if (!run.results.length && !run.segmentHits) {
-				throw new PaperMirrorError('BAD_RESPONSE', 'The translation service returned no usable translations.');
+				// Why, if a request failed for a reason of its own (no key, no network): the reader can act on that.
+				throw run.failure ?? new PaperMirrorError('BAD_RESPONSE', 'The translation service returned no usable translations.');
 			}
 			// 局部英文残留补译: a block that passed looksTranslated can still carry a
 			// run of untranslated English mid-paragraph. Re-translate ONLY those
@@ -2617,6 +2618,7 @@ export class TranslationManager {
 	 */
 	private async requestWithRetry(run: PageRun, request: TranslationRequest, sig: AbortSignal): Promise<TranslationResponse> {
 		const { metrics, beat, pageIndex } = run;
+		if (run.hopeless && run.failure) throw run.failure;
 		request = { ...request, referenceContent: request.blocks.some(b => run.refById.has(b.id)) };
 		metrics.requestCount++;
 		// Request-level retry (network/rate-limit; TIMEOUT retried ONCE — a
@@ -2700,6 +2702,7 @@ export class TranslationManager {
 				}
 				const timeoutSpent = err.code === 'TIMEOUT' && attempt >= 1;
 				if (err.code === 'CANCELLED' || !err.retryable || timeoutSpent || attempt === REQUEST_RETRIES) {
+					run.noteFailure(err, (this.deps.poolSize?.() ?? 1) > 1);
 					throw err;
 				}
 				// Honest backoff: honour the server's Retry-After for a 429;

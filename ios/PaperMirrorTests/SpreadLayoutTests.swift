@@ -1,6 +1,7 @@
 // TRACE 6.0 (iOS M5c): the open book — when the two leaves sit side by side,
 // where the spine goes (the device's fold, else a gutter), and each window
 // keeping its own open paper.
+import PDFKit
 import XCTest
 @testable import PaperMirror
 
@@ -46,5 +47,48 @@ final class SpreadLayoutTests: XCTestCase {
         let imported = try XCTUnwrap(store.open(importing: source))
         XCTAssertEqual(store.takeOpened(), imported)
         XCTAssertNil(store.takeOpened())
+    }
+
+    // iOS audit 2026-12-24: on an iPad a paper just opened ran to its last page — PDFKit's own page changes were answered as the reader's.
+    func testOnlyTheReaderMovesTheTranslation() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        let sheet = CGRect(x: 0, y: 0, width: 612, height: 792)
+        try UIGraphicsPDFRenderer(bounds: sheet).writePDF(to: file) { c in for _ in 0..<16 { c.beginPage() } }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 834, height: 1210))
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        let view = OriginalPane.LeafView(frame: CGRect(x: 0, y: 0, width: 411, height: 1210))
+        view.displayMode = .singlePageContinuous
+        view.autoScales = true
+        view.document = PDFDocument(url: file)
+        var moves: [(Int, Double)] = []
+        let leaf = OriginalPane.Coordinator { moves.append(($0, $1)) }
+        leaf.under = 80
+        leaf.attach(view)
+        leaf.show(1, fraction: 0)
+        host.view.addSubview(view)
+        let settle = { RunLoop.main.run(until: Date().addingTimeInterval(0.6)) }
+        settle()
+        XCTAssertEqual(leaf.top?.page, 1)
+        // The translation moves: the leaf goes along, exactly, and answers nothing.
+        for (page, fraction) in [(8, 0.5), (3, 0.0), (15, 0.25)] {
+            leaf.show(page, fraction: fraction)
+            settle()
+            XCTAssertEqual(leaf.top?.page, page)
+            XCTAssertEqual(leaf.top?.fraction ?? -1, fraction, accuracy: 0.02)
+        }
+        XCTAssertTrue(moves.isEmpty)
+        // A finger moves the leaf: the translation is told where it is, and its answer does not move the leaf back.
+        let scroll = try XCTUnwrap(view.scroll)
+        leaf.byReader = { _ in true }
+        scroll.contentOffset.y -= 700
+        XCTAssertEqual(moves.count, 1)
+        leaf.byReader = { _ in false }
+        let there = scroll.contentOffset.y
+        leaf.show(2, fraction: 0.9)
+        settle()
+        XCTAssertEqual(scroll.contentOffset.y, there, accuracy: 1)
+        XCTAssertEqual(moves.count, 1)
     }
 }

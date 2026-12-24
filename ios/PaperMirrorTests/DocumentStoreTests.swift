@@ -49,6 +49,25 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertEqual(store.documents.map(\.lastPathComponent), ["Shared.pdf"])
     }
 
+    // iOS audit 2026-12-24: any path with "/Inbox/" in it was taken for the app's own, and the original deleted.
+    func testAnInboxFolderOfTheReadersKeepsItsFiles() throws {
+        let store = DocumentStore(folder: root.appendingPathComponent("Library"), arguments: [])
+        for folder in ["ThirdParty/Inbox", "ThirdParty/Inbox/Research", "Inbox/Mine"] {
+            let original = try pdf("a.pdf", in: root.appendingPathComponent(folder))
+            XCTAssertNotNil(store.open(importing: original))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: original.path), folder)
+        }
+    }
+
+    func testACopyThatFailedLeavesTheInboxAlone() throws {
+        let library = root.appendingPathComponent("Library")
+        let store = DocumentStore(folder: library, arguments: [])
+        let inbox = try pdf("Shared.pdf", in: root.appendingPathComponent("Inbox"))
+        try FileManager.default.removeItem(at: library)
+        XCTAssertNil(store.open(importing: inbox))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: inbox.path))
+    }
+
     func testLaunchArgumentOpensOnlyAPaperInTheLibrary() throws {
         let library = root.appendingPathComponent("Library")
         _ = try pdf("sample.pdf", in: library)

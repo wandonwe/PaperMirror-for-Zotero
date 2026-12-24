@@ -45,6 +45,8 @@ final class DocumentStore: ObservableObject {
     @Published var lastError: String?
 
     let folder: URL
+    /// Where iOS leaves the copies it hands over ("Open in"): Documents/Inbox, beside the library.
+    private let inbox: URL
     private let defaults: UserDefaults
 
     /// `folder`, `arguments` and `defaults` are for tests; the app uses Documents/Library, its launch arguments and the standard defaults.
@@ -52,6 +54,7 @@ final class DocumentStore: ObservableObject {
         self.defaults = defaults
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         self.folder = folder ?? docs.appendingPathComponent("Library", isDirectory: true)
+        inbox = self.folder.deletingLastPathComponent().appendingPathComponent("Inbox", isDirectory: true)
         try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
         reload()
         #if DEBUG
@@ -199,7 +202,7 @@ final class DocumentStore: ObservableObject {
             let target = uniqueTarget(for: url.lastPathComponent)
             try FileManager.default.copyItem(at: url, to: target)
             // "Open in" leaves its own copy in Documents/Inbox; it is not needed twice.
-            if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
+            if isOwnInbox(url) { try? FileManager.default.removeItem(at: url) }
             reload()
             opened = target
             return target
@@ -207,6 +210,11 @@ final class DocumentStore: ObservableObject {
             lastError = error.localizedDescription
             return nil
         }
+    }
+
+    /// iOS audit: only the app's own Documents/Inbox. A folder of the reader's may be called Inbox too, and its file is the original.
+    private func isOwnInbox(_ url: URL) -> Bool {
+        url.resolvingSymlinksInPath().deletingLastPathComponent().path == inbox.resolvingSymlinksInPath().path
     }
 
     /// M5c: the paper waiting to be opened (launch, "Open in"), taken by the first window that asks —

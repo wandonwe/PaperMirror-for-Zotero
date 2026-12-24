@@ -291,10 +291,10 @@ struct SettingsView: View {
                         Text("繁體中文").tag("zh-TW")
                         Text("English").tag("en")
                     } label: { Label { Text("译文语言") } icon: { SettingsIcon(symbol: "globe", color: DuoleafTheme.SettingsPalette.language) } }
-                } header: { Text("阅读") } footer: { Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，不会重复收费。") }
+                } header: { Text("阅读") } footer: { Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。") }
                 Section {
                     LabeledContent { Text(verbatim: version) } label: { Label { Text("版本") } icon: { SettingsIcon(symbol: "info", color: DuoleafTheme.SettingsPalette.neutral) } }
-                    Label { Text("不收集任何数据：论文和译文只在这台设备上。") } icon: { SettingsIcon(symbol: "hand.raised.fill", color: DuoleafTheme.SettingsPalette.privacy) }
+                    Label { Text("PDF 和译文存在这台设备上，开发者不收集任何数据。翻译或解释时，相关文字会发给你选的服务：\(receivers)。") } icon: { SettingsIcon(symbol: "hand.raised.fill", color: DuoleafTheme.SettingsPalette.privacy) }
                         .font(.subheadline)
                 } header: { Text("关于") }
                 if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
@@ -339,6 +339,12 @@ struct SettingsView: View {
                 Text("每页只交给一家翻译，不会重复收费；正在读的页交给最快的一家。各家译法略有不同，讲究前后一致时建议只用一家。")
             }
         }
+    }
+
+    /// iOS audit: who receives the text, as chosen now.
+    private var receivers: String {
+        let others = parallel && provider != "deepl" ? partners.filter { engines.contains($0.id) }.map(\.name) : []
+        return ([option.name] + others).formatted(.list(type: .and))
     }
 
     /// Whether translating can start: the service and whether its key is saved.
