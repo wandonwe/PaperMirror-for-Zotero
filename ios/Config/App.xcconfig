@@ -4,6 +4,10 @@
 PM_BUNDLE_ID = org.example.papermirror.dev
 PM_APP_NAME = DuoLeaf
 DEVELOPMENT_TEAM =
+// iCloud sync: both empty, the app is built without it and does not offer it.
+// Local.xcconfig (or the TestFlight build) names the container and the entitlements.
+PM_ICLOUD_CONTAINER =
+PM_ENTITLEMENTS =
 // The TestFlight build (.github/workflows/ios-testflight.yml) sets PM_BUNDLE_ID,
 // PM_APP_NAME and DEVELOPMENT_TEAM from the repository's variables and signs
 // automatically with the App Store Connect key in its secrets.

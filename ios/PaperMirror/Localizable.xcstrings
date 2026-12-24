@@ -199,6 +199,22 @@
         }
       }
     },
+    "PDF 和译文存在这台设备和你自己的 iCloud 里，开发者不收集任何数据。翻译或解释时，相关文字会发给你选的服务：%@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDFs and translations are kept on this device and in your own iCloud, and the developer collects no data. To translate or explain, the text concerned is sent to the service you chose: %@."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 和譯文存在這台裝置和你自己的 iCloud 裡，開發者不收集任何資料。翻譯或解釋時，相關文字會發給你選的服務：%@。"
+          }
+        }
+      }
+    },
     "h 指数": {
       "localizations": {
         "en": {
@@ -599,6 +615,22 @@
         }
       }
     },
+    "同步 PDF、阅读位置、论文信息和译文，存在你自己的 iCloud 里，占用你的储存空间。API 密钥和设置不同步。打开后，在一台设备删除论文，其他设备也会删除；关掉后，这台设备上的论文都还在。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncs PDFs, reading position, paper details and translations. They are kept in your own iCloud and use your storage. API keys and settings are not synced. While this is on, a paper deleted on one device is deleted on the others; turning it off leaves every paper on this device."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步 PDF、閱讀位置、論文資訊和譯文，存在你自己的 iCloud 裡，佔用你的儲存空間。API 金鑰和設定不同步。打開後，在一台裝置刪除論文，其他裝置也會刪除；關掉後，這台裝置上的論文都還在。"
+          }
+        }
+      }
+    },
     "否": {
       "localizations": {
         "en": {
@@ -867,6 +899,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已儲存（輸入新的以取代）"
+          }
+        }
+      }
+    },
+    "已同步 · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced · %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步 · %@"
           }
         }
       }
@@ -1463,6 +1511,22 @@
         }
       }
     },
+    "有 %lld 篇没能同步，稍后会再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Papers not synced: %lld. They will be tried again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %lld 篇沒能同步，稍後會再試"
+          }
+        }
+      }
+    },
     "有 %lld 页译文，全文共 %lld 页；其余页保留原文。": {
       "localizations": {
         "en": {
@@ -1683,6 +1747,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型（留空用預設）"
+          }
+        }
+      }
+    },
+    "正在同步…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在同步…"
           }
         }
       }
@@ -2007,6 +2087,38 @@
         }
       }
     },
+    "用 iCloud 同步文库": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Library with iCloud"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iCloud 同步文庫"
+          }
+        }
+      }
+    },
+    "用不了 iCloud：请在系统设置里登录 iCloud，并打开 iCloud 云盘。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud isn’t available: sign in and turn on iCloud Drive in the Settings app."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法使用 iCloud：請在系統設定裡登入 iCloud，並打開 iCloud 雲碟。"
+          }
+        }
+      }
+    },
     "目录": {
       "localizations": {
         "en": {
@@ -2067,6 +2179,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目標語言"
+          }
+        }
+      }
+    },
+    "立即同步": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Now"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即同步"
           }
         }
       }
@@ -2845,6 +2973,22 @@
         }
       }
     },
+    "还有 %lld 个文件正在从 iCloud 下载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files still downloading from iCloud: %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還有 %lld 個檔案正在從 iCloud 下載"
+          }
+        }
+      }
+    },
     "还没有当前语言和服务商的译文，先翻译再导出": {
       "localizations": {
         "en": {
@@ -2889,6 +3033,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "還沒有論文"
+          }
+        }
+      }
+    },
+    "这份副本和它的阅读记录会从你所有用 iCloud 同步的设备上删除；“文件”里的原件不受影响。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This copy and its reading record are deleted from all your devices that sync with iCloud. The original in Files is not affected."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這份副本和它的閱讀記錄會從你所有用 iCloud 同步的裝置上刪除；「檔案」裡的原件不受影響。"
           }
         }
       }

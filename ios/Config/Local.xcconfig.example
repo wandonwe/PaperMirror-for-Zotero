@@ -7,5 +7,9 @@
 DEVELOPMENT_TEAM = ABCDE12345
 // A Bundle ID nobody else uses; the Live Activity extension becomes <this>.widgets.
 PM_BUNDLE_ID = com.yourname.papermirror
+// iCloud sync (needs a paid membership). A container's name can never be changed
+// or deleted, and may outlive the Bundle ID: choose one you will keep.
+// PM_ICLOUD_CONTAINER = iCloud.com.yourname.duoleaf
+// PM_ENTITLEMENTS = Config/iCloud.entitlements
 CODE_SIGN_STYLE = Automatic
 CODE_SIGN_IDENTITY = Apple Development

@@ -19,6 +19,7 @@ import { getPref } from '../utils/prefs';
 import type { ProviderSettings, SourceBlock, TranslatedBlock } from '../types/models';
 import * as cacheManager from '../cache/cacheManager';
 import { configIdentityOf, pageCacheKeyParts, segmentContextParts, type IdentityInput } from '../reader/cacheIdentity';
+import { attachmentDirName } from '../cache/cacheSchema';
 import { contextualSourceText } from '../translation/sourceContinuity';
 import { PROMPT_VERSION } from '../translation/promptBuilder';
 import { parseGlossaryJSON } from '../translation/glossary';
@@ -41,6 +42,9 @@ export interface SessionHost {
 
 /** The provider the app's settings name (the free web engines are not offered on iOS). */
 export const providerId = (): string => getPref<string>('provider', 'openai');
+
+/** The page cache's folder for a paper, by name (the app shares its files between the reader's devices). */
+export const cacheFolder = (docKey: string): string => attachmentDirName(`ios:${docKey}`, docKey);
 
 export function createTranslation(host: SessionHost, engines: EnginePool = EnginePool.single(providerId())): TranslationManager {
 	const units = new ContinuationUnitStore();

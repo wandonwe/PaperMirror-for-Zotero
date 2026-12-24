@@ -50,6 +50,8 @@ targets:
         LSSupportsOpeningDocumentsInPlace: false
         UIFileSharingEnabled: true
         ITSAppUsesNonExemptEncryption: false
+        # iCloud sync: the container this build was given, or nothing (Config/App.xcconfig).
+        PMCloudContainer: $(PM_ICLOUD_CONTAINER)
         # HTTPS everywhere; plain HTTP only on the local network (a local model server).
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -62,6 +64,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID)
+        CODE_SIGN_ENTITLEMENTS: $(PM_ENTITLEMENTS)
         # M5c: iPhone and iPad.
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
