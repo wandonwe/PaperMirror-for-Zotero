@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageAt, readingLine, scrollForInset, TOP_ROOM } from '../../src/web/pageAt';
+import { pageAt, readingLine, scrollAfterResize, scrollForInset, TOP_ROOM } from '../../src/web/pageAt';
 
 const pages = [1, 2, 3].map(page => ({ page, bottom: page * 800 }));
 
@@ -41,4 +41,11 @@ test('the bars get their height: the head of the paper stays under them, a place
 		css.includes(`padding: calc(var(--pm-top, 0px) + ${TOP_ROOM}px)`) && css.includes(`scroll-margin-top: calc(var(--pm-top, 0px) + ${TOP_ROOM}px)`),
 		'a jump to page 1 is the head of the paper'
 	);
+});
+
+test('the pages get half the width: the same line stays under the bars, the head of the paper its head', () => {
+	assert.equal(scrollAfterResize({ scrollY: 0, past: -8, height: 1080 }, { top: 94, height: 532 }, 86), 0);
+	// 40% down page 2, and in the gap above it.
+	assert.equal(scrollAfterResize({ scrollY: 1528, past: 432, height: 1080 }, { top: 634, height: 532 }, 86), 634 + 212.8 - 86);
+	assert.equal(scrollAfterResize({ scrollY: 1088, past: -8, height: 1080 }, { top: 634, height: 532 }, 86), 634 - 8 - 86);
 });

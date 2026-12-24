@@ -21,6 +21,17 @@ export function scrollForInset(scrollY: number, before: number, after: number): 
 }
 
 /**
+ * Where the paper stands when its pages change size (the printed leaf appears beside it, a rotation): the same line
+ * of the page under the bars. `past`: how far that line was below the page's top. The room above a page does not
+ * grow or shrink with it: taken as part of it, a paper just opened on an iPad went 46 px up behind the bars.
+ */
+export function scrollAfterResize(before: { scrollY: number; past: number; height: number }, page: { top: number; height: number }, inset: number): number {
+	if (before.scrollY <= TOP_ROOM) return 0;
+	const past = before.past > 0 ? before.past * page.height / Math.max(1, before.height) : before.past;
+	return Math.max(0, page.top + past - inset);
+}
+
+/**
  * Where to look for it. The middle of the view, unless the pages are so small that the middle lies
  * beyond the page being read (two of them in view, the leaf of an iPad's open book: a paper just
  * opened said 2 / 16): then half a page under the bars. At the very end of the paper, its end — the

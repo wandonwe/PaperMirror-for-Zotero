@@ -12,7 +12,7 @@
  * Translation and the overlay come with M3.
  */
 import { contentsOf, type ContentsItem } from './contents';
-import { pageAt, readingLine, scrollForInset } from './pageAt';
+import { pageAt, readingLine, scrollAfterResize, scrollForInset } from './pageAt';
 import { EnginePool, parseEngines } from './enginePool';
 import { type Extent, extentOf, fitForPage, type PageFit, union, WHOLE_PAGE } from './pageFit';
 import { getApiKey } from '../security/credentialStore';
@@ -315,14 +315,17 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	const relayout = (force = false): void => {
 		const next = root.clientWidth || window.innerWidth;
 		if (!force && Math.abs(next - width) < 2) return;
-		const anchor = slots.find(s => s.el.offsetTop + s.el.offsetHeight > window.scrollY);
-		const within = anchor ? (window.scrollY - anchor.el.offsetTop) / Math.max(1, anchor.el.offsetHeight) : 0;
+		const from = window.scrollY, under = from + topInset();
+		const anchor = slots.find(s => s.el.offsetTop + s.el.offsetHeight > under);
+		const past = anchor ? under - anchor.el.offsetTop : 0, height = anchor?.el.offsetHeight ?? 0;
 		width = next;
 		for (const slot of slots) {
 			evict(slot, true);
 			place(slot.el, slot.page, Math.round(pageWidth(slot.page) * slot.aspect));
 		}
-		if (anchor) window.scrollTo(0, anchor.el.offsetTop + within * anchor.el.offsetHeight);
+		if (anchor) {
+			window.scrollTo(0, scrollAfterResize({ scrollY: from, past, height }, { top: anchor.el.offsetTop, height: anchor.el.offsetHeight }, topInset()));
+		}
 		post({ type: 'relayout', width: Math.round(width) });
 		update();
 	};
