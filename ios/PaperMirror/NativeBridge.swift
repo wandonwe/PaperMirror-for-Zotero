@@ -229,8 +229,15 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 }
 
+/// Where the API keys are kept: the Keychain; tests bring their own.
+protocol KeyStore {
+    func set(account: String, secret: String) throws
+    func remove(account: String) throws
+    func all() throws -> [(account: String, secret: String)]
+}
+
 /// API keys as generic passwords of one service, one account per provider.
-struct Keychain {
+struct Keychain: KeyStore {
     let service: String
 
     private func base(_ account: String? = nil) -> [String: Any] {

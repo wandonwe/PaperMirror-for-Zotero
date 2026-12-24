@@ -38,6 +38,13 @@ struct ReaderView: View {
     @State private var fold: ClosedRange<CGFloat>?
     private var spread: Bool { SpreadLayout.isSpread(width: width, regular: sizeClass == .regular) }
 
+    /// iOS audit: named after the paper and the language, each export in a folder of its own.
+    private func export() {
+        let name = ExportedFile.name(paper: document.deletingPathExtension().lastPathComponent, language: TranslationSettings().targetLanguage)
+        ExportedFile.tidy()
+        js("PaperMirrorReader.exportPdf(\(Self.quoted(name)), \(Self.quoted(ExportedFile.folder())))")
+    }
+
     private func js(_ script: String) { state.webView?.evaluateJavaScript(script) }
 
     /// Books-C: straight to a page (from the slider, the contents or the pages); a longer jump leaves a way back.
@@ -120,8 +127,8 @@ struct ReaderView: View {
                             Button { js("PaperMirrorReader.translateWhole()") } label: { Label("翻译全文", systemImage: "book.closed") }
                                 .disabled(state.pages == 0)
                         }
-                        Button { js("PaperMirrorReader.exportPdf()") } label: { Label("导出译文 PDF", systemImage: "square.and.arrow.up") }
-                            .disabled(state.translatedPages.isEmpty)
+                        Button { export() } label: { Label("导出译文 PDF", systemImage: "square.and.arrow.up") }
+                            .disabled(state.translatedPages.isEmpty && store.info(for: document).translated.isEmpty)
                         Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
                     } label: { Image(systemName: "ellipsis.circle") }
                         .accessibilityLabel(Text("更多"))
@@ -161,6 +168,11 @@ struct ReaderView: View {
             }
             // M5b: the translated PDF, to share or save.
             .sheet(item: $state.exported) { file in ShareSheet(items: [file.url]) }
+            // iOS audit: not the whole paper: said before it is passed on.
+            .confirmationDialog("译文不完整", isPresented: Binding(get: { state.partial != nil }, set: { if !$0 { state.partial = nil } }), titleVisibility: .visible, presenting: state.partial) { part in
+                Button("仍然导出") { state.exported = ExportedFile(url: part.url) }
+                Button("先翻译全文") { js("PaperMirrorReader.translateWhole()") }
+            } message: { part in Text("有 \(part.pages) 页译文，全文共 \(part.total) 页；其余页保留原文。") }
     }
 
     var body: some View {
@@ -389,6 +401,31 @@ struct ShareSheet: UIViewControllerRepresentable {
 struct ExportedFile: Identifiable, Equatable {
     let url: URL
     var id: URL { url }
+
+    static let root = "export-"
+
+    static func folder() -> String { root + UUID().uuidString }
+
+    /// "Paper (简体中文)", without what a file name cannot hold.
+    static func name(paper: String, language: String) -> String {
+        let label = ["zh-CN": "简体中文", "zh-TW": "繁體中文", "en": "English"][language] ?? language
+        return "\(paper.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")) (\(label))"
+    }
+
+    /// Exports of more than an hour ago: shared or given up by now.
+    static func tidy(in folder: URL = FileManager.default.temporaryDirectory.appendingPathComponent("PaperMirror", isDirectory: true), now: Date = Date()) {
+        for old in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] where old.lastPathComponent.hasPrefix(root) {
+            let made = (try? old.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            if now.timeIntervalSince(made) > 3600 { try? FileManager.default.removeItem(at: old) }
+        }
+    }
+}
+
+/// iOS audit: an export that holds only part of the paper in translation.
+struct PartialExport: Equatable {
+    let url: URL
+    let pages: Int
+    let total: Int
 }
 
 /// M5b: a deep explanation as it came back.
@@ -507,6 +544,7 @@ final class ReaderState: ObservableObject {
     @Published var retranslated: [String: Bool] = [:]
     /// M5b: the translated PDF, ready to share.
     @Published var exported: ExportedFile?
+    @Published var partial: PartialExport?
 
     /// M5b: the ring for the page in view.
     var ring: RingState? { translation["\(page)"].flatMap(RingState.of) }
@@ -654,8 +692,12 @@ final class ReaderState: ObservableObject {
         case "retranslated":
             if let id = message["id"] as? String { retranslated[id] = message["ok"] as? Bool ?? false }
         case "exported":
-            if let path = message["path"] as? String { exported = ExportedFile(url: URL(fileURLWithPath: path)) }
-            else if let e = message["error"] as? String { error = String(localized: "没能导出译文 PDF（\(e)）") }
+            if let path = message["path"] as? String {
+                let url = URL(fileURLWithPath: path), pages = message["pages"] as? Int ?? 0, total = message["total"] as? Int ?? 0
+                if pages < total { partial = PartialExport(url: url, pages: pages, total: total) } else { exported = ExportedFile(url: url) }
+            } else if message["error"] as? String == "NOTHING_TRANSLATED" {
+                error = String(localized: "还没有当前语言和服务商的译文，先翻译再导出")
+            } else if let e = message["error"] as? String { error = String(localized: "没能导出译文 PDF（\(e)）") }
             tests["exported"] = message.filter { $0.key != "type" }
         case "scrolltest", "resizetest", "relayout", "looktest":
             if let type = message["type"] as? String { tests[type] = message.filter { $0.key != "type" } }

@@ -35,6 +35,8 @@ export interface SessionHost {
 	/** The page's blocks from the structure pipeline (waits for it). */
 	blocksFor(pageIndex: number): Promise<SourceBlock[]>;
 	onPage(state: PageTranslationState): void;
+	/** The page is drawn: its translation stays in memory. */
+	shows?(pageIndex: number): boolean;
 }
 
 /** The provider the app's settings name (the free web engines are not offered on iOS). */
@@ -68,6 +70,8 @@ export function createTranslation(host: SessionHost, engines: EnginePool = Engin
 			languages: languages(blocks.map(b => b.sourceText).join('\n').slice(0, 2000)),
 			texts: blocks.map(contextualSourceText)
 		});
+	/** The segment store of the service a page's cache entry is kept under. */
+	const pageSegments = async (pageIndex: number) => segmentContextParts(identity(await providerSettingsFromPrefs(engines.canonical(pageIndex))));
 	const segments = async () => segmentContextParts(identity(await providerSettingsFromPrefs(providerId())));
 	const manager = new TranslationManager(
 		{
@@ -122,6 +126,11 @@ export function createTranslation(host: SessionHost, engines: EnginePool = Engin
 			},
 			writeCache: async (pageIndex, blocks, translations) =>
 				cacheManager.writePage(await pageKey(pageIndex, blocks), translations, engines.forPage(pageIndex)),
+			// iOS audit: paragraph by paragraph too, as the plugin does: a page with one paragraph missing is not in the
+			// page cache, and was paid for again in full; the shorter texts asked for to fit were as well.
+			readSegments: async (pageIndex, hashes) => cacheManager.readSegments(await pageSegments(pageIndex), hashes),
+			writeSegments: async (pageIndex, entries) => cacheManager.writeSegments(await pageSegments(pageIndex), entries),
+			isPageInUse: pageIndex => host.shows?.(pageIndex) === true,
 			laneFor: pageIndex => engines.forPage(pageIndex),
 			poolSize: () => engines.members.length,
 			getLanguages: languages,

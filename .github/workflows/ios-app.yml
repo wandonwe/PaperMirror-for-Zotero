@@ -423,6 +423,27 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+          # 11b. A paper opened again, nothing asked of it (iOS audit): page 1 shows the translation kept
+          #      from before, without a request.
+          BEFORE=$(curl -s http://127.0.0.1:8787/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONF"
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 2
+          xcrun simctl io "$UDID" screenshot output/ios-app/reopened.png
+          AFTER=$(curl -s http://127.0.0.1:8787/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          python3 - "$DATA/Documents/pm-status.json" "$BEFORE" "$AFTER" <<'PY' || FAILED=1
+          import json, sys
+          t = (json.load(open(sys.argv[1])).get('translation') or {}).get('1') or {}
+          ok = t.get('overlay.committed', 0) >= 5 and sys.argv[2] == sys.argv[3]
+          print('PMREOPEN', json.dumps({'requests_before': int(sys.argv[2]), 'requests_after': int(sys.argv[3]), **t}, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
           # 12. The translated PDF (M5b): page 1 laid over (from the cache), exported with the
           #     plugin's exporter and font, written to the app's temporary folder.
           rm -f "$DATA/Documents/pm-status.json"
@@ -558,7 +579,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards rows details settings resized minimized contents look export ipad island islandpage; do
+          for shot in library reader translated compressed english tapped cards rows details settings resized minimized contents look export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

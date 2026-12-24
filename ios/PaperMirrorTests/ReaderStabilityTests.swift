@@ -88,4 +88,63 @@ final class ReaderStabilityTests: XCTestCase {
         XCTAssertEqual(drafts["openai"]?.key, "k")
         XCTAssertEqual(drafts.count, 2)
     }
+
+    // iOS audit 2026-12-24
+    private final class Keys: KeyStore {
+        var kept = ["openai": "old", "deepl": "d"]
+        var refuses: String?
+        func set(account: String, secret: String) throws {
+            if account == refuses, secret == "new" { throw BridgeError.bad("keychain") }
+            kept[account] = secret
+        }
+        func remove(account: String) throws { kept[account] = nil }
+        func all() throws -> [(account: String, secret: String)] { kept.map { ($0.key, $0.value) } }
+    }
+
+    func testKeysAreSavedTogetherOrNotAtAll() throws {
+        let keys = Keys()
+        let s = TranslationSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), keychain: keys)
+        XCTAssertFalse(try s.commitKeys(["openai": ""], removing: []), "nothing typed, nothing deleted")
+        keys.refuses = "openai"
+        XCTAssertThrowsError(try s.commitKeys(["openai": "new", "qwen": "q"], removing: ["deepl"]))
+        XCTAssertEqual(keys.kept, ["openai": "old", "deepl": "d"])
+        keys.refuses = nil
+        XCTAssertTrue(try s.commitKeys(["openai": "new"], removing: ["deepl", "openai"]))
+        XCTAssertEqual(keys.kept, ["openai": "new"], "a key typed anew is not deleted")
+    }
+
+    func testATestOfTheConnectionEndsOnceAndTakesItsLimitWithIt() async {
+        let probe = ConnectionProbe()
+        probe.limit = 0.5
+        let first = Task { await probe.wait() }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        probe.finish(.init(ok: true, ms: 5, detail: nil))
+        let a = await first.value
+        XCTAssertEqual(a?.ok, true)
+        // The second starts before the first one's limit would have passed.
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        probe.limit = 5
+        let second = Task { await probe.wait() }
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        probe.finish(.init(ok: true, ms: 7, detail: nil))
+        let b = await second.value
+        XCTAssertEqual(b?.ms, 7)
+        // Cancelled: the one waiting is let go.
+        let third = Task { await probe.wait() }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        probe.cancel()
+        let c = await third.value
+        XCTAssertNil(c)
+    }
+
+    func testAnExportSaysWhatItHoldsAndHasItsOwnPlace() {
+        let state = ReaderState()
+        state.record(["type": "exported", "path": "/tmp/a.pdf", "pages": 8, "total": 12, "kept": 0])
+        XCTAssertNil(state.exported)
+        XCTAssertEqual(state.partial, PartialExport(url: URL(fileURLWithPath: "/tmp/a.pdf"), pages: 8, total: 12))
+        state.record(["type": "exported", "path": "/tmp/b.pdf", "pages": 12, "total": 12, "kept": 0])
+        XCTAssertEqual(state.exported?.url.path, "/tmp/b.pdf")
+        XCTAssertEqual(ExportedFile.name(paper: "Smith: 2024", language: "zh-CN"), "Smith- 2024 (简体中文)")
+        XCTAssertNotEqual(ExportedFile.folder(), ExportedFile.folder())
+    }
 }

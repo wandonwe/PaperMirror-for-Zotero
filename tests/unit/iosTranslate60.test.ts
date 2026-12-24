@@ -70,11 +70,11 @@ function diskFiles(): FileStore {
 
 function testPlatform(port: number, dataDir?: string, extra: Record<string, unknown> = {}, sent?: string[]): Platform {
 	const prefs = new Map<string, unknown>([
-		...Object.entries(extra).map(([k, v]) => [`bilingualReader.${k}`, v] as [string, unknown]),
 		['bilingualReader.provider', 'ollama'],
 		['bilingualReader.providerProfiles', JSON.stringify({ ollama: { apiBaseUrl: `http://127.0.0.1:${port}`, model: 'mock' } })],
 		['bilingualReader.sourceLanguage', 'en'],
-		['bilingualReader.targetLanguage', 'zh-CN']
+		['bilingualReader.targetLanguage', 'zh-CN'],
+		...Object.entries(extra).map(([k, v]) => [`bilingualReader.${k}`, v] as [string, unknown])
 	]);
 	return {
 		id: 'test',
@@ -244,6 +244,79 @@ test('M5b: Test connection runs the plugin test with the fields as typed: the mo
 		assert.equal(bad.ok, false);
 	}
 	finally {
+		setPlatform(null);
+		server.kill();
+	}
+});
+
+// iOS audit 2026-12-24: a paper opened again showed nothing of its translation until asked, page by page.
+test('a page translated before is read back without a request: whole, or in part; not under another language', async () => {
+	const port = 9300 + Math.floor(Math.random() * 100);
+	const server = spawn(process.execPath, [resolve('scripts/ios/mock-server.mjs'), String(port)], { stdio: ['ignore', 'pipe', 'ignore'] });
+	await new Promise<void>(r => server.stdout!.once('data', () => r()));
+	const data = mkdtempSync(join(tmpdir(), 'pm-tr-data-'));
+	const session = async (extra: Record<string, unknown>, sent: string[], drop?: string) => {
+		const platform = testPlatform(port, data, extra, sent);
+		if (drop) {
+			// One paragraph never comes back: the page is not complete and stays out of the page cache.
+			const real = platform.http!.request.bind(platform.http);
+			platform.http!.request = async (method, url, init) => {
+				const r = await real(method, url, init);
+				const body = JSON.parse(r.text) as { choices: { message: { content: string } }[] };
+				const content = body.choices[0]!.message.content;
+				if (content.startsWith('{')) {
+					const answer = JSON.parse(content) as { translations: { id: string }[] };
+					answer.translations = answer.translations.filter(t => t.id !== drop);
+					body.choices[0]!.message.content = JSON.stringify(answer);
+				}
+				else body.choices[0]!.message.content = '';
+				return { ...r, text: JSON.stringify(body) };
+			};
+		}
+		setPlatform(platform);
+		const manager = createTranslation({
+			docKey: 'kept',
+			pageCount: pages.length,
+			title: 'sample',
+			blocksFor: async i => pages[i]!.blocks,
+			onPage: () => {}
+		});
+		return manager;
+	};
+	const pages = await structuredSample();
+	try {
+		const sent: string[] = [];
+		const first = await session({}, sent);
+		await first.ensurePage(0, 0, { foreground: true });
+		const active = pages[2]!.blocks.filter(b => b.translationMode !== 'preserve');
+		const partly = await session({}, sent, active[1]!.id);
+		await partly.ensurePage(2, 0, { foreground: true });
+		await new Promise(r => setTimeout(r, 1500)); // the store's write window
+		assert.ok(sent.length > 0);
+
+		const later: string[] = [];
+		const again = await session({}, later);
+		const whole = await again.showSaved(0);
+		assert.equal(whole?.status, 'done');
+		assert.equal(whole!.translations.size, pages[0]!.blocks.filter(b => b.translationMode !== 'preserve').length);
+		const part = await again.showSaved(2);
+		assert.equal(part?.status, 'idle', 'a later "translate this page" goes on from here');
+		assert.ok(!part!.translations.has(active[1]!.id) && part!.translations.size >= active.length - 2);
+		assert.equal(await again.showSaved(1), undefined, 'never translated');
+		assert.equal(later.length, 0, 'nothing asked of the service');
+		// Going on asks for what is missing only.
+		await again.ensurePage(2, 0, { foreground: true });
+		assert.equal(later.length, 1);
+		const asked = (JSON.parse(later[0]!) as { messages: { content: string }[] }).messages.at(-1)!.content;
+		assert.ok((JSON.parse(asked) as { blocks: unknown[] }).blocks.length <= 2, asked.slice(0, 200));
+
+		const other: string[] = [];
+		const traditional = await session({ targetLanguage: 'zh-TW' }, other);
+		assert.equal(await traditional.showSaved(0), undefined);
+		assert.equal(other.length, 0);
+	}
+	finally {
+		await new Promise(r => setTimeout(r, 1000)); // the last writes
 		setPlatform(null);
 		server.kill();
 	}

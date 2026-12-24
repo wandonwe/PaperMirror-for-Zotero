@@ -33,6 +33,22 @@
         }
       }
     },
+    "%@ · 新密钥待保存": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · New key not saved yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 新金鑰待儲存"
+          }
+        }
+      }
+    },
     "%@ · 还没有密钥": {
       "localizations": {
         "en": {
@@ -215,6 +231,22 @@
         }
       }
     },
+    "仍然导出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Anyway"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍然匯出"
+          }
+        }
+      }
+    },
     "从文库删除这篇论文？": {
       "localizations": {
         "en": {
@@ -291,6 +323,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "先為另一家服務商儲存金鑰，就能讓幾家同時翻譯。"
+          }
+        }
+      }
+    },
+    "先翻译全文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate the Whole Paper First"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先翻譯全文"
           }
         }
       }
@@ -711,22 +759,6 @@
         }
       }
     },
-    "密钥没能存进钥匙串：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn’t save the key in the Keychain: %@"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "金鑰沒能存進鑰匙圈：%@"
-          }
-        }
-      }
-    },
     "对照原文，精读论文": {
       "localizations": {
         "en": {
@@ -995,6 +1027,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "快速省錢"
+          }
+        }
+      }
+    },
+    "恢复密钥": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the Key"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢復金鑰"
           }
         }
       }
@@ -1351,6 +1399,22 @@
         }
       }
     },
+    "有 %lld 页译文，全文共 %lld 页；其余页保留原文。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld pages have a translation; the others stay in the original."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %1$lld 頁譯文，全文共 %2$lld 頁；其餘頁保留原文。"
+          }
+        }
+      }
+    },
     "服务商": {
       "localizations": {
         "en": {
@@ -1703,6 +1767,22 @@
         }
       }
     },
+    "没有保存：钥匙串不可用（%@）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was saved: the Keychain isn’t available (%@)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有儲存：鑰匙圈無法使用（%@）"
+          }
+        }
+      }
+    },
     "没能导出译文 PDF（%@）": {
       "localizations": {
         "en": {
@@ -1779,6 +1859,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "深度解析"
+          }
+        }
+      }
+    },
+    "点“保存”后才会删除；点“取消”则保留。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is deleted when you tap Save; Cancel keeps it."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點「儲存」後才會刪除；點「取消」則保留。"
           }
         }
       }
@@ -2461,6 +2557,22 @@
         }
       }
     },
+    "译文不完整": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Fully Translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "譯文不完整"
+          }
+        }
+      }
+    },
     "译文排在原文的位置上，图表、公式和版式不变；点一段就能核对原文。": {
       "localizations": {
         "en": {
@@ -2553,6 +2665,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "近兩年篇均被引"
+          }
+        }
+      }
+    },
+    "还没有当前语言和服务商的译文，先翻译再导出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is translated yet with this language and service. Translate first, then export."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有目前語言和服務商的譯文，先翻譯再匯出"
           }
         }
       }

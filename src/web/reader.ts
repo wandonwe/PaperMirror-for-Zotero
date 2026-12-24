@@ -68,7 +68,7 @@ type Message =
 	| { type: 'contents'; items: ContentsItem[] }
 	| { type: 'explanation'; id: string; sections?: { label: string; text: string }[]; error?: string }
 	| { type: 'retranslated'; id: string; ok: boolean }
-	| { type: 'exported'; path?: string; pages?: number; kept?: number; error?: string }
+	| { type: 'exported'; path?: string; pages?: number; total?: number; kept?: number; error?: string }
 	| { type: 'error'; message: string };
 
 /** Books-B: the paper's colour; anything unknown is the page as printed. */
@@ -187,6 +187,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		slot.generation++;
 		slot.evicted = true;
 	};
+	/** Set once translation is ready. */
+	let showSaved: (pageIndex: number) => Promise<PageTranslationState | undefined> = async () => undefined;
 	const drawSlot = async (slot: Slot): Promise<void> => {
 		slot.drawn = true;
 		const generation = slot.generation;
@@ -211,9 +213,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			slot.viewport = viewport;
 			post({ type: 'rendered', page: slot.page });
 			// M5a: a page drawn again (its pixels were let go) shows its translation again, from memory (no request).
+			// iOS audit: a page translated in an earlier session (or let go from memory) shows its translation from the
+			// app's own store, without a request.
 			const shown = slot.evicted ? shownStates.get(slot.page - 1) : undefined;
 			slot.evicted = false;
-			if (shown && !slot.placing) void overlay(shown, true);
+			if (shown && !shown.evicted) {
+				if (!slot.placing) void overlay(shown, true);
+			}
+			else void showSaved(slot.page - 1);
 		} catch (e) {
 			if (slot.generation !== generation) return;
 			slot.drawn = false;
@@ -378,8 +385,32 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		pageCount: pdf.numPages,
 		title,
 		blocksFor: async pageIndex => (await structured).pages[pageIndex]?.blocks ?? [],
+		shows: pageIndex => slots[pageIndex]?.drawn === true,
 		onPage: state => {
 			if (state.fromCache) fromCache.add(state.pageIndex);
+			if (saving.has(state.pageIndex) && state.fromCache && (state.status === 'done' || state.status === 'idle')) {
+				// What was kept, as it is: laid over; a page kept in part is translated further when asked.
+				if (state.status === 'done') whole.note(state.pageIndex, state.status);
+				const slot = slots[state.pageIndex];
+				if (slot?.drawn) {
+					if (state.status === 'done') {
+						post({
+							type: 'translation',
+							page: state.pageIndex + 1,
+							status: 'done',
+							translated: state.translations.size,
+							blocks: state.blocks.length
+						});
+					}
+					void overlay(state, true);
+				}
+				else if (slot) {
+					// Read for the export: laid over when it comes into view.
+					shownStates.set(state.pageIndex, state);
+					slot.evicted = true;
+				}
+				return;
+			}
 			post({
 				type: 'translation',
 				page: state.pageIndex + 1,
@@ -392,6 +423,17 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			whole.note(state.pageIndex, state.status);
 		}
 	}, engines);
+	/** Pages being read back from the store. */
+	const saving = new Map<number, Promise<PageTranslationState | undefined>>();
+	showSaved = pageIndex => {
+		const under = saving.get(pageIndex);
+		if (under) return under;
+		const job = structured.then(() => manager.showSaved(pageIndex)).catch(() => undefined).finally(() => saving.delete(pageIndex));
+		saving.set(pageIndex, job);
+		return job;
+	};
+	// The pages drawn while this was being set up.
+	for (const slot of slots) if (slot.drawing) void slot.drawing.then(() => showSaved(slot.page - 1));
 	// M5d: the whole paper, page by page (the app's Live Activity follows it).
 	const whole = new WholePaper(
 		pdf.numPages,
@@ -431,7 +473,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			}
 		}
 	);
-	/** Lays a translated page over its drawing. `restore`: shown before, so fitted from memory, without asking for shorter texts. */
+	/** Lays a translated page over its drawing. `restore`: shown before, so fitted with what is kept, without asking for shorter texts. */
 	const overlay = async (state: PageTranslationState, restore = false): Promise<void> => {
 		shownStates.set(state.pageIndex, state);
 		const slot = slots[state.pageIndex];
@@ -463,10 +505,11 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		// M3c: the plugin's order — widen, shrink, ask for a shorter text (two rounds), else keep the original.
 		const element = built.element;
 		slot.placing = element;
-		const stats = await placePage(element, state.pageIndex, manager, engines.forPage(state.pageIndex), () => element.isConnected, { compress: !restore })
-			.finally(() => {
-				if (slot.placing === element) slot.placing = undefined;
-			});
+		const stats = await placePage(element, state.pageIndex, manager, engines.forPage(state.pageIndex), () => element.isConnected, {
+			compress: restore ? 'stored' : true
+		}).finally(() => {
+			if (slot.placing === element) slot.placing = undefined;
+		});
 		if (!stats) return;
 		post({
 			type: 'overlay',
@@ -477,12 +520,12 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			...(restore ? { restored: true } : {})
 		});
 		// CI (M5b): `exporttest=1` exports the translated PDF once page 1 is laid over.
-		if (exportTest && !restore) {
+		if (exportTest) {
 			exportTest = false;
 			void (window as unknown as { PaperMirrorReader: { exportPdf(): Promise<void> } }).PaperMirrorReader.exportPdf();
 		}
 		// CI (M5a): `resizetest=1` — the view narrows (as on rotation); the page and its translation must follow.
-		if (resizeTest === 1 && !restore) {
+		if (resizeTest === 1) {
 			resizeTest = 2;
 			root.style.width = `${Math.round(width * 0.7)}px`; // the view's width; the pages follow
 		}
@@ -646,14 +689,23 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		translateWhole: () => void whole.run(Math.max(0, (current || 1) - 1)),
 		stopWhole: () => whole.stop(),
 		/** M5b: the translated PDF (the plugin's exporter): every translated page, written to the app's temporary folder. */
-		exportPdf: async () => {
+		exportPdf: async (name = 'paper', folder = '') => {
 			try {
+				// iOS audit: every page there is a translation of, also from earlier sessions.
+				await structured;
+				const states: PageTranslationState[] = [];
+				for (let i = 0; i < pdf.numPages; i++) {
+					const live = shownStates.get(i);
+					const state = live && !live.evicted ? live : await showSaved(i) ?? shownStates.get(i);
+					// Its content as it is now: the store may let the page go again while the later ones are read.
+					if (state?.translations.size) states.push({ ...state });
+				}
 				const source = new Uint8Array(await (await fetch(url)).arrayBuffer());
-				const out = await exportTranslatedPdf(source, shownStates.values());
-				const name = decodeURIComponent(url.split('/').pop() ?? 'paper.pdf').replace(/\.pdf$/i, '');
-				const path = platform().paths.join(platform().paths.tempDir, `${name} (translated).pdf`);
+				const out = await exportTranslatedPdf(source, states);
+				const dir = folder ? platform().paths.join(platform().paths.tempDir, folder) : platform().paths.tempDir;
+				const path = platform().paths.join(dir, `${name.replace(/[/\\:]/g, '-')}.pdf`);
 				await platform().files.write(path, out.bytes, { mode: 'overwrite' });
-				post({ type: 'exported', path, pages: out.pages, kept: out.kept });
+				post({ type: 'exported', path, pages: out.pages, total: pdf.numPages, kept: out.kept });
 			}
 			catch (e) {
 				post({ type: 'exported', error: String((e as Error)?.message ?? e) });
