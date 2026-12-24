@@ -288,7 +288,8 @@ struct ReaderView: View {
                             .accessibilityIdentifier("pageIndicator")
                             Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
                             Button { showLook = true } label: {
-                                Image(systemName: "textformat")
+                                // Not the "textformat" symbol: in Chinese it is drawn as the word 格式.
+                                Text(verbatim: "Aa")
                                     .font(.body.weight(.medium))
                                     .frame(width: 44, height: 44)
                                     .contentShape(Rectangle())
