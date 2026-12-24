@@ -11,6 +11,7 @@
  * corpus tools), so the app finds the blocks the corpus measures.
  * Translation and the overlay come with M3.
  */
+import { pageAt } from './pageAt';
 import { getDocument, GlobalWorkerOptions, OPS, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { setPlatform } from '../platform';
 import { iosPlatform, type Boot } from './iosPlatform';
@@ -166,7 +167,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			else if ((slot.drawn || slot.canvas) && (r + h < top - far || r > bottom + far)) evict(slot);
 		}
 		const middle = top + window.innerHeight / 2;
-		const at = slots.find(s => s.el.offsetTop + s.el.offsetHeight + GAP > middle)?.page ?? 1;
+		const at = pageAt(slots.map(s => ({ page: s.page, bottom: s.el.offsetTop + s.el.offsetHeight })), middle, GAP);
 		if (at !== current) post({ type: 'page', page: current = at });
 		// M5c: where the top of the view is (page and fraction), for the printed leaf beside it.
 		const atTop = slots.find(s => s.el.offsetTop + s.el.offsetHeight > top);
