@@ -8,6 +8,18 @@ export function pageAt(pages: readonly { page: number; bottom: number }[], middl
 	return (pages.find(p => p.bottom + gap > middle) ?? pages[pages.length - 1])?.page ?? 1;
 }
 
+/** The room above the first page, and between a page jumped to and the bars, CSS px (reader.html has the same 8). */
+export const TOP_ROOM = 8;
+
+/**
+ * Where the paper stands when the room under the bars changes: the place under them stays there. At the head of
+ * the paper that is the head: a paper just opened (scrolled by a few pixels to page 1 before the bars had their
+ * height) moved up with them, and its first lines were under the bars.
+ */
+export function scrollForInset(scrollY: number, before: number, after: number): number {
+	return scrollY <= TOP_ROOM ? 0 : Math.max(0, scrollY + after - before);
+}
+
 /**
  * Where to look for it. The middle of the view, unless the pages are so small that the middle lies
  * beyond the page being read (two of them in view, the leaf of an iPad's open book: a paper just

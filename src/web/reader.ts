@@ -12,7 +12,7 @@
  * Translation and the overlay come with M3.
  */
 import { contentsOf, type ContentsItem } from './contents';
-import { pageAt, readingLine } from './pageAt';
+import { pageAt, readingLine, scrollForInset } from './pageAt';
 import { EnginePool, parseEngines } from './enginePool';
 import { type Extent, extentOf, fitForPage, type PageFit, union, WHOLE_PAGE } from './pageFit';
 import { getApiKey } from '../security/credentialStore';
@@ -81,10 +81,10 @@ function setPaper(name: string): void {
 
 function setInsets(top: number, bottom: number): void {
 	const style = document.documentElement.style, before = parseFloat(style.getPropertyValue('--pm-top')) || 0;
-	const t = Math.max(0, Math.round(top)), b = Math.max(0, Math.round(bottom));
+	const y = window.scrollY, t = Math.max(0, Math.round(top)), b = Math.max(0, Math.round(bottom));
 	style.setProperty('--pm-top', `${t}px`);
 	style.setProperty('--pm-bottom', `${b}px`);
-	if (window.scrollY > 0 && t !== before) window.scrollBy(0, t - before);
+	if (t !== before) window.scrollTo(0, scrollForInset(y, before, t));
 }
 
 function post(message: Message): void {

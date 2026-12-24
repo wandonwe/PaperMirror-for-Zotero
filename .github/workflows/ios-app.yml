@@ -498,7 +498,7 @@ jobs:
           t = (s.get('translation') or {}).get('1') or {}
           leaf = (s.get('tests') or {}).get('leaf') or {}
           # iOS audit: opened and not touched, both leaves stay on page 1, at the same place.
-          still = s.get('page') == 1 and leaf.get('page') == 1 and abs(leaf.get('fraction', 9) - leaf.get('toFraction', 0)) <= 0.03
+          still = s.get('page') == 1 and leaf.get('page') == 1 and leaf.get('toFraction', 9) <= 0.01 and abs(leaf.get('fraction', 9) - leaf.get('toFraction', 0)) <= 0.03
           ok = s.get('layout') in ('spread', 'spread-fold') and t.get('overlay.committed', 0) >= 5 and still
           print('PMLEAF', json.dumps({'page': s.get('page'), 'leaf': leaf}), 'OK' if still else 'FAILED')
           print('PMIPAD', json.dumps({'device': sys.argv[2], 'layout': s.get('layout'), 'pages': s.get('pages'), 'rendered': s.get('rendered'), 'error': s.get('error'), 'status': t.get('status'), 'tr_error': t.get('error'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'), 'blocks': sum((s.get('structure') or {}).get('blocks') or []), 'recoveries': s.get('recoveries', 0)}), 'OK' if ok else 'FAILED')
@@ -515,7 +515,7 @@ jobs:
           import json, sys
           s = json.load(open(sys.argv[1]))
           leaf = (s.get('tests') or {}).get('leaf') or {}
-          ok = s.get('pages', 0) > 10 and s.get('page') == 1 and leaf.get('page') == 1
+          ok = s.get('pages', 0) > 10 and s.get('page') == 1 and leaf.get('page') == 1 and leaf.get('toFraction', 9) <= 0.01 and leaf.get('fraction', 9) <= 0.01
           print('PMLEAFLONG', json.dumps({'pages': s.get('pages'), 'page': s.get('page'), 'leaf': leaf}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
