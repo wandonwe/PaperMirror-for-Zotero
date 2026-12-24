@@ -10,6 +10,9 @@ struct LibraryView: View {
     @State private var showSettings = false
     @State private var query = ""
     @State private var deleting: URL?
+    /// iOS polish: the paper whose details are shown; papers looked up by themselves, if the reader chose so.
+    @State private var detailed: DetailedPaper?
+    @AppStorage(DocumentStore.autoMetricsKey) private var automaticMetrics = false
     /// M5c: the paper open in this window (each window its own, side by side on iPad).
     @State private var opened: URL?
     /// M5e: the library's order (the "…" menu), as Books and Files offer it.
@@ -30,6 +33,9 @@ struct LibraryView: View {
         let info = store.info(for: last)
         return info.lastPage > 1 || !info.translated.isEmpty ? last : nil
     }
+
+    /// Covers beside one with its details keep an empty line for them, so the rows stay level.
+    private var anyFacts: Bool { store.documents.contains { store.info(for: $0).metrics != nil } }
 
     private func open(_ url: URL, from source: String) {
         openedFrom = source
@@ -52,33 +58,30 @@ struct LibraryView: View {
                     EmptyLibrary { importing = true }
                 } else {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 14) {
                             if let hero = continuing {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text("继续阅读").font(.title3.weight(.bold))
                                     Button { open(hero, from: "hero:\(hero.lastPathComponent)") } label: {
                                         ContinueReadingCard(url: hero, info: store.info(for: hero))
                                             .pmZoomSource(id: "hero:\(hero.lastPathComponent)", in: bookZoom)
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("continueReading")
-                                }
-                                Text("全部论文").font(.title3.weight(.bold))
+                                Text("全部论文").font(.headline).padding(.top, 4)
                             }
                             if LibraryLayout(rawValue: layout) == .list {
                                 LazyVStack(spacing: 0) {
                                     ForEach(shown, id: \.self) { url in
-                                        ShelfRow(url: url, info: store.info(for: url), open: { open(url, from: "row:\(url.lastPathComponent)") },
-                                                 delete: { deleting = url }, zoom: bookZoom)
+                                        ShelfRow(url: url, info: store.info(for: url), facts: store.metricsLine(for: url), open: { open(url, from: "row:\(url.lastPathComponent)") },
+                                                 details: { detailed = DetailedPaper(url: url) }, delete: { deleting = url }, zoom: bookZoom)
                                         Divider().padding(.leading, 62)
                                     }
                                 }
                             } else {
                                 // Books-A: covers standing on one shelf line, two columns on a phone, more where there is room.
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152, maximum: 210), spacing: 20)], alignment: .leading, spacing: 26) {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152, maximum: 210), spacing: 20)], alignment: .leading, spacing: 20) {
                                     ForEach(shown, id: \.self) { url in
-                                        ShelfCell(url: url, info: store.info(for: url), open: { open(url, from: "cover:\(url.lastPathComponent)") },
-                                                  delete: { deleting = url }, zoom: bookZoom)
+                                        ShelfCell(url: url, info: store.info(for: url), facts: store.metricsLine(for: url) ?? (anyFacts ? " " : nil), open: { open(url, from: "cover:\(url.lastPathComponent)") },
+                                                  details: { detailed = DetailedPaper(url: url) }, delete: { deleting = url }, zoom: bookZoom)
                                     }
                                 }
                             }
@@ -98,6 +101,8 @@ struct LibraryView: View {
             // with one "…" menu (order, settings); search at the bottom with the add button beside it.
             .modifier(LibraryToolbar(sort: $sort, layout: $layout, scrolled: scrolled, importPDF: { importing = true }, openSettings: { showSettings = true }))
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(item: $detailed) { PaperDetailsSheet(url: $0.url) }
+            .task(id: automaticMetrics ? store.documents.count : -1) { if automaticMetrics { await store.lookUpAll() } }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
                 if case let .success(urls) = result, let url = urls.first, let target = store.open(importing: url) {
                     _ = store.takeOpened()
@@ -129,6 +134,16 @@ struct LibraryView: View {
                 }
             }
             .onAppear { if let waiting = store.takeOpened() { opened = waiting } }
+            #if DEBUG
+            // CI's screenshots: `-PMSettings` opens the settings, `-PMDetails <file>` a paper's details.
+            .onAppear {
+                let args = ProcessInfo.processInfo.arguments
+                if args.contains("-PMSettings") { showSettings = true }
+                if let i = args.firstIndex(of: "-PMDetails"), i + 1 < args.count, let url = store.documents.first(where: { $0.lastPathComponent == args[i + 1] }) {
+                    detailed = DetailedPaper(url: url)
+                }
+            }
+            #endif
             .onChange(of: store.opened) { waiting in if waiting != nil, let url = store.takeOpened() { opened = url } }
             .confirmationDialog("从文库删除这篇论文？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
                 Button("删除", role: .destructive) {
@@ -141,6 +156,12 @@ struct LibraryView: View {
             } message: { Text(store.lastError ?? "") }
         }
     }
+}
+
+/// iOS polish: a paper in the details sheet.
+struct DetailedPaper: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
 
 /// Books-A: covers on a shelf or compact rows.
@@ -297,11 +318,13 @@ struct ShelfProgressLabel: View {
 /// Share and delete, from the small … beside a paper (and its long press).
 struct PaperMenu<Label: View>: View {
     let url: URL
+    let details: () -> Void
     let delete: () -> Void
     @ViewBuilder let label: () -> Label
 
     var body: some View {
         Menu {
+            Button(action: details) { SwiftUI.Label("论文信息", systemImage: "info.circle") }
             ShareLink(item: url) { SwiftUI.Label("分享", systemImage: "square.and.arrow.up") }
             Button(role: .destructive, action: delete) { SwiftUI.Label("删除", systemImage: "trash") }
         } label: { label() }
@@ -313,7 +336,10 @@ struct PaperMenu<Label: View>: View {
 struct ShelfCell: View {
     let url: URL
     let info: PaperInfo
+    /// Journal, year, citations, if looked up.
+    let facts: String?
     let open: () -> Void
+    let details: () -> Void
     let delete: () -> Void
     let zoom: Namespace.ID
 
@@ -323,7 +349,7 @@ struct ShelfCell: View {
                 VStack(alignment: .leading, spacing: 8) {
                     // every cover in a box as tall as the tallest page, standing on its bottom edge
                     Color.clear
-                        .aspectRatio(1 / 1.48, contentMode: .fit)
+                        .aspectRatio(1 / 1.42, contentMode: .fit)
                         .overlay(alignment: .bottomLeading) {
                             BookCoverView(url: url).pmZoomSource(id: "cover:\(url.lastPathComponent)", in: zoom)
                         }
@@ -332,11 +358,13 @@ struct ShelfCell: View {
                         .foregroundStyle(.primary)
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
+                    if let facts { FactsLine(text: facts, retracted: info.metrics?.retracted ?? false) }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .contextMenu {
+                Button(action: details) { Label("论文信息", systemImage: "info.circle") }
                 ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
                 Button(role: .destructive, action: delete) { Label("删除", systemImage: "trash") }
             }
@@ -344,7 +372,7 @@ struct ShelfCell: View {
             HStack {
                 ShelfProgressLabel(progress: ShelfProgress(info))
                 Spacer(minLength: 4)
-                PaperMenu(url: url, delete: delete) {
+                PaperMenu(url: url, details: details, delete: delete) {
                     Image(systemName: "ellipsis").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).frame(width: 32, height: 24).contentShape(Rectangle())
                 }
             }
@@ -356,7 +384,10 @@ struct ShelfCell: View {
 struct ShelfRow: View {
     let url: URL
     let info: PaperInfo
+    /// Journal, year, citations, if looked up.
+    let facts: String?
     let open: () -> Void
+    let details: () -> Void
     let delete: () -> Void
     let zoom: Namespace.ID
 
@@ -371,6 +402,7 @@ struct ShelfRow: View {
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
+                        if let facts { FactsLine(text: facts, retracted: info.metrics?.retracted ?? false) }
                         HStack(spacing: 6) {
                             if info.pages > 0 { Text("\(info.pages) 页") }
                             ShelfProgressLabel(progress: ShelfProgress(info))
@@ -384,11 +416,12 @@ struct ShelfRow: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
+                Button(action: details) { Label("论文信息", systemImage: "info.circle") }
                 ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }
                 Button(role: .destructive, action: delete) { Label("删除", systemImage: "trash") }
             }
             .accessibilityIdentifier("paperCard")
-            PaperMenu(url: url, delete: delete) {
+            PaperMenu(url: url, details: details, delete: delete) {
                 Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 36, height: 36).contentShape(Rectangle())
             }
         }
@@ -396,7 +429,22 @@ struct ShelfRow: View {
     }
 }
 
-/// Books-A: "Continue Reading" — the paper read last, large: its cover, title, where the reader is, how much is translated.
+/// iOS polish: journal, year and citations in one quiet line; a retraction is said first, in red.
+struct FactsLine: View {
+    let text: String
+    let retracted: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if retracted { Text("已撤稿").foregroundStyle(.red).fontWeight(.semibold) }
+            Text(verbatim: text).foregroundStyle(.secondary)
+        }
+        .font(.caption)
+        .lineLimit(1)
+    }
+}
+
+/// Books-A, iOS polish: "Continue Reading" — the paper read last in one row: its cover, title, where the reader is, how much is translated.
 struct ContinueReadingCard: View {
     let url: URL
     let info: PaperInfo
@@ -405,37 +453,34 @@ struct ContinueReadingCard: View {
     private var read: Double { info.pages > 0 ? min(1, Double(at) / Double(info.pages)) : 0 }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            BookCoverView(url: url, width: 88)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(info.title ?? url.deletingPathExtension().lastPathComponent)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+        HStack(alignment: .center, spacing: 12) {
+            BookCoverView(url: url, width: 42)
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
-                    if info.pages > 0 { Text("读至第 \(at) / \(info.pages) 页") }
+                    Text("继续阅读").foregroundStyle(Color.accentColor).fontWeight(.semibold)
+                    if info.pages > 0 {
+                        Text(verbatim: "· \(at) / \(info.pages)").monospacedDigit()
+                    }
                     if !info.translated.isEmpty {
                         Text(verbatim: "·")
                         Text("已译 \(info.translated.count) 页")
                     }
                 }
-                .font(.subheadline)
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                ProgressView(value: read).tint(.accentColor)
-                Label("继续精读", systemImage: "book.pages")
-                    .font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.accentColor.opacity(0.14), in: Capsule())
-                    .foregroundStyle(Color.accentColor)
+                Text(info.title ?? url.deletingPathExtension().lastPathComponent)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                ProgressView(value: read).tint(.accentColor).scaleEffect(x: 1, y: 0.75)
             }
-            Spacer(minLength: 0)
+            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
         }
-        .padding(16)
-        .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

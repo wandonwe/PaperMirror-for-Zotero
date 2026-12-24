@@ -12,7 +12,7 @@
 	html, body { margin: 0; background: var(--pm-desk); -webkit-text-size-adjust: 100%; }
 	/* Books-B: the app's bars float over the page; the room they need at the ends of the paper is fixed
 	   (--pm-top, --pm-bottom, given by the app), so showing or hiding them moves nothing. */
-	#pages { padding: calc(var(--pm-top, 0px) + 8px) 0 var(--pm-bottom, env(safe-area-inset-bottom)); }
+	#pages { overflow-x: clip; padding: calc(var(--pm-top, 0px) + 8px) 0 var(--pm-bottom, env(safe-area-inset-bottom)); }
 	.pm-ios-page { background: #fff; box-shadow: 0 1px 3px rgba(8, 24, 48, .12); overflow: hidden; scroll-margin-top: calc(var(--pm-top, 0px) + 4px); isolation: isolate; }
 	/* Books-B: the paper's colour, multiplied over the page: white takes the tint, black ink stays black,
 	   and the drawing and the translation over it change alike. */

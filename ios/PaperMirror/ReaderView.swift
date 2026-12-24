@@ -14,6 +14,9 @@ struct ReaderView: View {
     /// Books-B: the paper's colour, its sheet, and the room the bars take over the page.
     @AppStorage(PaperTheme.key) private var theme = PaperTheme.original.rawValue
     @State private var showLook = false
+    /// iOS polish: the pages without their printed margins (not beside the printed leaf, which has them).
+    @AppStorage("PaperMirror.fitText") private var fitText = true
+    private var fits: Bool { fitText && !spread }
     @State private var insets = BarInsets()
     private var paper: PaperTheme { PaperTheme(saved: theme) }
     /// Reading down (or a tap beside the text) puts every bar away; an open book keeps its own.
@@ -26,6 +29,7 @@ struct ReaderView: View {
     @State private var jumpTo = 1.0
     /// M5b: the status line swiped away (until it changes).
     @State private var dismissedLine: String?
+    @State private var quiet = false
     @Namespace private var glass
     @Environment(\.scenePhase) private var scenePhase
     /// M5c: the open book — the window's width and the device's fold, if any.
@@ -41,11 +45,13 @@ struct ReaderView: View {
 
     /// The page (or the open book) with the controls over it.
     private var leaves: some View {
-        ReaderWebView(document: document, state: state)
+        ReaderWebView(document: document, state: state, fit: fitText && sizeClass != .regular)
             .id(reload)
             // Books-B: the page has the whole screen, always; the bars float over it.
             .ignoresSafeArea(edges: [.top, .bottom])
             .overlay { if state.pages > 0, !state.chromeHidden { EdgeFade(edge: .top, height: insets.top + 10) } }
+            // iOS polish: reading with the bars away, the text fades out under the camera instead of running through it.
+            .overlay { if immersed { EdgeFade(edge: .top, height: Self.cameraHeight) } }
             // The controls belong to the translated pages (on the trailing leaf in a spread).
             .overlay(alignment: .top) { status }
             // M5e: the page fades under the bottom controls (as a scroll edge does under Apple's bars),
@@ -73,8 +79,9 @@ struct ReaderView: View {
                     .onChange(of: g.size.width) { _ in follow(g) }
                     .onChange(of: g.safeAreaInsets.top) { _ in follow(g) }
             })
-            .onChange(of: insets) { _ in state.look(paper: paper, insets: insets) }
-            .onChange(of: theme) { _ in state.look(paper: paper, insets: insets) }
+            .onChange(of: insets) { _ in state.look(paper: paper, insets: insets, fit: fits) }
+            .onChange(of: theme) { _ in state.look(paper: paper, insets: insets, fit: fits) }
+            .onChange(of: fits) { _ in state.look(paper: paper, insets: insets, fit: fits) }
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar(immersed ? .hidden : .visible, for: .navigationBar)
             .statusBarHidden(immersed)
@@ -126,7 +133,7 @@ struct ReaderView: View {
                     reload = UUID()
                 }
             }
-            .sheet(isPresented: $showLook) { LookSheet(theme: $theme, original: $original) }
+            .sheet(isPresented: $showLook) { LookSheet(theme: $theme, original: $original, fitText: $fitText, canFit: !spread) }
             .sheet(isPresented: $showContents) {
                 ContentsSheet(document: document, pages: state.pages, page: state.page, headings: state.contents ?? [], headingsReady: state.contents != nil,
                               translated: state.translatedPages.union(store.info(for: document).translated)) { page, fraction in jump(to: page, fraction: fraction) }
@@ -193,6 +200,12 @@ struct ReaderView: View {
         }
     }
 
+    /// The status bar's and the camera's height (0 on a phone without a cut-out in this orientation).
+    static var cameraHeight: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.safeAreaInsets.top ?? 0
+    }
+
     static func quoted(_ s: String) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
         return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
@@ -243,6 +256,14 @@ struct ReaderView: View {
                     .pmGlassID("bar", in: glass)
                     .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
                     .accessibilityIdentifier("pageIndicator")
+                    // iOS polish: it lies over the text; once the page is known it steps back.
+                    .opacity(quiet ? 0.35 : 1)
+                    .animation(.easeInOut(duration: 0.4), value: quiet)
+                    .task(id: state.page) {
+                        quiet = false
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        if !Task.isCancelled { quiet = true }
+                    }
                 }
             } else {
                 VStack(spacing: 10) {
@@ -264,9 +285,8 @@ struct ReaderView: View {
                         // Apple's bars group related buttons; the one prominent action beside it.
                         HStack(spacing: 0) {
                             Button { original.toggle() } label: {
-                                Image(systemName: original ? "doc.plaintext" : "doc.plaintext.fill")
-                                    .font(.body.weight(.medium))
-                                    .frame(width: 44, height: 44)
+                                LanguageMark(original: original)
+                                    .frame(width: 48, height: 44)
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(original ? Text("显示译文") : Text("显示原文"))
@@ -338,6 +358,20 @@ struct ReaderView: View {
         .pmGlassID("back", in: glass)
         .transition(.opacity)
         .accessibilityIdentifier("jumpBack")
+    }
+}
+
+/// iOS polish: which text the page shows, in the letters themselves: 文 (the translation) or A (the original).
+struct LanguageMark: View {
+    let original: Bool
+
+    var body: some View {
+        Text(verbatim: original ? "A" : "\u{6587}")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(original ? Color.primary : Color.white)
+            .frame(width: 26, height: 26)
+            .background(original ? Color.clear : Color.accentColor, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(original ? Color.primary.opacity(0.45) : Color.clear, lineWidth: 1.5))
     }
 }
 
@@ -448,8 +482,8 @@ final class ReaderState: ObservableObject {
     /// Books-B: the paper and the bars' room, told to the page now and again when it has loaded.
     private var lookScript = ""
     private var desk = DuoleafTheme.readerCanvas
-    func look(paper: PaperTheme, insets: BarInsets) {
-        lookScript = "PaperMirrorReader.setPaper('\(paper.rawValue)');PaperMirrorReader.setInsets(\(Int(insets.top.rounded())), \(Int(insets.bottom.rounded())));"
+    func look(paper: PaperTheme, insets: BarInsets, fit: Bool) {
+        lookScript = "PaperMirrorReader.setPaper('\(paper.rawValue)');PaperMirrorReader.setInsets(\(Int(insets.top.rounded())), \(Int(insets.bottom.rounded())));PaperMirrorReader.setFit(\(fit));"
         desk = paper.deskColor
         webView?.backgroundColor = desk
         if pages > 0 { webView?.evaluateJavaScript(lookScript) }
@@ -648,6 +682,8 @@ final class ReaderState: ObservableObject {
 struct ReaderWebView: UIViewRepresentable {
     let document: URL
     let state: ReaderState
+    /// iOS polish: drawn without the printed margins from the first page on.
+    var fit = false
 
     func makeCoordinator() -> Coordinator { Coordinator(state: state) }
 
@@ -686,6 +722,7 @@ struct ReaderWebView: UIViewRepresentable {
         #endif
         let docURL = "\(AppSchemeHandler.scheme)://doc/current.pdf"
         var hash = "doc=\(docURL)"
+        if fit { hash += "&fit=1" }
         #if DEBUG
         // CI: `-PMSelfTest <mock server URL>` runs the platform self-test (src/web/selfTest.ts).
         if let i = args.firstIndex(of: "-PMSelfTest"), i + 1 < args.count,

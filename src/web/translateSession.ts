@@ -22,6 +22,7 @@ import { configIdentityOf, pageCacheKeyParts, segmentContextParts, type Identity
 import { contextualSourceText } from '../translation/sourceContinuity';
 import { PROMPT_VERSION } from '../translation/promptBuilder';
 import { parseGlossaryJSON } from '../translation/glossary';
+import { EnginePool } from './enginePool';
 import { noTranslateTerms } from '../translation/noTranslateList';
 
 export interface SessionHost {
@@ -39,7 +40,7 @@ export interface SessionHost {
 /** The provider the app's settings name (the free web engines are not offered on iOS). */
 export const providerId = (): string => getPref<string>('provider', 'openai');
 
-export function createTranslation(host: SessionHost): TranslationManager {
+export function createTranslation(host: SessionHost, engines: EnginePool = EnginePool.single(providerId())): TranslationManager {
 	const units = new ContinuationUnitStore();
 	const latch = new SourceLanguageLatch();
 	const languages = (sample: string) => {
@@ -60,22 +61,22 @@ export function createTranslation(host: SessionHost): TranslationManager {
 		useContext: getPref<boolean>('useContext', true),
 		promptVersion: PROMPT_VERSION
 	});
-	const pageKey = async (pageIndex: number, blocks: SourceBlock[]) =>
+	const pageKey = async (pageIndex: number, blocks: SourceBlock[], provider = engines.canonical(pageIndex)) =>
 		pageCacheKeyParts({
-			...identity(await providerSettingsFromPrefs(providerId())),
+			...identity(await providerSettingsFromPrefs(provider)),
 			pageIndex,
 			languages: languages(blocks.map(b => b.sourceText).join('\n').slice(0, 2000)),
 			texts: blocks.map(contextualSourceText)
 		});
 	const segments = async () => segmentContextParts(identity(await providerSettingsFromPrefs(providerId())));
-	return new TranslationManager(
+	const manager = new TranslationManager(
 		{
 			extractPage: pageIndex => host.blocksFor(pageIndex),
 			translateRequest: (request, signal, hooks) =>
 				sendTranslationRequest(
 					{
-						pool: () => [],
-						providerForPage: () => providerId(),
+						pool: () => engines.members,
+						providerForPage: pageIndex => engines.forPage(pageIndex),
 						defaultProvider: () => providerId(),
 						providerSettingsFor: id => providerSettingsFromPrefs(id),
 						localOnly: () => getPref<boolean>('localOnlyMode', false),
@@ -109,8 +110,20 @@ export function createTranslation(host: SessionHost): TranslationManager {
 					signal,
 					hooks
 				),
-			readCache: async (pageIndex, blocks): Promise<TranslatedBlock[] | null> => cacheManager.readPage(await pageKey(pageIndex, blocks)),
-			writeCache: async (pageIndex, blocks, translations) => cacheManager.writePage(await pageKey(pageIndex, blocks), translations, providerId()),
+			readCache: async (pageIndex, blocks): Promise<TranslatedBlock[] | null> => {
+				const own = await cacheManager.readPage(await pageKey(pageIndex, blocks));
+				if (own) return own;
+				// Before paying for a page: did another of the chosen services translate it already?
+				for (const id of engines.alsoCachedUnder(pageIndex)) {
+					const other = await cacheManager.readPage(await pageKey(pageIndex, blocks, id));
+					if (other) return other;
+				}
+				return null;
+			},
+			writeCache: async (pageIndex, blocks, translations) =>
+				cacheManager.writePage(await pageKey(pageIndex, blocks), translations, engines.forPage(pageIndex)),
+			laneFor: pageIndex => engines.forPage(pageIndex),
+			poolSize: () => engines.members.length,
 			getLanguages: languages,
 			getDocumentTitle: () => host.title,
 			// M5a: the glossary and no-translate list the cache identity already counts (configIdentityOf), as the plugin reads them.
@@ -119,8 +132,10 @@ export function createTranslation(host: SessionHost): TranslationManager {
 			useContext: () => getPref<boolean>('useContext', true),
 			pageCount: () => host.pageCount
 		},
-		{ onPageUpdate: state => host.onPage(state) },
+		{ onPageUpdate: state => host.onPage(state), onProviderUnstable: pageIndex => engines.rotate(pageIndex) },
 		// M3c: with "translate while reading" the pages after the one in view follow.
 		{ prefetch: host.prefetch === true }
 	);
+	engines.attach(manager);
+	return manager;
 }

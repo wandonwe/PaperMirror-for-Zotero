@@ -13,7 +13,7 @@
  * is unknown), so the picker shows only the custom input.
  *
  * Lists compiled 2026-11-19 (5.0) from each provider's official docs (linked per
- * entry). Defaults favor low latency + stable structured output over the
+ * entry); reviewed 2026-12-24 (docs/LLM-PROVIDERS-2026-12-24.md). Defaults favor low latency + stable structured output over the
  * strongest/most-expensive model.
  */
 
@@ -44,7 +44,7 @@ export interface ProviderCatalogEntry {
 	source: string;
 }
 
-const CHECKED = '2026-11-19';
+const CHECKED = '2026-12-24';
 
 export const MODEL_CATALOG: Record<string, ProviderCatalogEntry> = {
 	openai: {
@@ -56,8 +56,9 @@ export const MODEL_CATALOG: Record<string, ProviderCatalogEntry> = {
 			// are scheduled for shutdown and are no longer offered here.
 			{ id: 'gpt-6-luna', group: 'recommended', recommended: true },
 			{ id: 'gpt-6.2-sol', group: 'quality' },
-			{ id: 'gpt-6.2-astra', group: 'quality' },
+			{ id: 'gpt-6.3-astra', group: 'quality' },
 			{ id: 'gpt-6.1-terra', group: 'fast' },
+			{ id: 'gpt-6.2-astra', group: 'legacy' },
 			{ id: 'gpt-5.6-luna', group: 'legacy' },
 			{ id: 'gpt-5.6-sol', group: 'legacy' },
 			{ id: 'gpt-5.5', group: 'legacy' },
@@ -68,18 +69,19 @@ export const MODEL_CATALOG: Record<string, ProviderCatalogEntry> = {
 		checked: CHECKED,
 		source: 'https://ai.google.dev/gemini-api/docs/models',
 		models: [
-			// Google recommends 3.8 Flash or 3.5 Flash-Lite for new projects; the
-			// 2.5 family is only available to prior users.
+			// 3.8 Flash stays the default: still served, and a new default would have every cached page
+			// translated again. Argon is routed to Carbon, 2.5 Pro / Flash to 3.x (modelMigrations).
 			{ id: 'gemini-3.8-flash', group: 'recommended', recommended: true },
-			{ id: 'gemini-4-argon', group: 'quality' },
-			{ id: 'gemini-3.6-flash', group: 'quality' },
+			{ id: 'gemini-4-carbon', group: 'quality' },
+			{ id: 'gemini-4-neon', group: 'quality' },
+			{ id: 'gemini-4-hydrogen', group: 'fast' },
+			{ id: 'gemini-helium', group: 'fast' },
 			{ id: 'gemini-3.5-flash-lite', group: 'fast' },
 			{ id: 'gemini-3.1-flash-lite', group: 'fast' },
 			{ id: 'gemini-3.1-pro-preview', group: 'preview' },
 			{ id: 'gemini-3-flash-preview', group: 'preview' },
-			{ id: 'gemini-2.5-flash', group: 'legacy' },
-			{ id: 'gemini-2.5-flash-lite', group: 'legacy' },
-			{ id: 'gemini-2.5-pro', group: 'legacy' }
+			{ id: 'gemini-3.6-flash', group: 'legacy' },
+			{ id: 'gemini-2.5-flash-lite', group: 'legacy' }
 		]
 	},
 	anthropic: {
@@ -87,9 +89,12 @@ export const MODEL_CATALOG: Record<string, ProviderCatalogEntry> = {
 		source: 'https://platform.claude.com/docs/en/about-claude/models/overview',
 		models: [
 			{ id: 'claude-sonnet-5-5', group: 'recommended', recommended: true },
-			{ id: 'claude-opus-5-5', group: 'quality' },
+			// Sonnet 5.5 stays the default: 5.6 cannot turn thinking off, which a translation pays for in time.
+			{ id: 'claude-opus-5-6', group: 'quality' },
+			{ id: 'claude-sonnet-5-6', group: 'quality' },
 			{ id: 'claude-fable-5-2', group: 'quality' },
 			{ id: 'claude-haiku-5-5', group: 'fast' },
+			{ id: 'claude-opus-5-5', group: 'legacy' },
 			{ id: 'claude-sonnet-5', group: 'legacy' },
 			{ id: 'claude-opus-5', group: 'legacy' },
 			{ id: 'claude-fable-5-1', group: 'legacy' },
@@ -131,6 +136,7 @@ export const MODEL_CATALOG: Record<string, ProviderCatalogEntry> = {
 		source: 'https://docs.bigmodel.cn/cn/guide/models/text/glm-5.3',
 		models: [
 			{ id: 'glm-5.3', group: 'recommended', recommended: true },
+			{ id: 'glm-5.4', group: 'quality' },
 			{ id: 'glm-5.3-flashx', group: 'fast' },
 			{ id: 'glm-5.3-flash', group: 'fast' },
 			{ id: 'glm-4.7-flash', group: 'fast', free: true },

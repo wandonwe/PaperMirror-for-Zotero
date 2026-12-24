@@ -11,6 +11,9 @@ struct PaperInfo: Equatable {
     /// M5b: the paper's title (metadata, else its first title block) and the page last read.
     var title: String?
     var lastPage = 0
+    /// iOS polish: journal, year, citations (PaperMetrics.swift), and when an automatic lookup found nothing.
+    var metrics: PaperMetrics?
+    var metricsTried: Date?
 
     init() {}
     init(_ dict: [String: Any]) {
@@ -19,11 +22,15 @@ struct PaperInfo: Equatable {
         translated = Set(dict["translated"] as? [Int] ?? [])
         title = dict["title"] as? String
         lastPage = dict["lastPage"] as? Int ?? 0
+        metrics = (dict["metrics"] as? [String: Any]).flatMap(PaperMetrics.init)
+        metricsTried = (dict["metricsTried"] as? Double).map(Date.init(timeIntervalSince1970:))
     }
     var dict: [String: Any] {
         var d: [String: Any] = ["pages": pages, "translated": translated.sorted(), "lastPage": lastPage]
         if let opened { d["opened"] = opened.timeIntervalSince1970 }
         if let title { d["title"] = title }
+        if let metrics { d["metrics"] = metrics.dict }
+        if let metricsTried { d["metricsTried"] = metricsTried.timeIntervalSince1970 }
         return d
     }
 }
@@ -94,6 +101,71 @@ final class DocumentStore: ObservableObject {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, info(for: url).title != t else { return }
         update(url) { $0.title = t }
+    }
+
+    // MARK: iOS polish — what is known about the papers
+
+    static let autoMetricsKey = "PaperMirror.autoMetrics"
+    static let journalsKey = "PaperMirror.journals"
+
+    /// Asks OpenAlex about a paper, by the DOI given or the one printed on it.
+    func lookUp(_ url: URL, doi: String? = nil, session: URLSession = .shared) async throws {
+        let id: String
+        if let doi {
+            guard let clean = DOIFinder.clean(doi) else { throw MetricsError.noDOI }
+            id = clean
+        } else {
+            guard let found = await Task.detached(operation: { DOIFinder.find(file: url) }).value else { throw MetricsError.noDOI }
+            id = found
+        }
+        let metrics = try await OpenAlex.fetch(doi: id, session: session)
+        // Deleted meanwhile: nothing to keep.
+        guard documents.contains(url) else { return }
+        update(url) {
+            $0.metrics = metrics
+            $0.metricsTried = nil
+        }
+    }
+
+    /// The automatic lookup's list: never asked, or asked a month ago; one that found nothing waits a week.
+    func papersToLookUp(now: Date = Date()) -> [URL] {
+        documents.filter { url in
+            let i = info(for: url)
+            if let tried = i.metricsTried, now.timeIntervalSince(tried) < 7 * 86400 { return false }
+            guard let m = i.metrics else { return true }
+            return now.timeIntervalSince(m.fetched) > 30 * 86400
+        }
+    }
+
+    /// One after another; stops when the service cannot be reached.
+    func lookUpAll() async {
+        for url in papersToLookUp() {
+            if Task.isCancelled { return }
+            do { try await lookUp(url, doi: info(for: url).metrics?.doi) } catch MetricsError.network { return } catch MetricsError.busy { return } catch {
+                if documents.contains(url) { update(url) { $0.metricsTried = Date() } }
+            }
+        }
+    }
+
+    func journalNote(_ journal: String) -> JournalNote? {
+        guard let d = defaults.dictionary(forKey: Self.journalsKey)?[journal.lowercased()] as? [String: String] else { return nil }
+        return JournalNote(impactFactor: d["if"] ?? "", quartile: d["quartile"] ?? "")
+    }
+
+    func setJournalNote(_ journal: String, _ note: JournalNote) {
+        guard note != journalNote(journal) ?? JournalNote() else { return }
+        var all = defaults.dictionary(forKey: Self.journalsKey) ?? [:]
+        let clean = JournalNote(impactFactor: note.impactFactor.trimmingCharacters(in: .whitespaces), quartile: note.quartile.trimmingCharacters(in: .whitespaces))
+        all[journal.lowercased()] = clean.isEmpty ? nil : ["if": clean.impactFactor, "quartile": clean.quartile]
+        defaults.set(all, forKey: Self.journalsKey)
+        objectWillChange.send()
+    }
+
+    /// Journal, year, citations in one line, if they are known.
+    func metricsLine(for url: URL) -> String? {
+        guard let m = info(for: url).metrics else { return nil }
+        let line = m.line(note: m.journal.flatMap(journalNote))
+        return line.isEmpty ? nil : line
     }
 
     /// M5b: several PDFs at once (dropped on the library).

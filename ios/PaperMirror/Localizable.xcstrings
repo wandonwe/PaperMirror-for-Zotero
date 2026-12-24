@@ -151,6 +151,38 @@
         }
       }
     },
+    "OpenAlex 没有收录这个 DOI": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAlex doesn’t have this DOI"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAlex 沒有收錄這個 DOI"
+          }
+        }
+      }
+    },
+    "h 指数": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "h-index"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "h 指數"
+          }
+        }
+      }
+    },
     "不收集任何数据：论文和译文只在这台设备上。": {
       "localizations": {
         "en": {
@@ -199,6 +231,22 @@
         }
       }
     },
+    "使用这个型号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use This Model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用這個型號"
+          }
+        }
+      }
+    },
     "保存": {
       "localizations": {
         "en": {
@@ -227,6 +275,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止翻譯全文"
+          }
+        }
+      }
+    },
+    "先为另一家服务商保存密钥，就能让几家同时翻译。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a key for another service to let several translate at once."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先為另一家服務商儲存金鑰，就能讓幾家同時翻譯。"
+          }
+        }
+      }
+    },
+    "免费": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費"
           }
         }
       }
@@ -279,6 +359,22 @@
         }
       }
     },
+    "其他型号": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Model"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他型號"
+          }
+        }
+      }
+    },
     "分享": {
       "localizations": {
         "en": {
@@ -291,6 +387,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享"
+          }
+        }
+      }
+    },
+    "分区": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quartile"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分區"
           }
         }
       }
@@ -423,6 +535,22 @@
         }
       }
     },
+    "否": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "否"
+          }
+        }
+      }
+    },
     "回到第 %lld 页": {
       "localizations": {
         "en": {
@@ -455,6 +583,22 @@
         }
       }
     },
+    "在浏览器里打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Browser"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在瀏覽器裡打開"
+          }
+        }
+      }
+    },
     "地址": {
       "localizations": {
         "en": {
@@ -471,6 +615,22 @@
         }
       }
     },
+    "型号名称": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model name"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "型號名稱"
+          }
+        }
+      }
+    },
     "外观": {
       "localizations": {
         "en": {
@@ -483,6 +643,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "外觀"
+          }
+        }
+      }
+    },
+    "多引擎并行": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Several Services"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多引擎並行"
           }
         }
       }
@@ -615,6 +791,22 @@
         }
       }
     },
+    "已撤稿": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retracted"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤稿"
+          }
+        }
+      }
+    },
     "已暂停：回到 App 继续 · 已译 %lld/%lld 页": {
       "localizations": {
         "en": {
@@ -723,6 +915,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "已譯完"
+          }
+        }
+      }
+    },
+    "年份": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Year"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年份"
+          }
+        }
+      }
+    },
+    "开放获取": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Access"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開放取用"
+          }
+        }
+      }
+    },
+    "影响因子": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impact Factor"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影響因子"
+          }
+        }
+      }
+    },
+    "影响因子（JIF）是科睿唯安的授权数据，App 不能直接提供。“近两年篇均被引”由 OpenAlex 按公开数据计算，数值和 JIF 不同。自填的值对同一期刊的论文都有效。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Journal Impact Factor is licensed data from Clarivate, so the app can’t provide it. “Two-Year Citations per Paper” is computed by OpenAlex from open data and differs from the JIF. What you note applies to every paper from the same journal."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影響因子（JIF）是科睿唯安的授權資料，App 不能直接提供。「近兩年篇均被引」由 OpenAlex 按公開資料計算，數值和 JIF 不同。自填的值對同一期刊的論文都有效。"
+          }
+        }
+      }
+    },
+    "快速省钱": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast and Low-Cost"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速省錢"
           }
         }
       }
@@ -839,6 +1111,22 @@
         }
       }
     },
+    "推荐": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推薦"
+          }
+        }
+      }
+    },
     "搜索论文": {
       "localizations": {
         "en": {
@@ -851,6 +1139,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜尋論文"
+          }
+        }
+      }
+    },
+    "数据来自 OpenAlex。只发送论文的 DOI，不发送论文内容；没打开自动查询时，点了查询才联网。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data from OpenAlex. Only the paper’s DOI is sent, never its contents; unless automatic lookup is on, only when you tap Look Up."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "資料來自 OpenAlex。只傳送論文的 DOI，不傳送論文內容；沒打開自動查詢時，點了查詢才連網。"
           }
         }
       }
@@ -883,6 +1187,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法匯入"
+          }
+        }
+      }
+    },
+    "旧版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊版"
+          }
+        }
+      }
+    },
+    "是": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yes"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "是"
           }
         }
       }
@@ -983,6 +1319,22 @@
         }
       }
     },
+    "更新文献信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Details"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新文獻資訊"
+          }
+        }
+      }
+    },
     "最近阅读": {
       "localizations": {
         "en": {
@@ -1015,6 +1367,38 @@
         }
       }
     },
+    "期刊": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "期刊"
+          }
+        }
+      }
+    },
+    "期刊指标": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal Metrics"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "期刊指標"
+          }
+        }
+      }
+    },
     "未读": {
       "localizations": {
         "en": {
@@ -1031,6 +1415,22 @@
         }
       }
     },
+    "查到的是另一篇：%@。请核对 DOI。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This DOI belongs to another paper: %@. Please check it."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查到的是另一篇：%@。請核對 DOI。"
+          }
+        }
+      }
+    },
     "查看页面": {
       "localizations": {
         "en": {
@@ -1043,6 +1443,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看頁面"
+          }
+        }
+      }
+    },
+    "查询太频繁，请稍后再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many lookups; try again later"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查詢太頻繁，請稍後再試"
+          }
+        }
+      }
+    },
+    "查询文献信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look Up Details"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查詢文獻資訊"
           }
         }
       }
@@ -1239,6 +1671,38 @@
         }
       }
     },
+    "每页只交给一家翻译，不会重复收费；正在读的页交给最快的一家。各家译法略有不同，讲究前后一致时建议只用一家。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each page goes to one service only, so nothing is charged twice; the page you’re reading goes to the fastest. Wording varies between services, so use one when consistency matters."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每頁只交給一家翻譯，不會重複收費；正在讀的頁交給最快的一家。各家譯法略有不同，講究前後一致時建議只用一家。"
+          }
+        }
+      }
+    },
+    "没在论文里找到 DOI，可以手动填写": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No DOI found in the paper; you can type it"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒在論文裡找到 DOI，可以手動填寫"
+          }
+        }
+      }
+    },
     "没能导出译文 PDF（%@）": {
       "localizations": {
         "en": {
@@ -1267,6 +1731,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒能解析（%@）"
+          }
+        }
+      }
+    },
+    "没能连上 OpenAlex": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t reach OpenAlex"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒能連上 OpenAlex"
           }
         }
       }
@@ -1363,6 +1843,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "目錄與頁面"
+          }
+        }
+      }
+    },
+    "目录核对于 %@。换型号后，已译的页会用新型号重新翻译。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List checked on %@. After changing the model, pages already translated are translated again with the new one."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目錄核對於 %@。換型號後，已譯的頁會用新型號重新翻譯。"
           }
         }
       }
@@ -1805,6 +2301,118 @@
         }
       }
     },
+    "自动查询文库里的论文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look Up Papers Automatically"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動查詢文庫裡的論文"
+          }
+        }
+      }
+    },
+    "自填": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your note"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自填"
+          }
+        }
+      }
+    },
+    "自填，如 Q1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your note, e.g. Q1"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自填，如 Q1"
+          }
+        }
+      }
+    },
+    "自定义接口地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom Server Address"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自訂介面位址"
+          }
+        }
+      }
+    },
+    "被引 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld citations"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "被引 %lld"
+          }
+        }
+      }
+    },
+    "被引次数": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Citations"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "被引次數"
+          }
+        }
+      }
+    },
+    "论文信息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paper Details"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "論文資訊"
+          }
+        }
+      }
+    },
     "设置": {
       "localizations": {
         "en": {
@@ -1885,6 +2493,22 @@
         }
       }
     },
+    "贴合正文（去掉页边）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fit to Text (Hide Margins)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼合正文（去掉頁邊）"
+          }
+        }
+      }
+    },
     "边读边译": {
       "localizations": {
         "en": {
@@ -1897,6 +2521,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "邊讀邊譯"
+          }
+        }
+      }
+    },
+    "近两年篇均被引": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two-Year Citations per Paper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近兩年篇均被引"
           }
         }
       }
@@ -1929,6 +2569,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "還沒有論文"
+          }
+        }
+      }
+    },
+    "这篇论文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Paper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這篇論文"
+          }
+        }
+      }
+    },
+    "这篇论文已被撤稿": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This paper has been retracted"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這篇論文已被撤稿"
           }
         }
       }
@@ -2045,6 +2717,70 @@
         }
       }
     },
+    "预览版": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽版"
+          }
+        }
+      }
+    },
+    "领域加权影响力": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Field-Weighted Impact"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "領域加權影響力"
+          }
+        }
+      }
+    },
+    "领域加权影响力以同领域、同年份的平均水平为 1。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Field-weighted impact is 1 for the average paper of the same field and year."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "領域加權影響力以同領域、同年份的平均水準為 1。"
+          }
+        }
+      }
+    },
+    "高质量": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Best Quality"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高品質"
+          }
+        }
+      }
+    },
     "默认": {
       "localizations": {
         "en": {
@@ -2057,6 +2793,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "預設"
+          }
+        }
+      }
+    },
+    "默认型号兼顾速度和价格，适合大多数论文。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The default balances speed and price and suits most papers."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設型號兼顧速度和價格，適合大多數論文。"
           }
         }
       }
