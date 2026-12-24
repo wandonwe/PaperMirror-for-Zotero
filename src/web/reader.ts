@@ -59,6 +59,7 @@ type Message =
 	| { type: 'whole'; done: number; total: number; failed: number; page: number; running: boolean }
 	| { type: 'position'; page: number; fraction: number }
 	| { type: 'haptic' }
+	| { type: 'looktest'; [k: string]: unknown }
 	| { type: 'zoom'; x: number; y: number; width: number; height: number }
 	| { type: 'title'; title: string }
 	| { type: 'contents'; items: ContentsItem[] }
@@ -66,6 +67,20 @@ type Message =
 	| { type: 'retranslated'; id: string; ok: boolean }
 	| { type: 'exported'; path?: string; pages?: number; kept?: number; error?: string }
 	| { type: 'error'; message: string };
+
+/** Books-B: the paper's colour; anything unknown is the page as printed. */
+function setPaper(name: string): void {
+	if (name === 'cotton' || name === 'warm') document.documentElement.setAttribute('data-pm-paper', name);
+	else document.documentElement.removeAttribute('data-pm-paper');
+}
+
+function setInsets(top: number, bottom: number): void {
+	const style = document.documentElement.style, before = parseFloat(style.getPropertyValue('--pm-top')) || 0;
+	const t = Math.max(0, Math.round(top)), b = Math.max(0, Math.round(bottom));
+	style.setProperty('--pm-top', `${t}px`);
+	style.setProperty('--pm-bottom', `${b}px`);
+	if (window.scrollY > 0 && t !== before) window.scrollBy(0, t - before);
+}
 
 function post(message: Message): void {
 	const handler = (window as unknown as { webkit?: { messageHandlers?: { pm?: { postMessage(m: unknown): void } } } }).webkit?.messageHandlers?.pm;
@@ -161,6 +176,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	};
 	let current = 0;
 	let lastTop = { page: 0, fraction: -1 };
+	/** Books-B: how far the app's top bar reaches over the page. */
+	const topInset = (): number => parseFloat(document.documentElement.style.getPropertyValue('--pm-top')) || 0;
 	const update = (): void => {
 		const top = window.scrollY, bottom = top + window.innerHeight, margin = window.innerHeight * NEAR, far = window.innerHeight * FAR;
 		for (const slot of slots) {
@@ -168,13 +185,13 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			if (r + h >= top - margin && r <= bottom + margin) void draw(slot);
 			else if ((slot.drawn || slot.canvas) && (r + h < top - far || r > bottom + far)) evict(slot);
 		}
-		const middle = top + window.innerHeight / 2;
+		const middle = top + window.innerHeight / 2, under = top + topInset();
 		const at = pageAt(slots.map(s => ({ page: s.page, bottom: s.el.offsetTop + s.el.offsetHeight })), middle, GAP);
 		if (at !== current) post({ type: 'page', page: current = at });
 		// M5c: where the top of the view is (page and fraction), for the printed leaf beside it.
-		const atTop = slots.find(s => s.el.offsetTop + s.el.offsetHeight > top);
+		const atTop = slots.find(s => s.el.offsetTop + s.el.offsetHeight > under);
 		if (atTop) {
-			const fraction = Math.round(Math.min(1, Math.max(0, (top - atTop.el.offsetTop) / Math.max(1, atTop.el.offsetHeight))) * 100) / 100;
+			const fraction = Math.round(Math.min(1, Math.max(0, (under - atTop.el.offsetTop) / Math.max(1, atTop.el.offsetHeight))) * 100) / 100;
 			if (atTop.page !== lastTop.page || Math.abs(fraction - lastTop.fraction) >= 0.02) {
 				lastTop = { page: atTop.page, fraction };
 				post({ type: 'position', page: atTop.page, fraction });
@@ -213,6 +230,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		}
 		// A jump (the contents, the slider) is followed too: reading on from there starts from there.
 		else if (!byFinger || (chromeHidden && dy > 0)) chromeFrom = top;
+	};
+	/** Books-B: by a tap or by the app, not by scrolling. */
+	const setChrome = (hidden: boolean, why: string): void => {
+		if (hidden === chromeHidden) return;
+		chromeHidden = hidden;
+		chromeFrom = window.scrollY;
+		chromeToggled = performance.now();
+		post({ type: 'chrome', hidden, why, top: Math.round(window.scrollY) });
 	};
 	let chromeFrom = 0, chromeHidden = false, chromeToggled = 0, chromeViewHeight = window.innerHeight;
 	let touching = false, touchEnded = 0;
@@ -314,6 +339,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			onHold: () => post({ type: 'haptic' }),
 			onDoubleTap: box => post({ type: 'zoom', ...box }),
 			showOriginal: on => root.classList.toggle('pm-show-original', on),
+			// A quick second tap is part of the same gesture.
+			onEmptyTap: () => {
+				if (performance.now() - chromeToggled > 350) setChrome(!chromeHidden, 'tap');
+			},
 			scrollIntoUpperHalf: async node => {
 				const r = node.getBoundingClientRect();
 				const delta = r.top + Math.min(r.height, window.innerHeight * 0.4) / 2 - window.innerHeight * 0.28;
@@ -465,6 +494,35 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, maxMegapixels: Math.round(pixels / 1e5) / 10, last });
 		})();
 	}
+	// CI (Books-B): `looktest=1` taps a margin twice: the bars go and come back, and the page does not move.
+	if (new URLSearchParams(location.hash.slice(1)).get('looktest')) {
+		void (async () => {
+			const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+			await structured;
+			window.scrollTo(0, 300);
+			await wait(1200);
+			const at = () => ({ y: Math.round(slots[0]!.el.getBoundingClientRect().top * 10) / 10, height: window.innerHeight, scroll: window.scrollY });
+			const tap = async () => {
+				slots[0]!.el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 2, clientY: window.innerHeight / 2 }));
+				await wait(1500);
+			};
+			const before = at();
+			await tap();
+			const hidden = chromeHidden, away = at();
+			await tap();
+			const back = at();
+			post({
+				type: 'looktest',
+				hidden,
+				shown: !chromeHidden,
+				before,
+				away,
+				back,
+				paper: document.documentElement.getAttribute('data-pm-paper') ?? 'original',
+				top: topInset()
+			});
+		})();
+	}
 	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = {
 		/** Translates a page (1-based; default: the one in view). */
 		translate: (page?: number) => start(page ?? (current || 1)),
@@ -481,8 +539,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			if (!el) return;
 			if (!(fraction > 0)) return el.scrollIntoView({ block: 'start' });
 			// Books-C: a heading, a little under the top of the view.
-			window.scrollTo(0, Math.max(0, el.offsetTop + Math.min(1, fraction) * el.offsetHeight - 24));
+			window.scrollTo(0, Math.max(0, el.offsetTop + Math.min(1, fraction) * el.offsetHeight - topInset() - 24));
 		},
+		/** Books-B: the bars shown or put away by the app itself (its small capsule tapped). */
+		setChromeHidden: (hidden: boolean) => setChrome(hidden, 'app'),
+		/** Books-B: the paper's colour (original, cotton, warm). */
+		setPaper,
+		/** Books-B: the room under the app's bars, in points; the page in view stays where it is. */
+		setInsets,
 		/** M5b: the sheet's "Explain" — the plugin's deep explanation of the paragraph's original. */
 		explain: async (page: number, id: string) => {
 			const block = ownerBlock(shownStates.get(page - 1)?.blocks ?? (await structured).pages[page - 1]?.blocks ?? [], id);
@@ -585,6 +649,8 @@ function start(): void {
 		post({ type: 'error', message: 'no document' });
 		return;
 	}
+	setPaper(params.get('paper') ?? '');
+	setInsets(Number(params.get('top')) || 0, Number(params.get('bottom')) || 0);
 	openDocument(doc, root).catch(e => post({ type: 'error', message: String((e as Error)?.message ?? e) }));
 }
 

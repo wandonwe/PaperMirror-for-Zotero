@@ -82,6 +82,8 @@ struct OriginalPane: UIViewRepresentable {
     /// The page at the top of the translated view (1-based) and how far down it is (0–1): the printed leaf shows the same.
     let page: Int
     var fraction: Double = 0
+    /// Books-B: behind the page, as behind the translation.
+    var desk: UIColor = .secondarySystemBackground
     /// The reader turned the printed leaf to a page.
     let turned: (Int) -> Void
 
@@ -92,7 +94,7 @@ struct OriginalPane: UIViewRepresentable {
         view.displayMode = .singlePageContinuous
         view.displayDirection = .vertical
         view.autoScales = true
-        view.backgroundColor = .secondarySystemBackground
+        view.backgroundColor = desk
         view.document = PDFDocument(url: document)
         view.accessibilityIdentifier = "originalPane"
         context.coordinator.view = view
@@ -103,6 +105,7 @@ struct OriginalPane: UIViewRepresentable {
 
     func updateUIView(_ view: PDFView, context: Context) {
         context.coordinator.turned = turned
+        view.backgroundColor = desk
         context.coordinator.show(page, fraction: fraction)
     }
 

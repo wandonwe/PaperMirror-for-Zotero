@@ -90,6 +90,8 @@ export interface TapOptions {
 	scrollIntoUpperHalf?: (node: HTMLElement) => Promise<void>;
 	/** M5b: two fingers held still show every page's original until they lift. */
 	showOriginal?: (on: boolean) => void;
+	/** Books-B: a tap beside the translated paragraphs — a margin, a figure, a page not translated yet (the app shows or hides its bars). */
+	onEmptyTap?: () => void;
 	/** Hold this long (ms), moving less than 8 px, to see the original in place. */
 	holdMs?: number;
 }
@@ -235,7 +237,11 @@ export function listenForTaps(
 			return;
 		}
 		const hit = hitAt(event.target, event.clientX, event.clientY);
-		if (!hit) return;
+		if (!hit) {
+			// The second tap of a double tap that strayed off its paragraph is not a tap of its own.
+			if (!pending) options.onEmptyTap?.();
+			return;
+		}
 		if (pending && doubleTapMs > 0 && Math.hypot(event.clientX - pending.x, event.clientY - pending.y) < 30) {
 			clearTimeout(pending.timer);
 			pending = undefined;

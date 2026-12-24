@@ -361,6 +361,27 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+          # 10c. The look (Books-B): a tap in the margin puts the bars away and brings them back without moving
+          #      the page; warm paper.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen contents.pdf -PMLookTest -PaperMirror.paperTheme warm -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('looktest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/look.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('tests') or {}).get('looktest') or {}
+          a, b, c = (t.get(k) or {} for k in ('before', 'away', 'back'))
+          ok = t.get('hidden') and t.get('shown') and t.get('paper') == 'warm' and t.get('top', 0) >= 44 and a and a == b == c
+          print('PMLOOK', json.dumps(t), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
           # 11. A new width (M5a, as on rotation): page 1, translated (from the cache), narrows to
           #     70 %; the drawing and its translation follow the new width.
           rm -f "$DATA/Documents/pm-status.json"
@@ -498,7 +519,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards rows resized minimized contents export ipad island islandpage; do
+          for shot in library reader translated compressed english tapped cards rows resized minimized contents look export ipad island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

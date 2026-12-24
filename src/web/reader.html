@@ -8,10 +8,20 @@
 <link rel="stylesheet" href="translationPane.css">
 <link rel="stylesheet" href="ios.css">
 <style>
-	html, body { margin: 0; background: #edf0f4; -webkit-text-size-adjust: 100%; }
-	#pages { padding: 8px 0 env(safe-area-inset-bottom); }
-	.pm-ios-page { background: #fff; box-shadow: 0 1px 3px rgba(8, 24, 48, .12); overflow: hidden; }
-	@media (prefers-color-scheme: dark) { html, body { background: #0d0f14; } }
+	:root { --pm-desk: #edf0f4; --pm-tint: transparent; }
+	html, body { margin: 0; background: var(--pm-desk); -webkit-text-size-adjust: 100%; }
+	/* Books-B: the app's bars float over the page; the room they need at the ends of the paper is fixed
+	   (--pm-top, --pm-bottom, given by the app), so showing or hiding them moves nothing. */
+	#pages { padding: calc(var(--pm-top, 0px) + 8px) 0 var(--pm-bottom, env(safe-area-inset-bottom)); }
+	.pm-ios-page { background: #fff; box-shadow: 0 1px 3px rgba(8, 24, 48, .12); overflow: hidden; scroll-margin-top: calc(var(--pm-top, 0px) + 4px); isolation: isolate; }
+	/* Books-B: the paper's colour, multiplied over the page: white takes the tint, black ink stays black,
+	   and the drawing and the translation over it change alike. */
+	:root[data-pm-paper] .pm-ios-page::after { content: ''; position: absolute; inset: 0; z-index: 9; background: var(--pm-tint); mix-blend-mode: multiply; pointer-events: none; }
+	:root[data-pm-paper="cotton"] { --pm-desk: #e8e4dc; --pm-tint: #faf6ec; }
+	:root[data-pm-paper="warm"] { --pm-desk: #dfd7c7; --pm-tint: #f4ead3; }
+	@media (prefers-color-scheme: dark) {
+		:root, :root[data-pm-paper] { --pm-desk: #0d0f14; }
+	}
 </style>
 </head>
 <body>

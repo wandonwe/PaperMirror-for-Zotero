@@ -11,6 +11,13 @@ struct ReaderView: View {
     @State private var showSettings = false
     /// Books-C: the contents and the pages.
     @State private var showContents = false
+    /// Books-B: the paper's colour, its sheet, and the room the bars take over the page.
+    @AppStorage(PaperTheme.key) private var theme = PaperTheme.original.rawValue
+    @State private var showLook = false
+    @State private var insets = BarInsets()
+    private var paper: PaperTheme { PaperTheme(saved: theme) }
+    /// Reading down (or a tap beside the text) puts every bar away; an open book keeps its own.
+    private var immersed: Bool { state.chromeHidden && !spread && state.pages > 0 }
     /// A new value reloads the page, which then reads the saved settings.
     @State private var reload = UUID()
     /// M4d: every page as the PDF draws it (the translations hidden).
@@ -32,22 +39,26 @@ struct ReaderView: View {
     /// Books-C: straight to a page (from the slider, the contents or the pages); a longer jump leaves a way back.
     private func jump(to page: Int, fraction: Double = 0) { state.jump(to: page, fraction: fraction) }
 
-    var body: some View {
+    /// The page (or the open book) with the controls over it.
+    private var leaves: some View {
         ReaderWebView(document: document, state: state)
             .id(reload)
-            .ignoresSafeArea(edges: .bottom)
+            // Books-B: the page has the whole screen, always; the bars float over it.
+            .ignoresSafeArea(edges: [.top, .bottom])
+            .overlay { if state.pages > 0, !state.chromeHidden { EdgeFade(edge: .top, height: insets.top + 10) } }
             // The controls belong to the translated pages (on the trailing leaf in a spread).
             .overlay(alignment: .top) { status }
             // M5e: the page fades under the bottom controls (as a scroll edge does under Apple's bars),
             // so the glass never sits on sharp text.
-            .overlay(alignment: .bottom) { if state.pages > 0, !state.chromeHidden { EdgeFade() } }
+            .overlay { if state.pages > 0, !state.chromeHidden { EdgeFade(edge: .bottom, height: insets.bottom + 28) } }
             .overlay(alignment: .bottom) { if state.pages > 0 { bottomBar } }
             // M5c: the printed leaf and the spine on the leading side when there is room; the reader itself stays.
             .safeAreaInset(edge: .leading, spacing: 0) {
                 if spread, state.pages > 0 {
                     let split = SpreadLayout.split(width: width, fold: fold)
                     HStack(spacing: 0) {
-                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction) { page in js("PaperMirrorReader.goTo(\(page))") }
+                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction, desk: paper.deskColor) { page in js("PaperMirrorReader.goTo(\(page))") }
+                            .overlay { if paper != .original { paper.tintColor.blendMode(.multiply).allowsHitTesting(false) } }
                             .frame(width: split.leading)
                         Spine(width: split.spine)
                     }
@@ -56,7 +67,23 @@ struct ReaderView: View {
                 }
             }
             .background(FoldReader(fold: $fold, width: $width))
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { follow(g) }
+                    .onChange(of: g.size.width) { _ in follow(g) }
+                    .onChange(of: g.safeAreaInsets.top) { _ in follow(g) }
+            })
+            .onChange(of: insets) { _ in state.look(paper: paper, insets: insets) }
+            .onChange(of: theme) { _ in state.look(paper: paper, insets: insets) }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar(immersed ? .hidden : .visible, for: .navigationBar)
+            .statusBarHidden(immersed)
             .animation(.easeInOut(duration: 0.3), value: spread)
+    }
+
+    /// … with its title, its toolbar and the sheets.
+    private var framed: some View {
+        leaves
             .onChange(of: spread) { on in state.layout = on ? (fold != nil ? "spread-fold" : "spread") : "single" }
             .navigationTitle(state.title ?? document.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
@@ -67,9 +94,8 @@ struct ReaderView: View {
                                 ring: inTitle ? state.ring : nil, line: inTitle ? state.progressLine : nil)
                 }
             }
-            // M5b/c: reading down tucks the app's own controls away (the status capsule; the bar becomes
-            // a small capsule); the navigation bar stays — hiding it moved the page under the reader's
-            // finger (the view's insets change) and, on iPhone Duo, the system places it (HIG).
+            // M5b/c: reading down tucks the app's controls away (the bar becomes a small capsule). Books-B: the
+            // navigation bar too — the page no longer moves with it (BarInsets); in an open book it stays.
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { showContents = true } label: { Image(systemName: "list.bullet") }
@@ -100,6 +126,7 @@ struct ReaderView: View {
                     reload = UUID()
                 }
             }
+            .sheet(isPresented: $showLook) { LookSheet(theme: $theme, original: $original) }
             .sheet(isPresented: $showContents) {
                 ContentsSheet(document: document, pages: state.pages, page: state.page, headings: state.contents ?? [], headingsReady: state.contents != nil,
                               translated: state.translatedPages.union(store.info(for: document).translated)) { page, fraction in jump(to: page, fraction: fraction) }
@@ -124,11 +151,16 @@ struct ReaderView: View {
             }
             // M5b: the translated PDF, to share or save.
             .sheet(item: $state.exported) { file in ShareSheet(items: [file.url]) }
+    }
+
+    var body: some View {
+        framed
             .animation(.easeInOut(duration: 0.25), value: state.progressLine)
             .animation(.easeInOut(duration: 0.25), value: state.error)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: jumping)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.chromeHidden)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.jumpBack)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: Self.offersTranslate(state.ring))
             .onChange(of: state.pages) { pages in store.noteOpened(document, pages: pages) }
             .onChange(of: state.translatedPages) { pages in pages.forEach { store.noteTranslated(document, page: $0) } }
             .onChange(of: state.page) { page in if state.pages > 0 { store.notePage(document, page: page) } }
@@ -147,6 +179,18 @@ struct ReaderView: View {
                 let last = store.info(for: document).lastPage
                 if last > 1, state.resumePage == nil { state.resumePage = last }
             }
+    }
+
+    private func follow(_ g: GeometryProxy) {
+        insets = insets.following(width: g.size.width, safeTop: g.safeAreaInsets.top, safeBottom: g.safeAreaInsets.bottom, barsHidden: state.chromeHidden)
+    }
+
+    /// Books-B: the translate button asks for something still to be done: a page not translated, or one that failed.
+    static func offersTranslate(_ ring: RingState?) -> Bool {
+        switch ring {
+        case nil, .failed: return true
+        default: return false
+        }
     }
 
     static func quoted(_ s: String) -> String {
@@ -184,7 +228,10 @@ struct ReaderView: View {
                 HStack {
                     if let back = state.jumpBack { backButton(back) }
                     Spacer()
-                    Button { state.chromeHidden = false } label: {
+                    Button {
+                        state.chromeHidden = false
+                        js("PaperMirrorReader.setChromeHidden(false)")
+                    } label: {
                         HStack(spacing: 6) {
                             if let ring = state.ring { ProgressRing(state: ring, size: 14) }
                             Text(verbatim: "\(state.page)/\(state.pages)").font(.footnote.monospacedDigit())
@@ -239,13 +286,22 @@ struct ReaderView: View {
                             }
                             .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
                             .accessibilityIdentifier("pageIndicator")
+                            Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
+                            Button { showLook = true } label: {
+                                Image(systemName: "textformat")
+                                    .font(.body.weight(.medium))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(Text("外观"))
+                            .accessibilityIdentifier("lookButton")
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(.primary)
                         .pmGlass(in: Capsule(), interactive: true)
                         .pmGlassID("page", in: glass)
                         Spacer(minLength: 0)
-                        Button {
+                        if Self.offersTranslate(state.ring) { Button {
                             original = false
                             js("PaperMirrorReader.translate()")
                         } label: {
@@ -258,6 +314,7 @@ struct ReaderView: View {
                         .disabled(state.viewBusy)
                         .accessibilityIdentifier("translateButton")
                         .pmGlassID("bar", in: glass)
+                        .transition(.opacity) }
                     }
                 }
             }
@@ -387,6 +444,16 @@ final class ReaderState: ObservableObject {
     @Published var contents: [ContentsEntry]?
     @Published var jumpBack: JumpBack?
 
+    /// Books-B: the paper and the bars' room, told to the page now and again when it has loaded.
+    private var lookScript = ""
+    private var desk = DuoleafTheme.readerCanvas
+    func look(paper: PaperTheme, insets: BarInsets) {
+        lookScript = "PaperMirrorReader.setPaper('\(paper.rawValue)');PaperMirrorReader.setInsets(\(Int(insets.top.rounded())), \(Int(insets.bottom.rounded())));"
+        desk = paper.deskColor
+        webView?.backgroundColor = desk
+        if pages > 0 { webView?.evaluateJavaScript(lookScript) }
+    }
+
     /// Books-C: scrolls to a page, or to a place on it, and remembers where the reader was.
     func jump(to target: Int, fraction: Double = 0) {
         let from = page
@@ -477,7 +544,10 @@ final class ReaderState: ObservableObject {
     /// What the reader page reported, written for CI (Documents/pm-status.json).
     func record(_ message: [String: Any]) {
         switch message["type"] as? String {
-        case "opened": pages = message["pages"] as? Int ?? 0
+        case "opened":
+            pages = message["pages"] as? Int ?? 0
+            webView?.backgroundColor = desk
+            webView?.evaluateJavaScript(lookScript)
         case "rendered" where resumePage != nil:
             rendered += 1
             // M5a: back to the page read before the reload, once the pages have their places.
@@ -518,7 +588,7 @@ final class ReaderState: ObservableObject {
             if let path = message["path"] as? String { exported = ExportedFile(url: URL(fileURLWithPath: path)) }
             else if let e = message["error"] as? String { error = String(localized: "没能导出译文 PDF（\(e)）") }
             tests["exported"] = message.filter { $0.key != "type" }
-        case "scrolltest", "resizetest", "relayout":
+        case "scrolltest", "resizetest", "relayout", "looktest":
             if let type = message["type"] as? String { tests[type] = message.filter { $0.key != "type" } }
         case "page":
             page = message["page"] as? Int ?? page
@@ -609,7 +679,7 @@ struct ReaderWebView: UIViewRepresentable {
         state.webView = view
         view.isOpaque = false
         view.backgroundColor = DuoleafTheme.readerCanvas // as reader.html's page background
-        view.scrollView.contentInsetAdjustmentBehavior = .automatic
+        view.scrollView.contentInsetAdjustmentBehavior = .never // Books-B: the page keeps its own room for the bars
         #if DEBUG
         if #available(iOS 16.4, *) { view.isInspectable = true }
         #endif
@@ -628,6 +698,7 @@ struct ReaderWebView: UIViewRepresentable {
         // CI (M5a): `-PMScrollTest` scrolls through the paper and reports the most canvases alive;
         // `-PMResizeTest` narrows the view once page 1 is translated and reports how it followed.
         if args.contains("-PMScrollTest") { hash += "&scrolltest=1" }
+        if args.contains("-PMLookTest") { hash += "&looktest=1" }
         if args.contains("-PMResizeTest") { hash += "&resizetest=1" }
         // CI (M5b): `-PMExportTest` exports the translated PDF once page 1 is laid over; `-PMExplainTest` explains the tapped paragraph.
         if args.contains("-PMExportTest") { hash += "&exporttest=1" }
