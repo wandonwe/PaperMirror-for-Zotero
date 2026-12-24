@@ -303,6 +303,18 @@ function scriptRowAnchors(items: SpanItem[]): Map<SpanItem, SpanItem> {
 	const anchors = new Map<SpanItem, SpanItem>();
 	for (const script of items) {
 		const token = script.text.trim();
+		// 5.7 (3132 p4): a radical sign's box hangs half a line above its radicand and was read with
+		// the row above ("The standard deviation of√"). It belongs to what stands right after it.
+		if (/^√+$/.test(token)) {
+			const font = fontSizeOf(script);
+			const radicand = items.filter(base =>
+				base !== script && !/^√/.test(base.text.trim()) && base.text.trim() && fontSizeOf(base) >= font * 0.95
+				&& Math.abs(base.rect[0] - script.rect[2]) <= font * 0.15
+				&& script.rect[1] - base.rect[1] >= font * 0.4 && script.rect[1] < base.rect[3] + font * 0.1
+			);
+			if (font > 0 && radicand.length === 1) anchors.set(script, radicand[0]!);
+			continue;
+		}
 		// Resolve compact indices/references (including alphabetic subscripts),
 		// never defer a smaller-font prose sentence or a complete heading.
 		const numericIndex = /^[+−-]?\d{1,6}$/u.test(token);
@@ -1319,6 +1331,8 @@ export interface SpanBuildOptions {
 	pageHeight: number;
 	/** 边框硬屏障: figure rects — in-figure labels dropped, no merges across. */
 	imageRectsPdf?: Rect[];
+	/** 5.7: numbered equations set apart from the page: no paragraph runs across one. Nothing is dropped for them. */
+	equationRectsPdf?: Rect[];
 	pageWidth?: number;
 	includeReferences?: boolean;
 	referencesAlreadyStarted?: boolean;
@@ -1636,18 +1650,25 @@ export function buildBlocksFromSpans(items: SpanItem[], options: SpanBuildOption
 	const streamLines = furnitureLines.length ? proseLines.filter(l => !furnitureSet.has(l)) : proseLines;
 	const paragraphs = joinContactStacks(
 		gridRows.reduce((groups, rows) => mergeGridCellStacks(groups, rows, gridRows), [
-			...groupIntoParagraphs(streamLines, pageWidth, options.pageHeight, [...obstacles, ...(options.textRuleRectsPdf ?? [])], gridRows, {
-				referencePage: referencePageKnown || (!!options.referencesAlreadyStarted && !referenceHeadingHere),
-				// The heading line itself; with the document style, only on a page where a
-				// reference range really starts (3332 p1 has a lone "References" line).
-				referenceHeadingRect: referenceHeadingHere && options.referencesStartHere !== false
-					? lines.find(l => REFERENCES_HEADINGS.test(lineText(l).trim()) && !furnitureSet.has(l) && !runningListHead(l))?.rect :
-					undefined,
-				paragraphIndent: options.paragraphIndent,
-				bodyFontSize: options.bodyFontSize,
-				indexPage,
-				...(furnitureLines.length ? { medianLineWidth: medianLineWidthOf(proseLines) } : {})
-			}),
+			...groupIntoParagraphs(
+				streamLines,
+				pageWidth,
+				options.pageHeight,
+				[...obstacles, ...(options.textRuleRectsPdf ?? []), ...(options.equationRectsPdf ?? [])],
+				gridRows,
+				{
+					referencePage: referencePageKnown || (!!options.referencesAlreadyStarted && !referenceHeadingHere),
+					// The heading line itself; with the document style, only on a page where a
+					// reference range really starts (3332 p1 has a lone "References" line).
+					referenceHeadingRect: referenceHeadingHere && options.referencesStartHere !== false
+						? lines.find(l => REFERENCES_HEADINGS.test(lineText(l).trim()) && !furnitureSet.has(l) && !runningListHead(l))?.rect :
+						undefined,
+					paragraphIndent: options.paragraphIndent,
+					bodyFontSize: options.bodyFontSize,
+					indexPage,
+					...(furnitureLines.length ? { medianLineWidth: medianLineWidthOf(proseLines) } : {})
+				}
+			),
 			...groupIntoParagraphs(furnitureLines, pageWidth, options.pageHeight)
 		])
 	);
