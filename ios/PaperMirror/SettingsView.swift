@@ -34,9 +34,9 @@ enum Providers {
 struct TranslationSettings {
     static let ns = "bilingualReader."
     let defaults: UserDefaults
-    let keychain: Keychain
+    let keychain: KeyStore
 
-    init(defaults: UserDefaults = .standard, keychain: Keychain = Keychain(service: "PaperMirror.apiKeys")) {
+    init(defaults: UserDefaults = .standard, keychain: KeyStore = Keychain(service: "PaperMirror.apiKeys")) {
         self.defaults = defaults
         self.keychain = keychain
     }
@@ -123,6 +123,24 @@ struct TranslationSettings {
     func setKey(_ id: String, _ key: String) throws {
         if key.isEmpty { try keychain.remove(account: id) } else { try keychain.set(account: id, secret: key) }
     }
+
+    /// iOS audit: everything edited in one visit, saved together: the keys first (they alone can fail), and as they
+    /// were again if one fails; then the rest. Returns whether a key changed.
+    func commitKeys(_ typed: [String: String], removing: Set<String>) throws -> Bool {
+        let typed = typed.filter { !$0.value.isEmpty }
+        let removing = removing.subtracting(typed.keys)
+        guard !typed.isEmpty || !removing.isEmpty else { return false }
+        let before = Dictionary(try keychain.all().map { ($0.account, $0.secret) }, uniquingKeysWith: { a, _ in a })
+        var touched: [String] = []
+        do {
+            for (id, key) in typed { touched.append(id); try setKey(id, key) }
+            for id in removing { touched.append(id); try setKey(id, "") }
+        } catch {
+            for id in touched { try? setKey(id, before[id] ?? "") }
+            throw error
+        }
+        return true
+    }
 }
 
 /// M5a: what a reader page reads from the settings when it loads; a reader reloads only when it changed.
@@ -178,6 +196,8 @@ struct SettingsView: View {
     @State private var parallel = false
     @State private var engines: Set<String> = []
     @State private var withKey: Set<String> = []
+    /// iOS audit: saved keys to be deleted when these settings are saved.
+    @State private var removing: Set<String> = []
     @State private var showAddress = false
     /// M5b: "Test connection".
     @StateObject private var tester = ConnectionTester()
@@ -275,12 +295,19 @@ struct SettingsView: View {
                 if option.needsKey, hasKey {
                     Section {
                         Button("删除已保存的密钥", role: .destructive) {
-                            try? settings.setKey(provider, "")
+                            removing.insert(provider)
                             hasKey = false
                             withKey.remove(provider)
-                            keyChanged = true
                         }
                     }
+                } else if removing.contains(provider), key.isEmpty {
+                    Section {
+                        Button("恢复密钥") {
+                            removing.remove(provider)
+                            hasKey = true
+                            withKey.insert(provider)
+                        }
+                    } footer: { Text("点“保存”后才会删除；点“取消”则保留。") }
                 }
                 parallelSection
                 Section {
@@ -307,6 +334,8 @@ struct SettingsView: View {
             }
             .onAppear(perform: load)
             .onDisappear { tester.cancel() }
+            // iOS audit: a result is about the fields it was asked with.
+            .onChange(of: [provider, baseURL, model, key, hasKey ? "key" : ""]) { _ in tester.cancel() }
             .onChange(of: provider) { next in
                 // M5a: switching providers keeps what was typed for the one left.
                 if !shownProvider.isEmpty, shownProvider != next { drafts[shownProvider] = ProviderDraft(baseURL: baseURL, model: model, key: key) }
@@ -352,7 +381,10 @@ struct SettingsView: View {
         if !option.needsKey {
             Label { Text("\(option.name) · 不需要密钥") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
                 .font(.subheadline).foregroundStyle(.secondary)
-        } else if hasKey || !key.isEmpty {
+        } else if !key.isEmpty {
+            Label { Text("\(option.name) · 新密钥待保存") } icon: { Image(systemName: "circle.dashed").foregroundStyle(.orange) }
+                .font(.subheadline).foregroundStyle(.secondary)
+        } else if hasKey {
             Label { Text("\(option.name) · 密钥已保存") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
                 .font(.subheadline).foregroundStyle(.secondary)
         } else {
@@ -378,7 +410,7 @@ struct SettingsView: View {
     private func loadProvider() {
         shownProvider = provider
         showAddress = false
-        hasKey = settings.hasKey(provider)
+        hasKey = settings.hasKey(provider) && !removing.contains(provider)
         if let draft = drafts[provider] {
             baseURL = draft.baseURL
             model = draft.model
@@ -393,6 +425,13 @@ struct SettingsView: View {
 
     private func save() {
         drafts[provider] = ProviderDraft(baseURL: baseURL, model: model, key: key)
+        do {
+            // First what can fail; nothing else is saved then, and what was typed stays on the page.
+            keyChanged = try settings.commitKeys(drafts.mapValues { $0.key.trimmingCharacters(in: .whitespacesAndNewlines) }, removing: removing)
+        } catch {
+            self.error = String(localized: "没有保存：钥匙串不可用（\(error.localizedDescription)）")
+            return
+        }
         settings.provider = provider
         settings.targetLanguage = target
         settings.translateWhileReading = whileReading
@@ -401,21 +440,11 @@ struct SettingsView: View {
         let chosen = Providers.all.map(\.id).filter { id in engines.contains(id) && partners.contains { $0.id == id } }
         if chosen != settings.parallelProviders { settings.parallelProviders = chosen }
         if (parallel && !chosen.isEmpty) != settings.parallelEnabled { settings.parallelEnabled = parallel && !chosen.isEmpty }
-        do {
-            // Every provider edited in this visit, not only the one shown.
-            for (id, draft) in drafts {
-                settings.setProfile(id, baseURL: draft.baseURL, model: draft.model)
-                if !draft.key.isEmpty {
-                    try settings.setKey(id, draft.key)
-                    keyChanged = true
-                }
-            }
-            let changed = before != SettingsSnapshot(settings) || keyChanged
-            dismiss()
-            onSaved?(changed)
-        } catch {
-            self.error = String(localized: "密钥没能存进钥匙串：\(error.localizedDescription)")
-        }
+        // Every provider edited in this visit, not only the one shown.
+        for (id, draft) in drafts { settings.setProfile(id, baseURL: draft.baseURL, model: draft.model) }
+        let changed = before != SettingsSnapshot(settings) || keyChanged
+        dismiss()
+        onSaved?(changed)
     }
 }
 
@@ -428,11 +457,12 @@ final class ConnectionTester: ObservableObject {
 
     func run(provider: String, baseURL: String, model: String, typedKey: String) async {
         state = .running
-        state = .finished(await probe.run(provider: provider, baseURL: baseURL, model: model, typedKey: typedKey))
+        guard let result = await probe.run(provider: provider, baseURL: baseURL, model: model, typedKey: typedKey) else { return }
+        state = .finished(result)
     }
 
     func cancel() {
         probe.cancel()
-        if state == .running { state = .idle }
+        state = .idle
     }
 }
