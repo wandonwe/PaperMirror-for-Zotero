@@ -22,6 +22,9 @@ struct PaperMetrics: Equatable {
     var openAccess: Bool?
     var retracted = false
     var fetched = Date()
+    /// iOS audit: the record's title stands at the head of the paper's first page, or the reader said it is this paper.
+    var printed = false
+    var confirmed = false
 
     init(doi: String) { self.doi = doi }
 
@@ -39,6 +42,8 @@ struct PaperMetrics: Equatable {
         openAccess = d["openAccess"] as? Bool
         retracted = d["retracted"] as? Bool ?? false
         fetched = Date(timeIntervalSince1970: d["fetched"] as? Double ?? 0)
+        printed = d["printed"] as? Bool ?? false
+        confirmed = d["confirmed"] as? Bool ?? false
     }
 
     var dict: [String: Any] {
@@ -52,6 +57,8 @@ struct PaperMetrics: Equatable {
         d["journalMean"] = journalMean
         d["journalH"] = journalH
         d["openAccess"] = openAccess
+        if printed { d["printed"] = true }
+        if confirmed { d["confirmed"] = true }
         return d
     }
 
@@ -64,6 +71,41 @@ struct PaperMetrics: Equatable {
         if let year { parts.append(String(year)) }
         if let journal { parts.append(journal) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// iOS audit: whether a record found by a DOI is about the paper it was found for. The DOI may be a reference's;
+/// until the titles agree (or the reader says so) nothing of the record — a retraction above all — is said of the paper.
+enum RecordMatch: Equatable {
+    case same, unsure, other
+
+    init(_ m: PaperMetrics, title: String?) {
+        if m.confirmed || m.printed { self = .same; return }
+        guard let title, let found = m.title else { self = .unsure; return }
+        let likeness = Self.likeness(title, found)
+        self = likeness >= 0.7 ? .same : likeness < 0.4 ? .other : .unsure
+    }
+
+    /// Letters and digits only (Chinese too), so spaces, case, hyphenation and ligatures do not matter.
+    static func plain(_ s: String) -> String {
+        String(String.UnicodeScalarView(s.precomposedStringWithCompatibilityMapping.lowercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
+    }
+
+    /// How much two titles share, 0 to 1, by pairs of letters: it needs no spaces between words.
+    static func likeness(_ a: String, _ b: String) -> Double {
+        let pairs = { (s: String) -> [String: Int] in
+            let c = Array(plain(s))
+            return c.count < 2 ? [:] : Dictionary(zip(c, c.dropFirst()).map { ("\($0)\($1)", 1) }, uniquingKeysWith: +)
+        }
+        let x = pairs(a), y = pairs(b), all = x.values.reduce(0, +) + y.values.reduce(0, +)
+        guard all > 0 else { return 0 }
+        return 2 * Double(x.reduce(0) { $0 + min($1.value, y[$1.key] ?? 0) }) / Double(all)
+    }
+
+    /// The title stands near the top of the first page (a reference's would be further down).
+    static func isPrinted(_ title: String?, onFirstPage text: String) -> Bool {
+        guard let title, case let t = plain(title), t.count >= (t.unicodeScalars.contains { $0.value > 0x2E80 } ? 6 : 16) else { return false }
+        return plain(String(text.prefix(1500))).contains(t)
     }
 }
 
@@ -102,6 +144,8 @@ enum DOIFinder {
         }
         return s.range(of: #"^10\.\d{4,9}/\S+$"#, options: .regularExpression) == nil ? nil : s
     }
+
+    static func firstPage(_ file: URL) -> String { PDFDocument(url: file)?.page(at: 0)?.string ?? "" }
 
     static func find(file: URL) -> String? {
         guard let pdf = PDFDocument(url: file) else { return nil }

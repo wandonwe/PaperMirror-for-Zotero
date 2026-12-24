@@ -59,6 +59,17 @@ final class DocumentStoreTests: XCTestCase {
         }
     }
 
+    func testSeveralAtOnceSayWhatDidNotComeIn() throws {
+        let store = DocumentStore(folder: root.appendingPathComponent("Library"), arguments: [])
+        let good = try pdf("a.pdf", in: root.appendingPathComponent("A")), gone = root.appendingPathComponent("A/gone.pdf")
+        XCTAssertTrue(store.importAll([good, gone, root.appendingPathComponent("A/notes.txt")]))
+        XCTAssertEqual(store.documents.map(\.lastPathComponent), ["a.pdf"])
+        XCTAssertEqual(store.lastError?.contains("gone.pdf"), true)
+        XCTAssertNil(store.opened)
+        XCTAssertFalse(store.importAll([gone]))
+        XCTAssertFalse(store.importAll([]))
+    }
+
     func testACopyThatFailedLeavesTheInboxAlone() throws {
         let library = root.appendingPathComponent("Library")
         let store = DocumentStore(folder: library, arguments: [])
@@ -127,6 +138,8 @@ final class LibraryInfoTests: XCTestCase {
         let store = DocumentStore(folder: library, arguments: [], defaults: defaults)
         XCTAssertEqual(store.documents.map(\.lastPathComponent), ["a.pdf", "b.pdf"])
         store.noteOpened(b, pages: 12)
+        // iOS audit: at once, not after the next look at the folder.
+        XCTAssertEqual(store.documents.map(\.lastPathComponent), ["b.pdf", "a.pdf"])
         store.noteTranslated(b, page: 1)
         store.noteTranslated(b, page: 2)
         store.noteTranslated(b, page: 2)

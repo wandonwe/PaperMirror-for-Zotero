@@ -215,6 +215,22 @@
         }
       }
     },
+    "不是，解除关联": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not This Paper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不是，解除關聯"
+          }
+        }
+      }
+    },
     "也可以在别的 App 里用“分享 → 霜叶”打开 PDF。": {
       "localizations": {
         "en": {
@@ -791,6 +807,22 @@
         }
       }
     },
+    "导入了 %lld 篇，%lld 篇没有成功：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported: %1$lld. Not imported: %2$lld (%3$@)."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入了 %1$lld 篇，%2$lld 篇沒有成功：%3$@"
+          }
+        }
+      }
+    },
     "导出译文 PDF": {
       "localizations": {
         "en": {
@@ -807,6 +839,22 @@
         }
       }
     },
+    "就是这篇": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Is the Paper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "就是這篇"
+          }
+        }
+      }
+    },
     "已保存（输入新的以替换）": {
       "localizations": {
         "en": {
@@ -819,6 +867,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已儲存（輸入新的以取代）"
+          }
+        }
+      }
+    },
+    "已打开": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已開啟"
           }
         }
       }
@@ -887,18 +951,18 @@
         }
       }
     },
-    "已译 %lld 页": {
+    "已译 %lld/%lld": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld pages translated"
+            "value": "Translated %1$lld/%2$lld"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已譯 %lld 頁"
+            "value": "已譯 %1$lld/%2$lld"
           }
         }
       }
@@ -1479,18 +1543,18 @@
         }
       }
     },
-    "查到的是另一篇：%@。请核对 DOI。": {
+    "查到的论文": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This DOI belongs to another paper: %@. Please check it."
+            "value": "Record found"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "查到的是另一篇：%@。請核對 DOI。"
+            "value": "查到的論文"
           }
         }
       }
@@ -1555,6 +1619,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "標題"
+          }
+        }
+      }
+    },
+    "标题和这篇论文不同，读到的可能是参考文献的 DOI。确认前不显示引用数和撤稿状态。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The title differs from this paper’s; the DOI may belong to one of its references. Citations and retraction status are not shown until you confirm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標題和這篇論文不同，讀到的可能是參考文獻的 DOI。確認前不顯示引用數和撤稿狀態。"
           }
         }
       }
@@ -1795,6 +1875,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒能匯出譯文 PDF（%@）"
+          }
+        }
+      }
+    },
+    "没能确认是不是同一篇。确认前不显示引用数和撤稿状态。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t tell whether this is the same paper. Citations and retraction status are not shown until you confirm."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒能確認是不是同一篇。確認前不顯示引用數和撤稿狀態。"
           }
         }
       }
@@ -2349,6 +2445,22 @@
         }
       }
     },
+    "翻译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯"
+          }
+        }
+      }
+    },
     "翻译全文": {
       "localizations": {
         "en": {
@@ -2425,6 +2537,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動查詢文庫裡的論文"
+          }
+        }
+      }
+    },
+    "自动识别，或手动填写": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found automatically, or type it"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動識別，或手動填寫"
           }
         }
       }
@@ -2525,6 +2653,22 @@
         }
       }
     },
+    "论文信息待核对": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details to be checked"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "論文資訊待核對"
+          }
+        }
+      }
+    },
     "设置": {
       "localizations": {
         "en": {
@@ -2601,6 +2745,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "譯文語言"
+          }
+        }
+      }
+    },
+    "请核对": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please Check"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請核對"
+          }
+        }
+      }
+    },
+    "读到 %lld/%lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %1$lld/%2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀到 %1$lld/%2$lld"
           }
         }
       }

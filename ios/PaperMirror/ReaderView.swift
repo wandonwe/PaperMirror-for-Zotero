@@ -313,7 +313,7 @@ struct ReaderView: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     if let ring = state.ring { ProgressRing(state: ring, size: 12) }
-                                    Text(verbatim: "\(state.page) / \(state.pages)").font(.subheadline.monospacedDigit().weight(.medium))
+                                    Text(verbatim: "\(state.page) / \(state.pages)").font(.subheadline.monospacedDigit().weight(.medium)).lineLimit(1).fixedSize()
                                 }
                                 .padding(.horizontal, 14)
                                 .frame(minWidth: 64, minHeight: 44)
@@ -341,13 +341,20 @@ struct ReaderView: View {
                             original = false
                             js("PaperMirrorReader.translate()")
                         } label: {
-                            Label("翻译本页", systemImage: "character.bubble.fill")
+                            // iOS audit: the page number stays whole; where there is no room the button says less.
+                            ViewThatFits(in: .horizontal) {
+                                Label("翻译本页", systemImage: "character.bubble.fill")
+                                Label("翻译", systemImage: "character.bubble.fill")
+                                Text("翻译")
+                            }
+                                .lineLimit(1)
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 4)
                         }
                         .pmProminentButton()
                         .controlSize(.large)
                         .disabled(state.viewBusy)
+                        .accessibilityLabel(Text("翻译本页"))
                         .accessibilityIdentifier("translateButton")
                         .pmGlassID("bar", in: glass)
                         .transition(.opacity) }

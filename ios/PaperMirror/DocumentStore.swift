@@ -14,6 +14,12 @@ struct PaperInfo: Equatable {
     /// iOS polish: journal, year, citations (PaperMetrics.swift), and when an automatic lookup found nothing.
     var metrics: PaperMetrics?
     var metricsTried: Date?
+    /// iOS audit: DOIs the reader said are not this paper's.
+    var notThese: Set<String> = []
+
+    /// What is known of the paper, once it is known to be this paper.
+    var match: RecordMatch? { metrics.map { RecordMatch($0, title: title) } }
+    var verified: PaperMetrics? { match == .same ? metrics : nil }
 
     init() {}
     init(_ dict: [String: Any]) {
@@ -24,6 +30,7 @@ struct PaperInfo: Equatable {
         lastPage = dict["lastPage"] as? Int ?? 0
         metrics = (dict["metrics"] as? [String: Any]).flatMap(PaperMetrics.init)
         metricsTried = (dict["metricsTried"] as? Double).map(Date.init(timeIntervalSince1970:))
+        notThese = Set(dict["notThese"] as? [String] ?? [])
     }
     var dict: [String: Any] {
         var d: [String: Any] = ["pages": pages, "translated": translated.sorted(), "lastPage": lastPage]
@@ -31,6 +38,7 @@ struct PaperInfo: Equatable {
         if let title { d["title"] = title }
         if let metrics { d["metrics"] = metrics.dict }
         if let metricsTried { d["metricsTried"] = metricsTried.timeIntervalSince1970 }
+        if !notThese.isEmpty { d["notThese"] = notThese.sorted() }
         return d
     }
 }
@@ -47,6 +55,8 @@ final class DocumentStore: ObservableObject {
     let folder: URL
     /// Where iOS leaves the copies it hands over ("Open in"): Documents/Inbox, beside the library.
     private let inbox: URL
+    /// When each paper's file was last changed, as read by reload().
+    private var added: [URL: Date] = [:]
     private let defaults: UserDefaults
 
     /// `folder`, `arguments` and `defaults` are for tests; the app uses Documents/Library, its launch arguments and the standard defaults.
@@ -71,11 +81,13 @@ final class DocumentStore: ObservableObject {
         let stored = defaults.dictionary(forKey: Self.infoKey) ?? [:]
         info = stored.compactMapValues { ($0 as? [String: Any]).map(PaperInfo.init) }
         let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
-        // Most recently read first; papers never opened by when they were added.
-        documents = items
-            .filter { $0.pathExtension.lowercased() == "pdf" }
-            .sorted { recency($0) > recency($1) }
+        let papers = items.filter { $0.pathExtension.lowercased() == "pdf" }
+        added = Dictionary(papers.map { ($0, modified($0)) }, uniquingKeysWith: { a, _ in a })
+        documents = inOrder(papers)
     }
+
+    /// Most recently read first; papers never opened by when they were added.
+    private func inOrder(_ papers: [URL]) -> [URL] { papers.sorted { recency($0) > recency($1) } }
 
     func info(for url: URL) -> PaperInfo { info[url.lastPathComponent] ?? PaperInfo() }
 
@@ -85,6 +97,9 @@ final class DocumentStore: ObservableObject {
             $0.opened = Date()
             if let pages, pages > 0 { $0.pages = pages }
         }
+        // iOS audit: first in the library when the reader comes back to it.
+        let order = inOrder(documents)
+        if order != documents { documents = order }
     }
 
     /// A page of the paper now shows its translation.
@@ -118,15 +133,28 @@ final class DocumentStore: ObservableObject {
             guard let clean = DOIFinder.clean(doi) else { throw MetricsError.noDOI }
             id = clean
         } else {
-            guard let found = await Task.detached(operation: { DOIFinder.find(file: url) }).value else { throw MetricsError.noDOI }
+            guard let found = await Task.detached(operation: { DOIFinder.find(file: url) }).value, !info(for: url).notThese.contains(found.lowercased()) else { throw MetricsError.noDOI }
             id = found
         }
-        let metrics = try await OpenAlex.fetch(doi: id, session: session)
+        var metrics = try await OpenAlex.fetch(doi: id, session: session)
+        let title = metrics.title
+        metrics.printed = await Task.detached(operation: { RecordMatch.isPrinted(title, onFirstPage: DOIFinder.firstPage(url)) }).value
+        if let before = info(for: url).metrics, before.doi == metrics.doi { metrics.confirmed = before.confirmed }
         // Deleted meanwhile: nothing to keep.
         guard documents.contains(url) else { return }
         update(url) {
             $0.metrics = metrics
             $0.metricsTried = nil
+        }
+    }
+
+    /// iOS audit: the reader's word on a record whose title is not clearly the paper's.
+    func confirmRecord(_ url: URL) { update(url) { $0.metrics?.confirmed = true } }
+    func dropRecord(_ url: URL) {
+        update(url) {
+            if let doi = $0.metrics?.doi { $0.notThese.insert(doi.lowercased()) }
+            $0.metrics = nil
+            $0.metricsTried = Date()
         }
     }
 
@@ -164,21 +192,28 @@ final class DocumentStore: ObservableObject {
         objectWillChange.send()
     }
 
-    /// Journal, year, citations in one line, if they are known.
+    /// Journal, year, citations in one line, if they are known — and known to be this paper's.
     func metricsLine(for url: URL) -> String? {
-        guard let m = info(for: url).metrics else { return nil }
+        let known = info(for: url)
+        guard known.metrics != nil else { return nil }
+        guard let m = known.verified else { return String(localized: "论文信息待核对") }
         let line = m.line(note: m.journal.flatMap(journalNote))
         return line.isEmpty ? nil : line
     }
 
-    /// M5b: several PDFs at once (dropped on the library).
+    /// M5b: several PDFs at once (dropped on the library, or picked): whether any came in. The library is read
+    /// again once, and what could not be copied is named.
+    @discardableResult
     func importAll(_ urls: [URL]) -> Bool {
         let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
-        let before = documents.count
-        for url in pdfs { _ = open(importing: url) }
-        opened = nil
+        guard !pdfs.isEmpty else { return false }
+        let failed = pdfs.filter { (try? copy($0)) == nil }.map(\.lastPathComponent)
         reload()
-        return documents.count > before || !pdfs.isEmpty
+        if !failed.isEmpty {
+            let names = failed.prefix(5).formatted(.list(type: .and))
+            lastError = String(localized: "导入了 \(pdfs.count - failed.count) 篇，\(failed.count) 篇没有成功：\(names)")
+        }
+        return failed.count < pdfs.count
     }
 
     private func update(_ url: URL, _ change: (inout PaperInfo) -> Void) {
@@ -190,19 +225,14 @@ final class DocumentStore: ObservableObject {
         defaults.set(stored, forKey: Self.infoKey)
     }
 
-    private func recency(_ url: URL) -> Date { max(info(for: url).opened ?? .distantPast, modified(url)) }
+    private func recency(_ url: URL) -> Date { max(info(for: url).opened ?? .distantPast, added[url] ?? .distantPast) }
 
     /// Copies a PDF into the library and opens it. Works for URLs from the
     /// file importer (security-scoped) and from "Open in" (already a copy in Inbox).
     @discardableResult
     func open(importing url: URL) -> URL? {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
-            let target = uniqueTarget(for: url.lastPathComponent)
-            try FileManager.default.copyItem(at: url, to: target)
-            // "Open in" leaves its own copy in Documents/Inbox; it is not needed twice.
-            if isOwnInbox(url) { try? FileManager.default.removeItem(at: url) }
+            let target = try copy(url)
             reload()
             opened = target
             return target
@@ -210,6 +240,16 @@ final class DocumentStore: ObservableObject {
             lastError = error.localizedDescription
             return nil
         }
+    }
+
+    private func copy(_ url: URL) throws -> URL {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let target = uniqueTarget(for: url.lastPathComponent)
+        try FileManager.default.copyItem(at: url, to: target)
+        // "Open in" leaves its own copy in Documents/Inbox; it is not needed twice.
+        if isOwnInbox(url) { try? FileManager.default.removeItem(at: url) }
+        return target
     }
 
     /// iOS audit: only the app's own Documents/Inbox. A folder of the reader's may be called Inbox too, and its file is the original.

@@ -24,6 +24,7 @@ struct LibraryView: View {
     /// Books-A: the cover the open paper grew out of (the zoom transition goes back into it).
     @State private var openedFrom: String?
     @Namespace private var bookZoom
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Books-A: the paper to go on with, as Books' "Continue": the one read last, if it was read into or translated.
     private var continuing: URL? {
@@ -68,7 +69,8 @@ struct LibraryView: View {
                                     .accessibilityIdentifier("continueReading")
                                 Text("全部论文").font(.headline).padding(.top, 4)
                             }
-                            if LibraryLayout(rawValue: layout) == .list {
+                            // Very large type has no room beside a second cover.
+                            if LibraryLayout(rawValue: layout) == .list || typeSize.isAccessibilitySize {
                                 LazyVStack(spacing: 0) {
                                     ForEach(shown, id: \.self) { url in
                                         ShelfRow(url: url, info: store.info(for: url), facts: store.metricsLine(for: url), open: { open(url, from: "row:\(url.lastPathComponent)") },
@@ -103,8 +105,10 @@ struct LibraryView: View {
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(item: $detailed) { PaperDetailsSheet(url: $0.url) }
             .task(id: automaticMetrics ? store.documents.count : -1) { if automaticMetrics { await store.lookUpAll() } }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
-                if case let .success(urls) = result, let url = urls.first, let target = store.open(importing: url) {
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
+                if case let .success(urls) = result, urls.count > 1 {
+                    store.importAll(urls)
+                } else if case let .success(urls) = result, let url = urls.first, let target = store.open(importing: url) {
                     _ = store.takeOpened()
                     openedFrom = nil
                     opened = target
@@ -276,35 +280,50 @@ private struct ScrolledPast: ViewModifier {
 /// Books-A: what a paper's progress says in one short line: not read, how far read, or translated through.
 enum ShelfProgress: Equatable {
     case unread
-    case read(percent: Int, translated: Double)
+    case read(page: Int, translated: Int, of: Int)
     case translated
 
     init(_ info: PaperInfo) {
         if info.pages > 0, info.translated.count >= info.pages { self = .translated; return }
         guard info.opened != nil else { self = .unread; return }
-        let percent = info.pages > 0 ? Int((Double(max(info.lastPage, 1)) / Double(info.pages) * 100).rounded()) : 0
-        self = .read(percent: min(100, percent), translated: info.pages > 0 ? Double(info.translated.count) / Double(info.pages) : 0)
+        self = .read(page: min(max(info.lastPage, 1), max(info.pages, 1)), translated: info.translated.count, of: info.pages)
     }
 }
 
-/// The progress line under a cover: a small ring for the translated part, then "64%", "未读" or "已译完".
+/// The progress line under a cover: "读到 16/25", then a small ring and "已译 5/25"; "未读" or "已译完".
+/// iOS audit: the ring (translated) stood beside a percentage (read) without a word on which was which.
 struct ShelfProgressLabel: View {
     let progress: ShelfProgress
+
+    private func at(_ page: Int, _ pages: Int) -> some View { Text("读到 \(page)/\(pages)").monospacedDigit().lineLimit(1) }
+
+    private func done(_ translated: Int, _ pages: Int) -> some View {
+        HStack(spacing: 4) {
+            ZStack {
+                Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 2)
+                Circle().trim(from: 0, to: Double(translated) / Double(max(pages, 1))).stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
+            }
+            .frame(width: 11, height: 11)
+            Text("已译 \(translated)/\(pages)").monospacedDigit().lineLimit(1)
+        }
+    }
 
     var body: some View {
         HStack(spacing: 5) {
             switch progress {
             case .unread:
                 Text("未读")
-            case let .read(percent, translated):
-                if translated > 0 {
-                    ZStack {
-                        Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 2)
-                        Circle().trim(from: 0, to: translated).stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
+            case let .read(page, translated, pages):
+                if pages == 0 {
+                    Text("已打开")
+                } else if translated == 0 {
+                    Text("读到 \(page)/\(pages)").monospacedDigit()
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) { at(page, pages); Text(verbatim: "·"); done(translated, pages) }
+                        VStack(alignment: .leading, spacing: 2) { at(page, pages); done(translated, pages) }
                     }
-                    .frame(width: 11, height: 11)
                 }
-                Text(verbatim: "\(percent)%").monospacedDigit()
             case .translated:
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(DuoleafTheme.secondaryLeaf)
                 Text("已译完")
@@ -358,7 +377,7 @@ struct ShelfCell: View {
                         .foregroundStyle(.primary)
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
-                    if let facts { FactsLine(text: facts, retracted: info.metrics?.retracted ?? false) }
+                    if let facts { FactsLine(text: facts, retracted: info.verified?.retracted ?? false) }
                 }
                 .contentShape(Rectangle())
             }
@@ -402,7 +421,7 @@ struct ShelfRow: View {
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                        if let facts { FactsLine(text: facts, retracted: info.metrics?.retracted ?? false) }
+                        if let facts { FactsLine(text: facts, retracted: info.verified?.retracted ?? false) }
                         HStack(spacing: 6) {
                             if info.pages > 0 { Text("\(info.pages) 页") }
                             ShelfProgressLabel(progress: ShelfProgress(info))
@@ -451,20 +470,23 @@ struct ContinueReadingCard: View {
 
     private var at: Int { max(info.lastPage, 1) }
     private var read: Double { info.pages > 0 ? min(1, Double(at) / Double(info.pages)) : 0 }
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var hasTranslation: Bool { !info.translated.isEmpty && info.pages > 0 }
+    private var label: some View { Text("继续阅读").foregroundStyle(Color.accentColor).fontWeight(.semibold) }
+    @ViewBuilder private var pages: some View { if info.pages > 0 { Text("读到 \(at)/\(info.pages)").monospacedDigit() } }
+    @ViewBuilder private var place: some View { label; if info.pages > 0 { Text(verbatim: "·"); pages } }
+    private var translated: some View { Text("已译 \(info.translated.count)/\(info.pages)").monospacedDigit() }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             BookCoverView(url: url, width: 42)
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 4) {
-                    Text("继续阅读").foregroundStyle(Color.accentColor).fontWeight(.semibold)
-                    if info.pages > 0 {
-                        Text(verbatim: "· \(at) / \(info.pages)").monospacedDigit()
-                    }
-                    if !info.translated.isEmpty {
-                        Text(verbatim: "·")
-                        Text("已译 \(info.translated.count) 页")
-                    }
+                // iOS audit: in one line where it fits; else the translated part goes under the title, whole.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) { place; if hasTranslation, typeSize <= .xLarge { Text(verbatim: "·"); translated } }
+                    HStack(spacing: 4) { place }
+                    VStack(alignment: .leading, spacing: 2) { label; pages }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -472,7 +494,8 @@ struct ContinueReadingCard: View {
                 Text(info.title ?? url.deletingPathExtension().lastPathComponent)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                if hasTranslation, typeSize > .xLarge { translated.font(.caption).foregroundStyle(.secondary) }
                 ProgressView(value: read).tint(.accentColor).scaleEffect(x: 1, y: 0.75)
             }
             Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
