@@ -12,7 +12,7 @@
  * Translation and the overlay come with M3.
  */
 import { contentsOf, type ContentsItem } from './contents';
-import { pageAt } from './pageAt';
+import { pageAt, readingLine } from './pageAt';
 import { EnginePool, parseEngines } from './enginePool';
 import { type Extent, extentOf, fitForPage, type PageFit, union, WHOLE_PAGE } from './pageFit';
 import { getApiKey } from '../security/credentialStore';
@@ -147,13 +147,25 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		slots.push({ el, page: i, drawn: false, aspect: base.height / base.width, generation: 0 });
 		el.style.position = 'relative';
 	}
+	/** The page in view, and the one last jumped to (it stays the page in view until the reader scrolls on). */
+	let current = 0, pinned: { page: number; top: number } | undefined;
 	/** M4d: the page slider — scrolls to a page (1-based). There before the first page is drawn: the app then goes back to the page last read. */
 	bridge.goTo = (page: number, fraction = 0) => {
 		const el = slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el;
 		if (!el) return;
-		if (!(fraction > 0)) return el.scrollIntoView({ block: 'start' });
+		if (!(fraction > 0)) el.scrollIntoView({ block: 'start' });
 		// Books-C: a heading, a little under the top of the view.
-		window.scrollTo(0, Math.max(0, el.offsetTop + Math.min(1, fraction) * el.offsetHeight - topInset() - 24));
+		else window.scrollTo(0, Math.max(0, el.offsetTop + Math.min(1, fraction) * el.offsetHeight - topInset() - 24));
+		// iOS audit: the page asked for is the page in view, also where the paper ends before it can come to the top.
+		pinned = { page: slots.findIndex(s => s.el === el) + 1, top: window.scrollY };
+		update();
+	};
+	/** iOS audit: the printed leaf beside it was scrolled by the reader: the same place at the top here. */
+	bridge.follow = (page: number, fraction: number) => {
+		const el = slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el;
+		if (!el) return;
+		pinned = undefined;
+		window.scrollTo(0, Math.max(0, el.offsetTop + Math.min(1, Math.max(0, fraction)) * el.offsetHeight - topInset()));
 	};
 	const draw = (slot: Slot): Promise<void> => (slot.drawing ??= drawSlot(slot));
 	// M5a: a canvas let go gives its pixels back at once (WebKit keeps them otherwise).
@@ -209,7 +221,6 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			post({ type: 'error', message: `page ${slot.page}: ${String((e as Error)?.message ?? e)}` });
 		}
 	};
-	let current = 0;
 	let lastTop = { page: 0, fraction: -1 };
 	/** Books-B: how far the app's top bar reaches over the page. */
 	const topInset = (): number => parseFloat(document.documentElement.style.getPropertyValue('--pm-top')) || 0;
@@ -220,11 +231,16 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			if (r + h >= top - margin && r <= bottom + margin) void draw(slot);
 			else if ((slot.drawn || slot.canvas) && (r + h < top - far || r > bottom + far)) evict(slot);
 		}
-		const middle = top + window.innerHeight / 2, under = top + topInset();
-		const at = pageAt(slots.map(s => ({ page: s.page, bottom: s.el.offsetTop + s.el.offsetHeight })), middle, GAP);
-		if (at !== current) post({ type: 'page', page: current = at });
+		const under = top + topInset();
 		// M5c: where the top of the view is (page and fraction), for the printed leaf beside it.
 		const atTop = slots.find(s => s.el.offsetTop + s.el.offsetHeight > under);
+		if (pinned && (touching || Math.abs(top - pinned.top) > 40)) pinned = undefined;
+		const line = readingLine(
+			{ top, height: window.innerHeight, under, maxTop: document.documentElement.scrollHeight - window.innerHeight },
+			atTop?.el.offsetHeight ?? 0
+		);
+		const at = pinned?.page ?? pageAt(slots.map(s => ({ page: s.page, bottom: s.el.offsetTop + s.el.offsetHeight })), line, GAP);
+		if (at !== current) post({ type: 'page', page: current = at });
 		if (atTop) {
 			const fraction = Math.round(Math.min(1, Math.max(0, (under - atTop.el.offsetTop) / Math.max(1, atTop.el.offsetHeight))) * 100) / 100;
 			if (atTop.page !== lastTop.page || Math.abs(fraction - lastTop.fraction) >= 0.02) {

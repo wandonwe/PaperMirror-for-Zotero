@@ -35,7 +35,7 @@ enum RingState: Equatable {
         guard case let .failed(code) = self else { return nil }
         switch code {
         case "NO_API_KEY", "INVALID_API_KEY", "INVALID_MODEL", "HTTP_INSECURE": return .settings
-        case "RATE_LIMITED", "NETWORK", "TIMEOUT", "UNKNOWN": return .retry
+        case "RATE_LIMITED", "NETWORK", "TIMEOUT", "UNKNOWN", "BAD_RESPONSE": return .retry
         default: return nil
         }
     }

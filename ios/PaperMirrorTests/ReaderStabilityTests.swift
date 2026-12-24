@@ -46,6 +46,35 @@ final class ReaderStabilityTests: XCTestCase {
         XCTAssertEqual(state.rendered, 1)
     }
 
+    // iOS audit 2026-12-24
+    func testASuccessfulRetryForgetsTheError() {
+        let state = ReaderState()
+        state.record(["type": "translation", "page": 1, "status": "error", "error": "NETWORK"])
+        XCTAssertEqual(state.ring, .failed("NETWORK"))
+        state.record(["type": "translation", "page": 1, "status": "translating", "translated": 1, "blocks": 4])
+        XCTAssertEqual(state.ring, .translating(0.25))
+        XCTAssertTrue(state.viewBusy)
+        state.record(["type": "translation", "page": 1, "status": "done", "translated": 4, "blocks": 4])
+        XCTAssertEqual(state.ring, .layout)
+        state.record(["type": "overlay", "page": 1, "committed": 4, "replaceable": 4])
+        XCTAssertEqual(state.ring, .done)
+        // A paragraph translated again keeps the page's numbers; a new run of the page does not.
+        state.record(["type": "translation", "page": 1, "status": "done", "translated": 4, "blocks": 4])
+        XCTAssertEqual(state.ring, .done)
+        state.record(["type": "translation", "page": 1, "status": "translating", "translated": 0, "blocks": 4])
+        XCTAssertEqual(state.ring, .translating(0))
+    }
+
+    func testAReloadStartsWithNothingShownAndNothingRunning() {
+        let state = ReaderState()
+        state.record(["type": "overlay", "page": 1, "committed": 1, "replaceable": 3])
+        state.record(["type": "whole", "done": 1, "total": 9, "failed": 0, "page": 2, "running": true])
+        XCTAssertTrue(state.wholeRunning)
+        state.prepareReload()
+        XCTAssertTrue(state.translatedPages.isEmpty)
+        XCTAssertFalse(state.wholeRunning, "the menu offers the whole paper again")
+    }
+
     func testAnInvalidKeyAlsoOpensTheSettingsButANetworkErrorDoesNot() {
         XCTAssertTrue(ReaderState.needsSettings(["error": "INVALID_API_KEY"]))
         XCTAssertFalse(ReaderState.needsSettings(["error": "NETWORK"]))

@@ -167,6 +167,22 @@
         }
       }
     },
+    "PDF 和译文存在这台设备上，开发者不收集任何数据。翻译或解释时，相关文字会发给你选的服务：%@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDFs and translations are kept on this device, and the developer collects no data. To translate or explain, the text concerned is sent to the service you chose: %@."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF 和譯文存在這台裝置上，開發者不收集任何資料。翻譯或解釋時，相關文字會發給你選的服務：%@。"
+          }
+        }
+      }
+    },
     "h 指数": {
       "localizations": {
         "en": {
@@ -179,22 +195,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "h 指數"
-          }
-        }
-      }
-    },
-    "不收集任何数据：论文和译文只在这台设备上。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No data collected: papers and translations stay on this device."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不收集任何資料：論文和譯文只在這台裝置上。"
           }
         }
       }
@@ -567,18 +567,18 @@
         }
       }
     },
-    "在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，不会重复收费。": {
+    "在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After you tap Translate Page once in a paper, each page you turn to is translated. Translated pages are kept on this device, so you aren’t charged twice."
+            "value": "After you tap Translate Page once in a paper, each page you turn to is translated. Translated pages are kept on this device and open without a new request; a new service, model or language translates them again."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在一篇論文裡點過一次「翻譯本頁」後，翻到哪頁譯哪頁。譯過的頁存在本機，不會重複收費。"
+            "value": "在一篇論文裡點過一次「翻譯本頁」後，翻到哪頁譯哪頁。譯過的頁存在本機，再看時不用重譯；換服務商、模型或譯文語言後要重新翻譯。"
           }
         }
       }
@@ -2019,6 +2019,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %@ 頁沒譯：服務商額度用完了"
+          }
+        }
+      }
+    },
+    "第 %@ 页没译：服务的回答不能用，可以再试一次": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %@ not translated: the service’s answer couldn’t be used. Try again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %@ 頁沒譯：服務的回答不能用，可以再試一次"
           }
         }
       }
