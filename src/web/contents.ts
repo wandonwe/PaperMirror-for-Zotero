@@ -1,0 +1,97 @@
+/**
+ * Books-C · a table of contents read from the page structure, for a paper
+ * whose PDF carries no outline of its own (most preprints and journal files).
+ * A heading counts when it opens running text; the labels of a figure, a
+ * running head and a table's column heads can be typed as headings too.
+ */
+import type { SourceBlock } from '../types/models';
+
+export interface ContentsItem {
+	/** 1-based. */
+	page: number;
+	/** Where on the page the heading starts, 0 (top) – 1. */
+	fraction: number;
+	title: string;
+	/** 0: a section, 1: a smaller heading under it. */
+	level: number;
+}
+
+const MAX_TITLE = 120, MAX_ITEMS = 400;
+
+const tidy = (text: string): string => {
+	const t = text.replace(/\s+/g, ' ').trim();
+	// "M E T H O D S", "A B S T R A C T": letters set apart.
+	return /^(?:\p{L} ){3,}\p{L}$/u.test(t) ? t.replace(/ /g, '') : t;
+};
+const letters = (t: string): number => (t.match(/\p{L}/gu) ?? []).length;
+/** The words alone, so "Journal 12" and "Journal 13" are one running head; a section number tells sections apart. */
+const key = (t: string): string => (/^\d+(?:\.\d+)*\.?(?=\s)/.exec(t)?.[0] ?? '') + t.toLowerCase().replace(/[^\p{L}]+/gu, '');
+
+const FIGURE = /^(?:fig(?:ure)?|table|图|表|圖)\.?\s*\d/iu;
+/** Lines set like headings that are not: equations, measured values, authors, citations, dates. */
+function isTitle(t: string): boolean {
+	if (letters(t) < 4 || t.length > MAX_TITLE || FIGURE.test(t)) return false;
+	// Opens with a capital (or a script without case), or with a section number and one.
+	if (!/^(?:(?:\d+|[A-Z]|[IVX]+)(?:\.(?:\d+|[A-Z]))*[.)]?\s+)?(?:\p{Lu}|\p{Lo})/u.test(t)) return false;
+	if (/[=≤≥∫∑•]|[¹²³⁴⁵⁶⁷⁸⁹⁰]|\|/.test(t)) return false;
+	if (/\bet al\b|\b(?:MD|PhD|MBBS|MSc)\b|\bVol\.|\(\d{4}\)|\bdoi\b|https?:|@/.test(t)) return false;
+	// "336 Role of Dynamic CT…": a running head with its page number.
+	if (/^\d{3,}\s/.test(t)) return false;
+	return !/[.,;]$/.test(t) && !/^(?:received|accepted|published|keywords?|key words|correspond\w*|author for correspondence)\b/i.test(t);
+}
+const REFERENCES = /^(?:\d+\.?\s*)?(?:references|bibliography|literatur|参考文献|參考文獻)$/iu;
+/** What a paper opens with: names and notes set above it on the first page are not sections. */
+const OPENING = /^(?:(?:\d+|I)\.?\s*)?(?:abstract|summary|introduction|background|highlights|key points|zusammenfassung|摘要|引言|前言|背景)$/iu;
+/** What may still follow the references. */
+const AFTER_REFERENCES = /append|suppl|abbrev|附录|附錄|补充|補充/iu;
+
+/** Running text right under the heading, in its column. */
+function opensText(h: SourceBlock, blocks: readonly SourceBlock[]): boolean {
+	const a = h.boundingBox;
+	if (!a) return false;
+	const reach = Math.max(h.fontSize ?? 0, 9) * 4;
+	return blocks.some(b => {
+		const o = b.boundingBox;
+		if (b === h || !o || b.tableRow !== undefined || b.imageTextRegionPdf) return false;
+		const gap = o.y - (a.y + a.height);
+		if (gap < -a.height || gap > reach || Math.min(a.x + a.width, o.x + o.width) - Math.max(a.x, o.x) < Math.min(a.width, o.width) * 0.3) return false;
+		if (b.type === 'heading') return o.y > a.y && (b.fontSize ?? 0) <= (h.fontSize ?? 0) + 0.5 && letters(b.sourceText) > 3 && o.width >= 60;
+		return (b.type === 'paragraph' || b.type === 'list') && o.width >= Math.max(h.fontSize ?? 0, 9) * 12 && b.sourceText.length > 60;
+	});
+}
+
+/** `pages`: the structured blocks of each page; `sizesPt`: each page's size in points. */
+export function contentsOf(pages: readonly (readonly SourceBlock[])[], sizesPt: readonly { width: number; height: number }[]): ContentsItem[] {
+	const found: (ContentsItem & { size: number; right: boolean })[] = [];
+	pages.forEach((blocks, i) => {
+		for (const h of blocks) {
+			if (h.type !== 'heading') continue;
+			const title = tidy(h.sourceText).replace(/\s*[:：]$/, '');
+			if (!isTitle(title) || !opensText(h, blocks)) continue;
+			const box = h.boundingBox!, size = sizesPt[i] ?? { width: 612, height: 792 };
+			found.push({
+				page: i + 1,
+				fraction: Math.min(1, Math.max(0, box.y / Math.max(1, size.height))),
+				title,
+				level: 0,
+				size: h.fontSize ?? 0,
+				right: box.x >= size.width / 2
+			});
+		}
+	});
+	// The same words at the top of page after page are a running head.
+	const seen = new Map<string, Set<number>>();
+	for (const f of found) seen.set(key(f.title), (seen.get(key(f.title)) ?? new Set()).add(f.page));
+	// Down the left column, then the right (the reading order of a page with a figure can be out of turn).
+	const ordered = found.filter(f => (seen.get(key(f.title))?.size ?? 0) < 3).sort((a, b) =>
+		a.page - b.page || Number(a.right) - Number(b.right) || a.fraction - b.fraction
+	).filter((f, i, all) => !i || all[i - 1]!.page !== f.page || key(all[i - 1]!.title) !== key(f.title));
+	const last = ordered.map(f => REFERENCES.test(f.title)).lastIndexOf(true);
+	// Past the references only an appendix or a list of abbreviations opens.
+	const first = ordered.findIndex(f => f.page <= 2 && OPENING.test(f.title));
+	const kept = ordered.filter((f, i) => (last < 0 || i <= last || AFTER_REFERENCES.test(f.title)) && (i >= first || f.page > 1));
+	// Two sizes at most: the larger ones are sections.
+	const sizes = [...new Set(kept.map(f => Math.round(f.size * 2) / 2))].sort((a, b) => b - a);
+	const sections = kept.length ? kept.map(f => f.size).sort((a, b) => a - b)[Math.floor(kept.length * 0.75)]! : 0;
+	return kept.slice(0, MAX_ITEMS).map(({ size, right: _, ...f }) => ({ ...f, level: sizes.length > 1 && size < sections - 0.4 ? 1 : 0 }));
+}

@@ -9,6 +9,8 @@ struct ReaderView: View {
     @EnvironmentObject private var store: DocumentStore
     @StateObject private var state = ReaderState()
     @State private var showSettings = false
+    /// Books-C: the contents and the pages.
+    @State private var showContents = false
     /// A new value reloads the page, which then reads the saved settings.
     @State private var reload = UUID()
     /// M4d: every page as the PDF draws it (the translations hidden).
@@ -26,6 +28,9 @@ struct ReaderView: View {
     private var spread: Bool { SpreadLayout.isSpread(width: width, regular: sizeClass == .regular) }
 
     private func js(_ script: String) { state.webView?.evaluateJavaScript(script) }
+
+    /// Books-C: straight to a page (from the slider, the contents or the pages); a longer jump leaves a way back.
+    private func jump(to page: Int, fraction: Double = 0) { state.jump(to: page, fraction: fraction) }
 
     var body: some View {
         ReaderWebView(document: document, state: state)
@@ -67,6 +72,10 @@ struct ReaderView: View {
             // finger (the view's insets change) and, on iPhone Duo, the system places it (HIG).
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
+                    Button { showContents = true } label: { Image(systemName: "list.bullet") }
+                        .disabled(state.pages == 0)
+                        .accessibilityLabel(Text("目录与页面"))
+                        .accessibilityIdentifier("contentsButton")
                     Menu {
                         // M5d: the whole paper, followed by a Live Activity (Lock Screen, Dynamic Island).
                         if state.wholeRunning {
@@ -91,6 +100,18 @@ struct ReaderView: View {
                     reload = UUID()
                 }
             }
+            .sheet(isPresented: $showContents) {
+                ContentsSheet(document: document, pages: state.pages, page: state.page, headings: state.contents ?? [], headingsReady: state.contents != nil,
+                              translated: state.translatedPages.union(store.info(for: document).translated)) { page, fraction in jump(to: page, fraction: fraction) }
+            }
+            #if DEBUG
+            // CI (Books-C): `-PMContentsTest` jumps to the last page once the contents are known, then shows them.
+            .onChange(of: state.contents) { found in
+                guard found != nil, ProcessInfo.processInfo.arguments.contains("-PMContentsTest") else { return }
+                jump(to: state.pages)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { showContents = true }
+            }
+            #endif
             // M5a: the page asked for the settings (NativeBridge ui.openSettings), or the line says a key is missing.
             .onChange(of: state.requestSettings) { asked in
                 if asked { showSettings = true; state.requestSettings = false }
@@ -107,6 +128,7 @@ struct ReaderView: View {
             .animation(.easeInOut(duration: 0.25), value: state.error)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: jumping)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.chromeHidden)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.jumpBack)
             .onChange(of: state.pages) { pages in store.noteOpened(document, pages: pages) }
             .onChange(of: state.translatedPages) { pages in pages.forEach { store.noteTranslated(document, page: $0) } }
             .onChange(of: state.page) { page in if state.pages > 0 { store.notePage(document, page: page) } }
@@ -160,6 +182,7 @@ struct ReaderView: View {
         PMGlassContainer(spacing: 12) {
             if state.chromeHidden {
                 HStack {
+                    if let back = state.jumpBack { backButton(back) }
                     Spacer()
                     Button { state.chromeHidden = false } label: {
                         HStack(spacing: 6) {
@@ -176,11 +199,12 @@ struct ReaderView: View {
                 }
             } else {
                 VStack(spacing: 10) {
+                    if let back = state.jumpBack { HStack { backButton(back); Spacer() } }
                     if jumping {
                         HStack(spacing: 12) {
                             Text(verbatim: "1").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             Slider(value: $jumpTo, in: 1...Double(max(state.pages, 2)), step: 1) { editing in
-                                if !editing { js("PaperMirrorReader.goTo(\(Int(jumpTo)))") }
+                                if !editing { jump(to: Int(jumpTo)) }
                             }
                             Text(verbatim: "\(state.pages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
@@ -240,6 +264,22 @@ struct ReaderView: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
+    }
+
+    /// Books-C: back to the page the jump started from.
+    private func backButton(_ back: JumpBack) -> some View {
+        Button { jump(to: back.page) } label: {
+            Label("回到第 \(back.page) 页", systemImage: "arrow.uturn.backward")
+                .font(.footnote.weight(.medium))
+                .padding(.horizontal, 14).frame(minHeight: 36)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .pmGlass(in: Capsule(), interactive: true)
+        .pmGlassID("back", in: glass)
+        .transition(.opacity)
+        .accessibilityIdentifier("jumpBack")
     }
 }
 
@@ -343,6 +383,18 @@ final class ReaderState: ObservableObject {
     @Published var position: (page: Int, fraction: Double) = (1, 0)
     /// M5b: the bars tucked away while reading down.
     @Published var chromeHidden = false
+    /// Books-C: the sections the structure pipeline found (nil until it has run), and the page a jump left from.
+    @Published var contents: [ContentsEntry]?
+    @Published var jumpBack: JumpBack?
+
+    /// Books-C: scrolls to a page, or to a place on it, and remembers where the reader was.
+    func jump(to target: Int, fraction: Double = 0) {
+        let from = page
+        jumpBack = JumpBack.after(from: from, to: target, existing: jumpBack)
+        tests["jump"] = ["from": from, "to": target, "back": jumpBack?.page ?? 0]
+        webView?.evaluateJavaScript(fraction > 0 ? "PaperMirrorReader.goTo(\(target), \(fraction))" : "PaperMirrorReader.goTo(\(target))")
+    }
+
     /// M5b: the paper's title (its metadata, else its first title block).
     @Published var title: String?
     /// M5b: deep explanations and re-translations, by paragraph id.
@@ -448,6 +500,10 @@ final class ReaderState: ObservableObject {
         case "haptic": UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case "zoom": zoom(message)
         case "title": title = message["title"] as? String
+        case "contents":
+            let items = message["items"] as? [[String: Any]] ?? []
+            contents = ContentsEntry.from(items)
+            tests["contents"] = ["count": contents?.count ?? 0]
         case "explanation":
             guard let id = message["id"] as? String else { break }
             if let sections = message["sections"] as? [[String: Any]] {
@@ -466,6 +522,7 @@ final class ReaderState: ObservableObject {
             if let type = message["type"] as? String { tests[type] = message.filter { $0.key != "type" } }
         case "page":
             page = message["page"] as? Int ?? page
+            if let back = jumpBack, !back.stands(at: page) { jumpBack = nil }
             progressLine = translation["\(page)"].flatMap { Self.describe(page: "\(page)", $0) }
             viewBusy = translation["\(page)"].map(Self.busy) ?? false
             needsSettings = translation["\(page)"].map(Self.needsSettings) ?? false

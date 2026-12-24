@@ -14,6 +14,9 @@ final class LiveActivityController {
     private var last: [String: Int] = [:]
     private var activity: Any?
     private var background: UIBackgroundTaskIdentifier = .invalid
+    private var pausing: Task<Void, Never>?
+    /// In the background with only seconds left: a page settling now does not say "running" again.
+    private var outOfTime = false
     private var current: (title: String, file: String, state: [String: Any])?
     /// M5f: the activity follows one page (its number), not the whole paper.
     private var single: Int?
@@ -24,7 +27,7 @@ final class LiveActivityController {
         guard #available(iOS 16.2, *) else { return }
         let state = PaperMirrorActivityAttributes.ContentState(
             done: message["done"] as? Int ?? 0, total: message["total"] as? Int ?? 0, failed: message["failed"] as? Int ?? 0,
-            page: message["page"] as? Int ?? 0, running: message["running"] as? Bool ?? false, paused: false)
+            page: message["page"] as? Int ?? 0, running: message["running"] as? Bool ?? false, paused: outOfTime)
         current = (title, file, message)
         if single != nil { endPage() } // the whole paper takes over from the page
         let key = ["done": state.done, "failed": state.failed, "running": state.running ? 1 : 0]
@@ -100,24 +103,43 @@ final class LiveActivityController {
     /// The app goes to the background: the page under way may finish (about 30 s); after that the activity says "paused".
     func didEnterBackground() {
         guard #available(iOS 16.2, *), let activity = activity as? Activity<PaperMirrorActivityAttributes>, activity.content.state.running else { return }
+        endBackground()
+        // The system ends an app that does not hand its time back at once when it runs out — so nothing is
+        // awaited here (on a slow machine the app was killed while the activity was being updated, and the
+        // run with it). The activity is told a few seconds before instead.
         background = UIApplication.shared.beginBackgroundTask(withName: "PaperMirror.whole") { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                var s = activity.content.state
-                s.paused = true
-                await activity.update(ActivityContent(state: s, staleDate: nil))
-                UIApplication.shared.endBackgroundTask(self.background)
-                self.background = .invalid
-            }
+            MainActor.assumeIsolated { self?.endBackground() }
         }
+        pausing?.cancel()
+        pausing = Task { @MainActor [weak self] in
+            while !Task.isCancelled, UIApplication.shared.backgroundTimeRemaining > Self.pauseBefore {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            guard !Task.isCancelled, let self, UIApplication.shared.applicationState == .background else { return }
+            var s = activity.content.state
+            guard s.running else { return }
+            self.outOfTime = true
+            s.paused = true
+            await activity.update(ActivityContent(state: s, staleDate: nil))
+        }
+    }
+
+    /// Seconds of background time left when the activity says "paused".
+    static let pauseBefore: TimeInterval = 6
+
+    private func endBackground() {
+        guard background != .invalid else { return }
+        let task = background
+        background = .invalid
+        UIApplication.shared.endBackgroundTask(task)
     }
 
     /// Back in the foreground: the translation goes on; so does the activity.
     func didBecomeActive() {
-        if background != .invalid {
-            UIApplication.shared.endBackgroundTask(background)
-            background = .invalid
-        }
+        pausing?.cancel()
+        pausing = nil
+        outOfTime = false
+        endBackground()
         guard #available(iOS 16.2, *), let activity = activity as? Activity<PaperMirrorActivityAttributes> else { return }
         // M5f: a page that finished while the reader was away has been seen; the reader shows it now.
         if single != nil, !activity.content.state.running {

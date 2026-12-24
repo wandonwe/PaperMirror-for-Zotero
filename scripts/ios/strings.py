@@ -130,6 +130,16 @@ T = [
  ("第 %lld 页没译成", "Page %lld not translated", "第 %lld 頁沒譯成"),
  ("正在翻译第 %lld 页…", "Translating page %lld…", "正在翻譯第 %lld 頁…"),
  ("已暂停：回到 App 继续翻译第 %lld 页", "Paused: return to the app to finish page %lld", "已暫停：回到 App 繼續翻譯第 %lld 頁"),
+ # Books-C: the contents, the pages, and back from a jump
+ ("目录", "Contents", "目錄"),
+ ("页面", "Pages", "頁面"),
+ ("目录与页面", "Contents and Pages", "目錄與頁面"),
+ ("正在读取目录…", "Reading the contents…", "正在讀取目錄…"),
+ ("这篇论文没有可用的目录", "This paper has no contents to show", "這篇論文沒有可用的目錄"),
+ ("查看页面", "Show Pages", "查看頁面"),
+ ("回到第 %lld 页", "Back to Page %lld", "回到第 %lld 頁"),
+ ("%@，第 %lld 页", "%1$@, page %2$lld", "%1$@，第 %2$lld 頁"),
+ ("第 %lld 页，已译", "Page %lld, translated", "第 %lld 頁，已譯"),
 ]
 INFO = [("CFBundleDisplayName", "霜叶", "DuoLeaf", "霜葉"),
         ("CFBundleName", "霜叶", "DuoLeaf", "霜葉"),
