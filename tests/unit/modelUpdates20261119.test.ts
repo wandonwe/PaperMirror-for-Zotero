@@ -106,7 +106,7 @@ test('5.0 默认型号与目录一致,且目录不再推荐已公告停用的型
 		for (const m of entry.models) {
 			assert.ok(!retiring.includes(m.id), `catalog still lists retiring ${m.id}`);
 		}
-		assert.equal(entry.checked, '2026-11-19');
+		assert.equal(entry.checked, '2026-12-24');
 	}
 	assert.ok(MODEL_CATALOG.siliconflow!.models.every(m => !m.id.startsWith('THUDM/GLM-4.5')), 'SiliconFlow 用 zai-org/GLM-4.5-Air');
 });

@@ -1,4 +1,4 @@
-/** Verified official-service retirements/aliases, checked 2026-11-19 (5.0).
+/** Verified official-service retirements/aliases, checked 2026-11-19 (5.0), Gemini 2026-12-24.
  * Never apply a vendor's retirement to a proxy, local server or aggregator.
  * Sources: docs/LLM-PROVIDERS-2026-11-19.md. */
 const OFFICIAL_HOSTS: Record<string, string[]> = {
@@ -31,7 +31,11 @@ const REPLACEMENTS: Record<string, Record<string, string>> = {
 		'gemini-3.1-flash-lite-preview': 'gemini-3.1-flash-lite',
 		// Google auto-routes these to their successors (2026-10-28 changelog).
 		'gemini-3.7-flash': 'gemini-3.8-flash',
-		'gemini-3.5-flash': 'gemini-3.6-flash'
+		'gemini-3.5-flash': 'gemini-3.6-flash',
+		// Routed by Google since 2026-12-01 (2.5) and 2026-12-15 (Argon).
+		'gemini-2.5-pro': 'gemini-3.8-flash',
+		'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+		'gemini-4-argon': 'gemini-4-carbon'
 	},
 	anthropic: {
 		'claude-opus-4-1-20250805': 'claude-opus-4-8',

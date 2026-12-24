@@ -7,7 +7,7 @@
  * Run it after the plugin build: scripts/build.mjs clears build/.
  */
 import { build } from 'esbuild';
-import { copyFileSync, cpSync, mkdirSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -74,6 +74,8 @@ export async function buildWeb() {
 	if (badReader.length) throw new Error(`Zotero-only modules in the reader bundle: ${badReader.join(', ')}`);
 	copyFileSync(join(root, 'src', 'web', 'reader.html'), join(outDir, 'reader.html'));
 	copyFileSync(join(root, 'src', 'web', 'ios.css'), join(outDir, 'ios.css'));
+	// iOS polish: the plugin's model catalogue, for the app's settings.
+	writeFileSync(join(outDir, 'models.json'), JSON.stringify(await modelCatalogue()));
 	// M5b: the plugin's CJK font, for the translated PDF.
 	mkdirSync(join(outDir, 'fonts'), { recursive: true });
 	copyFileSync(join(root, 'assets', 'fonts', 'NotoSansSC-PM.ttf'), join(outDir, 'fonts', 'NotoSansSC-PM.ttf'));
@@ -82,6 +84,26 @@ export async function buildWeb() {
 	copyFileSync(join(root, 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.worker.min.mjs'), join(outDir, 'pdf.worker.min.mjs'));
 	for (const dir of ['cmaps', 'standard_fonts']) cpSync(join(root, 'node_modules', 'pdfjs-dist', dir), join(outDir, dir), { recursive: true });
 	return { outfile, modules: Object.keys(r.metafile.inputs).length };
+}
+
+/** src/translation/providers/modelCatalog.ts as data: per service the default and the models, in the picker's order. */
+export async function modelCatalogue() {
+	const r = await build({
+		stdin: {
+			contents: `import { MODEL_CATALOG, MODEL_GROUP_ORDER, recommendedModelFor } from './src/translation/providers/modelCatalog';
+				export default Object.fromEntries(Object.entries(MODEL_CATALOG).map(([id, e]) => [id, {
+					checked: e.checked, default: recommendedModelFor(id),
+					models: MODEL_GROUP_ORDER.flatMap(g => e.models.filter(m => m.group === g)).map(m => ({ id: m.id, group: m.group, ...(m.free ? { free: true } : {}) }))
+				}]));`,
+			resolveDir: root,
+			loader: 'ts'
+		},
+		bundle: true,
+		format: 'esm',
+		platform: 'neutral',
+		write: false
+	});
+	return (await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`)).default;
 }
 
 /** The app's reader page script (M2a): ESM for WKWebView, PDF.js bundled in. */

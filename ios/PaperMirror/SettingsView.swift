@@ -72,6 +72,24 @@ struct TranslationSettings {
         nonmutating set { setPref("targetLanguage", newValue) }
     }
 
+    /// iOS polish: several services at once (the plugin's parallelProviders); the choice is kept when switched off.
+    var parallelEnabled: Bool {
+        get { pref("parallelEnabled") as? Bool ?? false }
+        nonmutating set { setPref("parallelEnabled", newValue) }
+    }
+    var parallelProviders: [String] {
+        get {
+            guard let s = pref("parallelProviders") as? String, let list = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String] else { return [] }
+            return list
+        }
+        nonmutating set {
+            guard let data = try? JSONSerialization.data(withJSONObject: newValue) else { return }
+            setPref("parallelProviders", String(decoding: data, as: UTF8.self))
+        }
+    }
+    /// The services with a saved key.
+    func providersWithKey() -> Set<String> { Set(((try? keychain.all()) ?? []).map(\.account)) }
+
     /// One provider's Base URL / model, kept in the JSON the core parses (providerProfiles, apiBaseUrl / model).
     func profile(_ id: String) -> (baseURL: String, model: String) {
         let all = profiles()
@@ -114,6 +132,7 @@ struct SettingsSnapshot: Equatable {
     let whileReading: Bool
     let references: Bool
     let profiles: [String: [String: String]]
+    let parallel: [String]
 
     @MainActor init(_ settings: TranslationSettings) {
         provider = settings.provider
@@ -121,6 +140,7 @@ struct SettingsSnapshot: Equatable {
         whileReading = settings.translateWhileReading
         references = settings.translateReferences
         profiles = settings.profilesNormalized
+        parallel = settings.parallelEnabled ? settings.parallelProviders : []
     }
 }
 
@@ -154,9 +174,23 @@ struct SettingsView: View {
     @State private var target = "zh-CN"
     @State private var whileReading = true
     @State private var references = true
+    /// iOS polish: several services at once, and which.
+    @State private var parallel = false
+    @State private var engines: Set<String> = []
+    @State private var withKey: Set<String> = []
+    @State private var showAddress = false
     /// M5b: "Test connection".
     @StateObject private var tester = ConnectionTester()
     @State private var error: String?
+
+    /// Services that can join the one chosen: their key is saved (or just typed), or they need none and have an address.
+    private var partners: [ProviderOption] {
+        Providers.all.filter { o in
+            guard o.id != provider else { return false }
+            if o.needsKey { return withKey.contains(o.id) || !(drafts[o.id]?.key.isEmpty ?? true) }
+            return !(drafts[o.id]?.baseURL ?? settings.profile(o.id).baseURL).isEmpty
+        }
+    }
 
     private var option: ProviderOption { Providers.all.first { $0.id == provider } ?? Providers.all[0] }
 
@@ -181,19 +215,40 @@ struct SettingsView: View {
                 }
                 Section {
                     Picker(selection: $provider) {
-                        ForEach(Providers.all) { Text($0.name).tag($0.id) }
+                        ForEach(Providers.all) { o in Text(verbatim: withKey.contains(o.id) ? "\(o.name) ✓" : o.name).tag(o.id) }
                     } label: { Label { Text("服务商") } icon: { SettingsIcon(symbol: "sparkles", color: DuoleafTheme.SettingsPalette.provider) } }
-                    LabeledContent {
-                        TextField("Base URL（留空用默认）", text: $baseURL, prompt: option.baseURLHint.isEmpty ? Text("默认") : Text(verbatim: option.baseURLHint))
-                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .multilineTextAlignment(.trailing)
-                    } label: { Label { Text("地址") } icon: { SettingsIcon(symbol: "link", color: DuoleafTheme.SettingsPalette.neutral) } }
-                    LabeledContent {
-                        TextField("模型（留空用默认）", text: $model, prompt: Text("默认"))
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .multilineTextAlignment(.trailing)
-                    } label: { Label { Text("模型") } icon: { SettingsIcon(symbol: "cpu", color: DuoleafTheme.SettingsPalette.model) } }
-                } header: { Text("翻译服务") }
+                    // iOS polish: the model from the catalogue; DeepL has none to choose.
+                    if provider != "deepl" {
+                        NavigationLink { ModelPicker(provider: provider, model: $model) } label: {
+                            LabeledContent {
+                                if model.isEmpty {
+                                    if let name = ModelCatalog.all[provider]?.default { Text(verbatim: name) } else { Text("默认") }
+                                } else { Text(verbatim: model) }
+                            } label: { Label { Text("模型") } icon: { SettingsIcon(symbol: "cpu", color: DuoleafTheme.SettingsPalette.model) } }
+                                .lineLimit(1)
+                        }
+                        .accessibilityIdentifier("modelRow")
+                    }
+                    if option.needsKey {
+                        LabeledContent {
+                            SecureField(hasKey ? LocalizedStringKey("已保存（输入新的以替换）") : LocalizedStringKey("API 密钥"), text: $key)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .multilineTextAlignment(.trailing)
+                        } label: { Label { Text("API 密钥") } icon: { SettingsIcon(symbol: "key.fill", color: DuoleafTheme.SettingsPalette.apiKey) } }
+                    }
+                    // The address matters for a local server or a compatible service; for the others it is out of the way.
+                    if showAddress || !baseURL.isEmpty || ["ollama", "openai-compatible"].contains(provider) {
+                        LabeledContent {
+                            TextField("Base URL（留空用默认）", text: $baseURL, prompt: option.baseURLHint.isEmpty ? Text("默认") : Text(verbatim: option.baseURLHint))
+                                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .multilineTextAlignment(.trailing)
+                        } label: { Label { Text("地址") } icon: { SettingsIcon(symbol: "link", color: DuoleafTheme.SettingsPalette.neutral) } }
+                    } else {
+                        Button("自定义接口地址") { showAddress = true }.font(.subheadline)
+                    }
+                } header: { Text("翻译服务") } footer: {
+                    if option.needsKey { Label("密钥只存在本机钥匙串里，只发给你选的服务商。", systemImage: "lock.fill") }
+                }
                 // M5b: the plugin's own connection test, with the fields as typed.
                 Section {
                     Button { Task { await tester.run(provider: provider, baseURL: baseURL, model: model, typedKey: key) } } label: {
@@ -217,22 +272,17 @@ struct SettingsView: View {
                     .disabled(tester.state == .running || (option.needsKey && !hasKey && key.isEmpty))
                     .accessibilityIdentifier("testConnection")
                 }
-                if option.needsKey {
+                if option.needsKey, hasKey {
                     Section {
-                        LabeledContent {
-                            SecureField(hasKey ? LocalizedStringKey("已保存（输入新的以替换）") : LocalizedStringKey("API 密钥"), text: $key)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                                .multilineTextAlignment(.trailing)
-                        } label: { Label { Text("API 密钥") } icon: { SettingsIcon(symbol: "key.fill", color: DuoleafTheme.SettingsPalette.apiKey) } }
-                        if hasKey {
-                            Button("删除已保存的密钥", role: .destructive) {
-                                try? settings.setKey(provider, "")
-                                hasKey = false
-                                keyChanged = true
-                            }
+                        Button("删除已保存的密钥", role: .destructive) {
+                            try? settings.setKey(provider, "")
+                            hasKey = false
+                            withKey.remove(provider)
+                            keyChanged = true
                         }
-                    } footer: { Label("密钥只存在本机钥匙串里，只发给你选的服务商。", systemImage: "lock.fill") }
+                    }
                 }
+                parallelSection
                 Section {
                     Toggle(isOn: $whileReading) { Label { Text("边读边译") } icon: { SettingsIcon(symbol: "book.fill", color: DuoleafTheme.SettingsPalette.reading) } }
                     Toggle(isOn: $references) { Label { Text("翻译参考文献") } icon: { SettingsIcon(symbol: "text.book.closed.fill", color: DuoleafTheme.SettingsPalette.references) } }
@@ -265,6 +315,32 @@ struct SettingsView: View {
         }
     }
 
+    /// iOS polish: pages shared out among several services, as in the plugin.
+    private var parallelSection: some View {
+        Section {
+            Toggle(isOn: $parallel) { Label { Text("多引擎并行") } icon: { SettingsIcon(symbol: "arrow.triangle.branch", color: DuoleafTheme.SettingsPalette.connection) } }
+                .disabled(partners.isEmpty || provider == "deepl")
+                .accessibilityIdentifier("parallelToggle")
+            if parallel, provider != "deepl" {
+                ForEach(partners) { o in
+                    Toggle(isOn: Binding(get: { engines.contains(o.id) }, set: { on in if on { engines.insert(o.id) } else { engines.remove(o.id) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: o.name)
+                            let own = drafts[o.id]?.model ?? settings.profile(o.id).model
+                            Text(verbatim: own.isEmpty ? (ModelCatalog.all[o.id]?.default ?? "") : own).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        } footer: {
+            if partners.isEmpty {
+                Text("先为另一家服务商保存密钥，就能让几家同时翻译。")
+            } else {
+                Text("每页只交给一家翻译，不会重复收费；正在读的页交给最快的一家。各家译法略有不同，讲究前后一致时建议只用一家。")
+            }
+        }
+    }
+
     /// Whether translating can start: the service and whether its key is saved.
     @ViewBuilder private var keyStatus: some View {
         if !option.needsKey {
@@ -280,6 +356,11 @@ struct SettingsView: View {
     }
 
     private func load() {
+        // Back from the model list: what was typed stays.
+        guard shownProvider.isEmpty else { return }
+        parallel = settings.parallelEnabled
+        engines = Set(settings.parallelProviders)
+        withKey = settings.providersWithKey()
         before = SettingsSnapshot(settings)
         provider = settings.provider
         target = settings.targetLanguage
@@ -290,6 +371,7 @@ struct SettingsView: View {
 
     private func loadProvider() {
         shownProvider = provider
+        showAddress = false
         hasKey = settings.hasKey(provider)
         if let draft = drafts[provider] {
             baseURL = draft.baseURL
@@ -309,6 +391,10 @@ struct SettingsView: View {
         settings.targetLanguage = target
         settings.translateWhileReading = whileReading
         settings.translateReferences = references
+        // Only services the reader can see chosen; in the list's order, so the same choice reads the same.
+        let chosen = Providers.all.map(\.id).filter { id in engines.contains(id) && partners.contains { $0.id == id } }
+        if chosen != settings.parallelProviders { settings.parallelProviders = chosen }
+        if (parallel && !chosen.isEmpty) != settings.parallelEnabled { settings.parallelEnabled = parallel && !chosen.isEmpty }
         do {
             // Every provider edited in this visit, not only the one shown.
             for (id, draft) in drafts {

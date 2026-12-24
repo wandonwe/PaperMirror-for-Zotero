@@ -68,6 +68,9 @@ struct BarInsets: Equatable {
 struct LookSheet: View {
     @Binding var theme: String
     @Binding var original: Bool
+    @Binding var fitText: Bool
+    /// Not in an open book: the leaf beside it has its margins.
+    var canFit = true
 
     var body: some View {
         VStack(spacing: 22) {
@@ -100,11 +103,12 @@ struct LookSheet: View {
                 Text("原文").tag(true)
             } label: { Text("显示方式") }
                 .pickerStyle(.segmented)
+            if canFit { Toggle(isOn: $fitText) { Text("贴合正文（去掉页边）") }.accessibilityIdentifier("fitToggle") }
         }
         .padding(.horizontal, 24)
         .padding(.top, 30)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(220)])
+        .presentationDetents([.height(272)])
         .presentationDragIndicator(.visible)
         .modifier(PageBehindStaysLive())
     }
@@ -114,7 +118,7 @@ struct LookSheet: View {
 private struct PageBehindStaysLive: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 16.4, *) {
-            content.presentationBackgroundInteraction(.enabled(upThrough: .height(220)))
+            content.presentationBackgroundInteraction(.enabled(upThrough: .height(272)))
         } else {
             content
         }

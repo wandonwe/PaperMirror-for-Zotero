@@ -13,6 +13,9 @@
  */
 import { contentsOf, type ContentsItem } from './contents';
 import { pageAt } from './pageAt';
+import { EnginePool, parseEngines } from './enginePool';
+import { type Extent, extentOf, fitForPage, type PageFit, union, WHOLE_PAGE } from './pageFit';
+import { getApiKey } from '../security/credentialStore';
 import { getDocument, GlobalWorkerOptions, OPS, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { setPlatform } from '../platform';
 import { iosPlatform, type Boot } from './iosPlatform';
@@ -102,7 +105,15 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	const pdf = await getDocument({ url, isEvalSupported: false, cMapUrl: 'cmaps/', cMapPacked: true, standardFontDataUrl: 'standard_fonts/' }).promise;
 	// The app answers "opened" with the paper and the room under its bars, at once: what it calls must be there
 	// already. The rest of the interface follows when the pages stand; an answer that came earlier used to be lost.
-	const bridge: Record<string, unknown> = { setPaper, setInsets };
+	// iOS polish: the pages without their printed margins (pageFit.ts), if the reader wants it.
+	let fitted = new URLSearchParams(location.hash.slice(1)).get('fit') === '1';
+	let refit = (): void => {};
+	const setFit = (on: boolean): void => {
+		if (on === fitted) return;
+		fitted = on;
+		refit();
+	};
+	const bridge: Record<string, unknown> = { setPaper, setInsets, setFit };
 	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = bridge;
 	post({ type: 'opened', pages: pdf.numPages });
 	// M5a: the width follows the view (rotation, split view); pages are redrawn when it changes.
@@ -114,16 +125,36 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	// Every page gets its place first (sized from page 1, corrected when drawn), so scrolling is stable.
 	const first = await pdf.getPage(1);
 	const base = first.getViewport({ scale: 1 });
+	let paperExtent: Extent | undefined;
+	const pageExtents = new Map<number, Extent>();
+	if (fitted) paperExtent = await sampleExtent(pdf);
+	/** The page's width on the screen, and its place: with the margins off it is wider than the view and shifted. */
+	const fitOf = (page: number): PageFit => fitted ? fitForPage(paperExtent, pageExtents.get(page)) : WHOLE_PAGE;
+	const pageWidth = (page: number): number => width * fitOf(page).scale;
+	const place = (el: HTMLElement, page: number, height: number): void => {
+		const fit = fitOf(page);
+		el.style.width = fit.scale === 1 ? '' : `${width * fit.scale}px`;
+		el.style.marginLeft = fit.start ? `${-width * fit.scale * fit.start}px` : '';
+		el.style.height = `${height}px`;
+	};
 	for (let i = 1; i <= pdf.numPages; i++) {
 		const el = document.createElement('div');
 		el.className = 'pm-ios-page';
 		el.setAttribute('data-page', String(i));
-		el.style.height = `${Math.round((width / base.width) * base.height)}px`;
+		place(el, i, Math.round((pageWidth(i) / base.width) * base.height));
 		el.style.marginBottom = `${GAP}px`;
 		root.appendChild(el);
 		slots.push({ el, page: i, drawn: false, aspect: base.height / base.width, generation: 0 });
 		el.style.position = 'relative';
 	}
+	/** M4d: the page slider — scrolls to a page (1-based). There before the first page is drawn: the app then goes back to the page last read. */
+	bridge.goTo = (page: number, fraction = 0) => {
+		const el = slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el;
+		if (!el) return;
+		if (!(fraction > 0)) return el.scrollIntoView({ block: 'start' });
+		// Books-C: a heading, a little under the top of the view.
+		window.scrollTo(0, Math.max(0, el.offsetTop + Math.min(1, fraction) * el.offsetHeight - topInset() - 24));
+	};
 	const draw = (slot: Slot): Promise<void> => (slot.drawing ??= drawSlot(slot));
 	// M5a: a canvas let go gives its pixels back at once (WebKit keeps them otherwise).
 	const release = (canvas: HTMLCanvasElement): void => {
@@ -149,14 +180,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const generation = slot.generation;
 		try {
 			const page = await pdf.getPage(slot.page);
-			const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+			const viewport = page.getViewport({ scale: pageWidth(slot.page) / page.getViewport({ scale: 1 }).width });
 			const canvas = document.createElement('canvas');
 			canvas.width = Math.floor(viewport.width * ratio);
 			canvas.height = Math.floor(viewport.height * ratio);
 			canvas.style.width = `${viewport.width}px`;
 			canvas.style.height = `${viewport.height}px`;
 			slot.aspect = viewport.height / viewport.width;
-			slot.el.style.height = `${viewport.height}px`;
+			place(slot.el, slot.page, viewport.height);
 			slot.el.replaceChildren(canvas);
 			await page.render({ canvasContext: canvas.getContext('2d')!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined }).promise;
 			// M5a: dropped (scrolled far away, or the width changed) while drawing: let it go.
@@ -256,15 +287,15 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	// M5a: a new width (rotation, split view): every page takes the new width — the one in
 	// view stays where it was — and is drawn again when near, its translation laid over again
 	// from memory.
-	const relayout = (): void => {
+	const relayout = (force = false): void => {
 		const next = root.clientWidth || window.innerWidth;
-		if (Math.abs(next - width) < 2) return;
+		if (!force && Math.abs(next - width) < 2) return;
 		const anchor = slots.find(s => s.el.offsetTop + s.el.offsetHeight > window.scrollY);
 		const within = anchor ? (window.scrollY - anchor.el.offsetTop) / Math.max(1, anchor.el.offsetHeight) : 0;
 		width = next;
 		for (const slot of slots) {
 			evict(slot, true);
-			slot.el.style.height = `${Math.round(width * slot.aspect)}px`;
+			place(slot.el, slot.page, Math.round(pageWidth(slot.page) * slot.aspect));
 		}
 		if (anchor) window.scrollTo(0, anchor.el.offsetTop + within * anchor.el.offsetHeight);
 		post({ type: 'relayout', width: Math.round(width) });
@@ -273,7 +304,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	let resizeTimer = 0;
 	const relayoutSoon = (): void => {
 		window.clearTimeout(resizeTimer);
-		resizeTimer = window.setTimeout(relayout, 150);
+		resizeTimer = window.setTimeout(() => relayout(), 150);
+	};
+	refit = (): void => {
+		if (!fitted || paperExtent) return relayout(true);
+		void sampleExtent(pdf).then(e => {
+			paperExtent = e;
+			relayout(true);
+		});
 	};
 	if (typeof ResizeObserver !== 'undefined') new ResizeObserver(relayoutSoon).observe(root);
 	window.addEventListener('resize', () => {
@@ -290,6 +328,18 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	// else the first title block on page 1 (once structured).
 	const title = meaningfulTitle(String(((await pdf.getMetadata().catch(() => null))?.info as { Title?: string } | undefined)?.Title ?? ''));
 	void structured.then(s => {
+		// The pages whose text or pictures reach further out than the sampled ones get their own window.
+		const before = slots.map(slot => fitOf(slot.page).scale);
+		s.pages.forEach((p, i) => {
+			const w = s.sizes[i]?.width ?? 0;
+			const spans = [
+				...p.blocks.flatMap(b => b.boundingBox ? [[b.boundingBox.x, b.boundingBox.x + b.boundingBox.width] as const] : []),
+				...(s.images[i] ?? []).filter(r => r[2] - r[0] < w * 0.9).map(r => [r[0], r[2]] as const)
+			];
+			const e = extentOf(spans, w);
+			if (e) pageExtents.set(i + 1, e);
+		});
+		if (fitted && slots.some((slot, i) => Math.abs(fitOf(slot.page).scale - before[i]!) > 0.005)) relayout(true);
 		const found = title || meaningfulTitle(s.pages[0]?.blocks.find(b => b.type === 'title')?.sourceText ?? '');
 		if (found) post({ type: 'title', title: found });
 		// Books-C: the sections, for a paper whose PDF has no outline.
@@ -299,6 +349,13 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	// M3c: "translate while reading" (the plugin's autoPrefetch): the page in view, then the next ones.
 	const auto = getPref<boolean>('autoPrefetch', true);
 	const fromCache = new Set<number>();
+	// iOS polish: several services at once, if chosen; the primary alone otherwise.
+	const engines = await EnginePool.load(
+		providerId(),
+		parseEngines(getPref<string>('parallelProviders', '[]')),
+		getPref<boolean>('parallelEnabled', false),
+		async id => (await getApiKey(id)).length > 0
+	);
 	const manager = createTranslation({
 		docKey: pdf.fingerprints?.[0] ?? `pages-${pdf.numPages}`,
 		prefetch: auto,
@@ -318,12 +375,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			if (state.status === 'done' && state.translations.size) void overlay(state);
 			whole.note(state.pageIndex, state.status);
 		}
-	});
+	}, engines);
 	// M5d: the whole paper, page by page (the app's Live Activity follows it).
 	const whole = new WholePaper(
 		pdf.numPages,
 		pageIndex => structured.then(() => manager.ensurePage(pageIndex, 0, { foreground: false })),
-		p => post({ type: 'whole', ...p })
+		p => post({ type: 'whole', ...p }),
+		undefined,
+		engines.pagesAtOnce
 	);
 	let exportTest = !!new URLSearchParams(location.hash.slice(1)).get('exporttest');
 	let resizeTest = new URLSearchParams(location.hash.slice(1)).get('resizetest') ? 1 : 0;
@@ -388,9 +447,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		// M3c: the plugin's order — widen, shrink, ask for a shorter text (two rounds), else keep the original.
 		const element = built.element;
 		slot.placing = element;
-		const stats = await placePage(element, state.pageIndex, manager, providerId(), () => element.isConnected, { compress: !restore }).finally(() => {
-			if (slot.placing === element) slot.placing = undefined;
-		});
+		const stats = await placePage(element, state.pageIndex, manager, engines.forPage(state.pageIndex), () => element.isConnected, { compress: !restore })
+			.finally(() => {
+				if (slot.placing === element) slot.placing = undefined;
+			});
 		if (!stats) return;
 		post({
 			type: 'overlay',
@@ -408,12 +468,18 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		// CI (M5a): `resizetest=1` — the view narrows (as on rotation); the page and its translation must follow.
 		if (resizeTest === 1 && !restore) {
 			resizeTest = 2;
-			root.style.width = `${Math.round(width * 0.7)}px`;
+			root.style.width = `${Math.round(width * 0.7)}px`; // the view's width; the pages follow
 		}
 		else if (resizeTest === 2 && restore) {
 			resizeTest = 0;
 			const canvasWidth = slot.canvas?.getBoundingClientRect().width ?? 0, overlayWidth = element.getBoundingClientRect().width;
-			post({ type: 'resizetest', width: Math.round(width), canvas: Math.round(canvasWidth), overlay: Math.round(overlayWidth), placed: stats.committed });
+			post({
+				type: 'resizetest',
+				width: Math.round(pageWidth(slot.page)),
+				canvas: Math.round(canvasWidth),
+				overlay: Math.round(overlayWidth),
+				placed: stats.committed
+			});
 			root.style.width = '';
 		}
 		// CI (M4c): `tapblock=N` taps the middle of page N's first placed paragraph, as a finger would.
@@ -523,7 +589,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				away,
 				back,
 				paper: document.documentElement.getAttribute('data-pm-paper') ?? 'original',
-				top: topInset()
+				top: topInset(),
+				fit: Math.round(fitOf(1).scale * 100) / 100
 			});
 		})();
 	}
@@ -536,14 +603,6 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		showOriginal: (on: boolean) => {
 			unpeek();
 			root.classList.toggle('pm-show-original', on);
-		},
-		/** M4d: the page slider — scrolls to a page (1-based). */
-		goTo: (page: number, fraction = 0) => {
-			const el = slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el;
-			if (!el) return;
-			if (!(fraction > 0)) return el.scrollIntoView({ block: 'start' });
-			// Books-C: a heading, a little under the top of the view.
-			window.scrollTo(0, Math.max(0, el.offsetTop + Math.min(1, fraction) * el.offsetHeight - topInset() - 24));
 		},
 		/** Books-B: the bars shown or put away by the app itself (its small capsule tapped). */
 		setChromeHidden: (hidden: boolean) => setChrome(hidden, 'app'),
@@ -609,6 +668,31 @@ interface Structured {
 	pages: PageStructure[];
 	images: PdfRect[][];
 	sizes: { width: number; height: number }[];
+}
+
+/** Where the text stands on up to six pages spread over the paper (pageFit.ts); quick, so the first drawing has it. */
+async function sampleExtent(pdf: PDFDocumentProxy): Promise<Extent | undefined> {
+	const n = pdf.numPages, count = Math.min(6, n);
+	let out: Extent | undefined;
+	for (let k = 0; k < count; k++) {
+		try {
+			const page = await pdf.getPage(1 + Math.round((k * (n - 1)) / Math.max(1, count - 1)));
+			const [x0 = 0, , x1 = 0] = page.view, spans: [number, number][] = [];
+			// A page shown turned has its text measured the other way: the whole page is shown.
+			if (page.rotate % 180) return undefined;
+			for (const item of (await page.getTextContent()).items) {
+				if (!('str' in item) || !item.str.trim()) continue;
+				const [a, b, , , e] = item.transform as number[];
+				if (Math.abs(b ?? 0) > Math.abs(a ?? 0) * 0.2) continue; // set along the edge
+				spans.push([(e ?? 0) - x0, (e ?? 0) - x0 + item.width]);
+			}
+			out = union(out, extentOf(spans, x1 - x0));
+		}
+		catch {
+			// a page that cannot be read says nothing about the margins
+		}
+	}
+	return out;
 }
 
 /** Blocks per page and per type, as the plugin's pipeline finds them; the pages' structures for translation. */

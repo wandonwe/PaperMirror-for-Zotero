@@ -83,7 +83,7 @@ jobs:
             done
           done
           test -f "$APP/PaperMirror" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest)|pm-status.json'; then
+          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -292,6 +292,26 @@ jobs:
           print('PMTAP', json.dumps({**tap, 'explanation': ex}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
+
+          # 8b. iOS polish: the papers' details, asked of OpenAlex for real (one request a paper, by DOI). Report
+          #     only: the network is not ours. Then the settings with a second service, for the screenshots.
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PaperMirror.autoMetrics YES
+          sleep 20
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          sleep 2
+          python3 - "$DATA/Library/Preferences/$BID.plist" <<'PY' || true
+          import plistlib, sys, json
+          lib = plistlib.load(open(sys.argv[1], 'rb')).get('PaperMirror.library', {})
+          print('PMMETRICS', json.dumps({k: {f: (v.get('metrics') or {}).get(f) for f in ('doi', 'journal', 'year', 'citations', 'fwci', 'journalMean', 'journalH')} for k, v in lib.items()}, ensure_ascii=False))
+          PY
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMDetails plos-pmed.0020124.pdf
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/details.png
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMSettings
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/settings.png
 
           # 9. The library (M4d): a card per paper; the sample shows its pages and the
           #    pages translated in the steps above (the app's reading record).
@@ -519,7 +539,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards rows resized minimized contents look export ipad island islandpage; do
+          for shot in library reader translated compressed english tapped cards rows details settings resized minimized contents look export ipad island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
