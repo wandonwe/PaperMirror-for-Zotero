@@ -24,7 +24,7 @@ import { applyAppLocale } from './locale';
 import { listenForTaps, ownerBlock, type TapMessage } from './blockTap';
 import { buildStrictPage } from '../ui/strictPageReplacement';
 import { displayTranslations, type PageTranslationState } from '../translation/translationManager';
-import { createTranslation, providerId } from './translateSession';
+import { cacheFolder, createTranslation, providerId } from './translateSession';
 import { placePage } from './placement';
 import { getPref } from '../utils/prefs';
 import type { PageStructure } from '../reader/pagePipeline';
@@ -69,6 +69,8 @@ type Message =
 	| { type: 'explanation'; id: string; sections?: { label: string; text: string }[]; error?: string }
 	| { type: 'retranslated'; id: string; ok: boolean }
 	| { type: 'exported'; path?: string; pages?: number; total?: number; kept?: number; error?: string }
+	/** iCloud: the page cache's folder for this paper. */
+	| { type: 'cache'; dir: string }
 	| { type: 'error'; message: string };
 
 /** Books-B: the paper's colour; anything unknown is the page as printed. */
@@ -379,8 +381,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		getPref<boolean>('parallelEnabled', false),
 		async id => (await getApiKey(id)).length > 0
 	);
+	const docKey = pdf.fingerprints?.[0] ?? `pages-${pdf.numPages}`;
+	post({ type: 'cache', dir: cacheFolder(docKey) });
 	const manager = createTranslation({
-		docKey: pdf.fingerprints?.[0] ?? `pages-${pdf.numPages}`,
+		docKey,
 		prefetch: auto,
 		pageCount: pdf.numPages,
 		title,

@@ -201,6 +201,7 @@ struct SettingsView: View {
     @State private var showAddress = false
     /// M5b: "Test connection".
     @StateObject private var tester = ConnectionTester()
+    @EnvironmentObject private var sync: LibrarySync
     @State private var error: String?
 
     /// Services that can join the one chosen: their key is saved (or just typed), or they need none and have an address.
@@ -310,6 +311,7 @@ struct SettingsView: View {
                     } footer: { Text("点“保存”后才会删除；点“取消”则保留。") }
                 }
                 parallelSection
+                if LibrarySync.offered { SyncSection(sync: sync) }
                 Section {
                     Toggle(isOn: $whileReading) { Label { Text("边读边译") } icon: { SettingsIcon(symbol: "book.fill", color: DuoleafTheme.SettingsPalette.reading) } }
                     Toggle(isOn: $references) { Label { Text("翻译参考文献") } icon: { SettingsIcon(symbol: "text.book.closed.fill", color: DuoleafTheme.SettingsPalette.references) } }
@@ -321,7 +323,10 @@ struct SettingsView: View {
                 } header: { Text("阅读") } footer: { Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。") }
                 Section {
                     LabeledContent { Text(verbatim: version) } label: { Label { Text("版本") } icon: { SettingsIcon(symbol: "info", color: DuoleafTheme.SettingsPalette.neutral) } }
-                    Label { Text("PDF 和译文存在这台设备上，开发者不收集任何数据。翻译或解释时，相关文字会发给你选的服务：\(receivers)。") } icon: { SettingsIcon(symbol: "hand.raised.fill", color: DuoleafTheme.SettingsPalette.privacy) }
+                    Label {
+                        if sync.isOn { Text("PDF 和译文存在这台设备和你自己的 iCloud 里，开发者不收集任何数据。翻译或解释时，相关文字会发给你选的服务：\(receivers)。") }
+                        else { Text("PDF 和译文存在这台设备上，开发者不收集任何数据。翻译或解释时，相关文字会发给你选的服务：\(receivers)。") }
+                    } icon: { SettingsIcon(symbol: "hand.raised.fill", color: DuoleafTheme.SettingsPalette.privacy) }
                         .font(.subheadline)
                 } header: { Text("关于") }
                 if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }

@@ -10,6 +10,19 @@
    - Secrets：`ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8`（`.p8` 文件全文）。
 5. 隐私政策（`docs/ios/PRIVACY.md`）放到一个公开网址；App Store Connect 的“App 隐私”填 **不收集数据**。
 
+## iCloud 同步（可选，需付费开发者账号）
+
+不配置时 App 不带 iCloud 能力，设置里也不显示同步开关。要打开：
+
+1. 先定一个**以后不会改**的容器名，如 `iCloud.com.<你的域名>.duoleaf`。容器建好后不能改名也不能删除，但可以给同一团队的其他 Bundle ID 用，所以不必跟着现在的测试 Bundle ID 起名。
+2. `ios/Config/Local.xcconfig` 加两行：
+   ```
+   PM_ICLOUD_CONTAINER = iCloud.com.<你的域名>.duoleaf
+   PM_ENTITLEMENTS = Config/iCloud.entitlements
+   ```
+3. `xcodegen generate` 后在 Xcode 里打开工程 → 目标 PaperMirror → Signing & Capabilities：iCloud 应已列出，勾选 iCloud Documents 和这个容器；没有就点 + 新建。自动签名会更新描述文件。
+4. GitHub 工作流要用时，加仓库 Variable `PM_ICLOUD_CONTAINER`。
+
 ## 每次上传
 
 Actions → **iOS TestFlight** → Run workflow（分支 `trace/6.0`）。工作流：

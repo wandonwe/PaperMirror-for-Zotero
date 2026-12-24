@@ -11,6 +11,7 @@
 - **文献信息**：只有当你点“查询文献信息”，或打开“自动查询文库里的论文”时，App 才把论文的 DOI 发给公开的学术数据库 OpenAlex，取回期刊、年份和引用数。不发送论文内容。
 - **密钥**：保存在 iOS 钥匙串里，只发给你配置的那个服务。
 - **缓存**：译文缓存在你的设备上，下次打开同一篇论文时不再请求。
+- **iCloud 同步**（默认关闭）：只有你在设置里打开后，PDF、阅读位置、论文信息和译文才会存进**你自己的 iCloud**，用来在你的设备之间同步，由 Apple 的 iCloud 条款与隐私政策管辖。开发者看不到这些内容。API 密钥不会同步。
 - **没有统计、广告、崩溃上报或追踪。** App 不使用任何第三方统计或广告组件。
 - **局域网**：只有当你把翻译服务地址设成局域网地址（如本机 Ollama）时，App 才会访问局域网，iOS 会先询问你。
 
@@ -25,6 +26,7 @@
 - **Paper details**: only when you tap “Look Up Details”, or turn on automatic lookup, the app sends the paper’s DOI to OpenAlex, an open scholarly database, for its journal, year and citations. The paper’s contents are never sent.
 - **Keys** are kept in the iOS Keychain and sent only to the service you configured.
 - **Cache**: translations are cached on your device, so reopening a paper sends nothing.
+- **iCloud sync** (off by default): only when you turn it on in Settings are your PDFs, reading positions, paper details and translations stored in **your own iCloud** to keep your devices in step, under Apple’s iCloud terms and privacy policy. The developer cannot see them. API keys are never synced.
 - **No analytics, ads, crash reporting or tracking**, and no third-party SDKs for them.
 - **Local network**: the app reaches your local network only when you point it at a local server (such as Ollama); iOS asks you first.
 

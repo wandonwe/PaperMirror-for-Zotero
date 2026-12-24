@@ -183,6 +183,8 @@ struct ReaderView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.chromeHidden)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.jumpBack)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: Self.offersTranslate(state.ring))
+            .onDisappear { store.endReading(document) }
+            .onChange(of: state.cacheDir) { dir in if let dir { store.noteCacheDir(document, dir) } }
             .onChange(of: state.pages) { pages in store.noteOpened(document, pages: pages) }
             .onChange(of: state.translatedPages) { pages in pages.forEach { store.noteTranslated(document, page: $0) } }
             .onChange(of: state.page) { page in if state.pages > 0 { store.notePage(document, page: page) } }
@@ -195,6 +197,7 @@ struct ReaderView: View {
                 if phase == .active { LiveActivityController.shared.didBecomeActive() }
             }
             .onAppear {
+                store.beginReading(document)
                 state.documentFile = document.lastPathComponent
                 store.noteOpened(document)
                 // M5b: back to the page last read.
@@ -552,6 +555,8 @@ final class ReaderState: ObservableObject {
     /// M5b: the translated PDF, ready to share.
     @Published var exported: ExportedFile?
     @Published var partial: PartialExport?
+    /// iCloud: the page cache's folder for this paper.
+    @Published var cacheDir: String?
 
     /// M5b: the ring for the page in view.
     var ring: RingState? { translation["\(page)"].flatMap(RingState.of) }
@@ -696,6 +701,7 @@ final class ReaderState: ObservableObject {
                 explanations[id] = .failure(message["error"] as? String ?? "UNKNOWN")
             }
             tests["explanation"] = ["sections": (message["sections"] as? [Any])?.count ?? 0, "error": message["error"] as? String ?? ""]
+        case "cache": cacheDir = message["dir"] as? String
         case "retranslated":
             if let id = message["id"] as? String { retranslated[id] = message["ok"] as? Bool ?? false }
         case "exported":

@@ -33,6 +33,8 @@ jobs:
       PM_BUNDLE_ID: ${{ vars.PM_BUNDLE_ID }}
       PM_TEAM_ID: ${{ vars.PM_TEAM_ID }}
       PM_APP_NAME: ${{ vars.PM_APP_NAME || 'DuoLeaf' }}
+      # iCloud sync, if the container is named (docs/ios/TESTFLIGHT.md).
+      PM_ICLOUD_CONTAINER: ${{ vars.PM_ICLOUD_CONTAINER }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -81,6 +83,7 @@ jobs:
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             PM_BUNDLE_ID="$PM_BUNDLE_ID" PM_APP_NAME="$PM_APP_NAME" DEVELOPMENT_TEAM="$PM_TEAM_ID" \
+            PM_ICLOUD_CONTAINER="$PM_ICLOUD_CONTAINER" PM_ENTITLEMENTS="${PM_ICLOUD_CONTAINER:+Config/iCloud.entitlements}" \
             CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             archive | tail -n 60

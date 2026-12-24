@@ -16,6 +16,9 @@ struct PaperInfo: Equatable {
     var metricsTried: Date?
     /// iOS audit: DOIs the reader said are not this paper's.
     var notThese: Set<String> = []
+    /// iCloud: when the paper came into this library, and the page cache's folder for it (told by the reader page).
+    var imported: Date?
+    var cacheDir: String?
 
     /// What is known of the paper, once it is known to be this paper.
     var match: RecordMatch? { metrics.map { RecordMatch($0, title: title) } }
@@ -31,6 +34,8 @@ struct PaperInfo: Equatable {
         metrics = (dict["metrics"] as? [String: Any]).flatMap(PaperMetrics.init)
         metricsTried = (dict["metricsTried"] as? Double).map(Date.init(timeIntervalSince1970:))
         notThese = Set(dict["notThese"] as? [String] ?? [])
+        imported = (dict["imported"] as? Double).map(Date.init(timeIntervalSince1970:))
+        cacheDir = dict["cacheDir"] as? String
     }
     var dict: [String: Any] {
         var d: [String: Any] = ["pages": pages, "translated": translated.sorted(), "lastPage": lastPage]
@@ -39,6 +44,8 @@ struct PaperInfo: Equatable {
         if let metrics { d["metrics"] = metrics.dict }
         if let metricsTried { d["metricsTried"] = metricsTried.timeIntervalSince1970 }
         if !notThese.isEmpty { d["notThese"] = notThese.sorted() }
+        if let imported { d["imported"] = imported.timeIntervalSince1970 }
+        if let cacheDir { d["cacheDir"] = cacheDir }
         return d
     }
 }
@@ -209,6 +216,7 @@ final class DocumentStore: ObservableObject {
         guard !pdfs.isEmpty else { return false }
         let failed = pdfs.filter { (try? copy($0)) == nil }.map(\.lastPathComponent)
         reload()
+        changed?()
         if !failed.isEmpty {
             let names = failed.prefix(5).formatted(.list(type: .and))
             lastError = String(localized: "导入了 \(pdfs.count - failed.count) 篇，\(failed.count) 篇没有成功：\(names)")
@@ -234,6 +242,7 @@ final class DocumentStore: ObservableObject {
         do {
             let target = try copy(url)
             reload()
+            changed?()
             opened = target
             return target
         } catch {
@@ -249,6 +258,7 @@ final class DocumentStore: ObservableObject {
         try FileManager.default.copyItem(at: url, to: target)
         // "Open in" leaves its own copy in Documents/Inbox; it is not needed twice.
         if isOwnInbox(url) { try? FileManager.default.removeItem(at: url) }
+        update(target) { $0.imported = Date() }
         return target
     }
 
@@ -271,6 +281,45 @@ final class DocumentStore: ObservableObject {
         defaults.set(stored, forKey: Self.infoKey)
         Thumbnails.shared.forget(url)
         if opened == url { opened = nil }
+        reload()
+        deleted?(url.lastPathComponent)
+    }
+
+    // MARK: iCloud (LibrarySync.swift)
+
+    /// Papers open in a window: a deletion on another device waits until they are closed.
+    private(set) var reading: [String: Int] = [:]
+    /// Something worth sharing changed; the reader deleted a paper.
+    var changed: (() -> Void)?
+    var deleted: ((String) -> Void)?
+
+    func beginReading(_ url: URL) { reading[url.lastPathComponent, default: 0] += 1 }
+    func endReading(_ url: URL) {
+        let n = (reading[url.lastPathComponent] ?? 1) - 1
+        reading[url.lastPathComponent] = n > 0 ? n : nil
+        changed?()
+    }
+
+    /// The reader page's folder in the page cache.
+    func noteCacheDir(_ url: URL, _ dir: String) {
+        guard info(for: url).cacheDir != dir else { return }
+        update(url) { $0.cacheDir = dir }
+    }
+
+    /// Takes up what another device added, changed or deleted (the files are already in place).
+    func take(_ outcome: SyncOutcome) {
+        guard !(outcome.added.isEmpty && outcome.updated.isEmpty && outcome.removed.isEmpty) else { return }
+        var stored = defaults.dictionary(forKey: Self.infoKey) ?? [:]
+        for (name, news) in outcome.added { stored[name] = news.dict }
+        for (name, news) in outcome.updated {
+            // Read on in the meantime: what this device knows now counts too.
+            stored[name] = news.merged(with: info[name] ?? PaperInfo()).dict
+        }
+        for name in outcome.removed {
+            stored[name] = nil
+            Thumbnails.shared.forget(folder.appendingPathComponent(name))
+        }
+        defaults.set(stored, forKey: Self.infoKey)
         reload()
     }
 

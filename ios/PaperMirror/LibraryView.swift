@@ -23,6 +23,7 @@ struct LibraryView: View {
     @AppStorage("PaperMirror.libraryLayout") private var layout = LibraryLayout.grid.rawValue
     /// Books-A: the cover the open paper grew out of (the zoom transition goes back into it).
     @State private var openedFrom: String?
+    @EnvironmentObject private var sync: LibrarySync
     @Namespace private var bookZoom
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -154,7 +155,10 @@ struct LibraryView: View {
                     if let url = deleting { store.delete(url) }
                     deleting = nil
                 }
-            } message: { Text("只删除 App 里的这份副本和它的阅读记录；“文件”里的原件不受影响。") }
+            } message: {
+                if sync.isOn { Text("这份副本和它的阅读记录会从你所有用 iCloud 同步的设备上删除；“文件”里的原件不受影响。") }
+                else { Text("只删除 App 里的这份副本和它的阅读记录；“文件”里的原件不受影响。") }
+            }
             .alert("无法导入", isPresented: Binding(get: { store.lastError != nil }, set: { if !$0 { store.lastError = nil } })) {
                 Button("好") { store.lastError = nil }
             } message: { Text(store.lastError ?? "") }
