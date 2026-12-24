@@ -49,6 +49,22 @@
         }
       }
     },
+    "%@，第 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, page %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@，第 %2$lld 頁"
+          }
+        }
+      }
+    },
     "%lld / %lld": {
       "shouldTranslate": false
     },
@@ -387,6 +403,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "只刪除 App 裡的這份副本和它的閱讀記錄；「檔案」裡的原件不受影響。"
+          }
+        }
+      }
+    },
+    "回到第 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Page %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到第 %lld 頁"
           }
         }
       }
@@ -951,6 +983,22 @@
         }
       }
     },
+    "查看页面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看頁面"
+          }
+        }
+      }
+    },
     "标题": {
       "localizations": {
         "en": {
@@ -1043,6 +1091,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在解析…"
+          }
+        }
+      }
+    },
+    "正在读取目录…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the contents…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在讀取目錄…"
           }
         }
       }
@@ -1203,6 +1267,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "版本"
+          }
+        }
+      }
+    },
+    "目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contents"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目錄"
+          }
+        }
+      }
+    },
+    "目录与页面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contents and Pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目錄與頁面"
           }
         }
       }
@@ -1511,6 +1607,22 @@
         }
       }
     },
+    "第 %lld 页，已译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %lld, translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 頁，已譯"
+          }
+        }
+      }
+    },
     "简体中文": {
       "shouldTranslate": false
     },
@@ -1757,6 +1869,22 @@
         }
       }
     },
+    "这篇论文没有可用的目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This paper has no contents to show"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這篇論文沒有可用的目錄"
+          }
+        }
+      }
+    },
     "通义千问 Qwen": {
       "localizations": {
         "en": {
@@ -1833,6 +1961,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "霜葉"
+          }
+        }
+      }
+    },
+    "页面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頁面"
           }
         }
       }

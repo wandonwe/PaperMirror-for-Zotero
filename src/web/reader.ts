@@ -11,6 +11,7 @@
  * corpus tools), so the app finds the blocks the corpus measures.
  * Translation and the overlay come with M3.
  */
+import { contentsOf, type ContentsItem } from './contents';
 import { pageAt } from './pageAt';
 import { getDocument, GlobalWorkerOptions, OPS, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { setPlatform } from '../platform';
@@ -60,6 +61,7 @@ type Message =
 	| { type: 'haptic' }
 	| { type: 'zoom'; x: number; y: number; width: number; height: number }
 	| { type: 'title'; title: string }
+	| { type: 'contents'; items: ContentsItem[] }
 	| { type: 'explanation'; id: string; sections?: { label: string; text: string }[]; error?: string }
 	| { type: 'retranslated'; id: string; ok: boolean }
 	| { type: 'exported'; path?: string; pages?: number; kept?: number; error?: string }
@@ -260,6 +262,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	void structured.then(s => {
 		const found = title || meaningfulTitle(s.pages[0]?.blocks.find(b => b.type === 'title')?.sourceText ?? '');
 		if (found) post({ type: 'title', title: found });
+		// Books-C: the sections, for a paper whose PDF has no outline.
+		post({ type: 'contents', items: contentsOf(s.pages.map(p => p.blocks), s.sizes) });
 	}).catch(() => {});
 	// M3b: translation on request (the app's Translate button), laid over the page.
 	// M3c: "translate while reading" (the plugin's autoPrefetch): the page in view, then the next ones.
@@ -458,7 +462,13 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			root.classList.toggle('pm-show-original', on);
 		},
 		/** M4d: the page slider — scrolls to a page (1-based). */
-		goTo: (page: number) => slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el.scrollIntoView({ block: 'start' }),
+		goTo: (page: number, fraction = 0) => {
+			const el = slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el;
+			if (!el) return;
+			if (!(fraction > 0)) return el.scrollIntoView({ block: 'start' });
+			// Books-C: a heading, a little under the top of the view.
+			window.scrollTo(0, Math.max(0, el.offsetTop + Math.min(1, fraction) * el.offsetHeight - 24));
+		},
 		/** M5b: the sheet's "Explain" — the plugin's deep explanation of the paragraph's original. */
 		explain: async (page: number, id: string) => {
 			const block = ownerBlock(shownStates.get(page - 1)?.blocks ?? (await structured).pages[page - 1]?.blocks ?? [], id);
@@ -515,6 +525,7 @@ interface Slot {
 interface Structured {
 	pages: PageStructure[];
 	images: PdfRect[][];
+	sizes: { width: number; height: number }[];
 }
 
 /** Blocks per page and per type, as the plugin's pipeline finds them; the pages' structures for translation. */
@@ -534,7 +545,7 @@ export async function structure(pdf: PDFDocumentProxy): Promise<Structured> {
 		for (const b of result.blocks) types[b.type] = (types[b.type] ?? 0) + 1;
 	}, options);
 	post({ type: 'structure', blocks, types, refine: options.enabled.join(','), ms: Math.round(performance.now() - started), readMs: read });
-	return { pages, images: spans.images ?? [] };
+	return { pages, images: spans.images ?? [], sizes: spans.pages.map(p => ({ width: p.pageWidth, height: p.pageHeight })) };
 }
 
 function start(): void {

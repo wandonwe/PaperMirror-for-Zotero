@@ -339,6 +339,28 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+          # 10b. The contents (Books-C): a paper without an outline lists the headings found in it; a jump
+          #      to the last page keeps the way back.
+          node scripts/ios/sample-pdf.mjs "$DATA/Documents/Library/contents.pdf" 12
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen contents.pdf -PMContentsTest -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if ((s.get('tests') or {}).get('jump') and s.get('page') == 12) or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/contents.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = s.get('tests') or {}
+          c, j = t.get('contents') or {}, t.get('jump') or {}
+          ok = c.get('count', 0) >= 6 and j.get('back') == 1 and j.get('to') == 12 and s.get('page') == 12 and not s.get('error')
+          print('PMCONTENTS', json.dumps({'contents': c, 'jump': j, 'page': s.get('page')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
           # 11. A new width (M5a, as on rotation): page 1, translated (from the cache), narrows to
           #     70 %; the drawing and its translation follow the new width.
           rm -f "$DATA/Documents/pm-status.json"
