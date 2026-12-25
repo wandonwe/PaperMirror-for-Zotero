@@ -77,19 +77,17 @@ struct PMGlassContainer<Content: View>: View {
     }
 }
 
-/// A Settings-style icon: a white SF Symbol on a colored rounded square, growing with Dynamic Type.
-struct SettingsIcon: View {
+/// A settings row's name with its icon: one family of line symbols in quiet grey, no coloured tiles.
+struct SettingsLabel: View {
+    let title: LocalizedStringKey
     let symbol: String
-    let color: Color
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 29
-    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 14
+
+    init(_ title: LocalizedStringKey, symbol: String) {
+        self.title = title
+        self.symbol = symbol
+    }
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: glyph, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: side, height: side)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: side * 0.24, style: .continuous))
-            .accessibilityHidden(true)
+        Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(.secondary) }
     }
 }
