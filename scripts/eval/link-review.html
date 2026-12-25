@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>是不是同一句</title>
+<style>
+	:root { color-scheme: light dark; --bg: #fbfaf7; --ink: #22211e; --soft: #6b675f; --line: #ddd8cd; --hit: #b4441c; --card: #fff; }
+	@media (prefers-color-scheme: dark) { :root { --bg: #1b1a18; --ink: #ece8df; --soft: #a49e92; --line: #3a3733; --hit: #f0926b; --card: #242220; } }
+	* { box-sizing: border-box; }
+	body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, "PingFang SC", sans-serif; }
+	main { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+	h1 { font-size: 20px; margin: 0 0 4px; }
+	p { margin: 0; color: var(--soft); font-size: 14px; }
+	.bar { height: 4px; background: var(--line); border-radius: 2px; margin: 18px 0 22px; overflow: hidden; }
+	.bar i { display: block; height: 100%; background: var(--hit); width: 0; }
+	.side { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; font: 17px/1.65 Georgia, "Songti SC", serif; min-height: 104px; overflow-wrap: anywhere; }
+	.side b { color: var(--hit); font-weight: 600; }
+	.gap { color: var(--soft); font-size: 13px; text-align: center; padding: 8px 0; }
+	.acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 22px; }
+	button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 11px 8px; cursor: pointer; }
+	button:hover, button:focus-visible { border-color: var(--hit); outline: none; }
+	button small { color: var(--soft); margin-left: 4px; }
+	.foot { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; gap: 10px; }
+	.foot button { padding: 7px 14px; font-size: 14px; }
+	.on { border-color: var(--hit); color: var(--hit); }
+</style>
+<main>
+	<h1>前后两段，是不是同一句话？</h1>
+	<p>只看读起来是否接得上。前一段的末尾和后一段的开头已标出。每次选择会自动保存在这个浏览器里。</p>
+	<div class="bar"><i id="bar"></i></div>
+	<div id="card">
+		<div class="side" id="before" lang="en"></div>
+		<div class="gap" id="gap"></div>
+		<div class="side" id="after" lang="en"></div>
+		<div class="acts">
+			<button data-v="yes">是同一句 <small>1</small></button>
+			<button data-v="no">不是 <small>2</small></button>
+			<button data-v="unsure">看不出来 <small>3</small></button>
+		</div>
+	</div>
+	<div class="foot"><button id="back">← 上一条</button><p id="count"></p><button id="save">保存结果</button></div>
+</main>
+<script>
+	const items = /*ITEMS*/[];
+	const KEY = 'pm-link-review-' + items.length;
+	const $ = id => document.getElementById(id);
+	let answers = {};
+	try { answers = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+	const next = from => { for (let i = 0; i < items.length; i++) { const k = (from + i) % items.length; if (!answers[k]) return k; } return -1; };
+	let at = Math.max(0, next(0));
+	function words(el, text, last) {
+		const parts = text.split(' '), n = Math.min(6, parts.length);
+		const mark = document.createElement('b');
+		if (last) { mark.textContent = parts.slice(-n).join(' '); el.replaceChildren('… ' + parts.slice(0, -n).join(' ') + ' ', mark); }
+		else { mark.textContent = parts.slice(0, n).join(' '); el.replaceChildren(mark, ' ' + parts.slice(n).join(' ') + ' …'); }
+	}
+	function show() {
+		const it = items[at], done = Object.keys(answers).length;
+		words($('before'), it.before, true);
+		words($('after'), it.after, false);
+		$('gap').textContent = it.pages[0] === it.pages[1] ? '同一页，换栏或隔着图表' : '换页';
+		$('bar').style.width = done / items.length * 100 + '%';
+		$('count').textContent = done === items.length ? `全部 ${items.length} 条判完了，请点「保存结果」` : `第 ${at + 1} 条 · 已判 ${done} / ${items.length}`;
+		for (const b of document.querySelectorAll('[data-v]')) b.classList.toggle('on', answers[at] === b.dataset.v);
+		$('save').classList.toggle('on', done === items.length);
+	}
+	function answer(v) {
+		answers[at] = v;
+		try { localStorage.setItem(KEY, JSON.stringify(answers)); } catch {}
+		const n = next(at + 1);
+		if (n >= 0) at = n;
+		show();
+	}
+	for (const b of document.querySelectorAll('[data-v]')) b.onclick = () => answer(b.dataset.v);
+	$('back').onclick = () => { at = (at + items.length - 1) % items.length; show(); };
+	$('save').onclick = () => {
+		const out = Object.entries(answers).flatMap(([i, v]) => items[i].refs.map(r => ({ ...r, linked: v === 'yes' ? true : v === 'no' ? false : null })));
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
+		a.download = 'link-verdicts.json';
+		a.click();
+	};
+	addEventListener('keydown', e => { const v = { 1: 'yes', 2: 'no', 3: 'unsure' }[e.key]; if (v) answer(v); else if (e.key === 'ArrowLeft') $('back').click(); });
+	show();
+</script>
+</html>

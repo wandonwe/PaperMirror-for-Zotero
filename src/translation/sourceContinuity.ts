@@ -100,6 +100,21 @@ function startsContinuation(text: string): boolean {
 	return /^[\p{Ll}\p{N},;:)\]\-–—(<≤≥=]/u.test(value);
 }
 
+/** No sentence ends on one of these: what follows carries it on, whatever its first letter ("…the AUC for" | "CTA was 0.81", 2699 p5). */
+const DANGLING = /(?:^|\s)(?:a|an|the|of|for|in|on|to|with|by|and|or|from|at|as|than|between|into|that|which|whose|is|are|was|were|be|been)$/;
+/** An acronym, a symbol or a figure name; "…was free to" | "Statistical analysis…" is a new paragraph (3278 p3). */
+const CAPITAL_IN_SENTENCE = /^(?:\p{Lu}[\p{Lu}\p{N}\-–]|(?:Figs?|Figures?|Tables?|Eqs?|Equations?|Sections?)\b)/u;
+/** "5.10 Ternary codes…", "(b) (Difficult)…", "2. Get rid of…": a numbered item opens, whatever stood open before it (3200). */
+const NUMBERED_ITEM = /^(?:\(?\d+(?:\.\d+)*[.)]?\s+\p{Lu}\p{Ll}{2,}|\((?:[a-z]|[ivx]+)\)\s)/u;
+/** A word cut by a hyphen is not finished by one of these ("domi-" | "beyond", 2845 p4). */
+const WHOLE_WORD = /^(?:a|an|the|of|for|in|on|to|with|by|and|or|from|at|as|than|between|beyond|is|are|was|were|that|which|where|when)\b/;
+function carriesOn(x: SourceBlock, y: SourceBlock): boolean {
+	const head = clean(y.sourceText);
+	if (!y.isReference && NUMBERED_ITEM.test(head)) return false;
+	if (/\p{L}-$/u.test(clean(x.sourceText)) && WHOLE_WORD.test(head)) return false;
+	return startsContinuation(y.sourceText) || (!x.isReference && DANGLING.test(clean(x.sourceText)) && CAPITAL_IN_SENTENCE.test(clean(y.sourceText)));
+}
+
 function isBody(block: SourceBlock): boolean {
 	if (block.type !== 'paragraph' && block.type !== 'list') return false;
 	// 5.0 (校验 r22, 2852 p74): a reference entry wraps across columns and pages
@@ -113,7 +128,9 @@ function isBody(block: SourceBlock): boolean {
 /** Entries rarely end in a full stop (a DOI, a page range) and the next one opens with its number: only a lower-case tail continues one. */
 function referenceLink(x: SourceBlock, y: SourceBlock): boolean {
 	if (!!x.isReference !== !!y.isReference) return false;
-	return !x.isReference || /^\p{Ll}/u.test(clean(y.sourceText));
+	if (!x.isReference || /^\p{Ll}/u.test(clean(y.sourceText))) return true;
+	// "…Joint Journal, 101B," | "559–564. Available from:" — a comma, then a page range, not an entry number (3386 p13).
+	return /,$/.test(clean(x.sourceText)) && /^\d+\s*[-–—]\s*\d+\b/.test(clean(y.sourceText));
 }
 
 function isSectionBarrier(block: SourceBlock): boolean {
@@ -173,8 +190,21 @@ function sectionBetween(a: Candidate, b: Candidate): boolean {
 	return a.all.slice(a.index + 1, b.index).some(isSectionBarrier);
 }
 
+/** A heading with body text under it; the panel titles and tick labels of a figure can be typed as headings too (2699 p10). */
+function opensSection(heading: SourceBlock, all: readonly SourceBlock[]): boolean {
+	const box = heading.boundingBox;
+	if (!box) return true;
+	const size = fontSize(heading) || box.height;
+	const wide = all.some(o =>
+		bodyLike(o) && o.boundingBox!.width >= box.width && sharesColumn(box, o.boundingBox!) && o.boundingBox!.y >= box.y &&
+		o.boundingBox!.y - (box.y + box.height) <= size * 4
+	);
+	// Letters enough for a section title keep the old, strict reading.
+	return wide || (clean(heading.sourceText).match(/\p{L}/gu) ?? []).length > 6;
+}
+
 function boundaryHasSection(item: Candidate, side: 'before' | 'after'): boolean {
-	return (side === 'before' ? item.all.slice(0, item.index) : item.all.slice(item.index + 1)).some(isSectionBarrier);
+	return (side === 'before' ? item.all.slice(0, item.index) : item.all.slice(item.index + 1)).some(b => isSectionBarrier(b) && opensSection(b, item.all));
 }
 
 function samePageLink(a: Candidate, b: Candidate): boolean {
@@ -190,7 +220,8 @@ function samePageLink(a: Candidate, b: Candidate): boolean {
 	}
 	// A column wrap must proceed to the immediately following column. Missing
 	// column stamps cannot prove a wrap, so they are deliberately not guessed.
-	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1 && by.x > bx.x && filledTail(x) && columnEnd(a);
+	return typeof x.column === 'number' && x.column >= 0 && y.column === x.column + 1 && by.x > bx.x && filledTail(x) && columnEnd(a)
+		&& !columnBetween(x, y, a.all);
 }
 
 /**
@@ -215,14 +246,155 @@ function crossPageLink(a: Candidate, b: Candidate): boolean {
 	return b.block.pageIndex === a.block.pageIndex + 1
 		&& referenceLink(a.block, b.block)
 		&& !boundaryHasSection(a, 'after') && !boundaryHasSection(b, 'before')
-		&& unfinished(a.block.sourceText) && startsContinuation(b.block.sourceText)
-		&& comparable(a.block, b.block) && filledTail(a.block);
+		&& unfinished(a.block.sourceText) && carriesOn(a.block, b.block)
+		&& !!rects(a.block) && !!rects(b.block) && alike(a.block, b.block) && filledTail(a.block);
+}
+
+/*
+ * 5.7 · Column wraps read from the page itself.
+ *
+ * The rules above follow the reading order and the column stamps. Where those
+ * are wrong — both columns stamped 0 (3145, 3244), stamps 0 and 2 for
+ * neighbours (3358), body text that owns no region (2609 p5, 3276 p4), a page
+ * in two bands (3098 p5) — a sentence stays open on both sides. What is still
+ * open after them is paired by position: the unfinished last line of a column
+ * with the lower-case first line of the column next to it. Nothing is guessed:
+ * a side with no single answer stays open.
+ */
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Narrower than this many letter heights is a figure label or an index entry (3244 p7, 3225 p137), not a text column; three-column references are 16. */
+const MIN_COLUMN_EM = 12;
+
+/** Running text by type and typography, whether or not a body region owns it. */
+function bodyLike(block: SourceBlock): boolean {
+	return isBody(block) && !!block.boundingBox && !!rects(block) && !!clean(block.sourceText) && block.boundingBox.width >= fontSize(block) * MIN_COLUMN_EM;
+}
+
+function sharesColumn(a: Box, b: Box): boolean {
+	return Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) >= Math.min(a.width, b.width) * 0.5;
+}
+
+/** One column's text by the boxes themselves: an owning region can be drawn over both columns (2609 p2, 2699 p6). */
+function alike(x: SourceBlock, y: SourceBlock): boolean {
+	const wx = x.boundingBox!.width, wy = y.boundingBox!.width, fx = fontSize(x), fy = fontSize(y);
+	return comparable(x, y) || (Math.min(wx, wy) / Math.max(wx, wy) >= 0.9 && Math.min(fx, fy) / Math.max(fx, fy) >= 0.9);
+}
+
+/** The last line runs to its column's edge, or stops short by less than the next word (ragged setting, 3098 p5). */
+function brokenTail(x: SourceBlock, y: SourceBlock, all: readonly SourceBlock[]): boolean {
+	if (filledTail(x)) return true;
+	const lines = rects(x);
+	if (!lines || lines.length < 2) return false;
+	const own = x.boundingBox!;
+	// The column's edge from every paragraph and caption set on this left edge, unless it runs across columns.
+	const column = all.filter(o =>
+		(o.type === 'paragraph' || o.type === 'caption') && !!o.boundingBox && Math.abs(o.boundingBox.x - own.x) <= fontSize(x) &&
+		o.boundingBox.width <= own.width * 1.3
+	);
+	const last = lines[lines.length - 1]!, right = Math.max(...lines.map(l => l[2]), ...column.map(o => o.boundingBox!.x + o.boundingBox!.width));
+	const word = /^\S+/.exec(clean(y.sourceText))?.[0].length ?? 0;
+	return right - last[2] <= fontSize(x) * Math.max(1.5, Math.min(word, 12) * 0.5 + 0.25);
+}
+
+/** Text or a heading of the same column directly above or below, within three lines; floats (table cells, captions, figure text) do not count. */
+function touching(self: SourceBlock, all: readonly SourceBlock[], side: 'above' | 'below'): boolean {
+	const box = self.boundingBox!, size = fontSize(self);
+	return all.some(o => {
+		const other = o.boundingBox;
+		if (o === self || !other || !clean(o.sourceText) || !sharesColumn(box, other)) return false;
+		// A paragraph's short last line counts, however narrow.
+		if (!isBody(o) && o.type !== 'heading' && o.type !== 'title') return false;
+		// A footnote in smaller type under the column is not its text (2757 p1).
+		if (isBody(o) && fontSize(o) < size * 0.9) return false;
+		const gap = side === 'below' ? other.y - (box.y + box.height) : box.y - (other.y + other.height);
+		return gap >= -size * 0.5 && gap <= size * 3;
+	});
+}
+
+function openTail(block: SourceBlock, all: readonly SourceBlock[]): boolean {
+	return bodyLike(block) && unfinished(block.sourceText) && !touching(block, all, 'below');
+}
+
+function columnTop(block: SourceBlock, all: readonly SourceBlock[]): boolean {
+	return bodyLike(block) && !touching(block, all, 'above');
+}
+
+/** Whether `b` stands in a column right of `a`. */
+function rightOf(a: Box, b: Box): boolean {
+	return b.x >= a.x + a.width * 0.9;
+}
+
+/** A column of running text between the two: the wrap would skip it. */
+function columnBetween(x: SourceBlock, y: SourceBlock, all: readonly SourceBlock[]): boolean {
+	const a = x.boundingBox!, b = y.boundingBox!;
+	return all.some(o => o !== x && o !== y && bodyLike(o) && alike(x, o) && rightOf(a, o.boundingBox!) && rightOf(o.boundingBox!, b));
+}
+
+/** Pairs of open column ends and starts of one page, given the blocks the reading order already linked. */
+function columnWraps(all: readonly SourceBlock[], hasNext: ReadonlySet<SourceBlock>, hasPrevious: ReadonlySet<SourceBlock>): [SourceBlock, SourceBlock][] {
+	const tails = all.filter(b => !hasNext.has(b) && openTail(b, all));
+	const heads = all.filter(b => !hasPrevious.has(b) && columnTop(b, all));
+	const target = new Map<SourceBlock, SourceBlock>();
+	for (const t of tails) {
+		const a = t.boundingBox!;
+		const options = heads.filter(h => {
+			const b = h.boundingBox!;
+			return h !== t && rightOf(a, b) && b.y <= a.y + a.height && alike(t, h) && !columnBetween(t, h, all);
+		});
+		// A page in bands: the wrap goes to the top of its own band, the lowest start above the tail's end.
+		options.sort((m, n) => n.boundingBox!.y - m.boundingBox!.y);
+		const h = options[0];
+		if (h && carriesOn(t, h) && brokenTail(t, h, all) && referenceLink(t, h)) target.set(t, h);
+	}
+	// Two ends above one start: the column's text ends at the lower one (the other stops at a figure or an equation).
+	const claim = new Map<SourceBlock, SourceBlock>();
+	for (const [t, h] of target) {
+		const other = claim.get(h);
+		if (!other || t.boundingBox!.y > other.boundingBox!.y) claim.set(h, t);
+	}
+	return [...claim].map(([h, t]) => [t, h]);
+}
+
+/**
+ * The block a sentence leaves the page from, and the one it enters by. The
+ * reading order's answer stands unless an open column end stands right of the
+ * tail (an open start left of the head): the page's text does not leave from a
+ * column with another unfinished one after it (2699 p10, 3276 p4).
+ */
+function pageEnd(group: readonly Node[], extra: readonly Node[], blocks: readonly SourceBlock[], side: 'tail' | 'head'): Node | undefined {
+	const usual = side === 'tail' ? pageTail(group) : pageHead(group);
+	const known = new Map([...group, ...extra].map(n => [n.block, n]));
+	const open = blocks.filter(b => {
+		const node = known.get(b);
+		return side === 'tail'
+			? !node?.next && filledTail(b) && openTail(b, blocks)
+			: !node?.previous && startsContinuation(b.sourceText) && columnTop(b, blocks);
+	});
+	// The outermost column that has an open side; in it, the lowest end (the topmost start).
+	const further = (p: SourceBlock, q: SourceBlock) => side === 'tail' ? rightOf(q.boundingBox!, p.boundingBox!) : rightOf(p.boundingBox!, q.boundingBox!);
+	const past = (p: SourceBlock, q: SourceBlock) => side === 'tail' ? p.boundingBox!.y > q.boundingBox!.y : p.boundingBox!.y < q.boundingBox!.y;
+	const best = open.filter(b => !open.some(o => further(o, b) || (sharesColumn(o.boundingBox!, b.boundingBox!) && past(o, b))))[0];
+	// Already joined inside the page: it has no open side left for another page.
+	const spent = side === 'tail' ? !!usual?.next : !!usual?.previous;
+	if (!best || best === usual?.block) return spent ? undefined : usual;
+	// A capital opens an earlier column: the page starts there, not at a later lower-case line (2699 p6).
+	const earlier = side === 'head'
+		? blocks.filter(b => bodyLike(b) && alike(b, best) && further(b, best) && columnTop(b, blocks) && !known.get(b)?.previous)
+		: [];
+	const chosen = earlier.filter(b => !earlier.some(o => further(o, b) || past(o, b)))[0] ?? best;
+	const nodeOf = () => known.get(chosen) ?? { block: chosen, index: blocks.indexOf(chosen), all: blocks as SourceBlock[] };
+	if (!usual) return nodeOf();
+	// The usual answer is itself closed — a finished note, or a start already joined to the column before it.
+	const closed = side === 'tail' ? !!usual.next || !unfinished(usual.block.sourceText) : !!usual.previous || !startsContinuation(usual.block.sourceText);
+	return closed || further(best, usual.block) ? nodeOf() : usual;
 }
 
 /** Whether bounded adjacent-page extraction can supply missing body context. */
 export function pageContinuityNeeds(blocks: SourceBlock[]): { previous: boolean; next: boolean } {
-	const body = candidates(blocks);
-	const first = pageHead(body), last = pageTail(body);
+	const body = candidates(blocks).map(item => ({ ...item } as Node));
+	const extra = linkPage(body, blocks);
+	const first = pageEnd(body, extra, blocks, 'head'), last = pageEnd(body, extra, blocks, 'tail');
 	return {
 		previous: !!first && first.block.pageIndex > 0 && !!rects(first.block)
 			&& startsContinuation(first.block.sourceText) && !boundaryHasSection(first, 'before'),
@@ -306,6 +478,31 @@ function pageHead<T extends Candidate>(group: readonly T[]): T | undefined {
 	return group[i];
 }
 
+/** The links inside one page: along the reading order, then the column wraps it missed. */
+function linkPage(group: readonly Node[], blocks: readonly SourceBlock[]): Node[] {
+	const link = (a: Node, b: Node) => {
+		a.next = b;
+		b.previous = a;
+	};
+	for (let i = 1; i < group.length; i++) {
+		if (samePageLink(group[i - 1]!, group[i]!)) link(group[i - 1]!, group[i]!);
+	}
+	const nodes = new Map(group.map(n => [n.block, n]));
+	const extra: Node[] = [];
+	const nodeOf = (block: SourceBlock): Node => {
+		let node = nodes.get(block);
+		if (!node) {
+			node = { block, index: blocks.indexOf(block), all: blocks as SourceBlock[] };
+			nodes.set(block, node);
+			extra.push(node);
+		}
+		return node;
+	};
+	const wraps = columnWraps(blocks, new Set(group.filter(n => n.next).map(n => n.block)), new Set(group.filter(n => n.previous).map(n => n.block)));
+	for (const [a, b] of wraps) link(nodeOf(a), nodeOf(b));
+	return extra;
+}
+
 /**
  * Neighbours are source-only and must belong to the immediately adjacent
  * pages. Contexts are returned only for the supplied current-page blocks.
@@ -322,26 +519,23 @@ export function buildContinuityContexts(
 	const previous = candidates(neighbors.previous ?? []).filter(item => item.block.pageIndex === page - 1);
 	const next = candidates(neighbors.next ?? []).filter(item => item.block.pageIndex === page + 1);
 	const groups = [previous, current, next].map(group => group.map(item => ({ ...item } as Node)));
-	for (const group of groups) {
-		for (let i = 1; i < group.length; i++) {
-			const before = group[i - 1]!, after = group[i]!;
-			if (samePageLink(before, after)) {
-				before.next = after;
-				after.previous = before;
-			}
-		}
-	}
+	const pages = [neighbors.previous ?? [], blocks, neighbors.next ?? []].map((list, i) => list.filter(b => b.pageIndex === page + i - 1));
+	const extras = groups.map((group, i) => linkPage(group, pages[i]!));
 	for (let i = 1; i < groups.length; i++) {
 		const a = groups[i - 1]!, b = groups[i]!;
-		const before = pageTail(a), after = pageHead(b);
+		const before = pageEnd(a, extras[i - 1]!, pages[i - 1]!, 'tail'), after = pageEnd(b, extras[i]!, pages[i]!, 'head');
 		if (before && after && crossPageLink(before, after)) {
 			before.next = after;
 			after.previous = before;
+			for (const [node, side] of [[before, i - 1], [after, i]] as const) {
+				if (!groups[side]!.includes(node) && !extras[side]!.includes(node)) extras[side]!.push(node);
+			}
 		}
 	}
 	const ids = new Map<string, number>();
-	for (const node of groups[1]!) ids.set(node.block.id, (ids.get(node.block.id) ?? 0) + 1);
-	for (const node of groups[1]!) {
+	const own = [...groups[1]!, ...extras[1]!];
+	for (const node of own) ids.set(node.block.id, (ids.get(node.block.id) ?? 0) + 1);
+	for (const node of own) {
 		if (ids.get(node.block.id) !== 1) continue;
 		const before = beforeContext(node), after = afterContext(node);
 		if (before || after) result.set(node.block.id, { before, after });
@@ -367,17 +561,18 @@ export function continuityLinks(pages: readonly SourceBlock[][]): [string, strin
 	let previousLast: Candidate | undefined;
 	let previousPage = -2;
 	for (const blocks of pages) {
-		const group = candidates(blocks);
-		const first = pageHead(group);
+		const group = candidates(blocks).map(item => ({ ...item } as Node));
+		const extra = linkPage(group, blocks);
+		const first = pageEnd(group, extra, blocks, 'head');
 		if (previousLast && first && first.block.pageIndex === previousPage + 1 && crossPageLink(previousLast, first)) {
 			links.push([previousLast.block.id, first.block.id]);
 		}
-		for (let i = 1; i < group.length; i++) {
-			if (samePageLink(group[i - 1]!, group[i]!)) links.push([group[i - 1]!.block.id, group[i]!.block.id]);
+		for (const node of [...group, ...extra]) {
+			if (node.next) links.push([node.block.id, node.next.block.id]);
 		}
 		if (group.length) {
-			previousLast = pageTail(group);
-			previousPage = previousLast!.block.pageIndex;
+			previousLast = pageEnd(group, extra, blocks, 'tail');
+			previousPage = group[0]!.block.pageIndex;
 		}
 		else {
 			previousLast = undefined;
