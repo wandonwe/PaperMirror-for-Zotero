@@ -637,7 +637,12 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			await structured;
 			window.scrollTo(0, 300);
 			await wait(1200);
-			const at = () => ({ y: Math.round(slots[0]!.el.getBoundingClientRect().top * 10) / 10, width: window.innerWidth, height: window.innerHeight, scroll: window.scrollY });
+			const at = () => ({
+				y: Math.round(slots[0]!.el.getBoundingClientRect().top * 10) / 10,
+				width: window.innerWidth,
+				height: window.innerHeight,
+				scroll: window.scrollY
+			});
 			const tap = async () => {
 				slots[0]!.el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 2, clientY: window.innerHeight / 2 }));
 				await wait(1500);
