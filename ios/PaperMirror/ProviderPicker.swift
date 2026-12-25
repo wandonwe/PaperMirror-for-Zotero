@@ -30,7 +30,7 @@ struct ProviderPicker: View {
                 if draft.isConfigured(o) {
                     Text("已配置")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary) // grey itself: in a button, .secondary is a paler accent
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
                         .background(Color(.tertiarySystemFill), in: Capsule())
