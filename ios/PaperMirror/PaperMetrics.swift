@@ -10,6 +10,9 @@ import PDFKit
 struct PaperMetrics: Equatable {
     var doi: String
     var title: String?
+    /// iOS library: the first two authors, and how many there are.
+    var authors: [String] = []
+    var authorCount = 0
     var journal: String?
     var sourceID: String?
     var year: Int?
@@ -32,6 +35,8 @@ struct PaperMetrics: Equatable {
         guard let doi = d["doi"] as? String else { return nil }
         self.doi = doi
         title = d["title"] as? String
+        authors = d["authors"] as? [String] ?? []
+        authorCount = d["authorCount"] as? Int ?? authors.count
         journal = d["journal"] as? String
         sourceID = d["sourceID"] as? String
         year = d["year"] as? Int
@@ -49,6 +54,10 @@ struct PaperMetrics: Equatable {
     var dict: [String: Any] {
         var d: [String: Any] = ["doi": doi, "retracted": retracted, "fetched": fetched.timeIntervalSince1970]
         d["title"] = title
+        if !authors.isEmpty {
+            d["authors"] = authors
+            d["authorCount"] = authorCount
+        }
         d["journal"] = journal
         d["sourceID"] = sourceID
         d["year"] = year
@@ -62,15 +71,23 @@ struct PaperMetrics: Equatable {
         return d
     }
 
-    /// Under a title in the library, the numbers first (a narrow cover cuts the end off): "被引 45 · IF 12.1 · 2023 · Radiology".
-    func line(note: JournalNote?) -> String {
+    /// "Li Chen 等", "A, B", or nothing.
+    var byline: String? {
+        guard let first = authors.first else { return nil }
+        if authorCount > 2 { return String(localized: "\(first) 等") }
+        return authors.joined(separator: ", ")
+    }
+
+    /// Under a title in the library: "Li Chen 等 · 2023 · Radiology" (a narrow card cuts the end off: a long journal, not the year).
+    var citation: String { [byline, year.map(String.init), journal].compactMap { $0 }.joined(separator: " · ") }
+
+    /// "被引 45 · IF 12.1 · Q1".
+    func numbers(note: JournalNote?) -> String? {
         var parts: [String] = []
         if let citations { parts.append(String(localized: "被引 \(citations)")) }
         if let note, !note.impactFactor.isEmpty { parts.append("IF \(note.impactFactor)") }
         if let note, !note.quartile.isEmpty { parts.append(note.quartile) }
-        if let year { parts.append(String(year)) }
-        if let journal { parts.append(journal) }
-        return parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
@@ -178,7 +195,7 @@ enum OpenAlex {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: ";")
         guard let path = doi.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
-        return URL(string: "https://api.openalex.org/works/doi:\(path)?select=doi,title,publication_year,cited_by_count,fwci,is_retracted,open_access,primary_location")
+        return URL(string: "https://api.openalex.org/works/doi:\(path)?select=doi,title,publication_year,cited_by_count,fwci,is_retracted,open_access,primary_location,authorships")
     }
 
     static func sourceURL(id: String) -> URL? {
@@ -190,6 +207,9 @@ enum OpenAlex {
         guard let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         var m = PaperMetrics(doi: doi)
         m.title = j["title"] as? String
+        let names = (j["authorships"] as? [[String: Any]] ?? []).compactMap { ($0["author"] as? [String: Any])?["display_name"] as? String }
+        m.authors = Array(names.prefix(2))
+        m.authorCount = names.count
         m.year = j["publication_year"] as? Int
         m.citations = j["cited_by_count"] as? Int
         m.fwci = (j["fwci"] as? NSNumber)?.doubleValue

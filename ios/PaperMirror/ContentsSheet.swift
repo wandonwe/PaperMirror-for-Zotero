@@ -236,7 +236,7 @@ struct ContentsSheet: View {
 }
 
 private struct TranslatedDot: View {
-    var body: some View { Circle().fill(DuoleafTheme.secondaryLeaf).frame(width: 6, height: 6).accessibilityHidden(true) }
+    var body: some View { Circle().fill(DuoleafTheme.done).frame(width: 6, height: 6).accessibilityHidden(true) }
 }
 
 private struct PageCell: View {

@@ -31,7 +31,7 @@ import type { PageStructure } from '../reader/pagePipeline';
 import type { PdfRect } from '../reader/imageObstacles';
 import { readDocumentOnce, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
 import { structureOptions } from './structureOptions';
-import { explainPassage, exportTranslatedPdf, meaningfulTitle } from './readerActions';
+import { explainPassage, exportTranslatedPdf, meaningfulTitle, paperTitle } from './readerActions';
 import { platform } from '../platform';
 import { runProbe, type Probe } from './probe';
 import { WholePaper } from './wholePaper';
@@ -354,7 +354,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	structured.catch(e => post({ type: 'error', message: `structure: ${String((e as Error)?.message ?? e)}` }));
 	// M5b: the paper's title for the library: its metadata title when it reads like one,
 	// else the first title block on page 1 (once structured).
-	const title = meaningfulTitle(String(((await pdf.getMetadata().catch(() => null))?.info as { Title?: string } | undefined)?.Title ?? ''));
+	const metadataTitle = String(((await pdf.getMetadata().catch(() => null))?.info as { Title?: string } | undefined)?.Title ?? '');
+	const title = meaningfulTitle(metadataTitle);
 	void structured.then(s => {
 		// The pages whose text or pictures reach further out than the sampled ones get their own window.
 		const before = slots.map(slot => fitOf(slot.page).scale);
@@ -368,7 +369,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			if (e) pageExtents.set(i + 1, e);
 		});
 		if (fitted && slots.some((slot, i) => Math.abs(fitOf(slot.page).scale - before[i]!) > 0.005)) relayout(true);
-		const found = title || meaningfulTitle(s.pages[0]?.blocks.find(b => b.type === 'title')?.sourceText ?? '');
+		const found = paperTitle(metadataTitle, s.pages[0]?.blocks ?? []);
 		if (found) post({ type: 'title', title: found });
 		// Books-C: the sections, for a paper whose PDF has no outline.
 		post({ type: 'contents', items: contentsOf(s.pages.map(p => p.blocks), s.sizes) });

@@ -323,13 +323,21 @@ jobs:
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
           xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)"
           sleep 6
-          xcrun simctl io "$UDID" screenshot output/ios-app/cards.png
-          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          sleep 1
-          # Books-A: the same papers as compact rows (the "…" menu's List, given here as a launch default).
-          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PaperMirror.libraryLayout list
-          sleep 5
           xcrun simctl io "$UDID" screenshot output/ios-app/rows.png
+          # iOS library: rows by default, covers on request (given here as a launch default); each by night too,
+          # and the rows in very large type.
+          for SHOT in "cards light grid large" "cardsdark dark grid large" "rowsdark dark list large" "rowsbig light list accessibility-large"; do
+            read -r NAME MODE LAYOUT SIZE <<< "$SHOT"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl ui "$UDID" appearance "$MODE"
+            xcrun simctl ui "$UDID" content_size "$SIZE"
+            sleep 1
+            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PaperMirror.libraryLayout "$LAYOUT"
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
+          done
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" content_size large
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
           sleep 1
           python3 - "$DATA/Library/Preferences/$BID.plist" <<'PY' || FAILED=1
@@ -485,6 +493,11 @@ jobs:
             IDATA=$(xcrun simctl get_app_container "$IPAD" "$BID" data)
             mkdir -p "$IDATA/Documents/Library"
             cp /tmp/sample.pdf "$IDATA/Documents/Library/sample.pdf"
+            # iOS library: covers across a wide screen.
+            xcrun simctl launch "$IPAD" "$BID" -AppleLanguages "(zh-Hans)" -PaperMirror.libraryLayout grid
+            sleep 8
+            xcrun simctl io "$IPAD" screenshot output/ios-app/padlibrary.png
+            xcrun simctl terminate "$IPAD" "$BID" || true
             # A new simulator's first WebKit start can take minutes: warm it up once.
             xcrun simctl launch "$IPAD" "$BID" -PMOpen sample.pdf
             sleep 30
@@ -589,7 +602,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards rows details settings resized minimized contents look export reopened ipad ipadlong island islandpage; do
+          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig padlibrary details settings resized minimized contents look export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

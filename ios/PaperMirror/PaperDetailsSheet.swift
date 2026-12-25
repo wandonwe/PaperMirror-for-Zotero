@@ -23,6 +23,7 @@ struct PaperDetailsSheet: View {
                         if m.retracted {
                             Label("这篇论文已被撤稿", systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red)
                         }
+                        if let authors = m.byline { row("作者", authors) }
                         if let journal = m.journal { row("期刊", journal) }
                         if let year = m.year { row("年份", String(year)) }
                         if let open = m.openAccess { LabeledContent { open ? Text("是") : Text("否") } label: { Text("开放获取") } }
