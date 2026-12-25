@@ -17,6 +17,29 @@ PM_ENTITLEMENTS =
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
 
+// iPhone Duo: the fold's API came with the iOS 27.1 SDK. Built with that SDK or a later one, the code that uses
+// it is compiled in (it used to be only in CI's Duo job, so no TestFlight build avoided the fold).
+PM_FOLD_270100 = -DPM_SDK_27_1
+PM_FOLD_270200 = -DPM_SDK_27_1
+PM_FOLD_270300 = -DPM_SDK_27_1
+PM_FOLD_270400 = -DPM_SDK_27_1
+PM_FOLD_270500 = -DPM_SDK_27_1
+PM_FOLD_270600 = -DPM_SDK_27_1
+PM_FOLD_270700 = -DPM_SDK_27_1
+PM_FOLD_270800 = -DPM_SDK_27_1
+PM_FOLD_270900 = -DPM_SDK_27_1
+PM_FOLD_280000 = -DPM_SDK_27_1
+PM_FOLD_280100 = -DPM_SDK_27_1
+PM_FOLD_280200 = -DPM_SDK_27_1
+PM_FOLD_280300 = -DPM_SDK_27_1
+PM_FOLD_280400 = -DPM_SDK_27_1
+PM_FOLD_280500 = -DPM_SDK_27_1
+PM_FOLD_280600 = -DPM_SDK_27_1
+PM_FOLD_280700 = -DPM_SDK_27_1
+PM_FOLD_280800 = -DPM_SDK_27_1
+PM_FOLD_280900 = -DPM_SDK_27_1
+OTHER_SWIFT_FLAGS = $(inherited) $(PM_FOLD_$(SDK_VERSION_MINOR))
+
 // Running on your own iPhone from Xcode: put your own values in
 // ios/Config/Local.xcconfig (not committed; see Local.xcconfig.example).
 // It is read last, so it wins over everything above.
