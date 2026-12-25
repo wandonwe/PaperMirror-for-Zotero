@@ -644,11 +644,11 @@ jobs:
       - name: Blank iPad, over and over
         run: |
           set -uo pipefail
-          RT=$(xcrun simctl list runtimes -j | python3 -c "
+          read -r TY RT <<< "$(xcrun simctl list runtimes -j | python3 -c "
           import json,sys
-          r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and 'iOS' in x['name'] and any('iPad-Pro-11' in d['identifier'] for d in x.get('supportedDeviceTypes',[]))]
-          print(sorted(r)[-1] if r else '')")
-          TY=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys; print([x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if 'iPad Pro 11' in x['name'] or 'iPad Pro (11' in x['name']][-1])")
+          o=[(x['version'],d['identifier'],x['identifier']) for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and 'iOS' in x['name'] for d in x.get('supportedDeviceTypes',[]) if 'iPad-Pro-11' in d['identifier']]
+          print(*sorted(o)[-1][1:])")"
+          echo "PMBLANK $TY $RT"
           U=$(xcrun simctl create pm-blank "$TY" "$RT"); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
           APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
