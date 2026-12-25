@@ -318,6 +318,13 @@ jobs:
           sleep 5
           xcrun simctl io "$UDID" screenshot output/ios-app/settings.png
           # iOS settings: the pages below, and the settings by night and in very large type.
+          # Two made-up keys, for what a saved key looks like; the mock's settings come back afterwards.
+          pmconf() {
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$1"
+            sleep 6
+          }
+          pmconf '{"prefs":{"provider":"deepseek","parallelEnabled":true,"parallelProviders":"[\"gemini\"]"},"keys":{"deepseek":"ci-not-a-key","gemini":"ci-not-a-key"}}'
           for SHOT in "settingsengine light large engine" "settingsproviders dark large providers" "settingsparallel dark large parallel" "settingsdark dark large none" "settingsenginedark dark large engine" "settingsbig light accessibility-large engine"; do
             read -r NAME MODE SIZE PAGE <<< "$SHOT"
             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
@@ -332,6 +339,7 @@ jobs:
           done
           xcrun simctl ui "$UDID" appearance light
           xcrun simctl ui "$UDID" content_size large
+          pmconf "$(python3 -c "import json,sys; c=json.loads(sys.argv[1]); c['prefs'].update(parallelEnabled=False, parallelProviders='[]'); print(json.dumps(c))" "$CONFL")"
 
           # 9. The library (M4d): a card per paper; the sample shows its pages and the
           #    pages translated in the steps above (the app's reading record).

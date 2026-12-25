@@ -44,7 +44,7 @@ struct SettingsView: View {
             }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() }.fontWeight(.semibold).accessibilityIdentifier("closeSettings") } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("完成").fontWeight(.semibold).foregroundColor(.accentColor) }.accessibilityIdentifier("closeSettings") } }
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .engine: EngineSettingsView(settings: settings) { key in keyChanged = keyChanged || key; show() }
@@ -114,15 +114,19 @@ struct SettingsView: View {
     /// Whether translating can start: the service and whether its key is saved.
     private var keyStatus: some View {
         let name = provider.name
-        return Group {
+        return HStack(spacing: 5) {
             if !provider.needsKey {
-                Label { Text("\(name) · 不需要密钥") } icon: { Image(systemName: "checkmark.circle") }.foregroundStyle(DuoleafTheme.done)
+                Image(systemName: "checkmark.circle").accessibilityHidden(true)
+                Text("\(name) · 不需要密钥")
             } else if hasKey {
-                Label { Text("\(name) · 密钥已保存") } icon: { Image(systemName: "checkmark.circle") }.foregroundStyle(DuoleafTheme.done)
+                Image(systemName: "checkmark.circle").accessibilityHidden(true)
+                Text("\(name) · 密钥已保存")
             } else {
-                Label { Text("\(name) · 还没有密钥") } icon: { Image(systemName: "exclamationmark.circle") }.foregroundStyle(DuoleafTheme.warning)
+                Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+                Text("\(name) · 还没有密钥")
             }
         }
+        .foregroundStyle(hasKey || !provider.needsKey ? DuoleafTheme.done : DuoleafTheme.warning)
         .font(.footnote)
     }
 

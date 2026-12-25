@@ -69,7 +69,7 @@ struct EngineSettingsView: View {
         .interactiveDismissDisabled(changed)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("取消") { if changed { discarding = true } else { dismiss() } }.accessibilityIdentifier("cancelEngine") }
-            ToolbarItem(placement: .confirmationAction) { Button("保存", action: save).fontWeight(.semibold).accessibilityIdentifier("saveEngine") }
+            ToolbarItem(placement: .confirmationAction) { Button(action: save) { Text("保存").fontWeight(.semibold).foregroundColor(.accentColor) }.accessibilityIdentifier("saveEngine") }
         }
         .confirmationDialog("放弃未保存的修改？", isPresented: $discarding, titleVisibility: .visible) {
             Button("放弃修改", role: .destructive) { dismiss() }
