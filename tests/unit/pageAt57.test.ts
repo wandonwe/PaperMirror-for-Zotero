@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageAt, readingLine } from '../../src/web/pageAt';
+import { pageAt, readingLine, scrollAfterResize, scrollForInset, TOP_ROOM } from '../../src/web/pageAt';
 
 const pages = [1, 2, 3].map(page => ({ page, bottom: page * 800 }));
 
@@ -27,4 +28,24 @@ test('small pages: a paper just opened is on page 1, page 2 when jumped to, the 
 test('a page about as tall as the view: the middle still decides', () => {
 	assert.equal(readingLine({ top: 0, height: 800, under: 100, maxTop: 5000 }, 1000), 400);
 	assert.equal(readingLine({ top: 0, height: 800, under: 100, maxTop: 0 }, 300), 250);
+});
+
+// 2026-12-25: on an iPad the first lines of a paper just opened were under the bars.
+test('the bars get their height: the head of the paper stays under them, a place further down where it was', () => {
+	assert.equal(scrollForInset(0, 32, 74), 0);
+	assert.equal(scrollForInset(4, 32, 74), 0);
+	assert.equal(scrollForInset(600, 32, 74), 642);
+	assert.equal(scrollForInset(20, 110, 60), 0);
+	const css = readFileSync('src/web/reader.html', 'utf8');
+	assert.ok(
+		css.includes(`padding: calc(var(--pm-top, 0px) + ${TOP_ROOM}px)`) && css.includes(`scroll-margin-top: calc(var(--pm-top, 0px) + ${TOP_ROOM}px)`),
+		'a jump to page 1 is the head of the paper'
+	);
+});
+
+test('the pages get half the width: the same line stays under the bars, the head of the paper its head', () => {
+	assert.equal(scrollAfterResize({ scrollY: 0, past: -8, height: 1080 }, { top: 94, height: 532 }, 86), 0);
+	// 40% down page 2, and in the gap above it.
+	assert.equal(scrollAfterResize({ scrollY: 1528, past: 432, height: 1080 }, { top: 634, height: 532 }, 86), 634 + 212.8 - 86);
+	assert.equal(scrollAfterResize({ scrollY: 1088, past: -8, height: 1080 }, { top: 634, height: 532 }, 86), 634 - 8 - 86);
 });
