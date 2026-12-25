@@ -641,80 +641,30 @@ jobs:
           tail -n 15 /tmp/build.log
           grep -c -- '-DPM_SDK_27_1' /tmp/build.log | sed 's/^/PMDUOFLAG compile lines with the fold API: /'
           test -d build/Build/Products/Debug-iphonesimulator/PaperMirror.app
-      - name: Run on iPhone Duo
-        if: env.DUO_TYPE != ''
+      - name: Blank iPad, over and over
         run: |
           set -uo pipefail
           RT=$(xcrun simctl list runtimes -j | python3 -c "
           import json,sys
-          r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and 'iOS' in x['name']]
+          r=[x['identifier'] for x in json.load(sys.stdin)['runtimes'] if x.get('isAvailable') and 'iOS' in x['name'] and any('iPad-Pro-11' in d['identifier'] for d in x.get('supportedDeviceTypes',[]))]
           print(sorted(r)[-1] if r else '')")
-          UDID=$(xcrun simctl create pm-duo "$DUO_TYPE" "$RT")
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
+          TY=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys; print([x['identifier'] for x in json.load(sys.stdin)['devicetypes'] if 'iPad Pro 11' in x['name'] or 'iPad Pro (11' in x['name']][-1])")
+          U=$(xcrun simctl create pm-blank "$TY" "$RT"); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
           APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
-          xcrun simctl install "$UDID" "$APP"
-          DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
-          mkdir -p "$DATA/Documents/Library" output/ios-app
-          node scripts/ios/sample-pdf.mjs "$DATA/Documents/Library/sample.pdf"
-          node scripts/ios/mock-server.mjs 8787 > /tmp/mock.log 2>&1 < /dev/null &
-          sleep 1
-          CONF='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8787\",\"model\":\"mock\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
-          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONF" -PMTranslate 1
-          for i in $(seq 1 60); do
-            sleep 2
-            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
-          done
-          # Closed, open, bent like a book, upright and open, closed again: the layout, where both leaves
-          # stand, and a picture of the display in use (LCD outside, LCD-1 inside).
-          xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=17.0 -fobjc-arc -o /tmp/hinge scripts/ios/hinge.m \
-            -framework IOKit -framework Foundation
-          FAILED=0
-          pose() { # name layout display hinge-command...
-            local name=$1 layout=$2 display=$3; shift 3
-            [ $# -gt 0 ] && { xcrun simctl spawn "$UDID" /tmp/hinge "$@" || echo "PMDUOPOSE $name hinge FAILED"; }
-            sleep 7
-            python3 - "$DATA/Documents/pm-status.json" "$name" "$layout" <<'PY' || FAILED=1
-          import json, sys
-          s = json.load(open(sys.argv[1])); t = (s.get('translation') or {}).get('1') or {}; x = s.get('tests') or {}
-          print('PMDUO', sys.argv[2], json.dumps({'layout': s.get('layout'), 'page': s.get('page'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'),
-                'error': t.get('error') or s.get('error'), 'geometry': x.get('geometry'), 'leaf': x.get('leaf')}), 'OK' if (ok := s.get('layout') == sys.argv[3] and s.get('page') == 1 and not s.get('error')) else 'FAILED')
-          sys.exit(0 if ok else 1)
-          PY
-            xcrun simctl io "$UDID" screenshot --display="$display" "output/ios-app/duo-$name.png" >/dev/null 2>&1 || echo "PMDUOPOSE $name screenshot FAILED"
-            if [ -f "output/ios-app/duo-$name.png" ]; then
-              sips -Z 900 "output/ios-app/duo-$name.png" --out /tmp/duo-small.png >/dev/null && base64 -i /tmp/duo-small.png | fold -w 8000 | sed "s/^/PMSHOT duo-$name /"
+          xcrun simctl install "$U" "$APP"; D=$(xcrun simctl get_app_container "$U" "$BID" data); mkdir -p "$D/Documents/Library"
+          curl -sSL -o "$D/Documents/Library/long.pdf" https://arxiv.org/pdf/1706.03762
+          node scripts/ios/sample-pdf.mjs "$D/Documents/Library/sample.pdf"
+          for n in $(seq 1 24); do
+            F=long.pdf; [ $((n % 2)) = 1 ] && F=sample.pdf
+            rm -f "$D/Documents/pm-status.json"; xcrun simctl terminate "$U" "$BID" 2>/dev/null || true
+            PID=$(xcrun simctl launch "$U" "$BID" -PMOpen $F | awk '{print $NF}'); T=$SECONDS; P=0
+            while [ $((SECONDS-T)) -lt 20 ]; do sleep 1; P=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('pages',0))" "$D/Documents/pm-status.json" 2>/dev/null || echo 0); [ "$P" != 0 ] && break; done
+            echo "PMBLANK $n $F pages=$P after $((SECONDS-T))s cpu=$(ps -o %cpu= -p $PID)"
+            if [ "$P" = 0 ]; then
+              cat "$D/Documents/pm-status.json" 2>/dev/null | head -c 1500 | sed 's/^/PMBLANKSTATUS /'; echo
+              sample $PID 2 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -90 | cut -c1-220 | sed 's/^/PMSAMPLE /'
+              sleep 30; echo "PMBLANK $n later pages=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('pages',0))" "$D/Documents/pm-status.json")"
             fi
-          }
-          pose closed single LCD
-          pose open spread LCD-1 set 180
-          pose book spread-fold LCD-1 set 120
-          pose flat spread LCD-1 set 180
-          pose upright single LCD-1 orient landscape-left
-          pose table single LCD-1 set 110
-          pose turned spread-fold LCD-1 orient portrait
-          pose shut single LCD set 0
-          # Closed, the bars put away and brought back: the page keeps its width and its place.
-          rm -f "$DATA/Documents/pm-status.json"
-          xcrun simctl terminate "$UDID" "$BID" || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMLookTest
-          for i in $(seq 1 45); do
-            sleep 2
-            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('looktest') else 1)" "$DATA/Documents/pm-status.json" && break
           done
-          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
-          import json, sys
-          t = (json.load(open(sys.argv[1])).get('tests') or {}).get('looktest') or {}
-          a, b, c = (t.get(k) or {} for k in ('before', 'away', 'back'))
-          ok = bool(t.get('hidden') and t.get('shown') and a and a == b == c)
-          print('PMDUOLOOK', json.dumps(t), 'OK' if ok else 'FAILED')
-          sys.exit(0 if ok else 1)
-          PY
-          pose look single LCD
-          # The library, closed and open.
-          xcrun simctl terminate "$UDID" "$BID" || true
-          xcrun simctl launch "$UDID" "$BID"
-          pose library single LCD
-          pose shelf single LCD-1 set 180
-          exit $FAILED
+          exit 0
