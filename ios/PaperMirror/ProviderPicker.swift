@@ -25,6 +25,7 @@ struct ProviderPicker: View {
             dismiss()
         } label: {
             HStack(spacing: 10) {
+                ProviderIcon(id: o.id)
                 Text(verbatim: o.name).foregroundStyle(Color.primary)
                 Spacer(minLength: 8)
                 if draft.isConfigured(o) {

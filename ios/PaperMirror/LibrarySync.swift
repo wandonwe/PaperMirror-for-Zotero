@@ -166,7 +166,7 @@ struct SyncSection: View {
     var body: some View {
         Section {
             Toggle(isOn: Binding(get: { sync.isOn }, set: { sync.turn($0) })) {
-                SettingsLabel("用 iCloud 同步文库", symbol: "icloud")
+                SettingsLabel("用 iCloud 同步文库", symbol: "icloud.fill", color: DuoleafTheme.SettingsPalette.language)
             }
             .tint(DuoleafTheme.switchOn)
             .accessibilityIdentifier("iCloudToggle")

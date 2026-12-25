@@ -24,16 +24,32 @@ enum DuoleafTheme {
     /// A card on it: white / #1C1C1E, the system's own dark card.
     static let cardSurface = dynamic(light: 0xFFFFFF, dark: 0x1C1C1E)
 
-    // iOS library (2026-12-25): the accent is for main actions and progress; what is done is soft green, by day and by night.
+    // iOS library (2026-12-25): the accent is for main actions; what is done is soft green, by day and by night.
     /// Translated through, key saved: #17795A / #6FCF9F.
     static let done = dynamic(light: 0x17795A, dark: 0x6FCF9F)
     /// A switch that is on: the same green, deep enough for the white knob.
     static let switchOn = dynamic(light: 0x1E9E76, dark: 0x3F9E74)
     /// Something needs the reader (no key, a test that failed): amber. Red is for what deletes.
     static let warning = dynamic(light: 0xA65E00, dark: 0xF0A94B)
-    /// Under the green on a cover's glass capsule, so it reads on a white page: white / deep green.
-    static let badgeTint = Color(UIColor { $0.userInterfaceStyle == .dark ? rgb(0x12261D).withAlphaComponent(0.72) : UIColor.white.withAlphaComponent(0.72) })
+    /// How far a paper was read: orange by day and by night (the accent is blue by day).
+    static let reading = dynamic(light: 0xC2470F, dark: 0xF07A45)
+    /// A favourite's star.
+    static let star = dynamic(light: 0xD19A1F, dark: 0xF2C14E)
     /// A cover's hairline, and by night a little shade over the white page.
     static let coverStroke = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) : UIColor.black.withAlphaComponent(0.10) })
     static let coverShade = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.08) : UIColor.clear })
+
+    /// The settings' icons: one family of mineral colours (blue–jade by day, maple–amber by night)
+    /// in place of the system's rainbow.
+    enum SettingsPalette {
+        static let provider = Color.accentColor
+        static let connection = dynamic(light: 0x12A8C9, dark: 0xEB4838)
+        static let model = dynamic(light: 0x3878C7, dark: 0xD65C70)
+        static let apiKey = dynamic(light: 0xD1871F, dark: 0xED9438)
+        static let reading = dynamic(light: 0x1E9E76, dark: 0xF59A3E)
+        static let references = dynamic(light: 0x3D8C85, dark: 0xB87557)
+        static let language = dynamic(light: 0x148FC2, dark: 0xE8734D)
+        static let privacy = dynamic(light: 0x45617F, dark: 0x7A879E)
+        static let neutral = dynamic(light: 0x7A828F, dark: 0x707380)
+    }
 }

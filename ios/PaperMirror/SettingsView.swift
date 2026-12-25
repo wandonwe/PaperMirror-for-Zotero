@@ -37,6 +37,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             Form {
+                brand
                 translation
                 reading
                 if LibrarySync.offered { SyncSection(sync: sync) }
@@ -70,31 +71,46 @@ struct SettingsView: View {
         .onDisappear { onClosed?(keyChanged || before != SettingsSnapshot(settings)) }
     }
 
+    /// The app and whether translating can start.
+    private var brand: some View {
+        Section {
+            HStack(spacing: 14) {
+                Image("BrandMark").resizable().frame(width: 56, height: 56).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("霜叶").font(.title3.weight(.semibold))
+                    keyStatus
+                }
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     private var translation: some View {
         Section {
             NavigationLink(value: Page.engine) {
-                LabeledContent { Text(verbatim: provider.name) } label: { SettingsLabel("翻译引擎", symbol: "sparkles") }
+                LabeledContent { Text(verbatim: provider.name) } label: { SettingsLabel("翻译引擎", symbol: "sparkles", color: DuoleafTheme.SettingsPalette.provider) }
             }
             .accessibilityIdentifier("engineRow")
             NavigationLink(value: Page.parallel) {
                 LabeledContent {
                     if sharing.isEmpty { Text("关") } else { Text("\(sharing.count + 1) 家") }
-                } label: { SettingsLabel("多引擎并行", symbol: "arrow.triangle.branch") }
+                } label: { SettingsLabel("多引擎并行", symbol: "arrow.triangle.branch", color: DuoleafTheme.SettingsPalette.connection) }
             }
             .accessibilityIdentifier("parallelRow")
             Picker(selection: Binding(get: { target }, set: { target = $0; settings.targetLanguage = $0 })) {
                 Text("简体中文").tag("zh-CN")
                 Text("繁體中文").tag("zh-TW")
                 Text("English").tag("en")
-            } label: { SettingsLabel("译文语言", symbol: "globe") }
-        } header: { Text("翻译") } footer: { keyStatus }
+            } label: { SettingsLabel("译文语言", symbol: "globe", color: DuoleafTheme.SettingsPalette.language) }
+        } header: { Text("翻译") }
     }
 
     private var reading: some View {
         Section {
-            Toggle(isOn: Binding(get: { whileReading }, set: { whileReading = $0; settings.translateWhileReading = $0 })) { SettingsLabel("边读边译", symbol: "book") }
+            Toggle(isOn: Binding(get: { whileReading }, set: { whileReading = $0; settings.translateWhileReading = $0 })) { SettingsLabel("边读边译", symbol: "book.fill", color: DuoleafTheme.SettingsPalette.reading) }
                 .tint(DuoleafTheme.switchOn)
-            Toggle(isOn: Binding(get: { references }, set: { references = $0; settings.translateReferences = $0 })) { SettingsLabel("翻译参考文献", symbol: "text.book.closed") }
+            Toggle(isOn: Binding(get: { references }, set: { references = $0; settings.translateReferences = $0 })) { SettingsLabel("翻译参考文献", symbol: "text.book.closed.fill", color: DuoleafTheme.SettingsPalette.references) }
                 .tint(DuoleafTheme.switchOn)
         } header: { Text("阅读") } footer: {
             Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。")
@@ -103,8 +119,8 @@ struct SettingsView: View {
 
     private var about: some View {
         Section {
-            NavigationLink(value: Page.privacy) { SettingsLabel("隐私与数据去向", symbol: "hand.raised") }
-            LabeledContent { Text(verbatim: version) } label: { SettingsLabel("版本", symbol: "info.circle") }
+            NavigationLink(value: Page.privacy) { SettingsLabel("隐私与数据去向", symbol: "hand.raised.fill", color: DuoleafTheme.SettingsPalette.privacy) }
+            LabeledContent { Text(verbatim: version) } label: { SettingsLabel("版本", symbol: "info", color: DuoleafTheme.SettingsPalette.neutral) }
         } header: { Text("关于") }
     }
 
@@ -116,18 +132,18 @@ struct SettingsView: View {
         let name = provider.name
         return HStack(spacing: 5) {
             if !provider.needsKey {
-                Image(systemName: "checkmark.circle").accessibilityHidden(true)
+                Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
                 Text("\(name) · 不需要密钥")
             } else if hasKey {
-                Image(systemName: "checkmark.circle").accessibilityHidden(true)
+                Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
                 Text("\(name) · 密钥已保存")
             } else {
-                Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+                Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
                 Text("\(name) · 还没有密钥")
             }
         }
         .foregroundStyle(hasKey || !provider.needsKey ? DuoleafTheme.done : DuoleafTheme.warning)
-        .font(.footnote)
+        .font(.subheadline)
     }
 
     /// The values as they are now: when the page opens, and back from a page below.

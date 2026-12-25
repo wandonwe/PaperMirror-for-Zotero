@@ -76,18 +76,3 @@ struct PMGlassContainer<Content: View>: View {
         }
     }
 }
-
-/// A settings row's name with its icon: one family of line symbols in quiet grey, no coloured tiles.
-struct SettingsLabel: View {
-    let title: LocalizedStringKey
-    let symbol: String
-
-    init(_ title: LocalizedStringKey, symbol: String) {
-        self.title = title
-        self.symbol = symbol
-    }
-
-    var body: some View {
-        Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(.secondary) }
-    }
-}

@@ -1,5 +1,4 @@
-// iOS library (2026-12-25): a paper in the grid — its cover with the translation on it, two lines of
-// title, what is known of it, and at the foot how far it was read.
+// iOS library (2026-12-26): a paper in the grid — its cover, two lines of title, what is known of it, its state.
 import SwiftUI
 
 struct PaperCard: View {
@@ -17,9 +16,6 @@ struct PaperCard: View {
                     .aspectRatio(1 / Self.box, contentMode: .fit)
                     .overlay {
                         BookCoverView(url: paper.url, corner: 6, tallest: Self.box)
-                            .overlay(alignment: .topTrailing) {
-                                if let done = TranslationProgress(paper.info) { TranslationBadge(progress: done).padding(6) }
-                            }
                             .pmZoomSource(id: "cover:\(paper.url.lastPathComponent)", in: zoom)
                     }
                     .padding(.bottom, 2)
@@ -28,17 +24,21 @@ struct PaperCard: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
-                PaperMetaLine(meta: paper.meta, numbers: false)
-                ReadingProgressLabel(progress: ReadingProgress(paper.info))
-                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                PaperMetaLine(meta: paper.meta)
+                HStack(spacing: 6) {
+                    PaperStatusLine(info: paper.info)
+                    if paper.info.starred { StarMark() }
+                }
+                .padding(.trailing, 28) // the … stands there
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             }
             .padding(10)
             .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
-        .contextMenu { PaperMenuItems(url: paper.url, actions: actions) }
+        .contextMenu { PaperMenuItems(paper: paper, actions: actions) }
         .accessibilityIdentifier("paperCard")
-        .overlay(alignment: .bottomTrailing) { PaperMenu(url: paper.url, actions: actions) }
+        .overlay(alignment: .bottomTrailing) { PaperMenu(paper: paper, actions: actions) }
     }
 }

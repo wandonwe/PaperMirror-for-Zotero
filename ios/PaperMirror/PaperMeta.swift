@@ -1,23 +1,17 @@
-// iOS library (2026-12-25): under a title — authors, year, journal, and in the list a line of numbers;
+// iOS library (2026-12-25): the line under a title — authors, journal, year, citations;
 // for a paper nothing is known about, its file: "PDF · 9 页 · 今天导入".
 import SwiftUI
 
-/// What journals print above a title: the kind of article, not its name. Titles are read without it now
-/// (src/web/readerActions.ts, the same expression); a label kept as a title earlier is not shown.
-enum SectionLabel {
-    static let pattern = #"^((open access|original|regular|full length|invited|clinical|brief|short|rapid|mini|special|scientific|technical|research|review|case|systematic) )*(articles?|papers?|research|investigations?|contributions?|communications?|reports?|reviews?|letters?|notes?|series|work|study|editorial|commentary|perspectives?|viewpoint|open access|letter to the editor|论著|综述|原著|临床研究|临床论著|病例报告)( open access)?$"#
-
-    static func matches(_ title: String) -> Bool {
-        let plain = title.lowercased().split { !($0.isLetter || $0.isNumber) }.joined(separator: " ")
-        return plain.range(of: pattern, options: .regularExpression) != nil
-    }
-}
-
 struct PaperMeta: Equatable {
-    var text: String
-    /// "被引 45 · IF 12.1 · Q1", if known.
+    /// "Li Chen 等", the journal, "2023 · 被引 45 · IF 12.1" — or all of it in `text`, for a paper nothing is known about.
+    var text: String?
+    var authors: String?
+    var journal: String?
     var numbers: String?
     var retracted = false
+
+    /// The whole line, for VoiceOver and very large type.
+    var line: String { [text, authors, journal, numbers].compactMap { $0 }.joined(separator: " · ") }
 
     static func file(pages: Int, added: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
         var parts = ["PDF"]
@@ -36,23 +30,30 @@ struct PaperMeta: Equatable {
 }
 
 /// A retraction is said first, in red: not a destructive action, but nothing a reader may miss.
+/// On one line; where it is too long the journal gives way, not the year or the citations.
 struct PaperMetaLine: View {
     let meta: PaperMeta
-    /// The numbers on a line of their own (there is no room for one in the grid).
-    let numbers: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var known: Bool { meta.text == nil && !typeSize.isAccessibilitySize }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Group {
-                if meta.retracted { Text("已撤稿").foregroundColor(.red).fontWeight(.semibold) + Text(verbatim: " · " + meta.text) }
-                else { Text(verbatim: meta.text) }
+        HStack(spacing: 0) {
+            if meta.retracted { Text("已撤稿").foregroundColor(.red).fontWeight(.semibold).fixedSize(); Text(verbatim: " · ").fixedSize() }
+            if known {
+                if let authors = meta.authors { Text(verbatim: authors).layoutPriority(1); if meta.journal != nil || meta.numbers != nil { dot } }
+                if let journal = meta.journal { Text(verbatim: journal); if meta.numbers != nil { dot } }
+                if let numbers = meta.numbers { Text(verbatim: numbers).monospacedDigit().fixedSize() }
+            } else {
+                Text(verbatim: meta.line)
             }
-            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-            if numbers, let line = meta.numbers { Text(verbatim: line).monospacedDigit().lineLimit(1) }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
+        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
         .multilineTextAlignment(.leading)
+        .accessibilityElement(children: .combine)
     }
+
+    private var dot: some View { Text(verbatim: " · ").fixedSize() }
 }

@@ -62,6 +62,10 @@ extension PaperInfo {
         r.title = later.title ?? earlier.title
         r.cacheDir = later.cacheDir ?? earlier.cacheDir
         r.notThese = notThese.union(other.notThese)
+        // A favourite as decided last.
+        let star = (starredAt ?? .distantPast) >= (other.starredAt ?? .distantPast) ? self : other
+        r.starred = star.starred
+        r.starredAt = star.starredAt
         r.imported = [imported, other.imported].compactMap { $0 }.max()
         r.metricsTried = [metricsTried, other.metricsTried].compactMap { $0 }.max()
         // The record the reader confirmed, else the one asked for last; never one refused on either device.

@@ -711,6 +711,22 @@
         }
       }
     },
+    "取消收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Favorites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消收藏"
+          }
+        }
+      }
+    },
     "只删除 App 里的这份副本和它的阅读记录；“文件”里的原件不受影响。": {
       "localizations": {
         "en": {
@@ -1175,6 +1191,22 @@
         }
       }
     },
+    "已读 %lld/%lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %1$lld of %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已讀 %1$lld/%2$lld 頁"
+          }
+        }
+      }
+    },
     "已配置": {
       "localizations": {
         "en": {
@@ -1459,6 +1491,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜尋論文"
+          }
+        }
+      }
+    },
+    "收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收藏"
           }
         }
       }
@@ -2163,6 +2211,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒有儲存：鑰匙圈無法使用（%@）"
+          }
+        }
+      }
+    },
+    "没有找到论文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No papers found"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有找到論文"
           }
         }
       }
@@ -3021,22 +3085,6 @@
         }
       }
     },
-    "译 %lld/%lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld/%2$lld translated"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "譯 %1$lld/%2$lld"
-          }
-        }
-      }
-    },
     "译文": {
       "localizations": {
         "en": {
@@ -3113,22 +3161,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "請核對"
-          }
-        }
-      }
-    },
-    "读到 %lld/%lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Page %1$lld/%2$lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "讀到 %1$lld/%2$lld"
           }
         }
       }
@@ -3225,6 +3257,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "還沒有目前語言和服務商的譯文，先翻譯再匯出"
+          }
+        }
+      }
+    },
+    "还没有收藏。点论文旁的“…”，选“收藏”。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No favorites yet. Tap “…” beside a paper, then “Favorites”."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有收藏。點論文旁的「…」，選「收藏」。"
           }
         }
       }

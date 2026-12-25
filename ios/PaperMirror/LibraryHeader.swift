@@ -1,4 +1,4 @@
-// iOS library (2026-12-25): "All Papers" with the order and the layout beside it.
+// iOS library (2026-12-26): the two columns, all papers and the favourites, with the order and the layout beside them.
 import SwiftUI
 
 /// Books-A: covers (grid) or rows with whole titles (list).
@@ -19,7 +19,15 @@ enum LibrarySort: String, CaseIterable {
     }
 }
 
+/// What the library lists.
+enum LibraryColumn: String, CaseIterable {
+    case all, starred
+
+    var name: LocalizedStringKey { self == .all ? "全部论文" : "收藏" }
+}
+
 struct LibraryHeader: View {
+    @Binding var column: LibraryColumn
     @Binding var sort: String
     @Binding var layout: String
     /// Very large type: rows only, so there is nothing to switch.
@@ -29,7 +37,20 @@ struct LibraryHeader: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text("全部论文").font(.headline).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 18) {
+                ForEach(LibraryColumn.allCases, id: \.self) { c in
+                    Button { withAnimation(.snappy(duration: 0.2)) { column = c } } label: {
+                        Text(c.name)
+                            .font(.headline)
+                            .foregroundStyle(column == c ? Color.primary : Color.secondary)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(column == c ? [.isHeader, .isSelected] : [])
+                    .accessibilityIdentifier("column-\(c.rawValue)")
+                }
+            }
             Spacer(minLength: 8)
             Menu {
                 Picker(selection: $sort) {

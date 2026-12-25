@@ -1,46 +1,37 @@
-// The library's "Continue Reading" (iOS library, 2026-12-25: a file of its own).
+// The library's "Continue Reading": the paper read last, on a card of its own at the first version's size.
 import SwiftUI
 
-/// Books-A, iOS polish: "Continue Reading" — the paper read last in one row: its cover, title, where the reader is, how much is translated.
 struct ContinueReadingCard: View {
-    let url: URL
-    let info: PaperInfo
-
-    private var at: Int { max(info.lastPage, 1) }
-    private var read: Double { info.pages > 0 ? min(1, Double(at) / Double(info.pages)) : 0 }
+    let paper: ShelfPaper
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var hasTranslation: Bool { !info.translated.isEmpty && info.pages > 0 }
-    private var label: some View { Text("继续阅读").foregroundStyle(Color.accentColor).fontWeight(.semibold) }
-    @ViewBuilder private var pages: some View { if info.pages > 0 { Text("读到 \(at)/\(info.pages)").monospacedDigit() } }
-    @ViewBuilder private var place: some View { label; if info.pages > 0 { Text(verbatim: "·"); pages } }
-    private var translated: some View { Text("已译 \(info.translated.count)/\(info.pages)").monospacedDigit() }
-
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            BookCoverView(url: url, width: 42)
-            VStack(alignment: .leading, spacing: 4) {
-                // iOS audit: in one line where it fits; else the translated part goes under the title, whole.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 4) { place; if hasTranslation, typeSize <= .xLarge { Text(verbatim: "·"); translated } }
-                    HStack(spacing: 4) { place }
-                    VStack(alignment: .leading, spacing: 2) { label; pages }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                Text(info.title ?? url.deletingPathExtension().lastPathComponent)
-                    .font(.subheadline.weight(.semibold))
+        let progress = ReadingProgress(paper.info)
+        HStack(alignment: .center, spacing: 16) {
+            BookCoverView(url: paper.url, width: typeSize.isAccessibilitySize ? 56 : 88)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("继续阅读").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(verbatim: paper.title)
+                    .font(.headline)
                     .foregroundStyle(.primary)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                if hasTranslation, typeSize > .xLarge { translated.font(.caption).foregroundStyle(.secondary) }
-                ProgressView(value: read).tint(.accentColor).scaleEffect(x: 1, y: 0.75)
+                    .lineLimit(typeSize.isAccessibilitySize ? 5 : 3)
+                    .multilineTextAlignment(.leading)
+                ProgressView(value: progress.fraction).tint(DuoleafTheme.reading).accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) { state(progress); Spacer(minLength: 0) }
+                    VStack(alignment: .leading, spacing: 2) { state(progress) }
+                }
+                .lineLimit(1)
             }
-            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(16)
+        .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    /// The page stands out; the translation is said quietly.
+    @ViewBuilder private func state(_ progress: ReadingProgress) -> some View {
+        ReadingText(progress: progress).font(.subheadline.weight(.semibold))
+        if let translated = TranslationProgress(paper.info) { TranslationText(progress: translated).font(.caption).opacity(0.85) }
     }
 }
