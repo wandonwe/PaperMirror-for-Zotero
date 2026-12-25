@@ -218,7 +218,7 @@ final class DocumentStore: ObservableObject {
         let i = info(for: url)
         let file = PaperMeta(text: PaperMeta.file(pages: i.pages, added: i.imported ?? added[url]))
         guard let m = i.verified else { return i.metrics == nil ? file : PaperMeta(text: String(localized: "论文信息待核对")) }
-        var known = PaperMeta(authors: m.byline, journal: m.journal, numbers: m.numbers(note: m.journal.flatMap(journalNote)))
+        var known = PaperMeta(authors: m.shortByline, journal: m.journal, numbers: m.numbers(note: m.journal.flatMap(journalNote)))
         if known.line.isEmpty { known = file }
         known.retracted = m.retracted
         return known

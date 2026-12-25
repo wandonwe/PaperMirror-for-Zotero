@@ -24,7 +24,7 @@ struct PaperCard: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
-                PaperMetaLine(meta: paper.meta)
+                PaperMetaLine(meta: paper.meta, showsJournal: false)
                 HStack(spacing: 6) {
                     PaperStatusLine(info: paper.info)
                     if paper.info.starred { StarMark() }

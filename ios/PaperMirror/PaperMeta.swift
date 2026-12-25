@@ -3,7 +3,7 @@
 import SwiftUI
 
 struct PaperMeta: Equatable {
-    /// "Li Chen 等", the journal, "2023 · 被引 45 · IF 12.1" — or all of it in `text`, for a paper nothing is known about.
+    /// "Chen 等", the journal, "2023 · 被引 45 · IF 12.1" — or all of it in `text`, for a paper nothing is known about.
     var text: String?
     var authors: String?
     var journal: String?
@@ -33,16 +33,20 @@ struct PaperMeta: Equatable {
 /// On one line; where it is too long the journal gives way, not the year or the citations.
 struct PaperMetaLine: View {
     let meta: PaperMeta
+    /// Off where there is no room for a journal's name (the grid).
+    var showsJournal = true
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// With neither authors nor numbers it is all there is to say.
+    private var journal: String? { showsJournal || (meta.authors == nil && meta.numbers == nil) ? meta.journal : nil }
     private var known: Bool { meta.text == nil && !typeSize.isAccessibilitySize }
 
     var body: some View {
         HStack(spacing: 0) {
             if meta.retracted { Text("已撤稿").foregroundColor(.red).fontWeight(.semibold).fixedSize(); Text(verbatim: " · ").fixedSize() }
             if known {
-                if let authors = meta.authors { Text(verbatim: authors).layoutPriority(1); if meta.journal != nil || meta.numbers != nil { dot } }
-                if let journal = meta.journal { Text(verbatim: journal); if meta.numbers != nil { dot } }
+                if let authors = meta.authors { Text(verbatim: authors).layoutPriority(1); if journal != nil || meta.numbers != nil { dot } }
+                if let journal { Text(verbatim: journal); if meta.numbers != nil { dot } }
                 if let numbers = meta.numbers { Text(verbatim: numbers).monospacedDigit().fixedSize() }
             } else {
                 Text(verbatim: meta.line)

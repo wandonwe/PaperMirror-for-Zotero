@@ -78,6 +78,16 @@ struct PaperMetrics: Equatable {
         return authors.joined(separator: ", ")
     }
 
+    /// "Chen 等", "Chen, Lee": the family names (the last word; a Chinese name whole), for a narrow line.
+    var shortByline: String? {
+        let names = authors.map { name in
+            name.unicodeScalars.contains { $0.value > 0x2E80 } ? name : name.split(separator: " ").last.map(String.init) ?? name
+        }
+        guard let first = names.first else { return nil }
+        if authorCount > 2 { return String(localized: "\(first) 等") }
+        return names.joined(separator: ", ")
+    }
+
     /// Under a title in the library, after the authors and the journal: "2023 · 被引 45 · IF 12.1".
     func numbers(note: JournalNote?) -> String? {
         var parts = [year.map(String.init)].compactMap { $0 }

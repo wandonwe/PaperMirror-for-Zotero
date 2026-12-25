@@ -32,6 +32,10 @@ final class PaperMetricsTests: XCTestCase {
         XCTAssertEqual(PaperMeta(authors: "Li Chen", journal: "Radiology", numbers: "2023").line, "Li Chen · Radiology · 2023")
         m.authorCount = 2
         XCTAssertEqual(m.byline, "Li Chen, Ann Lee")
+        XCTAssertEqual(m.shortByline, "Chen, Lee")
+        m.authors = ["陈力"]
+        m.authorCount = 1
+        XCTAssertEqual(m.shortByline, "陈力")
         XCTAssertNil(PaperMetrics(doi: "10.1/x").numbers(note: nil))
         // A record without a journal or numbers is still a record.
         XCTAssertNil(try XCTUnwrap(OpenAlex.work(Data(#"{"title":null,"primary_location":null,"fwci":null}"#.utf8), doi: "10.1/x")).journal)
