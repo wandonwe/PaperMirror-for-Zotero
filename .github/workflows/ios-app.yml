@@ -317,6 +317,21 @@ jobs:
           xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMSettings
           sleep 5
           xcrun simctl io "$UDID" screenshot output/ios-app/settings.png
+          # iOS settings: the pages below, and the settings by night and in very large type.
+          for SHOT in "settingsengine light large engine" "settingsproviders dark large providers" "settingsparallel dark large parallel" "settingsdark dark large none" "settingsenginedark dark large engine" "settingsbig light accessibility-large engine"; do
+            read -r NAME MODE SIZE PAGE <<< "$SHOT"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl ui "$UDID" appearance "$MODE"
+            xcrun simctl ui "$UDID" content_size "$SIZE"
+            sleep 1
+            if [ "$PAGE" = none ]; then ARGS=""; else ARGS="-PMSettingsPage $PAGE"; fi
+            # shellcheck disable=SC2086
+            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMSettings $ARGS
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
+          done
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" content_size large
 
           # 9. The library (M4d): a card per paper; the sample shows its pages and the
           #    pages translated in the steps above (the app's reading record).
@@ -602,7 +617,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig padlibrary details settings resized minimized contents look export reopened ipad ipadlong island islandpage; do
+          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

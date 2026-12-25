@@ -142,7 +142,7 @@ struct ReaderView: View {
                         .accessibilityLabel(Text("更多"))
                 }
             }
-            // M5a: the page reloads (to read the new settings) only when they changed, and comes back to the same page.
+            // M5a: the page reloads (to read the new settings) once, when they are closed and only if they changed, and comes back to the same page.
             .sheet(isPresented: $showSettings) {
                 SettingsView { changed in
                     guard changed else { return }

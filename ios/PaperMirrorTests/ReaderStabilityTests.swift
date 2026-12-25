@@ -81,14 +81,6 @@ final class ReaderStabilityTests: XCTestCase {
         XCTAssertFalse(ReaderState.needsSettings(["status": "done"]))
     }
 
-    func testDraftsAreValues() {
-        var drafts: [String: ProviderDraft] = [:]
-        drafts["openai"] = ProviderDraft(baseURL: "https://a", model: "m", key: "k")
-        drafts["deepseek"] = ProviderDraft(baseURL: "", model: "x", key: "")
-        XCTAssertEqual(drafts["openai"]?.key, "k")
-        XCTAssertEqual(drafts.count, 2)
-    }
-
     // iOS audit 2026-12-24
     private final class Keys: KeyStore {
         var kept = ["openai": "old", "deepl": "d"]
@@ -111,6 +103,75 @@ final class ReaderStabilityTests: XCTestCase {
         keys.refuses = nil
         XCTAssertTrue(try s.commitKeys(["openai": "new"], removing: ["deepl", "openai"]))
         XCTAssertEqual(keys.kept, ["openai": "new"], "a key typed anew is not deleted")
+    }
+
+    // iOS settings 2026-12-25: the engine page's draft.
+    func testTheEnginePageSavesAllItsEditsOrNone() throws {
+        let keys = Keys() // openai and deepl have a key
+        let s = TranslationSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), keychain: keys)
+        s.setProfile("gemini", baseURL: "", model: "kept")
+        let before = EngineDraft(s)
+        var d = before
+        d.provider = "deepseek"
+        d.provider = "openai"
+        XCTAssertEqual(d, before, "looking at another service changes nothing")
+        d.current.key = " new "
+        d.provider = "deepseek"
+        d.current.model = "m"
+        XCTAssertFalse(d.canTest)
+        d.current.key = "k"
+        XCTAssertTrue(d.canTest)
+        keys.refuses = "openai"
+        XCTAssertThrowsError(try d.save(to: s, from: before))
+        XCTAssertEqual(EngineDraft(s), before, "nothing was saved")
+        keys.refuses = nil
+        XCTAssertTrue(try d.save(to: s, from: before))
+        XCTAssertEqual(keys.kept, ["openai": "new", "deepl": "d", "deepseek": "k"])
+        XCTAssertEqual(s.provider, "deepseek")
+        XCTAssertEqual(s.profile("deepseek").model, "m")
+        XCTAssertEqual(s.profile("gemini").model, "kept")
+        // Saved again without an edit: no key changed.
+        let again = EngineDraft(s)
+        XCTAssertFalse(try again.save(to: s, from: again))
+    }
+
+    func testAKeyIsDeletedOnlyBySaving() throws {
+        let keys = Keys()
+        let s = TranslationSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), keychain: keys)
+        let before = EngineDraft(s)
+        var d = before
+        d.removeKey()
+        XCTAssertFalse(d.hasKey)
+        XCTAssertFalse(d.isConfigured(d.option))
+        XCTAssertTrue(d.isRemovingKey)
+        XCTAssertNotNil(keys.kept["openai"])
+        d.restoreKey()
+        XCTAssertEqual(d, before)
+        d.removeKey()
+        XCTAssertTrue(try d.save(to: s, from: before))
+        XCTAssertNil(keys.kept["openai"])
+    }
+
+    func testServicesSharingThePagesFollowTheEngine() throws {
+        let keys = Keys()
+        keys.kept["gemini"] = "g"
+        let s = TranslationSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)), keychain: keys)
+        XCTAssertEqual(Set(s.partners(of: "openai").map(\.id)), ["deepl", "gemini"])
+        s.setParallel(true, ["gemini", "qwen"]) // qwen has no key
+        XCTAssertEqual(s.sharing.map(\.id), ["gemini"])
+        let before = EngineDraft(s)
+        var d = before
+        d.provider = "gemini" // the one that shared is the engine now
+        _ = try d.save(to: s, from: before)
+        XCTAssertTrue(s.sharing.isEmpty)
+        XCTAssertFalse(s.parallelEnabled)
+    }
+
+    func testEveryServiceIsInAGroup() {
+        XCTAssertEqual(Set(Providers.all.map(\.id)).count, Providers.all.count)
+        for group in ProviderGroup.allCases { XCTAssertFalse(Providers.all.filter { $0.group == group }.isEmpty) }
+        XCTAssertEqual(Providers.option("deepl").group, .other)
+        XCTAssertEqual(Providers.option("qwen").group, .regional)
     }
 
     func testATestOfTheConnectionEndsOnceAndTakesItsLimitWithIt() async {

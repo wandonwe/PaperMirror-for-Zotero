@@ -90,7 +90,7 @@ struct ModelPicker: View {
                     title.foregroundStyle(Color.primary)
                     if let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary) }
                 }
-                if free { Text("免费").font(.caption2.weight(.semibold)).foregroundStyle(DuoleafTheme.secondaryLeaf) }
+                if free { Text("免费").font(.caption2.weight(.semibold)).foregroundStyle(DuoleafTheme.done) }
                 Spacer()
                 if model == id { Image(systemName: "checkmark").foregroundStyle(Color.accentColor).fontWeight(.semibold) }
             }
