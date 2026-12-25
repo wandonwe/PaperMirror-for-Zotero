@@ -55,7 +55,7 @@ struct LibraryHeader: View {
     private func icon(_ name: String) -> some View {
         Image(systemName: name)
             .font(.body.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.secondary) // grey itself: in a button, .secondary is a paler accent
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
     }

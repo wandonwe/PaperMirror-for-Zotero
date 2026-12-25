@@ -24,13 +24,12 @@ final class PaperMetricsTests: XCTestCase {
         XCTAssertEqual(PaperMetrics(m.dict)?.dict as NSDictionary?, m.dict as NSDictionary)
         XCTAssertEqual(m.authors, ["Li Chen", "Ann Lee"])
         XCTAssertEqual(m.authorCount, 3)
-        let line = m.line(note: JournalNote(impactFactor: "12.1", quartile: "Q1"))
-        XCTAssertTrue(line.hasPrefix("Li Chen"))
-        XCTAssertTrue(line.contains(" · Radiology · 2023 · "))
-        XCTAssertTrue(line.hasSuffix("IF 12.1 · Q1"))
-        m.authors = ["Li Chen", "Ann Lee"]
+        XCTAssertTrue(m.citation.hasPrefix("Li Chen"))
+        XCTAssertTrue(m.citation.hasSuffix(" · 2023 · Radiology"))
+        XCTAssertTrue(try XCTUnwrap(m.numbers(note: JournalNote(impactFactor: "12.1", quartile: "Q1"))).hasSuffix("IF 12.1 · Q1"))
         m.authorCount = 2
-        XCTAssertTrue(m.line(note: nil).hasPrefix("Li Chen, Ann Lee · Radiology · 2023"))
+        XCTAssertEqual(m.citation, "Li Chen, Ann Lee · 2023 · Radiology")
+        XCTAssertNil(PaperMetrics(doi: "10.1/x").numbers(note: nil))
         // A record without a journal or numbers is still a record.
         XCTAssertNil(try XCTUnwrap(OpenAlex.work(Data(#"{"title":null,"primary_location":null,"fwci":null}"#.utf8), doi: "10.1/x")).journal)
         XCTAssertEqual(OpenAlex.workURL(doi: "10.1016/S0140-6736(20)30183-5")?.path, "/works/doi:10.1016/S0140-6736(20)30183-5")
@@ -73,12 +72,14 @@ final class PaperMetricsTests: XCTestCase {
         let store = DocumentStore(folder: folder, arguments: [], defaults: defaults)
         let url = try XCTUnwrap(store.documents.first)
         XCTAssertNil(store.info(for: url).verified)
-        XCTAssertFalse(try XCTUnwrap(store.metricsLine(for: url)).contains("45"))
+        XCTAssertNil(store.metaLine(for: url).numbers)
+        XCTAssertFalse(store.metaLine(for: url).retracted)
         store.confirmRecord(url)
         XCTAssertEqual(store.info(for: url).verified?.retracted, true)
-        XCTAssertTrue(try XCTUnwrap(store.metricsLine(for: url)).contains("45"))
+        XCTAssertTrue(try XCTUnwrap(store.metaLine(for: url).numbers).contains("45"))
+        XCTAssertTrue(store.metaLine(for: url).retracted)
         store.dropRecord(url)
-        XCTAssertNil(store.metricsLine(for: url))
+        XCTAssertTrue(store.metaLine(for: url).text.hasPrefix("PDF"))
         XCTAssertEqual(DocumentStore(folder: folder, arguments: [], defaults: defaults).info(for: url).notThese, ["10.1/ref"])
     }
 

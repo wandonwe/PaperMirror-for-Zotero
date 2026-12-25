@@ -36,7 +36,7 @@ struct PaperMenu: View {
         Menu { PaperMenuItems(url: url, actions: actions) } label: {
             Image(systemName: "ellipsis")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary) // grey itself: in a menu, .secondary is a paler accent
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -61,7 +61,7 @@ struct PaperRow: View {
                         .foregroundStyle(.primary)
                         .lineLimit(typeSize.isAccessibilitySize ? 6 : 3)
                         .multilineTextAlignment(.leading)
-                    PaperMetaLine(meta: paper.meta, lines: 2)
+                    PaperMetaLine(meta: paper.meta, numbers: true)
                     Spacer(minLength: 0)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) { status }

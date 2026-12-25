@@ -1,4 +1,4 @@
-// iOS library (2026-12-25): the line under a title — authors, journal, year, then the numbers;
+// iOS library (2026-12-25): under a title — authors, year, journal, and in the list a line of numbers;
 // for a paper nothing is known about, its file: "PDF · 9 页 · 今天导入".
 import SwiftUI
 
@@ -15,6 +15,8 @@ enum SectionLabel {
 
 struct PaperMeta: Equatable {
     var text: String
+    /// "被引 45 · IF 12.1 · Q1", if known.
+    var numbers: String?
     var retracted = false
 
     static func file(pages: Int, added: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
@@ -36,16 +38,21 @@ struct PaperMeta: Equatable {
 /// A retraction is said first, in red: not a destructive action, but nothing a reader may miss.
 struct PaperMetaLine: View {
     let meta: PaperMeta
-    let lines: Int
+    /// The numbers on a line of their own (there is no room for one in the grid).
+    let numbers: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Group {
-            if meta.retracted { Text("已撤稿").foregroundColor(.red).fontWeight(.semibold) + Text(verbatim: " · " + meta.text) }
-            else { Text(verbatim: meta.text) }
+        VStack(alignment: .leading, spacing: 2) {
+            Group {
+                if meta.retracted { Text("已撤稿").foregroundColor(.red).fontWeight(.semibold) + Text(verbatim: " · " + meta.text) }
+                else { Text(verbatim: meta.text) }
+            }
+            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+            if numbers, let line = meta.numbers { Text(verbatim: line).monospacedDigit().lineLimit(1) }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
-        .lineLimit(lines)
         .multilineTextAlignment(.leading)
     }
 }
