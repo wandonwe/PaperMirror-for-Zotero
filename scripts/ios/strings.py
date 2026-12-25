@@ -147,8 +147,6 @@ T = [
  # Books-A: the shelf
  ("继续阅读", "Continue Reading", "繼續閱讀"),
  ("全部论文", "All Papers", "全部論文"),
- ("网格", "Grid", "網格"),
- ("列表", "List", "列表"),
  ("显示方式", "View As", "顯示方式"),
  ("已译完", "Translated", "已譯完"),
  ("继续精读", "Keep Reading", "繼續精讀"),
@@ -223,6 +221,15 @@ T = [
  ("先为另一家服务商保存密钥，就能让几家同时翻译。", "Save a key for another service to let several translate at once.", "先為另一家服務商儲存金鑰，就能讓幾家同時翻譯。"),
  ("每页只交给一家翻译，不会重复收费；正在读的页交给最快的一家。各家译法略有不同，讲究前后一致时建议只用一家。", "Each page goes to one service only, so nothing is charged twice; the page you’re reading goes to the fastest. Wording varies between services, so use one when consistency matters.", "每頁只交給一家翻譯，不會重複收費；正在讀的頁交給最快的一家。各家譯法略有不同，講究前後一致時建議只用一家。"),
  ("贴合正文（去掉页边）", "Fit to Text (Hide Margins)", "貼合正文（去掉頁邊）"),
+ # iOS library (2026-12-25)
+ ("切换到列表", "Show as List", "切換到列表"),
+ ("切换到网格", "Show as Grid", "切換到網格"),
+ ("译 %lld/%lld", "%1$lld/%2$lld translated", "譯 %1$lld/%2$lld"),
+ ("今天导入", "Added today", "今天匯入"),
+ ("昨天导入", "Added yesterday", "昨天匯入"),
+ ("%@导入", "Added %@", "%@匯入"),
+ ("%@ 等", "%@ et al.", "%@ 等"),
+ ("作者", "Authors", "作者"),
 ]
 INFO = [("CFBundleDisplayName", "霜叶", "DuoLeaf", "霜葉"),
         ("CFBundleName", "霜叶", "DuoLeaf", "霜葉"),

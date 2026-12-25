@@ -17,7 +17,7 @@ enum DuoleafTheme {
 
     /// The accent: deep-sea blue #0866E8 by day, maple amber #F0623A by night.
     static let accent = Color.accentColor
-    /// The second leaf (a paper fully translated): jade #1E9E76 / frost amber #F59A3E.
+    /// The second leaf: jade #1E9E76 / frost amber #F59A3E.
     static let secondaryLeaf = dynamic(light: 0x1E9E76, dark: 0xF59A3E)
     /// Where the two leaves overlap: clear cyan #12A8C9 / cinnabar #EB4838.
     static let overlapGlow = dynamic(light: 0x12A8C9, dark: 0xEB4838)
@@ -25,8 +25,17 @@ enum DuoleafTheme {
     static let groupedCanvas = dynamic(light: 0xF3F5F8, dark: 0x0D0F14)
     /// Behind the reader's pages (reader.html's background): #EDF0F4 / #0D0F14.
     static let readerCanvas = UIColor { $0.userInterfaceStyle == .dark ? rgb(0x0D0F14) : rgb(0xEDF0F4) }
-    /// A card on it: white / warm ink #171920.
-    static let cardSurface = dynamic(light: 0xFFFFFF, dark: 0x171920)
+    /// A card on it: white / #1C1C1E, the system's own dark card.
+    static let cardSurface = dynamic(light: 0xFFFFFF, dark: 0x1C1C1E)
+
+    // iOS library (2026-12-25): the accent is for main actions and progress; what is done is soft green, by day and by night.
+    /// Translated through, key saved: #17795A / #6FCF9F.
+    static let done = dynamic(light: 0x17795A, dark: 0x6FCF9F)
+    /// Under the green on a cover's glass capsule, so it reads on a white page: white / deep green.
+    static let badgeTint = Color(UIColor { $0.userInterfaceStyle == .dark ? rgb(0x12261D).withAlphaComponent(0.72) : UIColor.white.withAlphaComponent(0.72) })
+    /// A cover's hairline, and by night a little shade over the white page.
+    static let coverStroke = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) : UIColor.black.withAlphaComponent(0.10) })
+    static let coverShade = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.08) : UIColor.clear })
 
     /// The settings' icons: one family of mineral colours (blue–jade by day, maple–amber by night)
     /// in place of the system's rainbow.

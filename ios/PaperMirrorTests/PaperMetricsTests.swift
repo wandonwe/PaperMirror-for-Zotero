@@ -15,15 +15,22 @@ final class PaperMetricsTests: XCTestCase {
     }
 
     func testReadsOpenAlex() throws {
-        let work = Data(#"{"title":"A Study","publication_year":2023,"cited_by_count":45,"fwci":2.5,"is_retracted":false,"open_access":{"is_oa":true},"primary_location":{"source":{"id":"https://openalex.org/S123","display_name":"Radiology"}}}"#.utf8)
+        let work = Data(#"{"title":"A Study","publication_year":2023,"cited_by_count":45,"fwci":2.5,"is_retracted":false,"open_access":{"is_oa":true},"primary_location":{"source":{"id":"https://openalex.org/S123","display_name":"Radiology"}},"authorships":[{"author":{"display_name":"Li Chen"}},{"author":{"display_name":"Ann Lee"}},{"author":{"display_name":"Bo Xu"}}]}"#.utf8)
         var m = try XCTUnwrap(OpenAlex.work(work, doi: "10.1/x"))
         XCTAssertEqual(m.sourceID, "S123")
         OpenAlex.addSource(Data(#"{"summary_stats":{"2yr_mean_citedness":8.31,"h_index":320}}"#.utf8), to: &m)
         XCTAssertEqual(m.journalMean ?? 0, 8.31, accuracy: 0.001)
         XCTAssertEqual(m.journalH, 320)
         XCTAssertEqual(PaperMetrics(m.dict)?.dict as NSDictionary?, m.dict as NSDictionary)
-        XCTAssertTrue(m.line(note: JournalNote(impactFactor: "12.1", quartile: "Q1")).hasSuffix("IF 12.1 · Q1 · 2023 · Radiology"))
-        XCTAssertTrue(m.line(note: nil).hasSuffix(" · 2023 · Radiology"))
+        XCTAssertEqual(m.authors, ["Li Chen", "Ann Lee"])
+        XCTAssertEqual(m.authorCount, 3)
+        let line = m.line(note: JournalNote(impactFactor: "12.1", quartile: "Q1"))
+        XCTAssertTrue(line.hasPrefix("Li Chen"))
+        XCTAssertTrue(line.contains(" · Radiology · 2023 · "))
+        XCTAssertTrue(line.hasSuffix("IF 12.1 · Q1"))
+        m.authors = ["Li Chen", "Ann Lee"]
+        m.authorCount = 2
+        XCTAssertTrue(m.line(note: nil).hasPrefix("Li Chen, Ann Lee · Radiology · 2023"))
         // A record without a journal or numbers is still a record.
         XCTAssertNil(try XCTUnwrap(OpenAlex.work(Data(#"{"title":null,"primary_location":null,"fwci":null}"#.utf8), doi: "10.1/x")).journal)
         XCTAssertEqual(OpenAlex.workURL(doi: "10.1016/S0140-6736(20)30183-5")?.path, "/works/doi:10.1016/S0140-6736(20)30183-5")

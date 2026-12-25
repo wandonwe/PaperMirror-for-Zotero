@@ -1,6 +1,7 @@
 // TRACE 6.0 (iOS M2a): the papers the app keeps, as copies in its own
 // Documents/Library folder (the reader never holds a security-scoped URL).
 import Foundation
+import PDFKit
 
 /// M4d: what the library shows about a paper: when it was last read, its page
 /// count and which pages are translated (kept by file name in UserDefaults).
@@ -29,7 +30,8 @@ struct PaperInfo: Equatable {
         opened = (dict["opened"] as? Double).map(Date.init(timeIntervalSince1970:))
         pages = dict["pages"] as? Int ?? 0
         translated = Set(dict["translated"] as? [Int] ?? [])
-        title = dict["title"] as? String
+        // iOS library: "ORIGINAL ARTICLE", kept as a title by earlier versions, is none.
+        title = (dict["title"] as? String).flatMap { SectionLabel.matches($0) ? nil : $0 }
         lastPage = dict["lastPage"] as? Int ?? 0
         metrics = (dict["metrics"] as? [String: Any]).flatMap(PaperMetrics.init)
         metricsTried = (dict["metricsTried"] as? Double).map(Date.init(timeIntervalSince1970:))
@@ -199,13 +201,30 @@ final class DocumentStore: ObservableObject {
         objectWillChange.send()
     }
 
-    /// Journal, year, citations in one line, if they are known — and known to be this paper's.
+    /// Authors, journal, year and numbers in one line, if they are known — and known to be this paper's.
     func metricsLine(for url: URL) -> String? {
         let known = info(for: url)
         guard known.metrics != nil else { return nil }
         guard let m = known.verified else { return String(localized: "论文信息待核对") }
         let line = m.line(note: m.journal.flatMap(journalNote))
         return line.isEmpty ? nil : line
+    }
+
+    /// The line under a title: what is known of the paper, else its file.
+    func metaLine(for url: URL) -> PaperMeta {
+        let i = info(for: url)
+        let file = PaperMeta.file(pages: i.pages, added: i.imported ?? added[url])
+        return PaperMeta(text: metricsLine(for: url) ?? file, retracted: i.verified?.retracted ?? false)
+    }
+
+    /// The length of papers never opened, read from their files off the main thread, once.
+    func countPages() async {
+        for url in documents where info(for: url).pages == 0 {
+            if Task.isCancelled { return }
+            let pages = await Task.detached(priority: .utility) { PDFDocument(url: url)?.pageCount ?? 0 }.value
+            // Opened or deleted meanwhile: nothing to add.
+            if pages > 0, documents.contains(url), info(for: url).pages == 0 { update(url) { $0.pages = pages } }
+        }
     }
 
     /// M5b: several PDFs at once (dropped on the library, or picked): whether any came in. The library is read

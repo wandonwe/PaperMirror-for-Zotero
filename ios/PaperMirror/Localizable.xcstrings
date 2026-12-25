@@ -65,6 +65,38 @@
         }
       }
     },
+    "%@ 等": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ et al."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 等"
+          }
+        }
+      }
+    },
+    "%@导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@匯入"
+          }
+        }
+      }
+    },
     "%@，第 %lld 页": {
       "localizations": {
         "en": {
@@ -263,6 +295,22 @@
         }
       }
     },
+    "今天导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added today"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天匯入"
+          }
+        }
+      }
+    },
     "仍然导出": {
       "localizations": {
         "en": {
@@ -291,6 +339,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "從文庫刪除這篇論文？"
+          }
+        }
+      }
+    },
+    "作者": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authors"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作者"
           }
         }
       }
@@ -487,18 +551,34 @@
         }
       }
     },
-    "列表": {
+    "切换到列表": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "List"
+            "value": "Show as List"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "列表"
+            "value": "切換到列表"
+          }
+        }
+      }
+    },
+    "切换到网格": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show as Grid"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換到網格"
           }
         }
       }
@@ -1363,6 +1443,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "舊版"
+          }
+        }
+      }
+    },
+    "昨天导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added yesterday"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天匯入"
           }
         }
       }
@@ -2557,22 +2653,6 @@
         }
       }
     },
-    "网格": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Grid"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "網格"
-          }
-        }
-      }
-    },
     "翻译": {
       "localizations": {
         "en": {
@@ -2809,6 +2889,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "設定"
+          }
+        }
+      }
+    },
+    "译 %lld/%lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "譯 %1$lld/%2$lld"
           }
         }
       }

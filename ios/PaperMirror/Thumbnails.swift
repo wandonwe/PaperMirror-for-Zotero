@@ -59,6 +59,9 @@ struct BookCoverView: View {
     var width: CGFloat?
     /// The pixels to load when the cover fills its width.
     var loadWidth: CGFloat = 210
+    var corner: CGFloat = 4
+    /// The tallest cover (height / width): a longer page is cut at its foot.
+    var tallest: CGFloat = 1.48
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
 
@@ -68,12 +71,14 @@ struct BookCoverView: View {
         return min(1.48, max(0.70, image.size.height / image.size.width))
     }
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 4, style: .continuous) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: corner, style: .continuous) }
 
     var body: some View {
-        let aspect = Self.aspect(of: image)
-        sheet
+        let page = Self.aspect(of: image), aspect = min(page, tallest)
+        Color.clear
             .aspectRatio(1 / aspect, contentMode: .fit)
+            .overlay(alignment: .top) { sheet.aspectRatio(1 / page, contentMode: .fill) }
+            .overlay(DuoleafTheme.coverShade)
             .frame(width: width, height: width.map { $0 * aspect })
             .clipShape(shape)
             .overlay(alignment: .leading) {
@@ -84,7 +89,7 @@ struct BookCoverView: View {
                     .frame(width: 3.5)
                     .clipShape(shape)
             }
-            .overlay(shape.stroke(Color.primary.opacity(0.10), lineWidth: 0.5))
+            .overlay(shape.strokeBorder(DuoleafTheme.coverStroke, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
             .shadow(color: .black.opacity(0.10), radius: 10, y: 5)
             .task(id: url) {
