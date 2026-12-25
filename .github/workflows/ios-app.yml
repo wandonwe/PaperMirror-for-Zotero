@@ -514,7 +514,12 @@ jobs:
             rm -f "$IDATA/Documents/pm-status.json"
             xcrun simctl terminate "$IPAD" "$BID" || true
             xcrun simctl launch "$IPAD" "$BID" -PMOpen long.pdf
-            sleep 25
+            # Until it is open and laid out: with two simulators running, a launch alone can take half a minute.
+            for i in $(seq 1 45); do
+              sleep 2
+              python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('pages') and (s.get('tests') or {}).get('leaf') else 1)" "$IDATA/Documents/pm-status.json" 2>/dev/null && break
+            done
+            sleep 5
             xcrun simctl io "$IPAD" screenshot output/ios-app/ipadlong.png
             python3 - "$IDATA/Documents/pm-status.json" <<'PY' || FAILED=1
           import json, sys
