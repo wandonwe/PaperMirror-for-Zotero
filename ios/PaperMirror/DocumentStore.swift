@@ -201,20 +201,16 @@ final class DocumentStore: ObservableObject {
         objectWillChange.send()
     }
 
-    /// Authors, journal, year and numbers in one line, if they are known — and known to be this paper's.
-    func metricsLine(for url: URL) -> String? {
-        let known = info(for: url)
-        guard known.metrics != nil else { return nil }
-        guard let m = known.verified else { return String(localized: "论文信息待核对") }
-        let line = m.line(note: m.journal.flatMap(journalNote))
-        return line.isEmpty ? nil : line
-    }
-
-    /// The line under a title: what is known of the paper, else its file.
+    /// Under a title: what is known of the paper — and known to be this paper's — else its file.
     func metaLine(for url: URL) -> PaperMeta {
         let i = info(for: url)
-        let file = PaperMeta.file(pages: i.pages, added: i.imported ?? added[url])
-        return PaperMeta(text: metricsLine(for: url) ?? file, retracted: i.verified?.retracted ?? false)
+        guard let m = i.verified else {
+            if i.metrics != nil { return PaperMeta(text: String(localized: "论文信息待核对")) }
+            return PaperMeta(text: PaperMeta.file(pages: i.pages, added: i.imported ?? added[url]))
+        }
+        let known = m.citation
+        return PaperMeta(text: known.isEmpty ? PaperMeta.file(pages: i.pages, added: i.imported ?? added[url]) : known,
+                         numbers: m.numbers(note: m.journal.flatMap(journalNote)), retracted: m.retracted)
     }
 
     /// The length of papers never opened, read from their files off the main thread, once.

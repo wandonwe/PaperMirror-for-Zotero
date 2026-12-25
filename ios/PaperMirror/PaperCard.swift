@@ -28,7 +28,7 @@ struct PaperCard: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
-                PaperMetaLine(meta: paper.meta, lines: 1)
+                PaperMetaLine(meta: paper.meta, numbers: false)
                 ReadingProgressLabel(progress: ReadingProgress(paper.info))
                     .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
             }
