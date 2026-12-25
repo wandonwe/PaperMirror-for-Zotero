@@ -47,6 +47,8 @@ struct FoldReader: View {
             Color.clear
                 .onAppear { read(proxy) }
                 .onChange(of: proxy.size) { _ in read(proxy) }
+                // Bent or laid flat, the window keeps its size: the fold comes and goes by itself.
+                .onChange(of: Self.fold(proxy)) { _ in read(proxy) }
         }
     }
 

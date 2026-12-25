@@ -55,12 +55,15 @@ struct BarInsets: Equatable {
     var top: CGFloat = 0
     /// The floating controls (44 pt and their margin) above the home indicator.
     var bottom: CGFloat = 0
+    /// iPhone Duo: the bar stands at the side, and the page beside it.
+    var trailing: CGFloat = 0
 
-    func following(width: CGFloat, safeTop: CGFloat, safeBottom: CGFloat, barsHidden: Bool) -> BarInsets {
+    /// `width`: the whole window's, whatever the bars take of it.
+    func following(width: CGFloat, safeTop: CGFloat, safeBottom: CGFloat, safeTrailing: CGFloat = 0, barsHidden: Bool) -> BarInsets {
         let bottom = safeBottom + 68
-        if width != self.width { return BarInsets(width: width, top: safeTop, bottom: bottom) }
+        if width != self.width { return BarInsets(width: width, top: safeTop, bottom: bottom, trailing: safeTrailing) }
         // Hidden, or on their way in: the bars' full height is known already.
-        return barsHidden ? self : BarInsets(width: width, top: max(top, safeTop), bottom: max(self.bottom, bottom))
+        return barsHidden ? self : BarInsets(width: width, top: max(top, safeTop), bottom: max(self.bottom, bottom), trailing: max(trailing, safeTrailing))
     }
 }
 

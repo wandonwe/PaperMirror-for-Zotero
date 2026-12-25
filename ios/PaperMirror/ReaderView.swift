@@ -18,6 +18,8 @@ struct ReaderView: View {
     @AppStorage("PaperMirror.fitText") private var fitText = true
     private var fits: Bool { fitText && !spread }
     @State private var insets = BarInsets()
+    /// What the system's bar at the side takes now.
+    @State private var safeTrailing: CGFloat = 0
     private var paper: PaperTheme { PaperTheme(saved: theme) }
     /// Reading down (or a tap beside the text) puts every bar away; an open book keeps its own.
     private var immersed: Bool { state.chromeHidden && !spread && state.pages > 0 }
@@ -54,6 +56,9 @@ struct ReaderView: View {
     private var leaves: some View {
         ReaderWebView(document: document, state: state, fit: fitText && sizeClass != .regular)
             .id(reload)
+            // iPhone Duo: with the bar at the side put away, the page keeps its width (it would be laid out anew
+            // each time the bars go and come).
+            .padding(.trailing, immersed ? max(0, insets.trailing - safeTrailing) : 0)
             // Books-B: the page has the whole screen, always; the bars float over it.
             .ignoresSafeArea(edges: [.top, .bottom])
             .overlay { if state.pages > 0, !state.chromeHidden { EdgeFade(edge: .top, height: insets.top + 10) } }
@@ -88,7 +93,10 @@ struct ReaderView: View {
                     .onAppear { follow(g) }
                     .onChange(of: g.size.width) { _ in follow(g) }
                     .onChange(of: g.safeAreaInsets.top) { _ in follow(g) }
+                    .onChange(of: g.safeAreaInsets.trailing) { _ in follow(g) }
             })
+            // The desk goes on under the bars at the top and at the side (white strips on iPhone Duo and iPad).
+            .background(Color(uiColor: paper.deskColor).ignoresSafeArea())
             .onChange(of: insets) { _ in state.look(paper: paper, insets: insets, fit: fits) }
             .onChange(of: theme) { _ in state.look(paper: paper, insets: insets, fit: fits) }
             .onChange(of: fits) { _ in state.look(paper: paper, insets: insets, fit: fits) }
@@ -101,7 +109,7 @@ struct ReaderView: View {
     /// … with its title, its toolbar and the sheets.
     private var framed: some View {
         leaves
-            .onChange(of: spread) { on in state.layout = on ? (fold != nil ? "spread-fold" : "spread") : "single" }
+            .onChange(of: [spread, fold != nil]) { now in state.layout = now[0] ? (now[1] ? "spread-fold" : "spread") : "single" }
             .navigationTitle(state.title ?? document.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
             // M5e: the page's state sits under the title (ring and one line), not over the paper.
@@ -207,7 +215,14 @@ struct ReaderView: View {
     }
 
     private func follow(_ g: GeometryProxy) {
-        insets = insets.following(width: g.size.width, safeTop: g.safeAreaInsets.top, safeBottom: g.safeAreaInsets.bottom, barsHidden: state.chromeHidden)
+        safeTrailing = g.safeAreaInsets.trailing
+        insets = insets.following(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing, safeTop: g.safeAreaInsets.top,
+                                  safeBottom: g.safeAreaInsets.bottom, safeTrailing: g.safeAreaInsets.trailing, barsHidden: state.chromeHidden)
+        #if DEBUG
+        let e = g.safeAreaInsets
+        state.tests["geometry"] = ["width": Int(g.size.width), "height": Int(g.size.height), "safe": [Int(e.top), Int(e.leading), Int(e.bottom), Int(e.trailing)],
+                                   "regular": sizeClass == .regular, "fold": fold.map { [Int($0.lowerBound), Int($0.upperBound)] } ?? []]
+        #endif
     }
 
     /// Books-B: the translate button asks for something still to be done: a page not translated, or one that failed.

@@ -22,6 +22,15 @@ final class ReadingLookTests: XCTestCase {
         XCTAssertEqual(shown.following(width: 852, safeTop: 44, safeBottom: 21, barsHidden: false), BarInsets(width: 852, top: 44, bottom: 89))
     }
 
+    // iPhone Duo: the bar at the side goes with the others; the page's width does not follow it.
+    func testTheRoomOfABarAtTheSideIsKeptWhileItIsAway() {
+        let shown = BarInsets().following(width: 466, safeTop: 82, safeBottom: 34, safeTrailing: 84, barsHidden: false)
+        XCTAssertEqual(shown.trailing, 84)
+        XCTAssertEqual(shown.following(width: 466, safeTop: 0, safeBottom: 34, safeTrailing: 0, barsHidden: true), shown)
+        // Opened: another window, another bar.
+        XCTAssertEqual(shown.following(width: 669, safeTop: 82, safeBottom: 34, safeTrailing: 0, barsHidden: false).trailing, 0)
+    }
+
     func testTranslateIsOfferedOnlyWhenThereIsSomethingToDo() {
         XCTAssertTrue(ReaderView.offersTranslate(nil))
         XCTAssertTrue(ReaderView.offersTranslate(.failed("NETWORK")))
