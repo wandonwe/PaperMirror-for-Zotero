@@ -54,7 +54,7 @@ struct LibraryView: View {
     private var shown: [URL] {
         let q = query.trimmingCharacters(in: .whitespaces)
         let all = (LibrarySort(rawValue: sort) ?? .recent).order(store.documents.filter { column == .all || store.info(for: $0).starred }, title: title)
-        guard !q.isEmpty else { return all }
+        guard !q.isEmpty else { return all.filter { $0 != continuing } } // the paper on the card is not listed again
         return all.filter { title($0).localizedCaseInsensitiveContains(q) || $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(q) }
     }
 
@@ -74,10 +74,14 @@ struct LibraryView: View {
                                         .pmZoomSource(id: "hero:\(hero.lastPathComponent)", in: bookZoom)
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu { PaperMenuItems(paper: paper(hero), actions: actions(hero, from: "hero")) }
                                 .accessibilityIdentifier("continueReading")
+                                .overlay(alignment: .topTrailing) { PaperMenu(paper: paper(hero), actions: actions(hero, from: "hero")).padding(4) }
                             }
                             LibraryHeader(column: $column, sort: $sort, layout: $layout, onlyList: typeSize.isAccessibilitySize)
-                            if shown.isEmpty {
+                            if shown.isEmpty, continuing != nil {
+                                EmptyView() // the only paper is on the card
+                            } else if shown.isEmpty {
                                 Group {
                                     if column == .starred, query.isEmpty { Text("还没有收藏。点论文旁的“…”，选“收藏”。") } else { Text("没有找到论文") }
                                 }

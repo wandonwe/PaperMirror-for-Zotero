@@ -101,6 +101,17 @@ interface Hit {
 	pageIndex: number;
 	node: HTMLElement;
 	id: string;
+	/** A paragraph the service returned nothing for: nothing lies over it, `node` is its mark. */
+	failed?: boolean;
+}
+
+/** The paragraphs without a translation, from their marks (a strip left of each, `data-pm-width` wide paragraphs). */
+function failedParagraphs(page: HTMLElement) {
+	return [...page.querySelectorAll<HTMLElement>('.pm-kept-mark[data-pm-kept="failed"]')].map(node => {
+		const r = node.getBoundingClientRect(), drawn = parseFloat(node.style.height) || r.height;
+		const width = Number(node.getAttribute('data-pm-width')) * (drawn > 0 ? r.height / drawn : 1);
+		return { id: node.getAttribute('data-pm-mark-for') ?? '', left: r.left, top: r.top, width: r.width + width, height: r.height, node };
+	});
 }
 
 /** The paragraph under a point of a translated page, if any. */
@@ -113,7 +124,10 @@ function hitAt(target: EventTarget | null, x: number, y: number): Hit | undefine
 		return { id: node.getAttribute('data-pm-block') ?? '', left: r.left, top: r.top, width: r.width, height: r.height, node };
 	});
 	const hit = pickBlock(candidates, x, y);
-	return hit ? { page, pageIndex: Number(page.getAttribute('data-pm-page')), node: hit.node, id: hit.id } : undefined;
+	const pageIndex = Number(page.getAttribute('data-pm-page'));
+	if (hit) return { page, pageIndex, node: hit.node, id: hit.id };
+	const missing = pickBlock(failedParagraphs(page), x, y);
+	return missing ? { page, pageIndex, node: missing.node, id: missing.id, failed: true } : undefined;
 }
 
 const peek = (page: HTMLElement, id: string, on: boolean) => (page as HTMLElement & { pmPeek?: Peek }).pmPeek?.([id], on);
@@ -150,8 +164,8 @@ export function listenForTaps(
 			id: hit.id,
 			blockType: block.type,
 			source: block.text,
-			shown: hit.node.textContent ?? '',
-			unfit: hit.node.hasAttribute('data-pm-unfit'),
+			shown: hit.failed ? '' : hit.node.textContent ?? '',
+			unfit: !hit.failed && hit.node.hasAttribute('data-pm-unfit'),
 			mark: mark ? { kind: mark.getAttribute('data-pm-kept'), reason: mark.getAttribute('data-pm-reason') } : undefined
 		});
 		unpeek();
@@ -178,7 +192,7 @@ export function listenForTaps(
 	root.addEventListener('pointerdown', (event: PointerEvent) => {
 		if (event.isPrimary === false) return endHold();
 		const hit = hitAt(event.target, event.clientX, event.clientY);
-		if (!hit || hit.node.hasAttribute('data-pm-unfit')) return;
+		if (!hit || hit.failed || hit.node.hasAttribute('data-pm-unfit')) return;
 		const h = {
 			x: event.clientX,
 			y: event.clientY,

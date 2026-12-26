@@ -143,6 +143,8 @@ final class LibraryInfoTests: XCTestCase {
         store.noteTranslated(b, page: 1)
         store.noteTranslated(b, page: 2)
         store.noteTranslated(b, page: 2)
+        store.noteTranslated(b, page: 3)
+        store.noteTranslated(b, page: 3, whole: false) // found to miss paragraphs: no longer counted
         store.reload()
         XCTAssertEqual(store.documents.map(\.lastPathComponent), ["b.pdf", "a.pdf"])
         XCTAssertEqual(store.info(for: b).pages, 12)

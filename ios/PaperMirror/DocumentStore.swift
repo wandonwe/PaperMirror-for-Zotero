@@ -124,9 +124,10 @@ final class DocumentStore: ObservableObject {
     }
 
     /// A page of the paper now shows its translation.
-    func noteTranslated(_ url: URL, page: Int) {
-        guard !info(for: url).translated.contains(page) else { return }
-        update(url) { $0.translated.insert(page) }
+    /// `whole`: every paragraph has its translation. A page counted before that turns out to miss some is taken back.
+    func noteTranslated(_ url: URL, page: Int, whole: Bool = true) {
+        guard info(for: url).translated.contains(page) != whole else { return }
+        update(url) { if whole { $0.translated.insert(page) } else { $0.translated.remove(page) } }
     }
 
     /// M5b: the page in view, to come back to it next time.

@@ -11,6 +11,8 @@ final class ReaderChromeTests: XCTestCase {
         XCTAssertEqual(RingState.of(["status": "done"]), .layout)
         XCTAssertEqual(RingState.of(["status": "done", "overlay.committed": 24, "overlay.replaceable": 24]), .done)
         XCTAssertEqual(RingState.of(["status": "done", "overlay.committed": 22, "overlay.replaceable": 24]), .partial(2))
+        // Paragraphs the service returned nothing for are beside `replaceable`, and count as kept.
+        XCTAssertEqual(RingState.of(["status": "done", "overlay.committed": 24, "overlay.replaceable": 24, "overlay.untranslated": 3]), .partial(3))
         XCTAssertEqual(RingState.of(["status": "error", "error": "NO_API_KEY"]), .failed("NO_API_KEY"))
         XCTAssertNil(RingState.of([:]))
         // A real share, never a spinner; whole when finished.
@@ -21,6 +23,31 @@ final class ReaderChromeTests: XCTestCase {
         XCTAssertEqual(RingState.failed("NETWORK").action, .retry)
         XCTAssertNil(RingState.failed("NO_TEXT_LAYER").action)
         XCTAssertNil(RingState.done.action)
+    }
+
+    /// A page with paragraphs left in English is not "translated", neither in its line nor in the library.
+    func testAPageMissingParagraphsSaysSo() {
+        let state = ReaderState()
+        state.record(["type": "translation", "page": 1, "status": "done", "translated": 5, "blocks": 9])
+        state.record(["type": "overlay", "page": 1, "committed": 5, "replaceable": 5, "untranslated": 4, "tableFailed": 0])
+        XCTAssertEqual(state.wholePages[1], false)
+        XCTAssertTrue(state.translatedPages.contains(1), "what there is can be exported")
+        XCTAssertTrue(state.progressLine?.contains("4") == true)
+        state.record(["type": "overlay", "page": 1, "committed": 8, "replaceable": 9, "untranslated": 0, "tableFailed": 0])
+        XCTAssertEqual(state.wholePages[1], true, "translated, one paragraph without room")
+    }
+
+    /// Waiting for a busy service is said, until the page gets on.
+    func testWaitingForTheServiceIsSaid() {
+        let state = ReaderState()
+        state.record(["type": "translation", "page": 1, "status": "translating", "translated": 0, "blocks": 9])
+        let before = state.progressLine
+        state.record(["type": "waiting", "page": 1, "waiting": "RATE_LIMITED"])
+        XCTAssertNotNil(state.progressLine)
+        XCTAssertNotEqual(state.progressLine, before)
+        XCTAssertTrue(state.viewBusy)
+        state.record(["type": "translation", "page": 1, "status": "translating", "translated": 0, "blocks": 9])
+        XCTAssertEqual(state.progressLine, before)
     }
 
     func testNumbersAreMarkedForChecking() {

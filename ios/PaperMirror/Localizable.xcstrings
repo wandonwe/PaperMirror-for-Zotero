@@ -2039,6 +2039,22 @@
         }
       }
     },
+    "正在打开论文…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening the paper…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在打開論文…"
+          }
+        }
+      }
+    },
     "正在翻译第 %@ 页…": {
       "localizations": {
         "en": {
@@ -2135,18 +2151,18 @@
         }
       }
     },
-    "此段没有译文：服务没有返回结果。点“翻译本页”可以再试。": {
+    "此段没有译文：服务没有返回结果。可以重译此段。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No translation: the service returned nothing for this paragraph. Tap Translate Page to try again."
+            "value": "No translation: the service returned nothing for this paragraph. You can translate it again."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此段沒有譯文：服務沒有回傳結果。點「翻譯本頁」可以再試。"
+            "value": "此段沒有譯文：服務沒有回傳結果。可以重譯此段。"
           }
         }
       }
@@ -2487,6 +2503,22 @@
         }
       }
     },
+    "第 %@ 页 · %lld 段没译成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %1$@ · %2$lld not translated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$@ 頁 · %2$lld 段沒譯成"
+          }
+        }
+      }
+    },
     "第 %@ 页已译": {
       "localizations": {
         "en": {
@@ -2707,6 +2739,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "第 %@ 頁：服務商限流，稍後再試"
+          }
+        }
+      }
+    },
+    "第 %@ 页：服务太忙，稍后自动再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %@: the service is busy, trying again shortly"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %@ 頁：服務太忙，稍後自動再試"
+          }
+        }
+      }
+    },
+    "第 %@ 页：连不上服务商，正在再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %@: can’t reach the service, trying again"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %@ 頁：連不上服務商，正在再試"
           }
         }
       }
