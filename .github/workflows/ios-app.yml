@@ -28,17 +28,30 @@ jobs:
           node /tmp/new/scripts/ios/mock-server.mjs 8787 & sleep 1
           CONF='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8787\",\"model\":\"mock\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"},"keys":{"openai":"dummy-openai","deepl":"dummy-deepl"}}'
           xcrun simctl launch $UDID $BID -PMOpen sample.pdf -PMConfigure "$CONF" -PMTranslate 1; sleep 40; xcrun simctl terminate $UDID $BID; sleep 5
-          dump() { echo "UP $1 keys: $(python3 -c "import plistlib,sys; d=plistlib.load(open(sys.argv[1],'rb')); print({k:(v if not isinstance(v,(dict,bytes)) else {a:(b.get('translated') if isinstance(b,dict) else len(str(b))) for a,b in v.items()}) for k,v in sorted(d.items())})" "$(box)/Library/Preferences/$BID.plist")"; echo "UP $1 folders: $(ls "$(box)/Library/Application Support")"; echo "UP $1 pages: $(find "$(box)/Library/Application Support" -type f | wc -l)"; }
+          cat > /tmp/dump.py <<'PY'
+          import plistlib, sys, json, os
+          box, bid, when = sys.argv[1:4]
+          d = plistlib.load(open(f"{box}/Library/Preferences/{bid}.plist", "rb"))
+          for k, v in sorted(d.items()):
+              if "irror" in k or "uoLeaf" in k:
+                  print("UP", when, k, json.dumps({a: (b.get("translated") if isinstance(b, dict) else len(str(b))) for a, b in v.items()} if isinstance(v, dict) else str(v))[:300])
+          try:
+              t = json.load(open(f"{box}/Documents/pm-status.json")).get("translation", {}).get("1", {})
+              print("UP", when, "page 1", json.dumps({k: t.get(k) for k in ("status", "translated", "overlay.cached", "error")}))
+          except Exception as e: print("UP", when, "no status", e)
+          PY
+          dump() { python3 /tmp/dump.py "$(box)" "$BID" "$1"; echo "UP $1 folders: $(ls "$(box)/Library/Application Support")"; echo "UP $1 pages: $(find "$(box)/Library/Application Support" -type f | wc -l)"; }
           dump before; curl -s http://127.0.0.1:8787/stats | sed 's/^/UP before asked /'; echo
           xcrun simctl install $UDID /tmp/new/ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
           xcrun simctl launch $UDID $BID; sleep 20; xcrun simctl terminate $UDID $BID; sleep 5; dump after
           xcrun simctl launch $UDID $BID -PMOpen sample.pdf -PMTranslate 1; sleep 30
-          curl -s http://127.0.0.1:8787/stats | sed 's/^/UP after asked /'; echo
+          curl -s http://127.0.0.1:8787/stats | sed 's/^/UP after asked /'; echo; dump opened
           xcrun simctl terminate $UDID $BID; sleep 2
           xcrun simctl launch $UDID $BID -PMSettings -PMSettingsPage providers -AppleLanguages "(zh-Hans)"; sleep 10; mkdir -p /tmp/tour; xcrun simctl io $UDID screenshot /tmp/tour/providers.png
           cd /tmp/tour; sips -Z 1300 -s format jpeg providers.png --out providers.jpg >/dev/null
           python3 - <<'PY'
-          import base64
+          import base64, os
+          os.set_blocking(1, True)
           b = base64.b64encode(open("/tmp/tour/providers.jpg","rb").read()).decode()
           for i in range(0, len(b), 6000): print("TOURPART providers", i // 6000, b[i:i+6000], flush=True)
           PY
