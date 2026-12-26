@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path';
 import type { FileStore } from '../../src/platform';
 import { setPlatform, type Platform } from '../../src/platform';
 import { runProbe } from '../../src/web/probe';
+import { readPage } from '../../src/web/readAhead';
 import { createTranslation } from '../../src/web/translateSession';
 import { readDocumentEdges, readDocumentImages, readDocumentSpans, structureDocumentSpans, type PdfjsDocument } from '../../src/reader/pdfDocumentStructure';
 import type { PageStructure } from '../../src/reader/pagePipeline';
@@ -143,6 +144,44 @@ test('a page is translated in the app path: structure, manager, provider, mock m
 		setPlatform(null);
 		server.kill();
 	}
+});
+
+test('the page after the one being read is translated ahead, wherever that is', async () => {
+	const port = 9190 + Math.floor(Math.random() * 100);
+	const server = spawn(process.execPath, [resolve('scripts/ios/mock-server.mjs'), String(port)], { stdio: ['ignore', 'pipe', 'ignore'] });
+	await new Promise<void>(r => server.stdout!.once('data', () => r()));
+	setPlatform(testPlatform(port, mkdtempSync(join(tmpdir(), 'pm-tr-data-'))));
+	try {
+		const pages = await structuredSample(), done = new Set<number>();
+		const manager = createTranslation({
+			docKey: 'ahead',
+			prefetch: true,
+			pageCount: 5,
+			title: 'sample',
+			// The sample's own pages, then its first ones once more.
+			blocksFor: async i => pages[i % pages.length]!.blocks.map(b => ({ ...b, pageIndex: i })),
+			onPage: state => void (state.status === 'done' && done.add(state.pageIndex + 1))
+		});
+		readPage(manager, 3, { ahead: true, whole: false });
+		for (let i = 0; i < 100 && !(done.has(3) && done.has(4)); i++) await new Promise(r => setTimeout(r, 100));
+		await new Promise(r => setTimeout(r, 1200));
+		assert.ok(done.has(3) && done.has(4), `translated: ${[...done]}`);
+		assert.ok(!done.has(1) && !done.has(5), 'and no further');
+	}
+	finally {
+		await new Promise(r => setTimeout(r, 900));
+		setPlatform(null);
+		server.kill();
+	}
+});
+
+test('page by page, and beside the whole paper, a page is only asked for', () => {
+	const calls: string[] = [],
+		manager = { setCurrentPage: (i: number) => void calls.push(`at ${i}`), ensurePage: async (i: number) => void calls.push(`ask ${i}`) };
+	readPage(manager, 4, { ahead: true, whole: false });
+	readPage(manager, 4, { ahead: true, whole: true });
+	readPage(manager, 4, { ahead: false, whole: false });
+	assert.deepEqual(calls, ['at 3', 'ask 3', 'ask 3']);
 });
 
 test('a page translated once comes from the cache the next time, without asking the model (M3c)', async () => {
