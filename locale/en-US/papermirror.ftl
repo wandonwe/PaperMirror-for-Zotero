@@ -426,3 +426,6 @@ papermirror-article-as-printed = This page is shown as printed
 papermirror-article-working = One moment…
 papermirror-article-failed = That did not work; try again later
 papermirror-article-picture = Figure or table from the page
+papermirror-article-page-busy = The service is busy; this page shows the original for now
+papermirror-article-page-offline = The service can’t be reached; this page shows the original for now
+papermirror-article-page-failed = This page was not translated; the original is shown

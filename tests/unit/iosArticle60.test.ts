@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { articleAudit, articleOf, type PageSource, type PdfBox } from '../../src/web/article';
-import { entriesOf, passageText } from '../../src/web/articleView';
+import { entriesOf, missingBlocks, pageFailure, passageText } from '../../src/web/articleView';
 import type { SourceBlock } from '../../src/types/models';
 
 type Run = { text: string; rect: PdfBox };
@@ -143,4 +143,20 @@ test('a block of several paragraphs is given its translation paragraph by paragr
 	assert.equal(passageText({ part: 0, parts: 3 }, '一\n\n二'), '一\n二');
 	assert.equal(passageText({ part: 1, parts: 3 }, '一\n\n二'), '');
 	assert.equal(passageText({ part: 0, parts: 1 }, undefined), undefined);
+});
+
+test('a page with paragraphs the service returned nothing for says which, and why a whole page failed', () => {
+	const b = (
+		id: string,
+		sourceText: string,
+		extra: Partial<SourceBlock> = {}
+	): SourceBlock => ({ id, pageIndex: 0, order: 0, type: 'paragraph', sourceText, ...extra } as SourceBlock);
+	const blocks = [
+		b('a', 'A sentence of the paper.'),
+		b('b', 'Another one of them.'),
+		b('c', 'Kept as it is.', { translationMode: 'preserve' }),
+		b('d', 'https://doi.org/10.1000/xyz')
+	];
+	assert.deepEqual(missingBlocks({ blocks, translations: new Map([['a', '一句。'], ['b', ' ']]) }), ['b'], 'neither what is kept on purpose nor an address');
+	assert.deepEqual(['RATE_LIMITED', 'TIMEOUT', 'NETWORK', 'BAD_RESPONSE'].map(pageFailure), ['busy', 'offline', 'offline', 'pageFailed']);
 });

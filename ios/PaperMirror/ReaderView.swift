@@ -158,8 +158,14 @@ struct ReaderView: View {
                         if state.wholeRunning {
                             Button { js("PaperMirrorReader.stopWhole()") } label: { Label("停止翻译全文", systemImage: "stop.circle") }
                         } else {
-                            Button { js("PaperMirrorReader.translateWhole()") } label: { Label("翻译全文", systemImage: "book.closed") }
+                            Button { js("PaperMirrorReader.translateWhole()") } label: { Label("一次译完全文", systemImage: "book.closed") }
                                 .disabled(state.pages == 0)
+                        }
+                        if asked, whileReading {
+                            Button {
+                                store.noteFollows(document, false)
+                                js("PaperMirrorReader.follow(false)")
+                            } label: { Label("停止边读边译", systemImage: "pause.circle") }
                         }
                         Button { export() } label: { Label("导出译文 PDF", systemImage: "square.and.arrow.up") }
                             .disabled(state.translatedPages.isEmpty && store.info(for: document).translated.isEmpty)
@@ -217,10 +223,19 @@ struct ReaderView: View {
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: jumping)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.chromeHidden)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.jumpBack)
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: Self.offersTranslate(state.ring))
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: mainAction)
             .onDisappear { store.endReading(document) }
             .onChange(of: state.cacheDir) { dir in if let dir { store.noteCacheDir(document, dir) } }
             .onChange(of: state.pages) { pages in store.noteOpened(document, pages: pages) }
+            // The paper was asked for before: on from here, once it is where the reader left it.
+            .onChange(of: state.rendered > 0) { shown in
+                guard shown else { return }
+                if asked, whileReading { js("PaperMirrorReader.follow(true)") }
+                #if DEBUG
+                // CI: `-PMAskPaper` presses "Translate this paper".
+                if ProcessInfo.processInfo.arguments.contains("-PMAskPaper") { act(.paper) }
+                #endif
+            }
             .onChange(of: state.wholePages) { pages in pages.forEach { store.noteTranslated(document, page: $0.key, whole: $0.value) } }
             .onChange(of: state.page) { page in if state.pages > 0 { store.notePage(document, page: page) } }
             .onChange(of: state.title) { title in if let title { store.noteTitle(document, title: title) } }
@@ -252,11 +267,90 @@ struct ReaderView: View {
         #endif
     }
 
-    /// Books-B: the translate button asks for something still to be done: a page not translated, or one that failed.
-    static func offersTranslate(_ ring: RingState?) -> Bool {
+    /// The one action of the bar at the foot. "Translate this paper" is asked once; after that the button is gone,
+    /// and comes back only where something did not come.
+    enum MainAction: Equatable {
+        case paper
+        /// Translate While Reading is off: page by page.
+        case page
+        /// The page once more, or so many of its paragraphs.
+        case retryPage
+        case retryMissing(Int)
+    }
+
+    /// `asked`: the paper is being translated as it is read. `capsule`: the capsule at the top offers its own button.
+    static func mainAction(ring: RingState?, missing: Int, whileReading: Bool, asked: Bool, capsule: Bool) -> MainAction? {
         switch ring {
-        case nil, .failed: return true
-        default: return false
+        case nil: return !whileReading ? .page : asked ? nil : .paper
+        case .failed("NO_TEXT_LAYER")?: return nil
+        case .failed?: return capsule ? nil : .retryPage
+        case .partial?: return missing > 0 ? .retryMissing(missing) : nil
+        default: return nil
+        }
+    }
+
+    private var whileReading: Bool { TranslationSettings().translateWhileReading }
+    private var asked: Bool { store.info(for: document).follows }
+    /// The capsule stands at the top with a button of its own.
+    private var capsuleActs: Bool { !inTitle && state.ring?.action != nil && state.progressLine != dismissedLine }
+    private var mainAction: MainAction? {
+        Self.mainAction(ring: state.ring, missing: state.missing, whileReading: whileReading, asked: asked, capsule: capsuleActs)
+    }
+
+    private func act(_ action: MainAction) {
+        original = false
+        switch action {
+        case .paper:
+            store.noteFollows(document, true)
+            js("PaperMirrorReader.translate()")
+        case .page: js("PaperMirrorReader.translate()")
+        case .retryPage: js("PaperMirrorReader.translate(\(state.page))")
+        case .retryMissing:
+            state.retrying = state.page
+            js("PaperMirrorReader.retryMissing(\(state.page))")
+        }
+    }
+
+    @ViewBuilder private func actionButton(_ action: MainAction) -> some View {
+        let again = state.retrying == state.page
+        Button { act(action) } label: {
+            // iOS audit: the page number stays whole; where there is no room the button says less.
+            ViewThatFits(in: .horizontal) {
+                Label { Self.words(action) } icon: { Image(systemName: Self.symbol(action)) }
+                Self.words(action)
+                Self.short(action)
+            }
+            .lineLimit(1)
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 4)
+        }
+        .pmProminentButton()
+        .controlSize(.large)
+        .disabled(state.viewBusy || again)
+        .accessibilityLabel(Self.words(action))
+        .accessibilityIdentifier("translateButton")
+        .pmGlassID("bar", in: glass)
+        .transition(.opacity)
+    }
+
+    private static func words(_ action: MainAction) -> Text {
+        switch action {
+        case .paper: return Text("翻译这篇")
+        case .page: return Text("翻译本页")
+        case .retryPage: return Text("重试")
+        case .retryMissing(let count): return Text("重试 \(count) 段")
+        }
+    }
+    private static func short(_ action: MainAction) -> Text {
+        switch action {
+        case .paper, .page: return Text("翻译")
+        case .retryPage, .retryMissing: return Text("重试")
+        }
+    }
+    private static func symbol(_ action: MainAction) -> String {
+        switch action {
+        case .paper, .page: return "character.bubble.fill"
+        case .retryPage, .retryMissing: return "arrow.clockwise"
         }
     }
 
@@ -384,27 +478,7 @@ struct ReaderView: View {
                         .pmGlass(in: Capsule(), interactive: true)
                         .pmGlassID("page", in: glass)
                         Spacer(minLength: 0)
-                        if Self.offersTranslate(state.ring) { Button {
-                            original = false
-                            js("PaperMirrorReader.translate()")
-                        } label: {
-                            // iOS audit: the page number stays whole; where there is no room the button says less.
-                            ViewThatFits(in: .horizontal) {
-                                Label("翻译本页", systemImage: "character.bubble.fill")
-                                Label("翻译", systemImage: "character.bubble.fill")
-                                Text("翻译")
-                            }
-                                .lineLimit(1)
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 4)
-                        }
-                        .pmProminentButton()
-                        .controlSize(.large)
-                        .disabled(state.viewBusy)
-                        .accessibilityLabel(Text("翻译本页"))
-                        .accessibilityIdentifier("translateButton")
-                        .pmGlassID("bar", in: glass)
-                        .transition(.opacity) }
+                        if let action = mainAction { actionButton(action) }
                     }
                 }
             }
@@ -558,6 +632,10 @@ final class ReaderState: ObservableObject {
     /// Pages laid out in this session: whether every paragraph has its translation (what the library counts).
     @Published var wholePages: [Int: Bool] = [:]
     @Published var viewBusy = false
+    /// The page whose missing paragraphs are being asked for again.
+    @Published var retrying: Int?
+    /// Paragraphs of the page in view the service returned nothing for.
+    var missing: Int { translation["\(page)"].flatMap(PageTally.init)?.missing ?? 0 }
     /// CI: what the last tap found (lengths only, no text).
     var lastTap: [String: Any]?
     @Published var page = 1
@@ -641,6 +719,7 @@ final class ReaderState: ObservableObject {
         progressLine = nil
         needsSettings = false
         viewBusy = false
+        retrying = nil
         error = nil
         tapped = nil
         rendered = 0
@@ -784,6 +863,9 @@ final class ReaderState: ObservableObject {
             }
             tests["explanation"] = ["sections": (message["sections"] as? [Any])?.count ?? 0, "error": message["error"] as? String ?? ""]
         case "cache": cacheDir = message["dir"] as? String
+        case "retried":
+            retrying = nil
+            tests["retried"] = message.filter { $0.key != "type" }
         case "retranslated":
             if let id = message["id"] as? String { retranslated[id] = message["ok"] as? Bool ?? false }
         case "exported":

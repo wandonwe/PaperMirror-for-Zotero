@@ -23,6 +23,8 @@ struct PaperInfo: Equatable {
     /// Among the reader's favourites, and when that was last decided (two devices may disagree).
     var starred = false
     var starredAt: Date?
+    /// "Translate this paper" was asked for: on from wherever it is read, also the next time it is opened.
+    var follows = false
 
     /// The title to show: the record's, once it is known to be this paper's (clean, and in full), else the one read from the paper.
     var shownTitle: String? { verified?.title.flatMap(PaperTitle.meaningful) ?? title }
@@ -45,6 +47,7 @@ struct PaperInfo: Equatable {
         imported = (dict["imported"] as? Double).map(Date.init(timeIntervalSince1970:))
         cacheDir = dict["cacheDir"] as? String
         starred = dict["starred"] as? Bool ?? false
+        follows = dict["follows"] as? Bool ?? false
         starredAt = (dict["starredAt"] as? Double).map(Date.init(timeIntervalSince1970:))
     }
     var dict: [String: Any] {
@@ -57,6 +60,7 @@ struct PaperInfo: Equatable {
         if let imported { d["imported"] = imported.timeIntervalSince1970 }
         if let cacheDir { d["cacheDir"] = cacheDir }
         if starred { d["starred"] = true }
+        if follows { d["follows"] = true }
         if let starredAt { d["starredAt"] = starredAt.timeIntervalSince1970 }
         return d
     }
@@ -128,6 +132,12 @@ final class DocumentStore: ObservableObject {
     func noteTranslated(_ url: URL, page: Int, whole: Bool = true) {
         guard info(for: url).translated.contains(page) != whole else { return }
         update(url) { if whole { $0.translated.insert(page) } else { $0.translated.remove(page) } }
+    }
+
+    /// The paper is translated as it is read, from now on or no longer.
+    func noteFollows(_ url: URL, _ on: Bool) {
+        guard info(for: url).follows != on else { return }
+        update(url) { $0.follows = on }
     }
 
     /// M5b: the page in view, to come back to it next time.

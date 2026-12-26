@@ -72,15 +72,15 @@
 		"dupBlocks": 0
 	},
 	"chen2023-p10": {
-		"blocks": 96,
-		"translatable": 34,
+		"blocks": 95,
+		"translatable": 33,
 		"tableCells": 85,
 		"modules": 4,
 		"chunks": 2,
 		"fastChunks": 2,
 		"slowChunks": 0,
 		"maxBlocksPerChunk": 25,
-		"payloadChars": 3848,
+		"payloadChars": 3849,
 		"dupBlocks": 3
 	},
 	"chen2023-p11": {
@@ -444,8 +444,8 @@
 		"dupBlocks": 0
 	},
 	"wu2026-p1": {
-		"blocks": 26,
-		"translatable": 19,
+		"blocks": 25,
+		"translatable": 18,
 		"tableCells": 16,
 		"modules": 4,
 		"chunks": 2,

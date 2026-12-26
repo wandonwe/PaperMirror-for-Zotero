@@ -247,6 +247,22 @@
         }
       }
     },
+    "一次译完全文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate All Pages Now"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次譯完全文"
+          }
+        }
+      }
+    },
     "一起翻译的服务商": {
       "localizations": {
         "en": {
@@ -419,6 +435,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止翻譯全文"
+          }
+        }
+      }
+    },
+    "停止边读边译": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Translating as I Read"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止邊讀邊譯"
           }
         }
       }
@@ -803,22 +835,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "中國模型與聚合平台"
-          }
-        }
-      }
-    },
-    "在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "After you tap Translate Page once in a paper, each page you turn to is translated. Translated pages are kept on this device and open without a new request; a new service, model or language translates them again."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在一篇論文裡點過一次「翻譯本頁」後，翻到哪頁譯哪頁。譯過的頁存在本機，再看時不用重譯；換服務商、模型或譯文語言後要重新翻譯。"
           }
         }
       }
@@ -2407,6 +2423,22 @@
         }
       }
     },
+    "点过一次“翻译这篇”后，读到哪里译到哪里，只提前译后面一两页；下次打开这篇会接着译。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After you tap Translate This Paper once, the paper is translated as you read, only a page or two ahead, and goes on the next time you open it. Translated pages are kept on this device and open without a new request; a new service, model or language translates them again."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點過一次「翻譯這篇」後，讀到哪裡譯到哪裡，只提前譯後面一兩頁；下次打開這篇會接著譯。譯過的頁存在本機，再看時不用重譯；換服務商、模型或譯文語言後要重新翻譯。"
+          }
+        }
+      }
+    },
     "版本": {
       "localizations": {
         "en": {
@@ -3021,22 +3053,6 @@
         }
       }
     },
-    "翻译全文": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translate Whole Paper"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "翻譯全文"
-          }
-        }
-      }
-    },
     "翻译参考文献": {
       "localizations": {
         "en": {
@@ -3081,6 +3097,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "翻譯本頁"
+          }
+        }
+      }
+    },
+    "翻译这篇": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate This Paper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻譯這篇"
           }
         }
       }
@@ -3561,6 +3593,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "重試"
+          }
+        }
+      }
+    },
+    "重试 %lld 段": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry %lld Paragraphs"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試 %lld 段"
           }
         }
       }

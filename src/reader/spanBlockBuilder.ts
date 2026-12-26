@@ -657,11 +657,21 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 					&& localGaps.filter(g =>
 						Math.abs(g.y - rowMid) <= size * 4 && Math.abs(g.left - previous.rect[2]) <= 2 && Math.abs(g.right - item.rect[0]) <= 2
 					).length >= 3;
+				// TRACE 6.0 (3098 p7): a left column with a ragged edge ends elsewhere on every line; the column
+				// beside it starts at one place. Its longest line came within 1.5em and took the right column's
+				// line along ("… in early phase clinical routine clinical practice …").
+				const columnStart = gap >= size * 1.05
+					&& Math.abs(fontSizeOf(item) - size) <= size * 0.15
+					&& previous.rect[2] - current[0]!.rect[0] >= size * 8
+					// Two columns of text, not the cells of a table or a list's numbers.
+					&& current[0] === row[0] && row.filter((it, k) => k > 0 && it.rect[0] - row[k - 1]!.rect[2] >= size * 1.05).length === 1
+					&& row[row.length - 1]!.rect[2] - item.rect[0] >= size * 8
+					&& localGaps.filter(g => Math.abs(g.y - rowMid) <= size * 4 && Math.abs(g.right - item.rect[0]) <= 1).length >= 4;
 				// A wide gap in a heavily justified row is word spacing, unless it
 				// spans a page-wide gutter or clearly beats the row's spacing (5.0).
 				const spansPageGutter = pageGutterXs.some(x => previous.rect[2] <= x + slack && item.rect[0] >= x - slack);
 				const wideGap = gap > columnGapThreshold(size) && (rowWordGap === 0 || spansPageGutter || gap >= rowWordGap * 1.8);
-				if (crossesGutter || repeatedLocalGap || wideGap) {
+				if (crossesGutter || repeatedLocalGap || columnStart || wideGap) {
 					flush();
 				}
 			}
@@ -697,12 +707,36 @@ export function groupIntoLines(items: SpanItem[], pageWidth = 612, pageHeight = 
 	for (const line of kept) {
 		columnFor.set(line, columnOf(line.rect, bands, pageWidth));
 	}
+	for (const line of shortFullWidthLines(kept, columnFor)) {
+		columnFor.set(line, -1);
+	}
 	kept.sort((a, b) => {
 		const ca = columnFor.get(a)!;
 		const cb = columnFor.get(b)!;
 		return ca !== cb ? ca - cb : (b.rect[3] - a.rect[3]) || (a.rect[0] - b.rect[0]);
 	});
 	return kept;
+}
+
+/**
+ * TRACE 6.0 (3278 p1): the last line of a paragraph set across the page is short, so by its width it stood in the
+ * first column, and was read apart from the lines around it ("artery. contrast, and … Purpose Preliminary …").
+ * Alone on its row, right between full-width lines of its size that start where it does, it is one of them. Two of
+ * them above it, the nearer one in mid-sentence: a paragraph, not entries of a line each, which are left apart.
+ */
+function shortFullWidthLines(lines: SpanLine[], columnFor: ReadonlyMap<SpanLine, number>): SpanLine[] {
+	const wide = lines.filter(l => columnFor.get(l) === -1);
+	if (wide.length < 2) return [];
+	return lines.filter((l) => {
+		if (columnFor.get(l) === -1) return false;
+		const size = l.fontSize || 10;
+		const like = wide.filter(w => Math.abs(w.rect[0] - l.rect[0]) <= 1.5 && Math.abs(w.fontSize - size) <= size * 0.1);
+		const near = (gap: number): boolean => gap >= -size * 0.4 && gap <= size * 0.9;
+		const above = like.find(w => near(w.rect[1] - l.rect[3]));
+		return !!above && !/[.;:!?][)\]”"’\d\s]*$/.test(lineText(above)) && like.some(w => w !== above && near(w.rect[1] - above.rect[3])) &&
+			like.some(w => near(l.rect[1] - w.rect[3]))
+			&& !lines.some(o => o !== l && Math.min(o.rect[3], l.rect[3]) - Math.max(o.rect[1], l.rect[1]) > size * 0.4);
+	});
 }
 
 const TABBED_LABEL = /^(?:\(?\d{1,3}[.)]|\[\d{1,3}\]|[•▪●◦–-])$/;
