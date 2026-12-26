@@ -21,12 +21,17 @@ const loginManager: SecretBackend<SecretEntry & Record<string, unknown>> = {
 		login.init(ORIGIN, null, REALM, username, password, '', '');
 		await Services.logins.addLoginAsync(login);
 	},
-	modify: (existing, username, password) => {
+	// Zotero 11 (Firefox 153) has only the Async forms; Zotero 9 may have only the others.
+	modify: async (existing, username, password) => {
 		const updated = loginInfoContract();
 		updated.init(ORIGIN, null, REALM, username, password, '', '');
-		Services.logins.modifyLogin(existing, updated);
+		if (typeof Services.logins.modifyLoginAsync === 'function') await Services.logins.modifyLoginAsync(existing, updated);
+		else Services.logins.modifyLogin!(existing, updated);
 	},
-	remove: existing => Services.logins.removeLogin(existing)
+	remove: async existing => {
+		if (typeof Services.logins.removeLoginAsync === 'function') await Services.logins.removeLoginAsync(existing);
+		else Services.logins.removeLogin!(existing);
+	}
 };
 
 /**
