@@ -10,7 +10,7 @@ final class TourTests: XCTestCase {
     /// Waits until the paper is open and says how long it took.
     func opened(_ name: String, then more: Double = 9) {
         let t = Date(); let b = app.descendants(matching: .any)["viewToggle"].firstMatch
-        while Date().timeIntervalSince(t) < 150, !(b.exists && b.isEnabled) { Thread.sleep(forTimeInterval: 0.5) }
+        while Date().timeIntervalSince(t) < 150, !(app.descendants(matching: .any)["pageIndicator"].firstMatch.exists) { Thread.sleep(forTimeInterval: 0.5) }
         print("TOUR opened \(tag) \(name) \(b.isEnabled) \(Int(Date().timeIntervalSince(t)))s")
         Thread.sleep(forTimeInterval: more)
     }
@@ -81,7 +81,7 @@ final class TourTests: XCTestCase {
     let text = ["-PaperMirror.readingView", "text"]
     func test6Text() {
         go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good")], wait: 1); opened("cold", then: 3); shot("ask")
-        tap("translateButton"); shot("asked", 6)
+        tap("translateButton"); shot("translating", 0.5); shot("asked", 9)
         app.buttons["更多"].firstMatch.tap(); shot("menu", 2); at(0.5, 0.6).tap(); Thread.sleep(forTimeInterval: 1)
         for _ in 0..<3 { at(0.5, 0.8).press(forDuration: 0.05, thenDragTo: at(0.5, 0.05)) }; shot("later", 6)
         go(["-PMOpen", "plos.pdf"], wait: 1); opened("again", then: 6); shot("again")
@@ -89,7 +89,7 @@ final class TourTests: XCTestCase {
         tap("translateButton"); shot("holes", 22)
         go(["-PMOpen", paper] + text, wait: 1); opened("holestext", then: 6); shot("holestext")
         go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("busy")] + text, wait: 1); opened("busy", then: 2)
-        shot("busy", 50)
+        shot("busy", 45); tap("translateButton"); shot("busy2", 45)
     }
     func test8TextLand() {
         XCUIDevice.shared.orientation = .landscapeLeft

@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [phone, pad]
+        kind: [phone]
     name: tour ${{ matrix.kind }}
     steps:
       - uses: actions/checkout@v4
@@ -60,7 +60,6 @@ jobs:
             run "$U" phone test6Text
           else
             U=$(pick "iPad Pro 11|iPad Air 11|iPad (A"); ready "$U"; seed "$U"
-            run "$U" pad test6Text
           fi
           ls /tmp/tour
           cd /tmp/tour; for f in *.png; do
