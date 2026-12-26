@@ -41,6 +41,9 @@ const expect = (ok, what) => {
 async function run() {
 	await Zotero.initializationPromise;
 	await Zotero.uiReadyPromise;
+	// The library is still loading then; an import at that moment never came back on Zotero 10.
+	await sleep(6000);
+	Zotero.getMainWindow().maximize();
 	const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
 	result.zotero = Zotero.version;
 	result.platform = Services.appinfo.platformVersion;
@@ -78,7 +81,7 @@ async function run() {
 		item = await Zotero.Attachments.importFromFile({ file: env('PM_SMOKE_PDF') });
 		reader = await Zotero.Reader.open(item.id);
 		await reader._initPromise;
-		await until('the switch in the toolbar', () => reader._iframeWindow?.document.querySelector('.pm-mode-switch'));
+		await until('the switch in the toolbar', () => reader._iframeWindow?.document.querySelector('.pm-compare-wrap'));
 		await sleep(2000);
 		return { tab: reader.tabID };
 	});
@@ -109,13 +112,39 @@ async function run() {
 		const before = Zotero.Reader._readers.length;
 		const other = await Zotero.Reader.open(item.id, null, { openInWindow: true, allowDuplicate: true });
 		await other._initPromise;
-		await until('the switch in the new window', () => other._iframeWindow?.document.querySelector('.pm-mode-switch'));
+		await until('the switch in the new window', () => other._iframeWindow?.document.querySelector('.pm-compare-wrap'));
 		await sleep(1500);
 		await shot('window');
 		const kind = other.constructor.name;
 		(other._window.close || other.close).call(other._window);
 		await sleep(1500);
 		return { before, after: Zotero.Reader._readers.length, kind };
+	});
+	// Zotero 11 moves a tab into another window with its document: same reader, new tab ID.
+	if (typeof Zotero.getMainWindow().Zotero_Tabs.moveToWindow === 'function') await step('move', async () => {
+		const from = reader._window, other = await Zotero.Reader.open(item.id, null, { openInWindow: true, allowDuplicate: true });
+		await other._initPromise;
+		await sleep(1500);
+		from.focus();
+		await sleep(500);
+		await api().setMode('split');
+		await until('a translated page before', () => translated(blocks(reader)) >= 5);
+		const id = reader.tabID;
+		await from.Zotero_Tabs.moveToWindow(id, other._window);
+		await sleep(2500);
+		expect(reader.tabID !== id && reader._window === other._window, 'the tab did not move');
+		await shot('moved');
+		const after = { sessions: (await api().diagnose()).match(/Active bilingual sessions: (\d+)/)?.[1], blocks: blocks(reader).length };
+		reader._window.focus();
+		await sleep(500);
+		const button = reader._iframeWindow.document.querySelector('.pm-compare-wrap');
+		expect(button, 'no switch after the move');
+		await api().setMode('split');
+		await until('a translated page after', () => translated(blocks(reader)) >= 5);
+		await sleep(1500);
+		await shot('moved-split');
+		await api().setMode('original');
+		return after;
 	});
 	await step('settings', async () => {
 		const win = Zotero.Utilities.Internal.openPreferences('papermirror-prefpane') || Services.wm.getMostRecentWindow('zotero:pref');

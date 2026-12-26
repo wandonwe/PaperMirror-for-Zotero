@@ -202,7 +202,7 @@ export async function startup(params: StartupParams): Promise<void> {
 					const hasContainer = !!(r as { _tabContainer?: unknown })._tabContainer;
 					const type = (r as { type?: string }).type ?? '?';
 					const hasCustomSections = !!(r as { _iframeWindow?: Window })._iframeWindow?.document?.querySelector?.('.toolbar .custom-sections');
-					const hasButton = !!(r as { _iframeWindow?: Window })._iframeWindow?.document?.querySelector?.('.pm-mode-switch');
+					const hasButton = !!(r as { _iframeWindow?: Window })._iframeWindow?.document?.querySelector?.('.pm-compare-wrap');
 					lines.push(
 						`  - tab=${
 							(r as { tabID?: string }).tabID ?? 'window'

@@ -106,38 +106,31 @@ function _cleanupPrefs() {
 }
 
 // 系统凭据库里的 API Key(origin=chrome://zotero-bilingual-reader)。
-// Zotero 11 (Firefox 153) 只剩异步接口; Zotero 9/10 上同步删除, 卸载被打断也已落地。
-function _cleanupLogins() {
-	var ORIGIN = 'chrome://zotero-bilingual-reader';
+// 5.7.0: 逐条查找再删。以前用同步的 getAllLogins(), 它在 Firefox 140 起已不返回数组,
+// 所以 Zotero 9/10 上卸载后密钥一直留着; Zotero 11 (Firefox 153) 连同步的 removeLogin 也没有了。
+async function _cleanupLogins() {
 	try {
 		if (typeof Services === 'undefined' || !Services.logins) {
-			return Promise.resolve();
+			return;
 		}
 		var logins = Services.logins;
-		if (typeof logins.removeLogin === 'function' && typeof logins.getAllLogins === 'function') {
-			var all = logins.getAllLogins();
-			if (Array.isArray(all)) {
-				for (var i = 0; i < all.length; i++) {
-					if (all[i] && all[i].origin === ORIGIN) {
-						try { logins.removeLogin(all[i]); }
-						catch (inner) { _log('uninstall: removeLogin failed: ' + inner); }
-					}
+		var found = await logins.searchLoginsAsync({ origin: 'chrome://zotero-bilingual-reader' });
+		for (var login of found) {
+			try {
+				if (typeof logins.removeLoginAsync === 'function') {
+					await logins.removeLoginAsync(login);
 				}
-				return Promise.resolve();
+				else {
+					logins.removeLogin(login);
+				}
+			}
+			catch (inner) {
+				_log('uninstall: removing a login failed: ' + inner);
 			}
 		}
-		return Promise.resolve(logins.searchLoginsAsync({ origin: ORIGIN }))
-			.then(function (found) {
-				return Promise.all(found.map(function (login) {
-					return Promise.resolve(logins.removeLoginAsync(login))
-						.catch(function (inner) { _log('uninstall: removeLoginAsync failed: ' + inner); });
-				}));
-			})
-			.catch(function (e) { _log('uninstall: login cleanup failed: ' + e); });
 	}
 	catch (e) {
 		_log('uninstall: login cleanup failed: ' + e);
-		return Promise.resolve();
 	}
 }
 
