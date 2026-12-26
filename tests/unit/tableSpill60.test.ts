@@ -75,3 +75,40 @@ test('its lines become paragraphs and a heading, and the proposal passes the gat
 	assert.ok(p.blocks.every(b => b.tableId === undefined));
 	assert.deepEqual(checkProposal(input(), p), []);
 });
+
+/** 3276 p3: the grid joined pairs of lines into cells; the sentence went on from cell to cell. */
+test('a sentence that runs on through cells of several lines stays one paragraph; finished or listed entries stay apart', () => {
+	const make = (texts: string[]) => {
+		const own: SourceBlock[] = [];
+		texts.forEach((t, i) => own.push(cell(i * 2, 0, `Label ${i}`, 50, 0), cell(i * 2, 1, `${20 + i}`, 170, 0)));
+		texts.forEach((t, i) => {
+			const c = cell(i * 2, 2, t, 260, 1), top: Rect = c.lineRectsPdf![0] as Rect, below: Rect = [top[0], top[1] - 12, top[2], top[3] - 12];
+			if (/^References$/i.test(t)) own.push(c);
+			else own.push({ ...c, lineRectsPdf: [top, below] });
+		});
+		own.forEach((b, i) => {
+			const l = b.lineRectsPdf as Rect[], y1 = Math.max(...l.map(r => r[3])), y0 = Math.min(...l.map(r => r[1]));
+			Object.assign(b, { readingIndex: i, order: i, boundingBox: { x: l[0]![0], y: 794 - y1, width: l[0]![2] - l[0]![0], height: y1 - y0 } });
+		});
+		return tableSpillRefiner.refine({ ...input(), blocks: own })!.blocks.map(b => b.sourceText);
+	};
+	assert.deepEqual(
+		make([
+			'the slices were matched and the alignment was',
+			'validated by a reader with more than twenty',
+			'years of experience who reviewed every match.',
+			'Regions of interest were drawn on the slices.'
+		]),
+		[
+			'the slices were matched and the alignment was validated by a reader with more than twenty years of experience who reviewed every match.',
+			'Regions of interest were drawn on the slices.'
+		]
+	);
+	const entries = make([
+		'References',
+		'An Author and Another, a study of page layout',
+		'van Author, a second study of the same layout',
+		'de Author, a third study of the page layout'
+	]);
+	assert.equal(entries.length, 4);
+});

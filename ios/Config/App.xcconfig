@@ -1,9 +1,13 @@
 // TRACE 6.0 (iOS): identifiers. The real Bundle ID and Team ID come from the
 // owner before TestFlight (M4); until then a placeholder, and the simulator
 // build is not signed.
-PM_BUNDLE_ID = org.example.papermirror.dev
+PM_BUNDLE_ID = org.example.duoleaf.dev
 PM_APP_NAME = DuoLeaf
 DEVELOPMENT_TEAM =
+// iCloud sync: both empty, the app is built without it and does not offer it.
+// Local.xcconfig (or the TestFlight build) names the container and the entitlements.
+PM_ICLOUD_CONTAINER =
+PM_ENTITLEMENTS =
 // The TestFlight build (.github/workflows/ios-testflight.yml) sets PM_BUNDLE_ID,
 // PM_APP_NAME and DEVELOPMENT_TEAM from the repository's variables and signs
 // automatically with the App Store Connect key in its secrets.
@@ -12,6 +16,29 @@ DEVELOPMENT_TEAM =
 // signed app even in the simulator.
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
+
+// iPhone Duo: the fold's API came with the iOS 27.1 SDK. Built with that SDK or a later one, the code that uses
+// it is compiled in (it used to be only in CI's Duo job, so no TestFlight build avoided the fold).
+PM_FOLD_270100 = -DPM_SDK_27_1
+PM_FOLD_270200 = -DPM_SDK_27_1
+PM_FOLD_270300 = -DPM_SDK_27_1
+PM_FOLD_270400 = -DPM_SDK_27_1
+PM_FOLD_270500 = -DPM_SDK_27_1
+PM_FOLD_270600 = -DPM_SDK_27_1
+PM_FOLD_270700 = -DPM_SDK_27_1
+PM_FOLD_270800 = -DPM_SDK_27_1
+PM_FOLD_270900 = -DPM_SDK_27_1
+PM_FOLD_280000 = -DPM_SDK_27_1
+PM_FOLD_280100 = -DPM_SDK_27_1
+PM_FOLD_280200 = -DPM_SDK_27_1
+PM_FOLD_280300 = -DPM_SDK_27_1
+PM_FOLD_280400 = -DPM_SDK_27_1
+PM_FOLD_280500 = -DPM_SDK_27_1
+PM_FOLD_280600 = -DPM_SDK_27_1
+PM_FOLD_280700 = -DPM_SDK_27_1
+PM_FOLD_280800 = -DPM_SDK_27_1
+PM_FOLD_280900 = -DPM_SDK_27_1
+OTHER_SWIFT_FLAGS = $(inherited) $(PM_FOLD_$(SDK_VERSION_MINOR))
 
 // Running on your own iPhone from Xcode: put your own values in
 // ios/Config/Local.xcconfig (not committed; see Local.xcconfig.example).

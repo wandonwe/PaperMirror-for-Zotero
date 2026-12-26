@@ -461,7 +461,12 @@ export interface ManagerEvents {
 	 * subsequent requests to a backup engine (provider pool rotation).
 	 */
 	onProviderUnstable?(pageIndex: number, missingRatio: number): void;
+	/** A request failed and is asked again after a wait: why, so the host can say what the page is waiting for. */
+	onRetryWait?(pageIndex: number, code: string): void;
 }
+
+/** How much of a page must be kept for it to count as translated before (showSaved). */
+const SAVED_PAGE_SHARE = 0.6;
 
 export class TranslationManager {
 	private deps: TranslationDeps;
@@ -1265,10 +1270,10 @@ export class TranslationManager {
 	 * This does NOT notify/re-render the whole page — that would make every
 	 * already-fitting block flicker English→Chinese on each compress round.
 	 */
-	async compressBlocks(pageIndex: number, entries: { id: string; maxChars: number }[]): Promise<Map<string, string>> {
+	async compressBlocks(pageIndex: number, entries: { id: string; maxChars: number }[], options: { storedOnly?: boolean } = {}): Promise<Map<string, string>> {
 		const accepted = new Map<string, string>();
 		const state = this.pages.get(pageIndex);
-		if (this.disposed || !state || state.status !== 'done' || !entries.length) {
+		if (this.disposed || !state || (state.status !== 'done' && !options.storedOnly) || !entries.length) {
 			return accepted;
 		}
 		const wanted = new Map(entries.map(e => [e.id, e.maxChars]));
@@ -1331,6 +1336,8 @@ export class TranslationManager {
 			if (accepted.size) logger.info(MODULE, `Page ${pageIndex + 1}: ${accepted.size} shorter text(s) reused from the store (display only)`);
 			if (!pending.length || this.disposed) return accepted;
 		}
+		// iOS audit: a page shown again as it was: shorter texts kept from before, none asked for.
+		if (options.storedOnly) return accepted;
 		try {
 			await this.scheduler.enqueue(`page-${pageIndex}-compress`, PRIORITY.CURRENT_COMPRESS, async (signal) => {
 				const protectedBlocks = pending.map((block) => {
@@ -2584,7 +2591,8 @@ export class TranslationManager {
 		try {
 			await this.runChunks(run);
 			if (!run.results.length && !run.segmentHits) {
-				throw new PaperMirrorError('BAD_RESPONSE', 'The translation service returned no usable translations.');
+				// Why, if a request failed for a reason of its own (no key, no network): the reader can act on that.
+				throw run.failure ?? new PaperMirrorError('BAD_RESPONSE', 'The translation service returned no usable translations.');
 			}
 			// 局部英文残留补译: a block that passed looksTranslated can still carry a
 			// run of untranslated English mid-paragraph. Re-translate ONLY those
@@ -2617,6 +2625,7 @@ export class TranslationManager {
 	 */
 	private async requestWithRetry(run: PageRun, request: TranslationRequest, sig: AbortSignal): Promise<TranslationResponse> {
 		const { metrics, beat, pageIndex } = run;
+		if (run.hopeless && run.failure) throw run.failure;
 		request = { ...request, referenceContent: request.blocks.some(b => run.refById.has(b.id)) };
 		metrics.requestCount++;
 		// Request-level retry (network/rate-limit; TIMEOUT retried ONCE — a
@@ -2700,6 +2709,7 @@ export class TranslationManager {
 				}
 				const timeoutSpent = err.code === 'TIMEOUT' && attempt >= 1;
 				if (err.code === 'CANCELLED' || !err.retryable || timeoutSpent || attempt === REQUEST_RETRIES) {
+					run.noteFailure(err, (this.deps.poolSize?.() ?? 1) > 1);
 					throw err;
 				}
 				// Honest backoff: honour the server's Retry-After for a 429;
@@ -2707,10 +2717,73 @@ export class TranslationManager {
 				// re-provoked the limit we just hit.
 				const retryAfter = (err as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs;
 				const wait = err.code === 'RATE_LIMITED' ? Math.max(retryAfter ?? 2500, 1500) : Math.min(2000, 400 * (attempt + 1));
+				this.events.onRetryWait?.(pageIndex, err.code);
 				await this.delayUntilAbort(wait, sig);
 			}
 		}
 		throw lastError instanceof Error ? lastError : new PaperMirrorError('UNKNOWN', String(lastError));
+	}
+
+	/** The languages of the page and what its blocks are, for the acceptance of any translation of them. */
+	private describeSource(run: PageRun): { source: string; target: string } {
+		const { activeBlocks } = run;
+		const sampleText = activeBlocks.map(b => b.sourceText).join('\n').slice(0, 4000);
+		const { source, target } = this.deps.getLanguages(sampleText);
+		run.source = source;
+		run.target = target;
+		run.glossary = this.glossaryFor(activeBlocks.map(b => b.sourceText));
+		run.sourceById = new Map(activeBlocks.map(b => [b.id, b.sourceText]));
+		run.sourceBlockById = new Map(activeBlocks.map(b => [b.id, b]));
+		run.refById = new Set(activeBlocks.filter(b => b.isReference).map(b => b.id));
+		run.nameCellIds = productNameCells(run.blocks);
+		return { source, target };
+	}
+
+	/**
+	 * iOS audit: a page as it was translated before, from the page cache and the segment store only — nothing is
+	 * asked of a service. All of it back: the page is done. Some of it: the page stays idle with what there is, and
+	 * a later ensurePage translates the rest. undefined: nothing kept (or the page is being translated now).
+	 */
+	async showSaved(pageIndex: number): Promise<PageTranslationState | undefined> {
+		const before = this.pages.get(pageIndex);
+		if (this.disposed) return undefined;
+		if (before && before.evicted !== true) return before.translations.size ? before : undefined;
+		const state: PageTranslationState = { pageIndex, status: 'idle', blocks: [], translations: new Map(), provisional: new Set() };
+		const superseded = (): boolean => this.disposed || this.pages.get(pageIndex) !== before;
+		const blocks = await this.contextualizeSource(pageIndex, await this.deps.extractPage(pageIndex));
+		if (superseded()) return undefined;
+		const run = new PageRun(state, new AbortController().signal, () => {}, this.runSeq, 0);
+		state.blocks = run.blocks = blocks;
+		const activeBlocks = run.activeBlocks = blocks.filter(b => b.translationMode !== 'preserve');
+		if (!activeBlocks.length) return undefined;
+		const { source, target } = this.describeSource(run);
+		const cached = await this.deps.readCache(pageIndex, blocks).catch(() => null);
+		let usable = cached ? this.reuseCached(run, cached).usable : 0;
+		const wholePage = usable === activeBlocks.length;
+		if (!wholePage && this.deps.readSegments) {
+			const headers = pageTableHeaders(blocks);
+			const missing = activeBlocks.filter(b => !state.translations.has(b.id)).map(b => ({
+				id: b.id,
+				hash: blockSegmentHash(b, source, target, headers.get(b.id))
+			}));
+			const stored = await this.deps.readSegments(pageIndex, missing.map(m => m.hash)).catch(() => null);
+			for (const { id, hash } of missing) {
+				const text = stored?.get(hash);
+				if (text === undefined || !run.accept(id, text)) continue;
+				state.translations.set(id, text);
+				usable++;
+			}
+		}
+		// A few paragraphs in common with another page (a running head, a repeated note) are not a page translated before.
+		if (usable < activeBlocks.length * SAVED_PAGE_SHARE || superseded()) return undefined;
+		if (usable === activeBlocks.length) state.status = 'done';
+		state.fromCache = true;
+		// Only what the page cache holds in full may be let go again.
+		state.cached = wholePage;
+		this.pages.set(pageIndex, state);
+		this.touchPage(pageIndex);
+		this.notify(state);
+		return state;
 	}
 
 	/**
@@ -2739,15 +2812,7 @@ export class TranslationManager {
 			return false;
 		}
 
-		const sampleText = activeBlocks.map(b => b.sourceText).join('\n').slice(0, 4000);
-		const { source, target } = this.deps.getLanguages(sampleText);
-		run.source = source;
-		run.target = target;
-		run.glossary = this.glossaryFor(activeBlocks.map(b => b.sourceText));
-		run.sourceById = new Map(activeBlocks.map(b => [b.id, b.sourceText]));
-		run.sourceBlockById = new Map(activeBlocks.map(b => [b.id, b]));
-		run.refById = new Set(activeBlocks.filter(b => b.isReference).map(b => b.id));
-		run.nameCellIds = productNameCells(this.pages.get(run.pageIndex)?.blocks ?? activeBlocks);
+		const { source, target } = this.describeSource(run);
 
 		if (!bypass.bypassPageCache && await this.prefillFromPageCache(run)) {
 			return false;
@@ -2825,6 +2890,32 @@ export class TranslationManager {
 		return true;
 	}
 
+	/** Cached rows this page can use: known blocks, under the current prompt rules, passing the live acceptance. */
+	private reuseCached(run: PageRun, cached: TranslatedBlock[]): { usable: number; stale: number } {
+		const { state, activeBlocks, accept } = run;
+		const cachedById = new Map(cached.map(t => [t.id, t.translatedText]));
+		const cachedProvisional = new Set(cached.filter(t => t.provisional).map(t => t.id));
+		const cachedPolicy = new Map(cached.map(t => [t.id, t.policy ?? '']));
+		let usable = 0;
+		let stale = 0;
+		for (const block of activeBlocks) {
+			const text = cachedById.get(block.id);
+			// 5.0: a row produced under an older version of a prompt rule that
+			// concerns this block is dropped; only those blocks are re-translated.
+			if (typeof text === 'string' && cachedPolicy.get(block.id) !== policyStampFor(block)) {
+				stale++;
+				continue;
+			}
+			if (typeof text === 'string' && accept(block.id, text)) {
+				state.translations.set(block.id, text);
+				// Still provisional: never promoted into the segment store.
+				if (cachedProvisional.has(block.id)) run.provisional.add(block.id);
+				usable++;
+			}
+		}
+		return { usable, stale };
+	}
+
 	// 2. Cache — a hit is only COMPLETE when every active block has a usable
 	// translation (审核 P1): the file being valid never meant it covered the
 	// page. A partial entry (e.g. written by the compress path while some
@@ -2835,30 +2926,11 @@ export class TranslationManager {
 	// pipeline translates the missing blocks (toTranslate skips prefilled).
 	/** 返回 true 表示整页缓存完整命中,这一页已完成。 */
 	private async prefillFromPageCache(run: PageRun): Promise<boolean> {
-		const { state, metrics, pageIndex, blocks, activeBlocks, accept } = run;
+		const { state, metrics, pageIndex, blocks, activeBlocks } = run;
 		this.usage.pageCacheLookups++;
 		const cached = await this.deps.readCache(pageIndex, blocks);
 		if (cached) {
-			const cachedById = new Map(cached.map(t => [t.id, t.translatedText]));
-			const cachedProvisional = new Set(cached.filter(t => t.provisional).map(t => t.id));
-			const cachedPolicy = new Map(cached.map(t => [t.id, t.policy ?? '']));
-			let usable = 0;
-			let stale = 0;
-			for (const block of activeBlocks) {
-				const text = cachedById.get(block.id);
-				// 5.0: a row produced under an older version of a prompt rule that
-				// concerns this block is dropped; only those blocks are re-translated.
-				if (typeof text === 'string' && cachedPolicy.get(block.id) !== policyStampFor(block)) {
-					stale++;
-					continue;
-				}
-				if (typeof text === 'string' && accept(block.id, text)) {
-					state.translations.set(block.id, text);
-					// Still provisional: never promoted into the segment store.
-					if (cachedProvisional.has(block.id)) run.provisional.add(block.id);
-					usable++;
-				}
-			}
+			const { usable, stale } = this.reuseCached(run, cached);
 			if (usable === activeBlocks.length) {
 				this.usage.pageCacheFullHits++;
 				state.status = 'done';

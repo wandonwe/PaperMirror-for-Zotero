@@ -6,5 +6,5 @@
 import type { Platform } from '../platform/platform';
 
 export function zoteroPlatform(): Platform {
-	throw new Error('PaperMirror web core: no platform. Call setPlatform() before anything else.');
+	throw new Error('DuoLeaf web core: no platform. Call setPlatform() before anything else.');
 }

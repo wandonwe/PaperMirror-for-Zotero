@@ -31,7 +31,7 @@ function testPlatform() {
 		secrets: {
 			search: async () => saved,
 			add: async (username, password) => void saved.push({ username, password }),
-			modify: (e, username, password) => Object.assign(e, { username, password }),
+			modify: (e, username, password) => void (Object.assign(e, { username, password })),
 			remove: e => void saved.splice(saved.indexOf(e), 1)
 		},
 		ui: {

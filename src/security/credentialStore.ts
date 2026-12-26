@@ -189,7 +189,7 @@ export async function setApiKey(providerId: string, apiKey: string): Promise<Api
 		const existing = await findLogin(providerId);
 		if (!apiKey) {
 			if (existing) {
-				store().remove(existing);
+				await store().remove(existing);
 			}
 			// 明文回退副本一并清 (2.0.7, 审核 P2-7): 密钥曾因凭据库不可用落进
 			// apiKeyFallback,凭据库恢复后用户清空密钥走到这里 —— 此前直接
@@ -199,7 +199,7 @@ export async function setApiKey(providerId: string, apiKey: string): Promise<Api
 			return 'removed';
 		}
 		if (existing) {
-			store().modify(existing, providerId, apiKey);
+			await store().modify(existing, providerId, apiKey);
 		}
 		else {
 			await store().add(providerId, apiKey);

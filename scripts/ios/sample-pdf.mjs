@@ -9,7 +9,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 const out = process.argv[2] ?? 'sample.pdf';
 const PAGES = Math.max(3, Number(process.argv[3]) || 3);
 const doc = await PDFDocument.create();
-doc.setTitle('PaperMirror sample');
+doc.setTitle('DuoLeaf sample');
 const font = await doc.embedFont(StandardFonts.TimesRoman);
 const bold = await doc.embedFont(StandardFonts.TimesRomanBold);
 const W = 612, H = 792, M = 54, GUT = 18, COL = (W - 2 * M - GUT) / 2;

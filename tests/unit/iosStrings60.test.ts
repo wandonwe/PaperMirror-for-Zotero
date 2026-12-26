@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { appLocale, applyAppLocale } from '../../src/web/locale';
 import { getString } from '../../src/utils/l10n';
 
-const IOS = join(process.cwd(), 'ios', 'PaperMirror');
+const IOS = join(process.cwd(), 'ios', 'DuoLeaf');
 const CJK = /[\u4e00-\u9fff]/;
 type Catalog = {
 	sourceLanguage: string;
@@ -25,10 +25,11 @@ const placeholders = (s: string) => (s.match(/%(\d\$)?(@|lld|d)/g) ?? []).length
 function swiftStrings(): string[] {
 	const out: string[] = [];
 	// M5d: the widget extension and the shared code show strings too.
-	const dirs = [IOS, join(IOS, '..', 'PaperMirrorWidgets'), join(IOS, '..', 'Shared')];
+	const dirs = [IOS, join(IOS, '..', 'DuoLeafWidgets'), join(IOS, '..', 'Shared')];
 	for (const f of dirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.swift')).map(f => join(d, f)))) {
 		for (const line of readFileSync(f, 'utf8').split('\n')) {
-			if (/^\s*\/\//.test(line)) continue;
+			// Comments, and raw strings (#"…"#: expressions, never shown).
+			if (/^\s*\/\//.test(line) || line.includes('#"')) continue;
 			for (const m of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) if (m[1] && CJK.test(m[1])) out.push(m[1]);
 		}
 	}

@@ -10,7 +10,7 @@
 [![Release](https://img.shields.io/github/v/release/wandonwe/PaperMirror-for-Zotero?label=release)](https://github.com/wandonwe/PaperMirror-for-Zotero/releases/latest)
 [![CI](https://github.com/wandonwe/PaperMirror-for-Zotero/actions/workflows/ci.yml/badge.svg)](https://github.com/wandonwe/PaperMirror-for-Zotero/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Zotero 9.0](https://img.shields.io/badge/Zotero-9.0.x-CC2936.svg)](https://www.zotero.org/)
+[![Zotero 9 – 11](https://img.shields.io/badge/Zotero-9%20%E2%80%93%2011-CC2936.svg)](https://www.zotero.org/)
 
 **[中文](#中文) · [English](#english)**
 
@@ -52,7 +52,7 @@
 2. Zotero 里:**工具 → 插件 → ⚙ → 从文件安装插件…**,选择该 `.xpi`。
 3. 打开 **设置 → PaperMirror**,选择翻译引擎;若引擎需要密钥,填入你自己的 API Key。
 
-需要 **Zotero 9.0.x**,支持 macOS / Windows / Linux。
+需要 **Zotero 9、10 或 11**,支持 macOS / Windows / Linux。
 
 安装后插件会**自动更新**:Zotero 会检查本仓库的最新 Release 并自动升级(**插件 → ⚙ → 检查更新**可立即检查)。0.5.2 及以后的版本都走这条自动更新通道,无需再手动下载 `.xpi`。
 
@@ -143,7 +143,7 @@ Click the **translate icon** in the reader toolbar to toggle translation; the
 3. Open **Settings → PaperMirror**, choose a translation engine, and paste your
    own API key if that engine needs one.
 
-Requires **Zotero 9.0.x**. macOS, Windows and Linux.
+Requires **Zotero 9, 10 or 11**. macOS, Windows and Linux.
 
 Once installed, PaperMirror **updates itself**: Zotero checks this repository's
 latest release and upgrades automatically (**Add‑ons → ⚙ → Check for Updates**
