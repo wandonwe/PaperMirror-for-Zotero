@@ -33,6 +33,8 @@ jobs:
       PM_BUNDLE_ID: ${{ vars.PM_BUNDLE_ID }}
       PM_TEAM_ID: ${{ vars.PM_TEAM_ID }}
       PM_APP_NAME: ${{ vars.PM_APP_NAME || 'DuoLeaf' }}
+      # iCloud sync, if the container is named (docs/ios/TESTFLIGHT.md).
+      PM_ICLOUD_CONTAINER: ${{ vars.PM_ICLOUD_CONTAINER }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -76,26 +78,27 @@ jobs:
       - name: Archive (Release, signed automatically)
         run: |
           cd ios
-          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/PaperMirror.xcarchive" \
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/DuoLeaf.xcarchive" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             PM_BUNDLE_ID="$PM_BUNDLE_ID" PM_APP_NAME="$PM_APP_NAME" DEVELOPMENT_TEAM="$PM_TEAM_ID" \
+            PM_ICLOUD_CONTAINER="$PM_ICLOUD_CONTAINER" PM_ENTITLEMENTS="${PM_ICLOUD_CONTAINER:+Config/iCloud.entitlements}" \
             CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             archive | tail -n 60
 
       - name: The store build has no test hooks
         run: |
-          APP="$RUNNER_TEMP/PaperMirror.xcarchive/Products/Applications/PaperMirror.app"
+          APP="$RUNNER_TEMP/DuoLeaf.xcarchive/Products/Applications/DuoLeaf.app"
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
           test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
           # DuoLeaf: the icon comes from Assets.xcassets/AppIcon.appiconset (light, dark, tinted).
           xcrun assetutil --info "$APP/Assets.car" | grep -q '"Name" : "AppIcon"' || { echo "::error::AppIcon not in Assets.car"; exit 1; }
           echo "PMICON $(xcrun assetutil --info "$APP/Assets.car" | grep -c '"Name" : "AppIcon"') renditions"
-          test -d "$APP/PlugIns/PaperMirrorWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }
-          test -f "$APP/PaperMirror" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest)|pm-status.json'; then
+          test -d "$APP/PlugIns/DuoLeafWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }
+          test -f "$APP/DuoLeaf" || { echo "::error::no app binary (the build failed)"; exit 1; }
+          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleDisplayName' -c 'Print :CFBundleVersion' "$APP/Info.plist"
@@ -116,7 +119,7 @@ jobs:
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           PLIST
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/PaperMirror.xcarchive" \
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/DuoLeaf.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \

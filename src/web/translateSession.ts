@@ -19,9 +19,11 @@ import { getPref } from '../utils/prefs';
 import type { ProviderSettings, SourceBlock, TranslatedBlock } from '../types/models';
 import * as cacheManager from '../cache/cacheManager';
 import { configIdentityOf, pageCacheKeyParts, segmentContextParts, type IdentityInput } from '../reader/cacheIdentity';
+import { attachmentDirName } from '../cache/cacheSchema';
 import { contextualSourceText } from '../translation/sourceContinuity';
 import { PROMPT_VERSION } from '../translation/promptBuilder';
 import { parseGlossaryJSON } from '../translation/glossary';
+import { EnginePool } from './enginePool';
 import { noTranslateTerms } from '../translation/noTranslateList';
 
 export interface SessionHost {
@@ -34,12 +36,19 @@ export interface SessionHost {
 	/** The page's blocks from the structure pipeline (waits for it). */
 	blocksFor(pageIndex: number): Promise<SourceBlock[]>;
 	onPage(state: PageTranslationState): void;
+	/** The page's service is busy or out of reach: asked again after a wait. */
+	onWait?(pageIndex: number, code: string): void;
+	/** The page is drawn: its translation stays in memory. */
+	shows?(pageIndex: number): boolean;
 }
 
 /** The provider the app's settings name (the free web engines are not offered on iOS). */
 export const providerId = (): string => getPref<string>('provider', 'openai');
 
-export function createTranslation(host: SessionHost): TranslationManager {
+/** The page cache's folder for a paper, by name (the app shares its files between the reader's devices). */
+export const cacheFolder = (docKey: string): string => attachmentDirName(`ios:${docKey}`, docKey);
+
+export function createTranslation(host: SessionHost, engines: EnginePool = EnginePool.single(providerId())): TranslationManager {
 	const units = new ContinuationUnitStore();
 	const latch = new SourceLanguageLatch();
 	const languages = (sample: string) => {
@@ -60,22 +69,24 @@ export function createTranslation(host: SessionHost): TranslationManager {
 		useContext: getPref<boolean>('useContext', true),
 		promptVersion: PROMPT_VERSION
 	});
-	const pageKey = async (pageIndex: number, blocks: SourceBlock[]) =>
+	const pageKey = async (pageIndex: number, blocks: SourceBlock[], provider = engines.canonical(pageIndex)) =>
 		pageCacheKeyParts({
-			...identity(await providerSettingsFromPrefs(providerId())),
+			...identity(await providerSettingsFromPrefs(provider)),
 			pageIndex,
 			languages: languages(blocks.map(b => b.sourceText).join('\n').slice(0, 2000)),
 			texts: blocks.map(contextualSourceText)
 		});
+	/** The segment store of the service a page's cache entry is kept under. */
+	const pageSegments = async (pageIndex: number) => segmentContextParts(identity(await providerSettingsFromPrefs(engines.canonical(pageIndex))));
 	const segments = async () => segmentContextParts(identity(await providerSettingsFromPrefs(providerId())));
-	return new TranslationManager(
+	const manager = new TranslationManager(
 		{
 			extractPage: pageIndex => host.blocksFor(pageIndex),
 			translateRequest: (request, signal, hooks) =>
 				sendTranslationRequest(
 					{
-						pool: () => [],
-						providerForPage: () => providerId(),
+						pool: () => engines.members,
+						providerForPage: pageIndex => engines.forPage(pageIndex),
 						defaultProvider: () => providerId(),
 						providerSettingsFor: id => providerSettingsFromPrefs(id),
 						localOnly: () => getPref<boolean>('localOnlyMode', false),
@@ -109,8 +120,25 @@ export function createTranslation(host: SessionHost): TranslationManager {
 					signal,
 					hooks
 				),
-			readCache: async (pageIndex, blocks): Promise<TranslatedBlock[] | null> => cacheManager.readPage(await pageKey(pageIndex, blocks)),
-			writeCache: async (pageIndex, blocks, translations) => cacheManager.writePage(await pageKey(pageIndex, blocks), translations, providerId()),
+			readCache: async (pageIndex, blocks): Promise<TranslatedBlock[] | null> => {
+				const own = await cacheManager.readPage(await pageKey(pageIndex, blocks));
+				if (own) return own;
+				// Before paying for a page: did another of the chosen services translate it already?
+				for (const id of engines.alsoCachedUnder(pageIndex)) {
+					const other = await cacheManager.readPage(await pageKey(pageIndex, blocks, id));
+					if (other) return other;
+				}
+				return null;
+			},
+			writeCache: async (pageIndex, blocks, translations) =>
+				cacheManager.writePage(await pageKey(pageIndex, blocks), translations, engines.forPage(pageIndex)),
+			// iOS audit: paragraph by paragraph too, as the plugin does: a page with one paragraph missing is not in the
+			// page cache, and was paid for again in full; the shorter texts asked for to fit were as well.
+			readSegments: async (pageIndex, hashes) => cacheManager.readSegments(await pageSegments(pageIndex), hashes),
+			writeSegments: async (pageIndex, entries) => cacheManager.writeSegments(await pageSegments(pageIndex), entries),
+			isPageInUse: pageIndex => host.shows?.(pageIndex) === true,
+			laneFor: pageIndex => engines.forPage(pageIndex),
+			poolSize: () => engines.members.length,
 			getLanguages: languages,
 			getDocumentTitle: () => host.title,
 			// M5a: the glossary and no-translate list the cache identity already counts (configIdentityOf), as the plugin reads them.
@@ -119,8 +147,14 @@ export function createTranslation(host: SessionHost): TranslationManager {
 			useContext: () => getPref<boolean>('useContext', true),
 			pageCount: () => host.pageCount
 		},
-		{ onPageUpdate: state => host.onPage(state) },
+		{
+			onPageUpdate: state => host.onPage(state),
+			onProviderUnstable: pageIndex => engines.rotate(pageIndex),
+			onRetryWait: (pageIndex, code) => host.onWait?.(pageIndex, code)
+		},
 		// M3c: with "translate while reading" the pages after the one in view follow.
 		{ prefetch: host.prefetch === true }
 	);
+	engines.attach(manager);
+	return manager;
 }

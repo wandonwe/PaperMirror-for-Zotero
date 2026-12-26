@@ -45,6 +45,8 @@ export type PrefKey =
 	| 'glossaryGlobal'
 	| 'apiKeyFallback'
 	| 'parallelProviders'
+	/** iOS: the choice above is in use (the plugin uses it whenever it is not empty). */
+	| 'parallelEnabled'
 	| 'layoutMigration'
 	| 'refiners';
 

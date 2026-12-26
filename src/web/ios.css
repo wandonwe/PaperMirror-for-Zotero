@@ -44,3 +44,84 @@ html.pm-app body {
 	-webkit-user-select: none;
 	user-select: none;
 }
+
+/* Reading view: the paper in one column (articleView.ts) beside the printed pages; one of the two is shown.
+   Paper and ink follow the day and the night; the translation is set in the system's sans, the original
+   in its serif, so which is which needs no label. */
+:root {
+	--pm-ink: #1d1c1a;
+	--pm-quiet: #6b6863;
+	--pm-line: rgba(0, 0, 0, .13);
+	--pm-leaf: #17694f;
+	--pm-leaf-bg: #eaf3ee;
+	--pm-amber: #8a5600;
+	--pm-act: #0866e8;
+	--pm-sheet: #fcfbf9;
+}
+:root[data-pm-paper="cotton"] { --pm-sheet: #faf6ec; }
+:root[data-pm-paper="warm"] { --pm-sheet: #f4ead3; --pm-leaf-bg: #e4ead2; }
+@media (prefers-color-scheme: dark) {
+	:root,
+	:root[data-pm-paper] {
+		--pm-ink: #e9e7e3;
+		--pm-quiet: #a3a19d;
+		--pm-line: rgba(255, 255, 255, .14);
+		--pm-leaf: #79cfa6;
+		--pm-leaf-bg: #16241e;
+		--pm-amber: #f0c27a;
+		--pm-act: #f0623a;
+		--pm-sheet: #0d0f14;
+	}
+}
+#article { display: none; }
+.pm-as-text #pages { display: none; }
+.pm-as-text body { background: var(--pm-sheet); }
+.pm-as-text #article {
+	display: block;
+	box-sizing: border-box;
+	max-width: 620px;
+	min-height: 100vh;
+	margin: 0 auto;
+	padding: calc(var(--pm-top, 0px) + 14px) 22px calc(var(--pm-bottom, 0px) + 40px);
+	color: var(--pm-ink);
+	font: 400 var(--pm-text, 17px)/1.78 -apple-system, "PingFang SC", system-ui, sans-serif;
+	-webkit-text-size-adjust: none;
+	-webkit-font-smoothing: antialiased;
+	overflow-wrap: break-word;
+	-webkit-user-select: text;
+	user-select: text;
+	-webkit-touch-callout: default;
+}
+#article h1, #article h2, #article p, #article figure { margin: 0; font: inherit; }
+#article [hidden] { display: none; }
+#article .pm-a-block { margin-top: 1.05em; -webkit-tap-highlight-color: transparent; }
+#article .pm-a-block:first-child { margin-top: 0; }
+#article .pm-a-main { white-space: pre-line; }
+#article .pm-a-title .pm-a-main { font-size: 1.47em; line-height: 1.36; font-weight: 700; }
+#article .pm-a-heading { margin-top: 1.5em; }
+#article .pm-a-heading .pm-a-main { font-size: 1.16em; line-height: 1.4; font-weight: 700; }
+#article .pm-a-heading + .pm-a-block { margin-top: .45em; }
+#article .pm-a-caption .pm-a-main { font-size: .85em; line-height: 1.62; color: var(--pm-quiet); }
+#article .pm-a-reference { margin-top: .55em; }
+#article .pm-a-reference .pm-a-main { font-size: .82em; line-height: 1.55; color: var(--pm-quiet); }
+#article .pm-a-main.pm-a-source, #article .pm-a-other.pm-a-source { font-family: ui-serif, "New York", Georgia, serif; line-height: 1.55; letter-spacing: 0; }
+#article .pm-a-page { display: flex; align-items: center; gap: 12px; margin: 1.5em 0 .4em; font-size: 13px; line-height: 1.4; color: var(--pm-quiet); -webkit-user-select: none; user-select: none; }
+#article .pm-a-page::before, #article .pm-a-page::after { content: ""; flex: 1; border-top: .5px solid var(--pm-line); }
+#article .pm-a-picture { margin: 1.1em 0 0; }
+#article .pm-a-frame { margin: 0 auto; border-radius: 6px; overflow: hidden; background: #fff; }
+#article .pm-a-frame canvas { display: block; width: 100%; height: 100%; }
+#article .pm-a-picture + .pm-a-caption { margin-top: .5em; }
+#article .pm-a-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 14px; line-height: 1.5; color: var(--pm-amber); }
+#article .pm-a-whole > .pm-a-note { margin-bottom: .5em; color: var(--pm-quiet); }
+#article .pm-a-under { margin: .55em -8px 0; padding: 12px 14px 2px; border-radius: 14px; background: var(--pm-leaf-bg); cursor: default; }
+#article .pm-a-other { font-size: .96em; white-space: pre-line; }
+#article .pm-a-actions { display: flex; flex-wrap: wrap; gap: 0 26px; margin-top: 4px; }
+#article .pm-a-button { min-height: 44px; min-width: 44px; padding: 0; border: 0; background: none; font: 500 15px/1.3 -apple-system, "PingFang SC", system-ui, sans-serif; color: var(--pm-leaf); text-align: left; }
+#article .pm-a-note .pm-a-button { color: var(--pm-act); font-weight: 600; }
+#article .pm-a-button:disabled { opacity: .45; }
+#article .pm-a-explained { padding: 10px 0 12px; border-top: .5px solid var(--pm-line); font-size: .9em; line-height: 1.65; }
+#article .pm-a-explained p { margin: 0 0 .6em; white-space: pre-line; }
+@media (prefers-color-scheme: dark) {
+	/* A figure stays as printed, only not as glaring. */
+	#article .pm-a-frame canvas { filter: brightness(.86); }
+}

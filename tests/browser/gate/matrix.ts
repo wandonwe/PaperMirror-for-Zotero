@@ -1,5 +1,6 @@
 import { assignPageRegions } from '../../../src/reader/pageRegions';
 import { checkOwnedRegions } from '../ownedRegions';
+import { checkTurnedCells } from '../turnedCells';
 import fixtures from '../../fixtures/regression/real-translations.json';
 import { buildStrictPage } from '../../../src/ui/strictPageReplacement';
 import { showUnplacedTranslations } from '../../../src/ui/unplacedTranslations';
@@ -144,5 +145,7 @@ export async function runMatrix(): Promise<unknown[]> {
 			});
 		}
 	}
+	// Heads of a table printed sideways (3386 p9): laid out here so the pixel pass checks them; not counted with the fixtures.
+	checkTurnedCells(gallery);
 	return outputs;
 }

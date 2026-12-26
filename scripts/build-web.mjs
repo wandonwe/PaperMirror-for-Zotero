@@ -1,13 +1,13 @@
 /**
- * Build the web core bundle (TRACE 6.0, iOS M1c): build/web/papermirror-core.js,
+ * Build the web core bundle (TRACE 6.0, iOS M1c): build/web/duoleaf-core.js,
  * plus (M2a) the app's reader page: reader.html, reader.js, ios.css and the PDF.js worker,
- * an IIFE that sets globalThis.PaperMirrorCore, for the iOS app's WKWebView.
+ * an IIFE that sets globalThis.DuoLeafCore, for the iOS app's WKWebView.
  * The Zotero platform and the Zotero reader adapter are swapped for the stubs in
  * src/web/; any other Zotero-only module that gets in fails the build.
  * Run it after the plugin build: scripts/build.mjs clears build/.
  */
 import { build } from 'esbuild';
-import { copyFileSync, cpSync, mkdirSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +20,7 @@ export const ZOTERO_ONLY =
 const STUBS = { 'platform/zotero.ts': 'web/zoteroPlatform.stub.ts', 'reader/zoteroReaderAdapter.ts': 'web/readerAdapter.stub.ts' };
 
 const stubPlugin = {
-	name: 'papermirror-web-stubs',
+	name: 'duoleaf-web-stubs',
 	setup(b) {
 		b.onResolve({ filter: /(?:^|\/)(?:zotero|zoteroReaderAdapter)$/ }, async args => {
 			if (args.pluginData === 'stub') return undefined;
@@ -37,7 +37,7 @@ export function webBuildOptions(extra = {}) {
 		entryPoints: [join(root, 'src', 'web', 'core.ts')],
 		bundle: true,
 		format: 'iife',
-		globalName: 'PaperMirrorCore',
+		globalName: 'DuoLeafCore',
 		// WKWebView on iOS 16 and later.
 		target: 'safari16',
 		platform: 'browser',
@@ -45,7 +45,7 @@ export function webBuildOptions(extra = {}) {
 		plugins: [stubPlugin],
 		metafile: true,
 		logLevel: 'error',
-		banner: { js: '/* PaperMirror web core — generated bundle; sources in src/ (AGPL-3.0) */' },
+		banner: { js: '/* DuoLeaf web core — generated bundle; sources in src/ (AGPL-3.0) */' },
 		...extra
 	};
 }
@@ -63,7 +63,7 @@ export async function buildWebInMemory() {
 
 export async function buildWeb() {
 	const outDir = join(root, 'build', 'web');
-	const outfile = join(outDir, 'papermirror-core.js');
+	const outfile = join(outDir, 'duoleaf-core.js');
 	mkdirSync(outDir, { recursive: true });
 	const r = await build(webBuildOptions({ outfile }));
 	const bad = zoteroModules(r.metafile);
@@ -74,6 +74,8 @@ export async function buildWeb() {
 	if (badReader.length) throw new Error(`Zotero-only modules in the reader bundle: ${badReader.join(', ')}`);
 	copyFileSync(join(root, 'src', 'web', 'reader.html'), join(outDir, 'reader.html'));
 	copyFileSync(join(root, 'src', 'web', 'ios.css'), join(outDir, 'ios.css'));
+	// iOS polish: the plugin's model catalogue, for the app's settings.
+	writeFileSync(join(outDir, 'models.json'), JSON.stringify(await modelCatalogue()));
 	// M5b: the plugin's CJK font, for the translated PDF.
 	mkdirSync(join(outDir, 'fonts'), { recursive: true });
 	copyFileSync(join(root, 'assets', 'fonts', 'NotoSansSC-PM.ttf'), join(outDir, 'fonts', 'NotoSansSC-PM.ttf'));
@@ -82,6 +84,26 @@ export async function buildWeb() {
 	copyFileSync(join(root, 'node_modules', 'pdfjs-dist', 'legacy', 'build', 'pdf.worker.min.mjs'), join(outDir, 'pdf.worker.min.mjs'));
 	for (const dir of ['cmaps', 'standard_fonts']) cpSync(join(root, 'node_modules', 'pdfjs-dist', dir), join(outDir, dir), { recursive: true });
 	return { outfile, modules: Object.keys(r.metafile.inputs).length };
+}
+
+/** src/translation/providers/modelCatalog.ts as data: per service the default and the models, in the picker's order. */
+export async function modelCatalogue() {
+	const r = await build({
+		stdin: {
+			contents: `import { MODEL_CATALOG, MODEL_GROUP_ORDER, recommendedModelFor } from './src/translation/providers/modelCatalog';
+				export default Object.fromEntries(Object.entries(MODEL_CATALOG).map(([id, e]) => [id, {
+					checked: e.checked, default: recommendedModelFor(id),
+					models: MODEL_GROUP_ORDER.flatMap(g => e.models.filter(m => m.group === g)).map(m => ({ id: m.id, group: m.group, ...(m.free ? { free: true } : {}) }))
+				}]));`,
+			resolveDir: root,
+			loader: 'ts'
+		},
+		bundle: true,
+		format: 'esm',
+		platform: 'neutral',
+		write: false
+	});
+	return (await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`)).default;
 }
 
 /** The app's reader page script (M2a): ESM for WKWebView, PDF.js bundled in. */
@@ -96,7 +118,7 @@ export function readerBuildOptions(extra = {}) {
 		plugins: [stubPlugin],
 		metafile: true,
 		logLevel: 'error',
-		banner: { js: '/* PaperMirror iOS reader — generated bundle; sources in src/web/ (AGPL-3.0); PDF.js (Apache-2.0) */' },
+		banner: { js: '/* DuoLeaf iOS reader — generated bundle; sources in src/web/ (AGPL-3.0); PDF.js (Apache-2.0) */' },
 		...extra
 	};
 }

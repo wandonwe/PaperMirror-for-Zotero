@@ -11,7 +11,7 @@
  * 那些仍由管理器负责。行为与拆分前逐行一致。
  */
 
-import type { GlossaryRule, SourceBlock, TranslatedBlock, TranslationResponse } from '../types/models';
+import type { GlossaryRule, PaperMirrorError, PaperMirrorErrorCode, SourceBlock, TranslatedBlock, TranslationResponse } from '../types/models';
 import type { PlaceholderRegistry } from './placeholderRegistry';
 import type { PlannedChunk } from './segmenter';
 import type { PageTranslationState, RequestTiming } from './pageState';
@@ -23,6 +23,15 @@ export interface ProtectedBlock {
 	reg: PlaceholderRegistry;
 	text: string;
 }
+
+/** Failures that asking again cannot mend: the settings (or the account) must change first. */
+const SETTINGS_ERRORS: ReadonlySet<PaperMirrorErrorCode> = new Set<PaperMirrorErrorCode>([
+	'NO_API_KEY',
+	'INVALID_API_KEY',
+	'INVALID_MODEL',
+	'QUOTA_EXCEEDED',
+	'HTTP_INSECURE'
+]);
 
 export class PageRun {
 	/**
@@ -48,6 +57,10 @@ export class PageRun {
 	readonly results: TranslatedBlock[] = [];
 	untranslatedCount = 0;
 	segmentHits = 0;
+	/** iOS audit: why requests failed — one the settings must answer for, else the last one. */
+	failure?: PaperMirrorError;
+	/** No request of this page can succeed (no key, no quota) and there is no other service to turn to. */
+	hopeless = false;
 
 	// ---- preparePage 填入 ----
 	blocks!: SourceBlock[];
@@ -90,6 +103,14 @@ export class PageRun {
 
 	protectedFor(id: string): ProtectedBlock {
 		return this.protectedBlocks.find(p => p.block.id === id)!;
+	}
+
+	/** A request given up on. A bad answer is not a reason of its own: the page's checks say what was wrong with it. */
+	noteFailure(error: PaperMirrorError, othersToTry: boolean): void {
+		if (['CANCELLED', 'BAD_RESPONSE', 'UNKNOWN'].includes(error.code)) return;
+		const fatal = SETTINGS_ERRORS.has(error.code);
+		if (fatal && !othersToTry) this.hopeless = true;
+		if (fatal || !this.failure || !SETTINGS_ERRORS.has(this.failure.code)) this.failure = error;
 	}
 
 	/** 响应里标了 provisionalIds 的段落记为临时;同一段后来拿到正式译文则撤销。 */
@@ -155,14 +176,14 @@ export class PageRun {
 	 * turn one page into a request storm. Once hit, salvage stops and the
 	 * remaining blocks are left for 「刷新本页」.
 	 */
-	readonly canSpend = (): boolean => this.metrics.requestCount < this.pageRequestCap;
+	readonly canSpend = (): boolean => !this.hopeless && this.metrics.requestCount < this.pageRequestCap;
 
 	/**
 	 * 兜底预算 (1.1.8, Horst 2024 第 1 页实证): pageRequestCap 由 chunk 数推导,
 	 * 单 chunk 的页面只有 4 次,纯文本兜底永远轮不到。给它单独留一份不与打捞
 	 * 共享的预算;该路径自身还有 attempts 计数闸,两道闸都在。
 	 */
-	readonly canSpendFinal = (): boolean => this.metrics.requestCount < this.pageRequestCap + this.finalRecoveryMax;
+	readonly canSpendFinal = (): boolean => !this.hopeless && this.metrics.requestCount < this.pageRequestCap + this.finalRecoveryMax;
 
 	/**
 	 * API-2 镜像: 代表块的译文一到,同文重复块立即共享(渐进渲染同帧可见);

@@ -12,6 +12,7 @@ import type { SourceBlock } from '../types/models';
 import type { FurnitureLine } from './documentStyle';
 import { assignPageRegions, finalizePageRegions } from './pageRegions';
 import { orderBlocksForReading } from './readingOrder';
+import { formulaBlock, numberedEquations } from './displayFormula';
 import { buildBlocksFromSpans, type SpanItem } from './spanBlockBuilder';
 import { structureTableCells } from './tableStructure';
 import type { BorderGrid } from './tableBorders';
@@ -109,15 +110,7 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 		return { ...result, blocks: result.blocks.map(b => shiftBlock(b, ox, oy)) };
 	}
 	const obstacles = context.obstacles ?? [];
-	const breaks: BreakDecision[] = [];
-	const drops: DropRecord[] = [];
-	const seen = new Set<number>();
-	const built = observeDrops(d => {
-		if (!seen.has(d.sid)) {
-			seen.add(d.sid);
-			drops.push(d);
-		}
-	}, () => observeBreakDecisions(d => breaks.push(d), () => structurePage(page, context, obstacles)));
+	const { built, breaks, drops } = structurePage(page, context, obstacles);
 	const confidence = assessPageStructure({
 		blocks: built.blocks,
 		breaks,
@@ -160,8 +153,76 @@ export function structureSpanPage(page: SpanPage, context: PageContext): PageStr
 	return { ...built, blocks, confidence, drops, refine: refined.diagnostics };
 }
 
-function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]): Omit<PageStructure, 'confidence' | 'drops'> {
-	const result = buildBlocksFromSpans(page.items, {
+interface Layout {
+	built: Omit<PageStructure, 'confidence' | 'drops'>;
+	/** What this layout decided and left out; a layout that is not kept leaves no record. */
+	breaks: BreakDecision[];
+	drops: DropRecord[];
+}
+
+/** Characters of running text that stand in the cells of the given tables. */
+function proseInTables(blocks: readonly SourceBlock[], tables?: ReadonlySet<string>): number {
+	let chars = 0;
+	for (const b of blocks) {
+		if (!b.tableId || (tables && !tables.has(b.tableId)) || b.translationMode === 'preserve') continue;
+		if ((b.sourceText.match(/(?:^|\s)\p{Ll}{2,}(?=[\s,.]|$)/gu) ?? []).length >= 4) chars += b.sourceText.length;
+	}
+	return chars;
+}
+
+/**
+ * 5.7 (3132 p4): the pieces of numbered display equations stood in for the
+ * cells of a table, and the text beside them was cut into its rows, one line a
+ * cell. When a page's equations lie in a table that holds running text, the
+ * page is laid out again with those equations (and their numbers) set apart;
+ * the second layout is kept only when less running text stands in tables.
+ * Every other page keeps the first.
+ */
+function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]): Layout {
+	const first = layoutPage(page, page.items, [], [], context, obstacles);
+	if (!first.built.blocks.some(b => b.tableId)) return first;
+	const equations = numberedEquations(page.items);
+	if (!equations.length) return first;
+	const tableOf = new Map<number, string>();
+	for (const b of first.built.blocks) if (b.tableId) { for (const sid of b.sourceSpanIds ?? []) tableOf.set(sid, b.tableId); }
+	const inProse = (item: SpanItem): boolean => {
+		const table = item.sid === undefined ? undefined : tableOf.get(item.sid);
+		return table !== undefined && proseInTables(first.built.blocks, new Set([table])) > 0;
+	};
+	if (!equations.some(e => e.members.some(inProse))) return first;
+	const apart = new Set(equations.flatMap(e => [e.number, ...e.members]));
+	const blocks = equations.flatMap((
+		{ number, members },
+		k
+	) => [
+		formulaBlock(members, `page-${context.pageIndex}-equation-${k}`, context.pageIndex, page.pageHeight, 2 * k),
+		formulaBlock([number], `page-${context.pageIndex}-equation-${k}-number`, context.pageIndex, page.pageHeight, 2 * k + 1)
+	]);
+	// An equation stands in the middle of its column, its number at the right edge: its row is as wide to the left.
+	const rows = equations.map(({ number, members }): Rect => {
+		const left = Math.min(...members.map(i => i.rect[0])), right = Math.max(...members.map(i => i.rect[2]));
+		return [left - Math.max(0, number.rect[2] - right), Math.min(...members.map(i => i.rect[1])), number.rect[2], Math.max(...members.map(i => i.rect[3]))];
+	});
+	const second = layoutPage(page, page.items.filter(i => !apart.has(i)), blocks, rows, context, obstacles);
+	return proseInTables(second.built.blocks) < proseInTables(first.built.blocks) ? second : first;
+}
+
+function layoutPage(page: SpanPage, items: SpanItem[], apart: SourceBlock[], equations: Rect[], context: PageContext, obstacles: Rect[]): Layout {
+	const breaks: BreakDecision[] = [];
+	const drops: DropRecord[] = [];
+	const seen = new Set<number>();
+	const built = observeDrops(d => {
+		if (!seen.has(d.sid)) {
+			seen.add(d.sid);
+			drops.push(d);
+		}
+	}, () => observeBreakDecisions(d => breaks.push(d), () => layoutItems(page, items, apart, equations, context, obstacles)));
+	return { built, breaks, drops };
+}
+
+function layoutItems(page: SpanPage, items: SpanItem[], apart: SourceBlock[], equations: Rect[], context: PageContext, obstacles: Rect[]): Layout['built'] {
+	const result = buildBlocksFromSpans(items, {
+		...(equations.length ? { equationRectsPdf: equations } : {}),
 		pageIndex: context.pageIndex,
 		pageHeight: page.pageHeight,
 		pageWidth: page.pageWidth,
@@ -177,11 +238,12 @@ function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]):
 		grids: context.grids,
 		legendSegmentsPdf: context.legendSegmentsPdf
 	});
-	const sourceBlockCount = result.blocks.length;
+	const laid = apart.length ? [...result.blocks, ...apart] : result.blocks;
+	const sourceBlockCount = laid.length;
 	// Canonical reading order BEFORE coalescing: row-wise streams interleave
 	// the columns, and the coalescer only merges adjacent blocks.
 	const structured = structureTableCells(
-		orderBlocksForReading(result.blocks),
+		orderBlocksForReading(laid),
 		context.pageIndex,
 		context.bodyFontSize || 10,
 		context.noTranslate ?? [],
@@ -189,5 +251,9 @@ function structurePage(page: SpanPage, context: PageContext, obstacles: Rect[]):
 		true,
 		page.pageHeight
 	);
-	return { blocks: finalizePageRegions(structured, page.pageHeight, obstacles), sourceBlockCount, referencesStarted: result.referencesStarted };
+	return {
+		blocks: finalizePageRegions(structured, page.pageHeight, [...obstacles, ...equations]),
+		sourceBlockCount,
+		referencesStarted: result.referencesStarted
+	};
 }

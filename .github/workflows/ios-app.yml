@@ -27,6 +27,10 @@ name: iOS app
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "'duo' runs the iPhone Duo job alone"
+        default: ''
   pull_request:
     branches: [trace/6.0]
     paths: ['ios/**', 'src/web/**', 'src/reader/**', 'src/platform/**', 'src/security/**', 'src/translation/**', 'src/utils/**', 'scripts/build-web.mjs', 'scripts/ios/**', '.github/workflows/ios-app.yml', 'package.json', 'package-lock.json']
@@ -34,6 +38,7 @@ on:
 jobs:
   simulator:
     runs-on: macos-latest
+    if: github.event_name != 'workflow_dispatch' || inputs.only != 'duo'
     name: iPhone simulator
     steps:
       - uses: actions/checkout@v4
@@ -58,32 +63,32 @@ jobs:
       - name: Build for the simulator (signed to run locally)
         run: |
           cd ios
-          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -sdk iphonesimulator -configuration Debug \
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -sdk iphonesimulator -configuration Debug \
             -derivedDataPath build build | tail -n 40
 
       - name: Release build for devices (unsigned; M4 checks)
         run: |
           cd ios
-          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -configuration Release \
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build-release \
             CODE_SIGNING_ALLOWED=NO build | tail -n 20
-          APP=build-release/Build/Products/Release-iphoneos/PaperMirror.app
+          APP=build-release/Build/Products/Release-iphoneos/DuoLeaf.app
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
           test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
           # DuoLeaf: the icon comes from Assets.xcassets/AppIcon.appiconset (light, dark, tinted).
           xcrun assetutil --info "$APP/Assets.car" | grep -q '"Name" : "AppIcon"' || { echo "::error::AppIcon not in Assets.car"; exit 1; }
           echo "PMICON $(xcrun assetutil --info "$APP/Assets.car" | grep -c '"Name" : "AppIcon"') renditions"
-          test -d "$APP/PlugIns/PaperMirrorWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }
+          test -d "$APP/PlugIns/DuoLeafWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }
           # DuoLeaf: the name under the icon in each language (app and extension).
-          for dir in "$APP" "$APP/PlugIns/PaperMirrorWidgets.appex"; do
+          for dir in "$APP" "$APP/PlugIns/DuoLeafWidgets.appex"; do
             for lang in zh-Hans zh-Hant en; do
               n=$(plutil -extract CFBundleDisplayName raw -o - "$dir/$lang.lproj/InfoPlist.strings" 2>/dev/null || echo missing)
               echo "PMNAME $(basename "$dir") $lang $n"
               [ "$n" != missing ] || { echo "::error::no localized name ($lang) in $(basename "$dir")"; exit 1; }
             done
           done
-          test -f "$APP/PaperMirror" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest)|pm-status.json'; then
+          test -f "$APP/DuoLeaf" || { echo "::error::no app binary (the build failed)"; exit 1; }
+          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -103,19 +108,24 @@ jobs:
       - name: Unit tests (XCTest, in the simulator)
         run: |
           cd ios
-          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -destination "id=$UDID" \
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -destination "id=$UDID" \
             -derivedDataPath build-tests test | grep -E "Test Case|Executed|error:|TEST (SUCCEEDED|FAILED)" | tail -n 40
           test "${PIPESTATUS[0]}" -eq 0
 
       - name: Run in an iPhone simulator
         run: |
           set -euo pipefail
-          APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          APP=ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
           mkdir -p output/ios-app
+          # 0. Pages kept under the app's former name are there before the first start. (Settings written into the
+          #    file here are not seen: the system has them in memory since the unit tests. FormerNameTests has those.)
+          BOX="$(xcrun simctl get_app_container "$UDID" "$BID" data)/Library"
+          OLD="$BOX/Application Support/PaperMirror"
+          mkdir -p "$OLD/bilingual-reader/cache" && echo kept > "$OLD/bilingual-reader/cache/former.txt"
           # 1. Empty library.
           xcrun simctl launch "$UDID" "$BID"
           sleep 8
@@ -135,6 +145,8 @@ jobs:
           DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
           mkdir -p "$DATA/Documents/Library"
           FAILED=0
+          NEW="$DATA/Library/Application Support/DuoLeaf/bilingual-reader/cache/former.txt"
+          if [ -f "$NEW" ] && [ ! -e "$DATA/Library/Application Support/PaperMirror" ]; then echo "PMFORMER OK"; else echo "PMFORMER FAILED"; ls "$DATA/Library/Application Support"; FAILED=1; fi
           for PAPER in sample arxiv-1706.03762 plos-pmed.0020124 fsurg.2022.809699; do
             [ -s "/tmp/$PAPER.pdf" ] || { echo "PMCHECK $PAPER skipped (not downloaded)"; continue; }
             head -c 5 "/tmp/$PAPER.pdf" | grep -q '%PDF' || { echo "PMCHECK $PAPER skipped (not a PDF)"; continue; }
@@ -233,7 +245,7 @@ jobs:
           CONFL='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8788\",\"model\":\"mock-long\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONFL" -PMTranslate 1
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONFL" -PMTranslate 1 -DuoLeaf.fitText NO
           for i in $(seq 1 60); do
             sleep 2
             [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
@@ -293,23 +305,82 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+          # 8b. iOS polish: the papers' details, asked of OpenAlex for real (one request a paper, by DOI). Report
+          #     only: the network is not ours. Then the settings with a second service, for the screenshots.
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -DuoLeaf.autoMetrics YES
+          sleep 20
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          sleep 2
+          python3 - "$DATA/Library/Preferences/$BID.plist" <<'PY' || true
+          import plistlib, sys, json
+          lib = plistlib.load(open(sys.argv[1], 'rb')).get('DuoLeaf.library', {})
+          print('PMMETRICS', json.dumps({k: {f: (v.get('metrics') or {}).get(f) for f in ('doi', 'journal', 'year', 'citations', 'fwci', 'journalMean', 'journalH')} for k, v in lib.items()}, ensure_ascii=False))
+          PY
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMDetails plos-pmed.0020124.pdf
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/details.png
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMSettings
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/settings.png
+          # iOS settings: the pages below, and the settings by night and in very large type.
+          # Two made-up keys, for what a saved key looks like; the mock's settings come back afterwards.
+          pmconf() {
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$1"
+            sleep 6
+          }
+          pmconf '{"prefs":{"provider":"deepseek","parallelEnabled":true,"parallelProviders":"[\"gemini\"]"},"keys":{"deepseek":"ci-not-a-key","gemini":"ci-not-a-key"}}'
+          for SHOT in "settingsengine light large engine" "settingsproviders dark large providers" "settingsparallel dark large parallel" "settingsdark dark large none" "settingsenginedark dark large engine" "settingsbig light accessibility-large engine"; do
+            read -r NAME MODE SIZE PAGE <<< "$SHOT"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl ui "$UDID" appearance "$MODE"
+            xcrun simctl ui "$UDID" content_size "$SIZE"
+            sleep 1
+            if [ "$PAGE" = none ]; then ARGS=""; else ARGS="-PMSettingsPage $PAGE"; fi
+            # shellcheck disable=SC2086
+            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMSettings $ARGS
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
+          done
+          # The favourites, with one paper in them.
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl ui "$UDID" content_size large
+          sleep 1
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMStarred
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/starred.png
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" content_size large
+          pmconf "$(python3 -c "import json,sys; c=json.loads(sys.argv[1]); c['prefs'].update(parallelEnabled=False, parallelProviders='[]'); print(json.dumps(c))" "$CONFL")"
+
           # 9. The library (M4d): a card per paper; the sample shows its pages and the
           #    pages translated in the steps above (the app's reading record).
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
           xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)"
           sleep 6
-          xcrun simctl io "$UDID" screenshot output/ios-app/cards.png
-          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          sleep 1
-          # Books-A: the same papers as compact rows (the "…" menu's List, given here as a launch default).
-          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PaperMirror.libraryLayout list
-          sleep 5
           xcrun simctl io "$UDID" screenshot output/ios-app/rows.png
+          # iOS library: rows by default, covers on request (given here as a launch default); each by night too,
+          # and the rows in very large type.
+          for SHOT in "cards light grid large" "cardsdark dark grid large" "rowsdark dark list large" "rowsbig light list accessibility-large"; do
+            read -r NAME MODE LAYOUT SIZE <<< "$SHOT"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl ui "$UDID" appearance "$MODE"
+            xcrun simctl ui "$UDID" content_size "$SIZE"
+            sleep 1
+            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -DuoLeaf.libraryLayout "$LAYOUT"
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
+          done
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" content_size large
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
           sleep 1
           python3 - "$DATA/Library/Preferences/$BID.plist" <<'PY' || FAILED=1
           import plistlib, sys, json
-          lib = plistlib.load(open(sys.argv[1], 'rb')).get('PaperMirror.library', {})
+          lib = plistlib.load(open(sys.argv[1], 'rb')).get('DuoLeaf.library', {})
           sample = lib.get('sample.pdf', {})
           ok = sample.get('pages') == 3 and 1 in sample.get('translated', []) and sample.get('opened', 0) > 0
           print('PMLIBRARY', json.dumps({k: {'pages': v.get('pages'), 'translated': v.get('translated')} for k, v in lib.items()}), 'OK' if ok else 'FAILED')
@@ -339,6 +410,99 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+          # 10b. The contents (Books-C): a paper without an outline lists the headings found in it; a jump
+          #      to the last page keeps the way back.
+          node scripts/ios/sample-pdf.mjs "$DATA/Documents/Library/contents.pdf" 12
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen contents.pdf -PMContentsTest -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if ((s.get('tests') or {}).get('jump') and s.get('page') == 12) or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/contents.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = s.get('tests') or {}
+          c, j = t.get('contents') or {}, t.get('jump') or {}
+          ok = c.get('count', 0) >= 6 and j.get('back') == 1 and j.get('to') == 12 and s.get('page') == 12 and not s.get('error')
+          print('PMCONTENTS', json.dumps({'contents': c, 'jump': j, 'page': s.get('page')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 10c. The look (Books-B): a tap in the margin puts the bars away and brings them back without moving
+          #      the page; warm paper.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen contents.pdf -PMLookTest -DuoLeaf.paperTheme warm -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('looktest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/look.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('tests') or {}).get('looktest') or {}
+          a, b, c = (t.get(k) or {} for k in ('before', 'away', 'back'))
+          ok = t.get('hidden') and t.get('shown') and t.get('paper') == 'warm' and t.get('top', 0) >= 44 and a and a == b == c
+          print('PMLOOK', json.dumps(t), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 10d. Reading view: the paper as text, translated (from the cache); an original folded out; to the page and back.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMTextTest -DuoLeaf.readingView text -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('texttest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/text.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('tests') or {}).get('texttest') or {}
+          ok = t.get('blocks', 0) >= 20 and t.get('translated', 0) >= 5 and t.get('unfolded', 0) > 40 and t.get('size') == 17 and t.get('wide', 1) <= 0 and t.get('from') == t.get('printed') == t.get('back') == 2 and not s.get('error')
+          print('PMTEXT', json.dumps({**t, 'error': s.get('error')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 10e. "Translate this paper" is asked once: the page in view and only the ones beside it; opened again without
+          #      asking, the page jumped to (the last) is translated too, because the paper remembers.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMAskPaper -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=s.get('translation') or {}; n=s.get('page') or 1; sys.exit(0 if (t.get(str(n)) or {}).get('overlay.committed') and (t.get(str(n+1)) or {}).get('status')=='done' or s.get('error') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
+          done
+          sleep 6
+          xcrun simctl io "$UDID" screenshot output/ios-app/asked.png
+          cp "$DATA/Documents/pm-status.json" /tmp/asked.json || true
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMContentsTest -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=s.get('translation') or {}; sys.exit(0 if (t.get('48') or {}).get('overlay.committed') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
+          done
+          python3 - /tmp/asked.json "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          a, b = (json.load(open(p)) for p in sys.argv[1:3])
+          first, again = a.get('translation') or {}, b.get('translation') or {}
+          asked = sorted(int(p) for p, e in first.items() if e.get('status'))
+          last = again.get('48') or {}
+          at = a.get('page') or 1
+          ok = at in asked and at + 1 in asked and set(asked) <= {at - 1, at, at + 1} and (last.get('overlay.committed') or 0) > 0 and not a.get('error') and not b.get('error')
+          print('PMASKED', json.dumps({'page': at, 'asked': asked, 'again': sorted(int(p) for p in again), 'last': last.get('overlay.committed')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
           # 11. A new width (M5a, as on rotation): page 1, translated (from the cache), narrows to
           #     70 %; the drawing and its translation follow the new width.
           rm -f "$DATA/Documents/pm-status.json"
@@ -357,6 +521,27 @@ jobs:
           w = t.get('width', 0)
           ok = w > 0 and abs(t.get('canvas', 0) - w) <= 2 and abs(t.get('overlay', 0) - w) <= 2 and t.get('placed', 0) >= 5
           print('PMRESIZE', json.dumps({**t, 'relayout': (s.get('tests') or {}).get('relayout')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
+          # 11b. A paper opened again, nothing asked of it (iOS audit): page 1 shows the translation kept
+          #      from before, without a request (the settings and the slow-text mock model of step 6).
+          BEFORE=$(curl -s http://127.0.0.1:8788/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 2
+          xcrun simctl io "$UDID" screenshot output/ios-app/reopened.png
+          AFTER=$(curl -s http://127.0.0.1:8788/stats | python3 -c "import json,sys; print(json.load(sys.stdin)['chat'])")
+          python3 - "$DATA/Documents/pm-status.json" "$BEFORE" "$AFTER" <<'PY' || FAILED=1
+          import json, sys
+          t = (json.load(open(sys.argv[1])).get('translation') or {}).get('1') or {}
+          ok = t.get('overlay.committed', 0) >= 5 and sys.argv[2] == sys.argv[3]
+          print('PMREOPEN', json.dumps({'requests_before': int(sys.argv[2]), 'requests_after': int(sys.argv[3]), **t}, ensure_ascii=False), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
 
@@ -396,6 +581,11 @@ jobs:
             IDATA=$(xcrun simctl get_app_container "$IPAD" "$BID" data)
             mkdir -p "$IDATA/Documents/Library"
             cp /tmp/sample.pdf "$IDATA/Documents/Library/sample.pdf"
+            # iOS library: covers across a wide screen.
+            xcrun simctl launch "$IPAD" "$BID" -AppleLanguages "(zh-Hans)" -DuoLeaf.libraryLayout grid
+            sleep 8
+            xcrun simctl io "$IPAD" screenshot output/ios-app/padlibrary.png
+            xcrun simctl terminate "$IPAD" "$BID" || true
             # A new simulator's first WebKit start can take minutes: warm it up once.
             xcrun simctl launch "$IPAD" "$BID" -PMOpen sample.pdf
             sleep 30
@@ -412,8 +602,32 @@ jobs:
           import json, sys
           s = json.load(open(sys.argv[1]))
           t = (s.get('translation') or {}).get('1') or {}
-          ok = s.get('layout') in ('spread', 'spread-fold') and t.get('overlay.committed', 0) >= 5
+          leaf = (s.get('tests') or {}).get('leaf') or {}
+          # iOS audit: opened and not touched, both leaves stay on page 1, at the same place.
+          still = s.get('page') == 1 and leaf.get('page') == 1 and leaf.get('toFraction', 9) <= 0.01 and abs(leaf.get('fraction', 9) - leaf.get('toFraction', 0)) <= 0.03
+          ok = s.get('layout') in ('spread', 'spread-fold') and t.get('overlay.committed', 0) >= 5 and still
+          print('PMLEAF', json.dumps({'page': s.get('page'), 'leaf': leaf}), 'OK' if still else 'FAILED')
           print('PMIPAD', json.dumps({'device': sys.argv[2], 'layout': s.get('layout'), 'pages': s.get('pages'), 'rendered': s.get('rendered'), 'error': s.get('error'), 'status': t.get('status'), 'tr_error': t.get('error'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'), 'blocks': sum((s.get('structure') or {}).get('blocks') or []), 'recoveries': s.get('recoveries', 0)}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+            # iOS audit: a longer paper opened for the first time, nothing asked of it: page 1.
+            cp "$DATA/Documents/Library/arxiv-1706.03762.pdf" "$IDATA/Documents/Library/long.pdf"
+            rm -f "$IDATA/Documents/pm-status.json"
+            xcrun simctl terminate "$IPAD" "$BID" || true
+            xcrun simctl launch "$IPAD" "$BID" -PMOpen long.pdf
+            # Until it is open and laid out: with two simulators running, a launch alone can take half a minute.
+            for i in $(seq 1 45); do
+              sleep 2
+              python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get('pages') and (s.get('tests') or {}).get('leaf') else 1)" "$IDATA/Documents/pm-status.json" 2>/dev/null && break
+            done
+            sleep 5
+            xcrun simctl io "$IPAD" screenshot output/ios-app/ipadlong.png
+            python3 - "$IDATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          leaf = (s.get('tests') or {}).get('leaf') or {}
+          ok = s.get('pages', 0) > 10 and s.get('page') == 1 and leaf.get('page') == 1 and leaf.get('toFraction', 9) <= 0.01 and leaf.get('fraction', 9) <= 0.01
+          print('PMLEAFLONG', json.dumps({'pages': s.get('pages'), 'page': s.get('page'), 'leaf': leaf}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
             xcrun simctl shutdown "$IPAD" || true
@@ -450,14 +664,16 @@ jobs:
 
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMConfigure "$CONFW" -PMWholeTest
+          PID1=$(xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMConfigure "$CONFW" -PMWholeTest | awk '{print $NF}')
           sleep 12
           xcrun simctl launch "$UDID" com.apple.Preferences || true
           sleep 4
           xcrun simctl io "$UDID" screenshot output/ios-app/island.png
           sleep 40
           BG=$(python3 -c "import json,sys; s=json.load(open(sys.argv[1])); print(json.dumps((s.get('tests') or {}).get('whole')))" "$DATA/Documents/pm-status.json" 2>/dev/null || echo null)
-          xcrun simctl launch "$UDID" "$BID" || true
+          # the same process as before: the system did not end the app when its background time ran out
+          PID2=$(xcrun simctl launch "$UDID" "$BID" | awk '{print $NF}')
+          echo "PMWHOLEPID $PID1 $PID2"
           for i in $(seq 1 150); do
             sleep 2
             python3 -c "import json,sys; w=(json.load(open(sys.argv[1])).get('tests') or {}).get('whole') or {}; sys.exit(0 if w and not w.get('running') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
@@ -474,7 +690,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards rows resized minimized export ipad island islandpage; do
+          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
@@ -526,9 +742,11 @@ jobs:
         run: |
           brew install xcodegen
           cd ios && xcodegen generate
-          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -sdk iphonesimulator -configuration Debug \
-            -derivedDataPath build OTHER_SWIFT_FLAGS='$(inherited) -DPM_SDK_27_1' build | tail -n 30
-          test -d build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -sdk iphonesimulator -configuration Debug \
+            -derivedDataPath build build > /tmp/build.log 2>&1 || true
+          tail -n 15 /tmp/build.log
+          grep -c -- '-DPM_SDK_27_1' /tmp/build.log | sed 's/^/PMDUOFLAG compile lines with the fold API: /'
+          test -d build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
       - name: Run on iPhone Duo
         if: env.DUO_TYPE != ''
         run: |
@@ -540,7 +758,7 @@ jobs:
           UDID=$(xcrun simctl create pm-duo "$DUO_TYPE" "$RT")
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          APP=ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl install "$UDID" "$APP"
           DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
@@ -554,10 +772,55 @@ jobs:
             sleep 2
             [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
           done
-          sleep 3
-          xcrun simctl io "$UDID" screenshot output/ios-app/duo.png || true
-          python3 -c "
-          import json,sys
-          s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}
-          print('PMDUO', json.dumps({'layout': s.get('layout'), 'committed': t.get('overlay.committed'), 'error': t.get('error') or s.get('error')}))" "$DATA/Documents/pm-status.json" || true
-          sips -Z 900 output/ios-app/duo.png --out /tmp/duo-small.png >/dev/null && base64 -i /tmp/duo-small.png | fold -w 8000 | sed "s/^/PMSHOT duo /" || true
+          # Closed, open, bent like a book, upright and open, closed again: the layout, where both leaves
+          # stand, and a picture of the display in use (LCD outside, LCD-1 inside).
+          xcrun -sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=17.0 -fobjc-arc -o /tmp/hinge scripts/ios/hinge.m \
+            -framework IOKit -framework Foundation
+          FAILED=0
+          pose() { # name layout display hinge-command...
+            local name=$1 layout=$2 display=$3; shift 3
+            [ $# -gt 0 ] && { xcrun simctl spawn "$UDID" /tmp/hinge "$@" || echo "PMDUOPOSE $name hinge FAILED"; }
+            sleep 7
+            python3 - "$DATA/Documents/pm-status.json" "$name" "$layout" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1])); t = (s.get('translation') or {}).get('1') or {}; x = s.get('tests') or {}
+          print('PMDUO', sys.argv[2], json.dumps({'layout': s.get('layout'), 'page': s.get('page'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'),
+                'error': t.get('error') or s.get('error'), 'geometry': x.get('geometry'), 'leaf': x.get('leaf')}), 'OK' if (ok := s.get('layout') == sys.argv[3] and s.get('page') == 1 and not s.get('error')) else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+            xcrun simctl io "$UDID" screenshot --display="$display" "output/ios-app/duo-$name.png" >/dev/null 2>&1 || echo "PMDUOPOSE $name screenshot FAILED"
+            if [ -f "output/ios-app/duo-$name.png" ]; then
+              sips -Z 900 "output/ios-app/duo-$name.png" --out /tmp/duo-small.png >/dev/null && base64 -i /tmp/duo-small.png | fold -w 8000 | sed "s/^/PMSHOT duo-$name /"
+            fi
+          }
+          pose closed single LCD
+          pose open spread LCD-1 set 180
+          pose book spread-fold LCD-1 set 120
+          pose flat spread LCD-1 set 180
+          pose upright single LCD-1 orient landscape-left
+          pose table single LCD-1 set 110
+          pose turned spread-fold LCD-1 orient portrait
+          pose shut single LCD set 0
+          # Closed, the bars put away and brought back: the page keeps its width and its place.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMLookTest
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('looktest') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          t = (json.load(open(sys.argv[1])).get('tests') or {}).get('looktest') or {}
+          a, b, c = (t.get(k) or {} for k in ('before', 'away', 'back'))
+          ok = bool(t.get('hidden') and t.get('shown') and a and a == b == c)
+          print('PMDUOLOOK', json.dumps(t), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          pose look single LCD
+          # The library, closed and open.
+          xcrun simctl terminate "$UDID" "$BID" || true
+          xcrun simctl launch "$UDID" "$BID"
+          pose library single LCD
+          pose shelf single LCD-1 set 180
+          exit $FAILED

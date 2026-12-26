@@ -33,7 +33,7 @@ function withBridge(reply: (m: Sent) => unknown) {
 	return sent;
 }
 
-const boot = { prefs: { 'bilingualReader.targetLanguage': 'zh-CN' }, dataDir: '/app/Library/Application Support/PaperMirror', tempDir: '/app/tmp/PaperMirror' };
+const boot = { prefs: { 'bilingualReader.targetLanguage': 'zh-CN' }, dataDir: '/app/Library/Application Support/DuoLeaf', tempDir: '/app/tmp/DuoLeaf' };
 
 test('prefs are read from the boot copy at once and written through to the app', async () => {
 	const sent = withBridge(() => null);
@@ -120,8 +120,8 @@ test('files: binary through base64, paths inside the app folder', async () => {
 	});
 	const p = iosPlatform(boot);
 	const file = p.paths.join(p.paths.dataDir(), 'cache', 'a.bin');
-	assert.equal(file, '/app/Library/Application Support/PaperMirror/cache/a.bin');
-	assert.equal(p.paths.parent(file), '/app/Library/Application Support/PaperMirror/cache');
+	assert.equal(file, '/app/Library/Application Support/DuoLeaf/cache/a.bin');
+	assert.equal(p.paths.parent(file), '/app/Library/Application Support/DuoLeaf/cache');
 	assert.equal(p.paths.filename(file), 'a.bin');
 	const bytes = new Uint8Array(70000).map((_, i) => i % 256);
 	await p.files.write(file, bytes);

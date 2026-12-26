@@ -26,15 +26,16 @@ const API_VERSION = '2023-06-01';
  * Claude thinking contract per model family (platform.claude.com, 2026-11-19):
  *  - adaptive models: Claude 5.x, Opus 4.7/4.8 — budget_tokens returns 400 and a
  *    custom temperature returns 400;
- *  - cannot disable thinking: Fable 5.x, Mythos 5.x, Opus 5.5+ → keep adaptive at
- *    effort low when the user asks for 「禁用」;
- *  - Sonnet 5.5+ rejects `disabled`; `between_tools` (effort ≤ high) is the
+ *  - cannot disable thinking: Fable 5.x, Mythos 5.x, Opus 5.5+, Sonnet 5.6+ → keep
+ *    adaptive at effort low when the user asks for 「禁用」 (Sonnet 5.6 answers 400 to
+ *    both `disabled` and `between_tools`; its migration guide, 2026-12-24);
+ *  - Sonnet 5.5 rejects `disabled`; `between_tools` (effort ≤ high) is the
  *    no-thinking equivalent for a single-turn request;
  *  - everything else in the adaptive set accepts `disabled`.
  */
 const ADAPTIVE_MODEL = /^claude-(?:(?:sonnet|opus|haiku)-5|opus-4-[78]|(?:fable|mythos)-5)/;
-const ALWAYS_THINKS_MODEL = /^claude-(?:(?:fable|mythos)-5|opus-5-(?:[5-9]|[1-9]\d)(?:$|-))/;
-const BETWEEN_TOOLS_MODEL = /^claude-sonnet-5-(?:[5-9]|[1-9]\d)(?:$|-)/;
+const ALWAYS_THINKS_MODEL = /^claude-(?:(?:fable|mythos)-5|opus-5-(?:[5-9]|[1-9]\d)(?:$|-)|sonnet-5-(?:[6-9]|[1-9]\d)(?:$|-))/;
+const BETWEEN_TOOLS_MODEL = /^claude-sonnet-5-5(?:$|-)/;
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 
 function headers(settings: ProviderSettings): Record<string, string> {

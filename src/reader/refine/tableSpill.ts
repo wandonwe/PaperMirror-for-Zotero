@@ -54,10 +54,22 @@ function joinLines(lines: string[]): string {
 	return text;
 }
 
+/** An unfinished line right above one that opens in lower case. */
+function runsOn(above: SourceBlock, below: SourceBlock): boolean {
+	const a = above.boundingBox, b = below.boundingBox;
+	if (!a || !b || b.y - (a.y + a.height) > (above.fontSize || a.height) * 1.2) return false;
+	return !/[.!?:;][)\]"”’]*$/.test(above.sourceText.trim()) && /^\p{Ll}/u.test(below.sourceText.trim());
+}
+
+/** Whether a REFERENCES heading stands above the cell: its entries stay apart. */
+const referencesOpen = (col: readonly SourceBlock[], cell: SourceBlock): boolean =>
+	col.slice(0, col.indexOf(cell)).some(c => /^references?$/i.test(c.sourceText.trim()));
+
 export const tableSpillRefiner: SingleRefiner = {
 	id: 'table-spill',
 	// 2: the restored blocks own their body column (B1), so cached pages built with 1 are rebuilt.
-	version: 2,
+	// 3: a sentence is not cut between cells of several lines (3276 p3).
+	version: 3,
 	applies: input => input.confidence.faults?.includes('table-range') ?? false,
 	refine: (input): RefineProposal | null => {
 		const col = spilledColumn(input);
@@ -65,11 +77,14 @@ export const tableSpillRefiner: SingleRefiner = {
 		// Group the lines into paragraphs; a capitalised short line stands alone as a heading.
 		// A cell of several lines is already a unit (a reference entry, 3035 p6); single lines run on.
 		const single = (c: SourceBlock) => (c.lineRectsPdf?.length ?? 1) <= 1;
+		// Unless the sentence itself runs on: 3276 p3 came out as four pieces, cut mid-phrase ("more than 20" | "years of
+		// experience"), and two of them were translated with the same clause.
 		const groups: SourceBlock[][] = [];
 		for (const c of col) {
 			const last = groups[groups.length - 1];
 			const tail = last?.[last.length - 1];
-			if (!last || !tail || isHeadingLine(c.sourceText) || isHeadingLine(tail.sourceText) || !single(c) || !single(tail)) groups.push([c]);
+			const apart = !last || !tail || isHeadingLine(c.sourceText) || isHeadingLine(tail.sourceText);
+			if (apart || !((single(c) && single(tail!)) || (!referencesOpen(col, c) && runsOn(tail!, c)))) groups.push([c]);
 			else last.push(c);
 		}
 		const first = col[0]!;

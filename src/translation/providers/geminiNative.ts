@@ -56,7 +56,7 @@ export function geminiGenerationConfig(settings: ProviderSettings, opts?: { json
 	}
 	const r = settings.reasoning;
 	const model = (settings.model || DEFAULT_MODEL).replace(/^models\//, '');
-	if (/^gemini-(?:[3-9]|\d{2})(?:[.-]|$)/.test(model)) {
+	if (/^gemini-(?:helium|[3-9]|\d{2})(?:[.-]|$)/.test(model)) {
 		// Gemini 3+/4 use thinkingLevel (thinkingBudget is deprecated and 400s on
 		// gemini-4-argon). Models that cannot turn thinking off take their
 		// documented minimum: 'low' for Gemini 4, 3.7/3.8 Flash and Pro.

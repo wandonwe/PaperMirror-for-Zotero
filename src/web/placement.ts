@@ -26,6 +26,9 @@ export interface PlacementStats {
 	replaceable: number;
 	committed: number;
 	abandoned: number;
+	/** Paragraphs without any translation, and table cells that found no place: beside `replaceable`, not in it. */
+	untranslated: number;
+	tableFailed: number;
 	/** Shorter texts asked for, and blocks they were asked for. */
 	compressRequests: number;
 	compressedBlocks: number;
@@ -39,8 +42,8 @@ export async function placePage(
 	manager: TranslationManager,
 	providerId: string,
 	live: () => boolean,
-	/** M5a: `compress: false` — a page shown before, fitted again from memory: no request for shorter texts. */
-	options: { compress?: boolean } = {}
+	/** M5a: `compress: false` — a page shown before, fitted again from memory: no request for shorter texts. 'stored': only those kept from before. */
+	options: { compress?: boolean | 'stored' } = {}
 ): Promise<PlacementStats | null> {
 	const unfit = await new Promise<UnfitBlock[]>(resolve => settleStrictPage(element, (u, final) => final && resolve(u)));
 	const rounds = new Map<string, number>();
@@ -70,9 +73,11 @@ export async function placePage(
 		if (!plan.compress.length) break;
 		for (const id of plan.compress) rounds.set(id, (rounds.get(id) ?? 0) + 1);
 		const entries = afterExpand.filter(u => plan.compress.includes(u.id));
-		counts.compressRequests++;
-		counts.compressedBlocks += entries.length;
-		const accepted = await manager.compressBlocks(pageIndex, entries).catch(() => new Map<string, string>());
+		if (options.compress !== 'stored') {
+			counts.compressRequests++;
+			counts.compressedBlocks += entries.length;
+		}
+		const accepted = await manager.compressBlocks(pageIndex, entries, { storedOnly: options.compress === 'stored' }).catch(() => new Map<string, string>());
 		if (!live()) return null;
 		const stillUnfit = applyCompressedStrict(element, accepted);
 		const noProgress = entries.filter(e => !accepted.has(e.id) && !stillUnfit.some(s => s.id === e.id));
@@ -80,6 +85,6 @@ export async function placePage(
 		unchanged = new Set(noProgress.map(e => e.id));
 		pending = [...stillUnfit, ...noProgress];
 	}
-	const stats = (element as unknown as { pmStats?: () => { replaceable: number; committed: number; abandoned: number } }).pmStats?.();
+	const stats = (element as unknown as { pmStats?: () => Omit<PlacementStats, 'compressRequests' | 'compressedBlocks'> }).pmStats?.();
 	return stats ? { ...stats, ...counts } : null;
 }

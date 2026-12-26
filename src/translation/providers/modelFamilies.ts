@@ -14,9 +14,9 @@ export function isKimiK26(model: string): boolean {
 	return /^kimi-k2\.6(?:$|-)/i.test(model.trim());
 }
 
-/** 智谱 GLM-5.3 系列(含 -flash / -flashx): 总是思考。 */
+/** 智谱 GLM-5.3 系列(含 -flash / -flashx)与 GLM-5.4: 总是思考(5.4 按同一契约发低强度;官方参数页未能核对)。 */
 export function isGlm53(model: string): boolean {
-	return /^glm-5\.3(?:$|-)/i.test(model.trim());
+	return /^glm-5\.[34](?:$|-)/i.test(model.trim());
 }
 
 export type Gpt6Tier = 'astra' | 'sol' | 'terra' | 'luna';
