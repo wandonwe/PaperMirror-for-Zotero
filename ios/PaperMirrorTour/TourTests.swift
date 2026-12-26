@@ -30,6 +30,7 @@ final class TourTests: XCTestCase {
 
     func test1Errors() {
         go(["-PMOpen", paper, "-PMConfigure", conf("m", provider: "openai")], wait: 9); shot("reader-untranslated")
+        go(["-PMOpen", "plos.pdf"], wait: 1); for i in 0..<4 { shot("opening\(i)", 0.6) }
         tap("translateButton"); shot("nokey", 5)
         go(["-PMOpen", paper, "-PMConfigure", conf("busy"), "-PMTranslate", "1"], wait: 14); shot("busy")
         go(["-PMOpen", paper, "-PMConfigure", conf("slow"), "-PMTranslate", "1"], wait: 9); shot("translating")
@@ -41,6 +42,7 @@ final class TourTests: XCTestCase {
         at(0.5, 0.75).press(forDuration: 0.05, thenDragTo: at(0.5, 0.15)); shot("scrolled2", 6)
         go(["-PMOpen", "plos.pdf", "-PMTranslate", "1"], wait: 16); shot("plos")
         at(0.75, 0.5).tap(); shot("block-small", 3)
+        for i in 0..<3 where !app.buttons["explainButton"].exists { at([0.5, 0.8, 0.5][i], [0.4, 0.4, 0.6][i]).tap(); Thread.sleep(forTimeInterval: 2) }; shot("failed-card")
         let grab = at(0.5, 0.71); grab.press(forDuration: 0.05, thenDragTo: at(0.5, 0.35)); shot("block-medium", 2)
         tap("explainButton"); shot("explain", 4)
         tapText("完成"); Thread.sleep(forTimeInterval: 1)

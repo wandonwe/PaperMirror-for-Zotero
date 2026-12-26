@@ -2660,6 +2660,8 @@ export function keptMark(doc: Document, box: PixelBox, kind: KeptMarkKind, reaso
 	mark.style.left = `${Math.max(0, box.left - KEPT_MARK_OFFSET)}px`;
 	mark.style.top = `${box.top}px`;
 	mark.style.height = `${box.height}px`;
+	// How wide the paragraph beside it is, for a tap on it (the paragraph itself is in the drawing only).
+	mark.setAttribute('data-pm-width', String(Math.round(box.width)));
 	return mark;
 }
 /** Distance from the paragraph's left edge to the mark's hit strip (px). */

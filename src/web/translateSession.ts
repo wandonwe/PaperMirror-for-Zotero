@@ -36,6 +36,8 @@ export interface SessionHost {
 	/** The page's blocks from the structure pipeline (waits for it). */
 	blocksFor(pageIndex: number): Promise<SourceBlock[]>;
 	onPage(state: PageTranslationState): void;
+	/** The page's service is busy or out of reach: asked again after a wait. */
+	onWait?(pageIndex: number, code: string): void;
 	/** The page is drawn: its translation stays in memory. */
 	shows?(pageIndex: number): boolean;
 }
@@ -145,7 +147,11 @@ export function createTranslation(host: SessionHost, engines: EnginePool = Engin
 			useContext: () => getPref<boolean>('useContext', true),
 			pageCount: () => host.pageCount
 		},
-		{ onPageUpdate: state => host.onPage(state), onProviderUnstable: pageIndex => engines.rotate(pageIndex) },
+		{
+			onPageUpdate: state => host.onPage(state),
+			onProviderUnstable: pageIndex => engines.rotate(pageIndex),
+			onRetryWait: (pageIndex, code) => host.onWait?.(pageIndex, code)
+		},
 		// M3c: with "translate while reading" the pages after the one in view follow.
 		{ prefetch: host.prefetch === true }
 	);

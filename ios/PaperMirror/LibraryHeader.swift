@@ -55,7 +55,7 @@ struct LibraryHeader: View {
             Menu {
                 Picker(selection: $sort) {
                     Label("最近阅读", systemImage: "clock").tag(LibrarySort.recent.rawValue)
-                    Label("标题", systemImage: "textformat").tag(LibrarySort.title.rawValue)
+                    Label("标题", systemImage: "text.alignleft").tag(LibrarySort.title.rawValue)
                 } label: { Text("排序方式") }
                     .pickerStyle(.inline)
             } label: { icon("arrow.up.arrow.down") }

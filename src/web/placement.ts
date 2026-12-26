@@ -26,6 +26,9 @@ export interface PlacementStats {
 	replaceable: number;
 	committed: number;
 	abandoned: number;
+	/** Paragraphs without any translation, and table cells that found no place: beside `replaceable`, not in it. */
+	untranslated: number;
+	tableFailed: number;
 	/** Shorter texts asked for, and blocks they were asked for. */
 	compressRequests: number;
 	compressedBlocks: number;
@@ -82,6 +85,6 @@ export async function placePage(
 		unchanged = new Set(noProgress.map(e => e.id));
 		pending = [...stillUnfit, ...noProgress];
 	}
-	const stats = (element as unknown as { pmStats?: () => { replaceable: number; committed: number; abandoned: number } }).pmStats?.();
+	const stats = (element as unknown as { pmStats?: () => Omit<PlacementStats, 'compressRequests' | 'compressedBlocks'> }).pmStats?.();
 	return stats ? { ...stats, ...counts } : null;
 }

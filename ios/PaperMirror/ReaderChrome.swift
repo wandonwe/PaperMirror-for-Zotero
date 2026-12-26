@@ -46,10 +46,7 @@ enum RingState: Equatable {
     /// The state of a page from what the reader page reported about it.
     static func of(_ e: [String: Any]) -> RingState? {
         if let code = e["error"] as? String { return .failed(code) }
-        if let committed = e["overlay.committed"] as? Int, let replaceable = e["overlay.replaceable"] as? Int {
-            let kept = max(0, replaceable - committed)
-            return kept > 0 ? .partial(kept) : .done
-        }
+        if let tally = PageTally(e) { return tally.kept > 0 ? .partial(tally.kept) : .done }
         switch e["status"] as? String {
         case "done": return .layout
         case "error": return .failed("UNKNOWN")

@@ -44,12 +44,17 @@ type Message =
 	| { type: 'structure'; blocks: number[]; types: Record<string, number>; ms: number; refine?: string; readMs?: number }
 	| { type: 'selftest'; results: Record<string, string> }
 	| { type: 'translation'; page: number; status: string; translated: number; blocks: number; error?: string }
+	/** The service is busy or out of reach; the page is asked for again after a wait. */
+	| { type: 'waiting'; page: number; waiting: string }
 	| {
 		type: 'overlay';
 		page: number;
 		replaceable: number;
 		committed: number;
 		abandoned: number;
+		/** Paragraphs the service returned nothing for: not among `replaceable`. */
+		untranslated: number;
+		tableFailed: number;
 		ms: number;
 		compressRequests: number;
 		compressedBlocks: number;
@@ -395,6 +400,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		title,
 		blocksFor: async pageIndex => (await structured).pages[pageIndex]?.blocks ?? [],
 		shows: pageIndex => slots[pageIndex]?.drawn === true,
+		onWait: (pageIndex, code) => post({ type: 'waiting', page: pageIndex + 1, waiting: code }),
 		onPage: state => {
 			if (state.fromCache) fromCache.add(state.pageIndex);
 			if (saving.has(state.pageIndex) && state.fromCache && (state.status === 'done' || state.status === 'idle')) {

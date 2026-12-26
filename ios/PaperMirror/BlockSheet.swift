@@ -34,7 +34,7 @@ struct BlockSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
-        .presentationDetents([.height(260), .medium, .large])
+        .presentationDetents([.height(340), .medium, .large])
         .modifier(BackgroundInteraction())
         .accessibilityIdentifier("blockSheet")
         .onChange(of: state.retranslated[block.id]) { ok in
