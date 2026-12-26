@@ -35,6 +35,7 @@ import { explainPassage, exportTranslatedPdf } from './readerActions';
 import { meaningfulTitle, paperTitle } from './paperTitle';
 import { platform } from '../platform';
 import { runProbe, type Probe } from './probe';
+import { readPage } from './readAhead';
 import { WholePaper } from './wholePaper';
 import { articleOf, type PageSource, type PdfBox } from './article';
 import { ArticleView, entriesOf, missingBlocks } from './articleView';
@@ -744,14 +745,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	let reading = false;
 	const start = (page: number): void => {
 		reading = auto;
-		void structured.then(() => manager.ensurePage(page - 1, 0, { foreground: true }));
+		void structured.then(() => readPage(manager, page, { ahead: auto, whole: whole.running }));
 	};
 	if (auto) {
 		let last = 0;
 		window.addEventListener('scroll', () => {
 			if (reading && current && current !== last) {
 				last = current;
-				void structured.then(() => manager.ensurePage(current - 1, 0, { foreground: true }));
+				void structured.then(() => readPage(manager, current, { ahead: true, whole: whole.running }));
 			}
 		}, { passive: true });
 	}

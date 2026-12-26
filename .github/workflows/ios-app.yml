@@ -465,14 +465,14 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
-          # 10e. "Translate this paper" is asked once: page 1 and only the next ones ahead; opened again without
+          # 10e. "Translate this paper" is asked once: the page in view and only the ones beside it; opened again without
           #      asking, the page jumped to (the last) is translated too, because the paper remembers.
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
           xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMAskPaper -AppleLanguages "(zh-Hans)"
           for i in $(seq 1 45); do
             sleep 2
-            python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=s.get('translation') or {}; sys.exit(0 if (t.get('1') or {}).get('overlay.committed') and (t.get('2') or {}).get('status')=='done' or s.get('error') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
+            python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=s.get('translation') or {}; n=s.get('page') or 1; sys.exit(0 if (t.get(str(n)) or {}).get('overlay.committed') and (t.get(str(n+1)) or {}).get('status')=='done' or s.get('error') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
           done
           sleep 6
           xcrun simctl io "$UDID" screenshot output/ios-app/asked.png
@@ -490,8 +490,9 @@ jobs:
           first, again = a.get('translation') or {}, b.get('translation') or {}
           asked = sorted(int(p) for p, e in first.items() if e.get('status'))
           last = again.get('48') or {}
-          ok = 1 in asked and max(asked, default=99) <= 3 and (last.get('overlay.committed') or 0) > 0 and not a.get('error') and not b.get('error')
-          print('PMASKED', json.dumps({'asked': asked, 'again': sorted(int(p) for p in again), 'last': last.get('overlay.committed')}), 'OK' if ok else 'FAILED')
+          at = a.get('page') or 1
+          ok = at in asked and at + 1 in asked and set(asked) <= {at - 1, at, at + 1} and (last.get('overlay.committed') or 0) > 0 and not a.get('error') and not b.get('error')
+          print('PMASKED', json.dumps({'page': at, 'asked': asked, 'again': sorted(int(p) for p in again), 'last': last.get('overlay.committed')}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
 
