@@ -29,6 +29,16 @@ final class FormerNameTests: XCTestCase {
         XCTAssertNotNil(defaults.dictionary(forKey: "DuoLeaf.library"), "a second start changes nothing")
     }
 
+    /// The app's own settings, as it finds them at the start.
+    func testTheStandardSettingsAreTakenOver() {
+        let defaults = UserDefaults.standard
+        defaults.set("kept", forKey: "PaperMirror.probe")
+        defer { defaults.removeObject(forKey: "DuoLeaf.probe") }
+        FormerName.settings(defaults, domain: Bundle.main.bundleIdentifier)
+        XCTAssertEqual(defaults.string(forKey: "DuoLeaf.probe"), "kept")
+        XCTAssertNil(defaults.string(forKey: "PaperMirror.probe"))
+    }
+
     func testTranslatedPagesAreTakenOver() throws {
         let files = FileManager.default, support = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? files.removeItem(at: support) }
