@@ -160,6 +160,12 @@ T = [
  ("已暂停：回到 App 继续翻译第 %lld 页", "Paused: return to the app to finish page %lld", "已暫停：回到 App 繼續翻譯第 %lld 頁"),
  # Books-B: the paper's look
  ("外观", "Appearance", "外觀"),
+ ("正文", "Text", "正文"),
+ ("版面", "Page", "版面"),
+ ("阅读方式", "View", "閱讀方式"),
+ ("字号", "Text Size", "字號"),
+ ("看正文", "Read as Text", "看正文"),
+ ("看版面", "See the Page", "看版面"),
  ("原纸", "Original", "原紙"),
  ("棉纸", "Cotton", "棉紙"),
  ("暖黄", "Warm", "暖黃"),

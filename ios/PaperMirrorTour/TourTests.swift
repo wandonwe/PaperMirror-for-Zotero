@@ -71,6 +71,30 @@ final class TourTests: XCTestCase {
         go(["-PMSettings"]); shot("again-settings", 2)
     }
 
+    let text = ["-PaperMirror.readingView", "text"]
+    func test6Text() {
+        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good"), "-PMTranslate", "1"], wait: 14); shot("page")
+        tap("viewToggle"); shot("text", 4)
+        at(0.5, 0.5).tap(); shot("unfolded", 2)
+        at(0.5, 0.8).press(forDuration: 0.05, thenDragTo: at(0.5, 0.2)); shot("reading", 3)
+        at(0.5, 0.8).press(forDuration: 0.05, thenDragTo: at(0.5, 0.05)); shot("reading2", 3)
+        at(0.02, 0.5).tap(); shot("bars", 2)
+        tap("lookButton"); shot("look", 2); at(0.5, 0.15).tap(); Thread.sleep(forTimeInterval: 1)
+        tap("viewToggle"); shot("back", 4)
+        go(["-PMOpen", paper, "-PMConfigure", conf("good"), "-PMTranslate", "1"] + text, wait: 14); shot("arxiv")
+        tap("contentsButton"); Thread.sleep(forTimeInterval: 3); app.buttons["Model Architecture，第 2 页"].firstMatch.tap(); shot("jumped", 5)
+        at(0.5, 0.8).press(forDuration: 0.05, thenDragTo: at(0.5, 0.05)); shot("figure", 4)
+    }
+    func test7TextAgain() {
+        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good"), "-PMTranslate", "1"] + text, wait: 16); shot("text")
+        at(tag == "pad" ? 0.75 : 0.5, 0.45).tap(); shot("unfolded", 2)
+    }
+    func test8TextLand() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good"), "-PMTranslate", "1"] + text, wait: 16); shot("text")
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     func test5Landscape() {
         XCUIDevice.shared.orientation = .landscapeLeft
         go(["-PMOpen", paper, "-PMConfigure", conf("good"), "-PMTranslate", "1"], wait: 16); shot("land-reader")

@@ -15,7 +15,7 @@ createServer((req, res) => {
 		const content = String((body.messages ?? []).at(-1)?.content ?? '');
 		let p = null; try { p = JSON.parse(content); } catch {}
 		let answer;
-		if (Array.isArray(p?.blocks)) answer = JSON.stringify({ translations: p.blocks.map(b => { let t = zh(String(b.text ?? '')); if (b.charBudget > 0) t = [...t].slice(0, Math.max(4, b.charBudget - 1)).join(''); return { id: b.id, translatedText: t }; }) });
+		if (Array.isArray(p?.blocks)) answer = JSON.stringify({ translations: p.blocks.map(b => { let t = zh(String(b.text ?? '')); return { id: b.id, translatedText: t }; }) });
 		else answer = '【句子结构】\n主句说明研究设计，后面的分词短语补充比较的对象；阅读时先抓主句，再看限定条件。\n【关键术语】\nattention mechanism：注意力机制，按相关程度给输入的不同位置分配权重。\nparallelizable：可并行化，指运算能同时进行。\n【缩写】\nBLEU：机器翻译质量的自动评分指标。';
 		const out = JSON.stringify({ id: 'x', object: 'chat.completion', model, choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: answer } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
 		setTimeout(() => res.end(out), model === 'slow' ? 9000 : 150);

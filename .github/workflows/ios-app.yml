@@ -56,19 +56,14 @@ jobs:
           ready() { xcrun simctl boot "$1" || true; xcrun simctl bootstatus "$1" -b >/dev/null; xcrun simctl install "$1" "$APP"; }
           if [ "${{ matrix.kind }}" = phone ]; then
             U=$(pick "iPhone 18 Pro|iPhone 17 Pro|iPhone 17"); ready "$U"
-            run "$U" phone test0Empty; seed "$U"
-            run "$U" phone test1Errors test2Reading test3Library
-            xcrun simctl ui "$U" appearance dark; run "$U" dark test4Again
-            xcrun simctl ui "$U" appearance light; run "$U" land test5Landscape
-            xcrun simctl shutdown "$U"
-            S=$(pick "iPhone SE|iPhone 13 mini|iPhone 16e|iPhone 17e"); echo "small $S"; xcrun simctl list devices | grep "$S"
-            ready "$S"; seed "$S"; run "$S" small test4Again
-            xcrun simctl ui "$S" content_size accessibility-extra-large; run "$S" smallbig test4Again
+            seed "$U"
+            run "$U" phone test6Text
+            xcrun simctl ui "$U" appearance dark; run "$U" dark test7TextAgain
+            xcrun simctl ui "$U" appearance light; xcrun simctl ui "$U" content_size accessibility-extra-large; run "$U" big test7TextAgain
           else
             U=$(pick "iPad Pro 11|iPad Air 11|iPad (A"); ready "$U"; seed "$U"
-            run "$U" pad test2Reading test3Library
-            run "$U" padland test5Landscape
-            xcrun simctl ui "$U" appearance dark; run "$U" paddark test4Again
+            run "$U" pad test7TextAgain
+            run "$U" padland test8TextLand
           fi
           ls /tmp/tour
           cd /tmp/tour; for f in *.png; do
