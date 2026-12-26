@@ -2,7 +2,7 @@
 
 ## 所有者一次性准备（代理不经手密钥）
 
-1. **App Store Connect → 证书、标识符与描述文件 → 标识符**：注册 Bundle ID（显式，如 `com.<你的域名>.papermirror`），不需要额外功能。
+1. **App Store Connect → 证书、标识符与描述文件 → 标识符**：注册 Bundle ID（显式，如 `com.<你的域名>.duoleaf`），不需要额外功能。
 2. **App Store Connect → App → 新建 App**：平台 iOS，名称、主要语言、上面的 Bundle ID、SKU 任填。
 3. **用户和访问 → 集成 → App Store Connect API → 团队密钥**：新建密钥，角色 **管理（Admin）**（“App 管理”角色会在导出时报 Cloud signing permission error，开发者论坛多人反馈）；记下 Key ID、Issuer ID，下载 `.p8`（只能下载一次）。
 4. **GitHub 仓库 → Settings → Secrets and variables → Actions**：
@@ -20,7 +20,7 @@
    PM_ICLOUD_CONTAINER = iCloud.com.<你的域名>.duoleaf
    PM_ENTITLEMENTS = Config/iCloud.entitlements
    ```
-3. `xcodegen generate` 后在 Xcode 里打开工程 → 目标 PaperMirror → Signing & Capabilities：iCloud 应已列出，勾选 iCloud Documents 和这个容器；没有就点 + 新建。自动签名会更新描述文件。
+3. `xcodegen generate` 后在 Xcode 里打开工程 → 目标 DuoLeaf → Signing & Capabilities：iCloud 应已列出，勾选 iCloud Documents 和这个容器；没有就点 + 新建。自动签名会更新描述文件。
 4. GitHub 工作流要用时，加仓库 Variable `PM_ICLOUD_CONTAINER`。
 
 ## 每次上传

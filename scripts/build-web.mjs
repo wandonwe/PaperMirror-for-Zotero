@@ -1,7 +1,7 @@
 /**
- * Build the web core bundle (TRACE 6.0, iOS M1c): build/web/papermirror-core.js,
+ * Build the web core bundle (TRACE 6.0, iOS M1c): build/web/duoleaf-core.js,
  * plus (M2a) the app's reader page: reader.html, reader.js, ios.css and the PDF.js worker,
- * an IIFE that sets globalThis.PaperMirrorCore, for the iOS app's WKWebView.
+ * an IIFE that sets globalThis.DuoLeafCore, for the iOS app's WKWebView.
  * The Zotero platform and the Zotero reader adapter are swapped for the stubs in
  * src/web/; any other Zotero-only module that gets in fails the build.
  * Run it after the plugin build: scripts/build.mjs clears build/.
@@ -20,7 +20,7 @@ export const ZOTERO_ONLY =
 const STUBS = { 'platform/zotero.ts': 'web/zoteroPlatform.stub.ts', 'reader/zoteroReaderAdapter.ts': 'web/readerAdapter.stub.ts' };
 
 const stubPlugin = {
-	name: 'papermirror-web-stubs',
+	name: 'duoleaf-web-stubs',
 	setup(b) {
 		b.onResolve({ filter: /(?:^|\/)(?:zotero|zoteroReaderAdapter)$/ }, async args => {
 			if (args.pluginData === 'stub') return undefined;
@@ -37,7 +37,7 @@ export function webBuildOptions(extra = {}) {
 		entryPoints: [join(root, 'src', 'web', 'core.ts')],
 		bundle: true,
 		format: 'iife',
-		globalName: 'PaperMirrorCore',
+		globalName: 'DuoLeafCore',
 		// WKWebView on iOS 16 and later.
 		target: 'safari16',
 		platform: 'browser',
@@ -45,7 +45,7 @@ export function webBuildOptions(extra = {}) {
 		plugins: [stubPlugin],
 		metafile: true,
 		logLevel: 'error',
-		banner: { js: '/* PaperMirror web core — generated bundle; sources in src/ (AGPL-3.0) */' },
+		banner: { js: '/* DuoLeaf web core — generated bundle; sources in src/ (AGPL-3.0) */' },
 		...extra
 	};
 }
@@ -63,7 +63,7 @@ export async function buildWebInMemory() {
 
 export async function buildWeb() {
 	const outDir = join(root, 'build', 'web');
-	const outfile = join(outDir, 'papermirror-core.js');
+	const outfile = join(outDir, 'duoleaf-core.js');
 	mkdirSync(outDir, { recursive: true });
 	const r = await build(webBuildOptions({ outfile }));
 	const bad = zoteroModules(r.metafile);
@@ -118,7 +118,7 @@ export function readerBuildOptions(extra = {}) {
 		plugins: [stubPlugin],
 		metafile: true,
 		logLevel: 'error',
-		banner: { js: '/* PaperMirror iOS reader — generated bundle; sources in src/web/ (AGPL-3.0); PDF.js (Apache-2.0) */' },
+		banner: { js: '/* DuoLeaf iOS reader — generated bundle; sources in src/web/ (AGPL-3.0); PDF.js (Apache-2.0) */' },
 		...extra
 	};
 }

@@ -63,32 +63,32 @@ jobs:
       - name: Build for the simulator (signed to run locally)
         run: |
           cd ios
-          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -sdk iphonesimulator -configuration Debug \
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -sdk iphonesimulator -configuration Debug \
             -derivedDataPath build build | tail -n 40
 
       - name: Release build for devices (unsigned; M4 checks)
         run: |
           cd ios
-          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -configuration Release \
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build-release \
             CODE_SIGNING_ALLOWED=NO build | tail -n 20
-          APP=build-release/Build/Products/Release-iphoneos/PaperMirror.app
+          APP=build-release/Build/Products/Release-iphoneos/DuoLeaf.app
           test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::PrivacyInfo.xcprivacy missing"; exit 1; }
           test -f "$APP/Assets.car" || { echo "::error::app icon missing"; exit 1; }
           # DuoLeaf: the icon comes from Assets.xcassets/AppIcon.appiconset (light, dark, tinted).
           xcrun assetutil --info "$APP/Assets.car" | grep -q '"Name" : "AppIcon"' || { echo "::error::AppIcon not in Assets.car"; exit 1; }
           echo "PMICON $(xcrun assetutil --info "$APP/Assets.car" | grep -c '"Name" : "AppIcon"') renditions"
-          test -d "$APP/PlugIns/PaperMirrorWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }
+          test -d "$APP/PlugIns/DuoLeafWidgets.appex" || { echo "::error::the Live Activity extension is missing"; exit 1; }
           # DuoLeaf: the name under the icon in each language (app and extension).
-          for dir in "$APP" "$APP/PlugIns/PaperMirrorWidgets.appex"; do
+          for dir in "$APP" "$APP/PlugIns/DuoLeafWidgets.appex"; do
             for lang in zh-Hans zh-Hant en; do
               n=$(plutil -extract CFBundleDisplayName raw -o - "$dir/$lang.lproj/InfoPlist.strings" 2>/dev/null || echo missing)
               echo "PMNAME $(basename "$dir") $lang $n"
               [ "$n" != missing ] || { echo "::error::no localized name ($lang) in $(basename "$dir")"; exit 1; }
             done
           done
-          test -f "$APP/PaperMirror" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/PaperMirror" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details)|pm-status.json'; then
+          test -f "$APP/DuoLeaf" || { echo "::error::no app binary (the build failed)"; exit 1; }
+          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -108,19 +108,24 @@ jobs:
       - name: Unit tests (XCTest, in the simulator)
         run: |
           cd ios
-          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -destination "id=$UDID" \
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -destination "id=$UDID" \
             -derivedDataPath build-tests test | grep -E "Test Case|Executed|error:|TEST (SUCCEEDED|FAILED)" | tail -n 40
           test "${PIPESTATUS[0]}" -eq 0
 
       - name: Run in an iPhone simulator
         run: |
           set -euo pipefail
-          APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          APP=ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
           mkdir -p output/ios-app
+          # 0. Pages kept under the app's former name are there before the first start. (Settings written into the
+          #    file here are not seen: the system has them in memory since the unit tests. FormerNameTests has those.)
+          BOX="$(xcrun simctl get_app_container "$UDID" "$BID" data)/Library"
+          OLD="$BOX/Application Support/PaperMirror"
+          mkdir -p "$OLD/bilingual-reader/cache" && echo kept > "$OLD/bilingual-reader/cache/former.txt"
           # 1. Empty library.
           xcrun simctl launch "$UDID" "$BID"
           sleep 8
@@ -140,6 +145,8 @@ jobs:
           DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)
           mkdir -p "$DATA/Documents/Library"
           FAILED=0
+          NEW="$DATA/Library/Application Support/DuoLeaf/bilingual-reader/cache/former.txt"
+          if [ -f "$NEW" ] && [ ! -e "$DATA/Library/Application Support/PaperMirror" ]; then echo "PMFORMER OK"; else echo "PMFORMER FAILED"; ls "$DATA/Library/Application Support"; FAILED=1; fi
           for PAPER in sample arxiv-1706.03762 plos-pmed.0020124 fsurg.2022.809699; do
             [ -s "/tmp/$PAPER.pdf" ] || { echo "PMCHECK $PAPER skipped (not downloaded)"; continue; }
             head -c 5 "/tmp/$PAPER.pdf" | grep -q '%PDF' || { echo "PMCHECK $PAPER skipped (not a PDF)"; continue; }
@@ -238,7 +245,7 @@ jobs:
           CONFL='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8788\",\"model\":\"mock-long\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"}}'
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONFL" -PMTranslate 1 -PaperMirror.fitText NO
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMConfigure "$CONFL" -PMTranslate 1 -DuoLeaf.fitText NO
           for i in $(seq 1 60); do
             sleep 2
             [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
@@ -301,13 +308,13 @@ jobs:
           # 8b. iOS polish: the papers' details, asked of OpenAlex for real (one request a paper, by DOI). Report
           #     only: the network is not ours. Then the settings with a second service, for the screenshots.
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PaperMirror.autoMetrics YES
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -DuoLeaf.autoMetrics YES
           sleep 20
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
           sleep 2
           python3 - "$DATA/Library/Preferences/$BID.plist" <<'PY' || true
           import plistlib, sys, json
-          lib = plistlib.load(open(sys.argv[1], 'rb')).get('PaperMirror.library', {})
+          lib = plistlib.load(open(sys.argv[1], 'rb')).get('DuoLeaf.library', {})
           print('PMMETRICS', json.dumps({k: {f: (v.get('metrics') or {}).get(f) for f in ('doi', 'journal', 'year', 'citations', 'fwci', 'journalMean', 'journalH')} for k, v in lib.items()}, ensure_ascii=False))
           PY
           xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMDetails plos-pmed.0020124.pdf
@@ -363,7 +370,7 @@ jobs:
             xcrun simctl ui "$UDID" appearance "$MODE"
             xcrun simctl ui "$UDID" content_size "$SIZE"
             sleep 1
-            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PaperMirror.libraryLayout "$LAYOUT"
+            xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -DuoLeaf.libraryLayout "$LAYOUT"
             sleep 5
             xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
           done
@@ -373,7 +380,7 @@ jobs:
           sleep 1
           python3 - "$DATA/Library/Preferences/$BID.plist" <<'PY' || FAILED=1
           import plistlib, sys, json
-          lib = plistlib.load(open(sys.argv[1], 'rb')).get('PaperMirror.library', {})
+          lib = plistlib.load(open(sys.argv[1], 'rb')).get('DuoLeaf.library', {})
           sample = lib.get('sample.pdf', {})
           ok = sample.get('pages') == 3 and 1 in sample.get('translated', []) and sample.get('opened', 0) > 0
           print('PMLIBRARY', json.dumps({k: {'pages': v.get('pages'), 'translated': v.get('translated')} for k, v in lib.items()}), 'OK' if ok else 'FAILED')
@@ -429,7 +436,7 @@ jobs:
           #      the page; warm paper.
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen contents.pdf -PMLookTest -PaperMirror.paperTheme warm -AppleLanguages "(zh-Hans)"
+          xcrun simctl launch "$UDID" "$BID" -PMOpen contents.pdf -PMLookTest -DuoLeaf.paperTheme warm -AppleLanguages "(zh-Hans)"
           for i in $(seq 1 45); do
             sleep 2
             [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('looktest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
@@ -449,7 +456,7 @@ jobs:
           # 10d. Reading view: the paper as text, translated (from the cache); an original folded out; to the page and back.
           rm -f "$DATA/Documents/pm-status.json"
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
-          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMTextTest -PaperMirror.readingView text -AppleLanguages "(zh-Hans)"
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMTextTest -DuoLeaf.readingView text -AppleLanguages "(zh-Hans)"
           for i in $(seq 1 45); do
             sleep 2
             [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('texttest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
@@ -575,7 +582,7 @@ jobs:
             mkdir -p "$IDATA/Documents/Library"
             cp /tmp/sample.pdf "$IDATA/Documents/Library/sample.pdf"
             # iOS library: covers across a wide screen.
-            xcrun simctl launch "$IPAD" "$BID" -AppleLanguages "(zh-Hans)" -PaperMirror.libraryLayout grid
+            xcrun simctl launch "$IPAD" "$BID" -AppleLanguages "(zh-Hans)" -DuoLeaf.libraryLayout grid
             sleep 8
             xcrun simctl io "$IPAD" screenshot output/ios-app/padlibrary.png
             xcrun simctl terminate "$IPAD" "$BID" || true
@@ -735,11 +742,11 @@ jobs:
         run: |
           brew install xcodegen
           cd ios && xcodegen generate
-          xcodebuild -project PaperMirror.xcodeproj -scheme PaperMirror -sdk iphonesimulator -configuration Debug \
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -sdk iphonesimulator -configuration Debug \
             -derivedDataPath build build > /tmp/build.log 2>&1 || true
           tail -n 15 /tmp/build.log
           grep -c -- '-DPM_SDK_27_1' /tmp/build.log | sed 's/^/PMDUOFLAG compile lines with the fold API: /'
-          test -d build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          test -d build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
       - name: Run on iPhone Duo
         if: env.DUO_TYPE != ''
         run: |
@@ -751,7 +758,7 @@ jobs:
           UDID=$(xcrun simctl create pm-duo "$DUO_TYPE" "$RT")
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          APP=ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          APP=ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl install "$UDID" "$APP"
           DATA=$(xcrun simctl get_app_container "$UDID" "$BID" data)

@@ -39,7 +39,7 @@ function load(code: string): WebCore {
 		assert.equal(runInContext(`typeof ${g}`, ctx), 'undefined', g);
 	}
 	runInContext(code, ctx);
-	return (ctx as { PaperMirrorCore: WebCore }).PaperMirrorCore;
+	return (ctx as { DuoLeafCore: WebCore }).DuoLeafCore;
 }
 
 const pageOf = (raw: { items: unknown; pageWidth: number; pageHeight: number }): SpanPage =>
