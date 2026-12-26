@@ -5,6 +5,19 @@
 import SwiftUI
 import UIKit
 
+/// The paper as printed, or its text in one column.
+enum ReadingView: String {
+    case page, text
+    static let key = "PaperMirror.readingView"
+    static let sizeKey = "PaperMirror.textSize"
+    static let added = -3...9
+
+    /// CSS px: the system's body size with what the reader added; never so small as the printed page was.
+    static func size(body: CGFloat, added: Int) -> Int {
+        max(13, min(40, Int(body.rounded()) + min(Self.added.upperBound, max(Self.added.lowerBound, added))))
+    }
+}
+
 enum PaperTheme: String, CaseIterable, Identifiable {
     case original, cotton, warm
     static let key = "PaperMirror.paperTheme"
@@ -43,6 +56,12 @@ enum PaperTheme: String, CaseIterable, Identifiable {
         self == .original ? DuoleafTheme.readerCanvas : UIColor { [desk] in $0.userInterfaceStyle == .dark ? Self.rgb(0x0D0F14) : Self.rgb(desk) }
     }
 
+    /// The reading view's paper (ios.css --pm-sheet); by night the same dark one for all.
+    var sheetColor: UIColor {
+        let day: UInt32 = self == .original ? 0xFCFBF9 : tint
+        return UIColor { $0.userInterfaceStyle == .dark ? Self.rgb(0x0D0F14) : Self.rgb(day) }
+    }
+
     private static func rgb(_ hex: UInt32) -> UIColor {
         UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
@@ -74,9 +93,17 @@ struct LookSheet: View {
     @Binding var fitText: Bool
     /// Not in an open book: the leaf beside it has its margins.
     var canFit = true
+    @Binding var asText: Bool
+    @Binding var addedSize: Int
 
     var body: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 20) {
+            Picker(selection: $asText) {
+                Text("正文").tag(true)
+                Text("版面").tag(false)
+            } label: { Text("阅读方式") }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("viewPicker")
             HStack(spacing: 18) {
                 ForEach(PaperTheme.allCases) { paper in
                     let chosen = PaperTheme(saved: theme) == paper
@@ -106,12 +133,14 @@ struct LookSheet: View {
                 Text("原文").tag(true)
             } label: { Text("显示方式") }
                 .pickerStyle(.segmented)
-            if canFit { Toggle(isOn: $fitText) { Text("贴合正文（去掉页边）") }.accessibilityIdentifier("fitToggle") }
+            if asText {
+                Stepper(value: $addedSize, in: ReadingView.added) { Text("字号") }.accessibilityIdentifier("textSize")
+            } else if canFit { Toggle(isOn: $fitText) { Text("贴合正文（去掉页边）") }.accessibilityIdentifier("fitToggle") }
         }
         .padding(.horizontal, 24)
         .padding(.top, 30)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(272)])
+        .presentationDetents([.height(326)])
         .presentationDragIndicator(.visible)
         .modifier(PageBehindStaysLive())
     }
@@ -121,7 +150,7 @@ struct LookSheet: View {
 private struct PageBehindStaysLive: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 16.4, *) {
-            content.presentationBackgroundInteraction(.enabled(upThrough: .height(272)))
+            content.presentationBackgroundInteraction(.enabled(upThrough: .height(326)))
         } else {
             content
         }

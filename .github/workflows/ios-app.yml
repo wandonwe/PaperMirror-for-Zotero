@@ -446,6 +446,25 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+          # 10d. Reading view: the paper as text, translated (from the cache); an original folded out; to the page and back.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen sample.pdf -PMTranslate 1 -PMTextTest -PaperMirror.readingView text -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            [ -f "$DATA/Documents/pm-status.json" ] && python3 -c "import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if (s.get('tests') or {}).get('texttest') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" && break
+          done
+          sleep 1
+          xcrun simctl io "$UDID" screenshot output/ios-app/text.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('tests') or {}).get('texttest') or {}
+          ok = t.get('blocks', 0) >= 20 and t.get('translated', 0) >= 5 and t.get('unfolded', 0) > 40 and t.get('size') == 17 and t.get('wide', 1) <= 0 and t.get('from') == t.get('printed') == t.get('back') == 2 and not s.get('error')
+          print('PMTEXT', json.dumps({**t, 'error': s.get('error')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
           # 11. A new width (M5a, as on rotation): page 1, translated (from the cache), narrows to
           #     70 %; the drawing and its translation follow the new width.
           rm -f "$DATA/Documents/pm-status.json"
@@ -633,7 +652,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look export reopened ipad ipadlong island islandpage; do
+          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

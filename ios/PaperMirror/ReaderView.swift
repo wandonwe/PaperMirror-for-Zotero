@@ -17,6 +17,22 @@ struct ReaderView: View {
     /// iOS polish: the pages without their printed margins (not beside the printed leaf, which has them).
     @AppStorage("PaperMirror.fitText") private var fitText = true
     private var fits: Bool { fitText && !spread }
+    /// Reading view: the paper as text in one column instead of its printed pages. What was chosen last is how the
+    /// next paper opens; a look at the printed page from a paragraph changes only this paper.
+    @AppStorage(ReadingView.key) private var savedView = ReadingView.page.rawValue
+    @State private var asText = UserDefaults.standard.string(forKey: ReadingView.key) == ReadingView.text.rawValue
+    /// The text's size: the reader's system size for body text, and what was added to it here.
+    @AppStorage(ReadingView.sizeKey) private var addedSize = 0
+    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 17
+    private var textSize: Int { ReadingView.size(body: bodySize, added: addedSize) }
+    private var deskColor: UIColor { asText ? paper.sheetColor : paper.deskColor }
+    private func tellLook() { state.look(paper: paper, insets: insets, fit: fits, asText: asText, textSize: textSize) }
+    private func show(asText on: Bool) {
+        guard on != asText else { return }
+        savedView = (on ? ReadingView.text : .page).rawValue
+        asText = on
+        js("PaperMirrorReader.setView('\(on ? "text" : "page")')")
+    }
     @State private var insets = BarInsets()
     /// What the system's bar at the side takes now.
     @State private var safeTrailing: CGFloat = 0
@@ -54,7 +70,7 @@ struct ReaderView: View {
 
     /// The page (or the open book) with the controls over it.
     private var leaves: some View {
-        ReaderWebView(document: document, state: state, fit: fitText && sizeClass != .regular)
+        ReaderWebView(document: document, state: state, fit: fitText && sizeClass != .regular, asText: asText, textSize: textSize)
             .id(reload)
             // iPhone Duo: with the bar at the side put away, the page keeps its width (it would be laid out anew
             // each time the bars go and come).
@@ -77,7 +93,7 @@ struct ReaderView: View {
                 if spread, state.pages > 0 {
                     let split = SpreadLayout.split(width: width, fold: fold)
                     HStack(spacing: 0) {
-                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction, under: insets.top, desk: paper.deskColor,
+                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction, under: insets.top, desk: deskColor,
                                      placed: { page, fraction in state.leafPlaced(page, fraction) }) { page, fraction in
                             js("PaperMirrorReader.follow(\(page), \(fraction))")
                         }
@@ -98,10 +114,14 @@ struct ReaderView: View {
                     .onChange(of: g.safeAreaInsets.trailing) { _ in follow(g) }
             })
             // The desk goes on under the bars at the top and at the side (white strips on iPhone Duo and iPad).
-            .background(Color(uiColor: paper.deskColor).ignoresSafeArea())
-            .onChange(of: insets) { _ in state.look(paper: paper, insets: insets, fit: fits) }
-            .onChange(of: theme) { _ in state.look(paper: paper, insets: insets, fit: fits) }
-            .onChange(of: fits) { _ in state.look(paper: paper, insets: insets, fit: fits) }
+            .background(Color(uiColor: deskColor).ignoresSafeArea())
+            .onChange(of: insets) { _ in tellLook() }
+            .onChange(of: theme) { _ in tellLook() }
+            .onChange(of: fits) { _ in tellLook() }
+            .onChange(of: textSize) { _ in tellLook() }
+            .onChange(of: asText) { _ in tellLook() }
+            // "On the page" under a paragraph, or a paper whose text could not be read.
+            .onChange(of: state.viewShown) { shown in if let shown { asText = shown == .text; state.viewShown = nil } }
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar(immersed ? .hidden : .visible, for: .navigationBar)
             .statusBarHidden(immersed)
@@ -125,6 +145,10 @@ struct ReaderView: View {
             // navigation bar too — the page no longer moves with it (BarInsets); in an open book it stays.
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
+                    Button { show(asText: !asText) } label: { Image(systemName: asText ? "doc.richtext" : "doc.plaintext") }
+                        .disabled(state.pages == 0)
+                        .accessibilityLabel(asText ? Text("看版面") : Text("看正文"))
+                        .accessibilityIdentifier("viewToggle")
                     Button { showContents = true } label: { Image(systemName: "list.bullet") }
                         .disabled(state.pages == 0)
                         .accessibilityLabel(Text("目录与页面"))
@@ -153,7 +177,8 @@ struct ReaderView: View {
                     reload = UUID()
                 }
             }
-            .sheet(isPresented: $showLook) { LookSheet(theme: $theme, original: $original, fitText: $fitText, canFit: !spread) }
+            .sheet(isPresented: $showLook) { LookSheet(theme: $theme, original: $original, fitText: $fitText, canFit: !spread,
+                                                            asText: Binding(get: { asText }, set: { show(asText: $0) }), addedSize: $addedSize) }
             .sheet(isPresented: $showContents) {
                 ContentsSheet(document: document, pages: state.pages, page: state.page, headings: state.contents ?? [], headingsReady: state.contents != nil,
                               translated: store.info(for: document).translated) { page, fraction in jump(to: page, fraction: fraction) }
@@ -578,9 +603,11 @@ final class ReaderState: ObservableObject {
     /// Books-B: the paper and the bars' room, told to the page now and again when it has loaded.
     private var lookScript = ""
     private var desk = DuoleafTheme.readerCanvas
-    func look(paper: PaperTheme, insets: BarInsets, fit: Bool) {
-        lookScript = "PaperMirrorReader.setPaper('\(paper.rawValue)');PaperMirrorReader.setInsets(\(Int(insets.top.rounded())), \(Int(insets.bottom.rounded())));PaperMirrorReader.setFit(\(fit));"
-        desk = paper.deskColor
+    /// The page went to the other view by itself.
+    @Published var viewShown: ReadingView?
+    func look(paper: PaperTheme, insets: BarInsets, fit: Bool, asText: Bool = false, textSize: Int = 17) {
+        lookScript = "PaperMirrorReader.setPaper('\(paper.rawValue)');PaperMirrorReader.setInsets(\(Int(insets.top.rounded())), \(Int(insets.bottom.rounded())));PaperMirrorReader.setFit(\(fit));PaperMirrorReader.setTextSize(\(textSize));"
+        desk = asText ? paper.sheetColor : paper.deskColor
         webView?.backgroundColor = desk
         if pages > 0 { webView?.evaluateJavaScript(lookScript) }
     }
@@ -740,6 +767,7 @@ final class ReaderState: ObservableObject {
             var log = (tests["chrome"] as? [String: Any])?["log"] as? [String] ?? []
             log.append("\(chromeHidden ? "hide" : "show"):\(message["why"] as? String ?? "")@\(message["top"] as? Int ?? -1)")
             tests["chrome"] = ["hidden": chromeHidden, "log": Array(log.suffix(12))]
+        case "view": viewShown = ReadingView(rawValue: message["view"] as? String ?? "")
         case "haptic": UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case "zoom": zoom(message)
         case "title": title = message["title"] as? String
@@ -766,7 +794,7 @@ final class ReaderState: ObservableObject {
                 error = String(localized: "还没有当前语言和服务商的译文，先翻译再导出")
             } else if let e = message["error"] as? String { error = String(localized: "没能导出译文 PDF（\(e)）") }
             tests["exported"] = message.filter { $0.key != "type" }
-        case "scrolltest", "resizetest", "relayout", "looktest":
+        case "scrolltest", "texttest", "resizetest", "relayout", "looktest":
             if let type = message["type"] as? String { tests[type] = message.filter { $0.key != "type" } }
         case "page":
             page = message["page"] as? Int ?? page
@@ -832,6 +860,9 @@ struct ReaderWebView: UIViewRepresentable {
     let state: ReaderState
     /// iOS polish: drawn without the printed margins from the first page on.
     var fit = false
+    /// Reading view, from the start.
+    var asText = false
+    var textSize = 17
 
     func makeCoordinator() -> Coordinator { Coordinator(state: state) }
 
@@ -871,6 +902,8 @@ struct ReaderWebView: UIViewRepresentable {
         let docURL = "\(AppSchemeHandler.scheme)://doc/current.pdf"
         var hash = "doc=\(docURL)"
         if fit { hash += "&fit=1" }
+        hash += "&size=\(textSize)"
+        if asText { hash += "&view=text" }
         #if DEBUG
         // CI: `-PMSelfTest <mock server URL>` runs the platform self-test (src/web/selfTest.ts).
         if let i = args.firstIndex(of: "-PMSelfTest"), i + 1 < args.count,
@@ -885,6 +918,7 @@ struct ReaderWebView: UIViewRepresentable {
         // `-PMResizeTest` narrows the view once page 1 is translated and reports how it followed.
         if args.contains("-PMScrollTest") { hash += "&scrolltest=1" }
         if args.contains("-PMLookTest") { hash += "&looktest=1" }
+        if args.contains("-PMTextTest") { hash += "&texttest=1" }
         if args.contains("-PMResizeTest") { hash += "&resizetest=1" }
         // CI (M5b): `-PMExportTest` exports the translated PDF once page 1 is laid over; `-PMExplainTest` explains the tapped paragraph.
         if args.contains("-PMExportTest") { hash += "&exporttest=1" }

@@ -11,6 +11,19 @@ final class ReadingLookTests: XCTestCase {
         XCTAssertEqual(PaperTheme.original.tint, 0xFFFFFF, "white multiplied changes nothing")
     }
 
+    func testTheTextFollowsTheSystemsSize() {
+        XCTAssertEqual(ReadingView.size(body: 17, added: 0), 17)
+        XCTAssertEqual(ReadingView.size(body: 28.4, added: 2), 30)
+        XCTAssertEqual(ReadingView.size(body: 14, added: -20), 13, "never as small as the printed page")
+        XCTAssertEqual(ReadingView.size(body: 53, added: 9), 40)
+    }
+
+    func testThePageSaysWhichViewItShows() {
+        let state = ReaderState()
+        state.record(["type": "view", "view": "page"])
+        XCTAssertEqual(state.viewShown, .page)
+    }
+
     func testTheRoomForTheBarsStaysWhileTheyComeAndGo() {
         let first = BarInsets().following(width: 393, safeTop: 59, safeBottom: 34, barsHidden: false)
         // the navigation bar arrives a moment later

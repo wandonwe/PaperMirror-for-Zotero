@@ -128,7 +128,7 @@ export function runningHeads(pages: readonly (readonly SourceBlock[])[], heights
 		const h = heights[i] ?? 792;
 		return blocks.filter(b => {
 			const o = b.boundingBox;
-			return isRunningText(b) && o && b.sourceText.length < 140 && o.height < h * 0.05 && (o.y + o.height < h * 0.09 || o.y > h * 0.9);
+			return isRunningText(b) && o && b.sourceText.length < 600 && o.height < h * 0.08 && (o.y + o.height < h * 0.09 || o.y > h * 0.9);
 		});
 	});
 	const on = new Map<string, Set<number>>();
@@ -138,7 +138,8 @@ export function runningHeads(pages: readonly (readonly SourceBlock[])[], heights
 			bs.filter(b => {
 				const k = furnitureKey(b.sourceText);
 				// A number by itself is a page number, wherever it stands once.
-				return (on.get(k)?.size ?? 0) >= 2 || /^#?$/.test(k);
+				const times = on.get(k)?.size ?? 0;
+				return times >= 3 || (times === 2 && b.sourceText.length < 140) || /^#?$/.test(k);
 			}).map(b => b.id)
 		)
 	);
