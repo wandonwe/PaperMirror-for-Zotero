@@ -1,5 +1,5 @@
 /**
- * Entry of the web core bundle (TRACE 6.0, iOS M1c): the shared PaperMirror
+ * Entry of the web core bundle (TRACE 6.0, iOS M1c): the shared DuoLeaf
  * core without Zotero, for the iOS app's WKWebView. Built by
  * scripts/build-web.mjs, which swaps the Zotero platform and the Zotero reader
  * adapter for the stubs in this folder; tests/unit/webBundle60.test.ts checks

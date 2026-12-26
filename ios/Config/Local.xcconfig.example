@@ -1,4 +1,4 @@
-// Copy to Local.xcconfig (same folder) to run PaperMirror on your own iPhone.
+// Copy to Local.xcconfig (same folder) to run DuoLeaf on your own iPhone.
 // Local.xcconfig is ignored by git; xcodegen generate keeps it.
 //
 // Team ID: Xcode > Settings > Accounts > your Apple ID > the team's ID,
@@ -6,7 +6,7 @@
 // device build (the app then expires after 7 days).
 DEVELOPMENT_TEAM = ABCDE12345
 // A Bundle ID nobody else uses; the Live Activity extension becomes <this>.widgets.
-PM_BUNDLE_ID = com.yourname.papermirror
+PM_BUNDLE_ID = com.yourname.duoleaf
 // iCloud sync (needs a paid membership). A container's name can never be changed
 // or deleted, and may outlive the Bundle ID: choose one you will keep.
 // PM_ICLOUD_CONTAINER = iCloud.com.yourname.duoleaf

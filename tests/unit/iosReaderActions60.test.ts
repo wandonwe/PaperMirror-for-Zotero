@@ -123,7 +123,7 @@ test('a journal, a publisher or its section is not the title; the largest title 
 
 test('the app judges titles kept earlier by the same expressions', () => {
 	const ts = readFileSync(join(process.cwd(), 'src/web/paperTitle.ts'), 'utf8');
-	const swift = readFileSync(join(process.cwd(), 'ios/PaperMirror/PaperTitle.swift'), 'utf8');
+	const swift = readFileSync(join(process.cwd(), 'ios/DuoLeaf/PaperTitle.swift'), 'utf8');
 	for (const [here, there] of [['SECTION_LABEL', 'sectionLabel'], ['JOURNAL_NAME', 'journalName'], ['NOT_A_TITLE', 'notATitle']]) {
 		const own = new RegExp(`const ${here} = /(.*)/;`).exec(ts)?.[1];
 		assert.ok(own && own.length > 100, here);

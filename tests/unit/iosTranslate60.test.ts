@@ -245,7 +245,7 @@ test('the glossary and the no-translate list reach the model, as the cache ident
 	setPlatform(
 		testPlatform(port, mkdtempSync(join(tmpdir(), 'pm-tr-data-')), {
 			glossaryGlobal: JSON.stringify([{ source: 'reading aid', target: '\u9605\u8bfb\u8f85\u52a9' }]),
-			noTranslateList: '# comment\nPaperMirror\nzoom levels'
+			noTranslateList: '# comment\nDuoLeaf\nzoom levels'
 		}, sent)
 	);
 	try {
