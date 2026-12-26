@@ -1,5 +1,6 @@
 // TRACE 6.0 (iOS M2a): the papers the app keeps, as copies in its own
 // Documents/Library folder (the reader never holds a security-scoped URL).
+import CryptoKit
 import Foundation
 import PDFKit
 
@@ -32,6 +33,9 @@ struct PaperInfo: Equatable {
     /// What is known of the paper, once it is known to be this paper.
     var match: RecordMatch? { metrics.map { RecordMatch($0, title: title) } }
     var verified: PaperMetrics? { match == .same ? metrics : nil }
+
+    /// Read into or translated, and not at its end: a paper to go on with.
+    var isUnderWay: Bool { !ReadingProgress(self).isFinished && (lastPage > 1 || !translated.isEmpty) }
 
     init() {}
     init(_ dict: [String: Any]) {
@@ -294,14 +298,29 @@ final class DocumentStore: ObservableObject {
         defaults.set(stored, forKey: Self.infoKey)
     }
 
-    private func recency(_ url: URL) -> Date { max(info(for: url).opened ?? .distantPast, added[url] ?? .distantPast) }
+    /// Read last, or else brought in last. The file's own date only where nothing was noted: a copy made by iCloud or a
+    /// restored backup is new as a file, not as a paper.
+    private func recency(_ url: URL) -> Date {
+        let i = info(for: url)
+        return max(i.opened ?? .distantPast, i.imported ?? added[url] ?? .distantPast)
+    }
+
+    /// The sample paper that comes with the app, with its translations (src/web/demo.ts).
+    @discardableResult
+    func openSample() -> URL? {
+        guard let url = Bundle.main.url(forResource: "demo", withExtension: "pdf", subdirectory: "Web") else { return nil }
+        return open(importing: url, as: "DuoLeaf Sample.pdf")
+    }
 
     /// Copies a PDF into the library and opens it. Works for URLs from the
     /// file importer (security-scoped) and from "Open in" (already a copy in Inbox).
     @discardableResult
-    func open(importing url: URL) -> URL? {
+    func open(importing url: URL, as name: String? = nil) -> URL? {
         do {
-            let target = try copy(url)
+            let known = Set(documents)
+            let target = try copy(url, as: name)
+            // Here already: the reader comes back to it.
+            if known.contains(target) { noteOpened(target) }
             reload()
             changed?()
             opened = target
@@ -312,15 +331,37 @@ final class DocumentStore: ObservableObject {
         }
     }
 
-    private func copy(_ url: URL) throws -> URL {
+    /// The copy in the library: a new one, or the one that is there with the same content, whatever its name.
+    private func copy(_ url: URL, as name: String? = nil) throws -> URL {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let target = uniqueTarget(for: url.lastPathComponent)
+        if let same = existing(like: url) {
+            if isOwnInbox(url) { try? FileManager.default.removeItem(at: url) }
+            return same
+        }
+        let target = uniqueTarget(for: name ?? url.lastPathComponent)
         try FileManager.default.copyItem(at: url, to: target)
         // "Open in" leaves its own copy in Documents/Inbox; it is not needed twice.
         if isOwnInbox(url) { try? FileManager.default.removeItem(at: url) }
         update(target) { $0.imported = Date() }
         return target
+    }
+
+    /// A paper already here with the same bytes. Only files of the same length are read; one too short to be a paper is not compared.
+    private func existing(like url: URL) -> URL? {
+        let size = { (u: URL) in (try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int) ?? 0 }
+        let length = size(url)
+        guard length >= 512 else { return nil }
+        let papers = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
+            .filter { $0.pathExtension.lowercased() == "pdf" && size($0) == length }
+        guard !papers.isEmpty, let own = Self.digest(url) else { return nil }
+        guard let same = papers.first(where: { Self.digest($0) == own }) else { return nil }
+        // As the library names it: the same file may come back under another spelling of its path.
+        return documents.first { $0.lastPathComponent == same.lastPathComponent } ?? folder.appendingPathComponent(same.lastPathComponent)
+    }
+
+    private static func digest(_ url: URL) -> SHA256.Digest? {
+        (try? Data(contentsOf: url, options: .mappedIfSafe)).map { SHA256.hash(data: $0) }
     }
 
     /// iOS audit: only the app's own Documents/Inbox. A folder of the reader's may be called Inbox too, and its file is the original.

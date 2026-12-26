@@ -88,7 +88,7 @@ jobs:
             done
           done
           test -f "$APP/DuoLeaf" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details)|pm-status.json'; then
+          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -690,7 +690,32 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
+
+          # 15. The sample paper (0.2): opened from the app itself, with a service that has no key: its first
+          #     page shows the translation that came with it, and a paragraph its explanation. Then the library
+          #     in English, scrolled to nothing: what to list, and the line under a title.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMDemo -PMConfigure '{"prefs":{"provider":"openai","targetLanguage":"zh-CN"}}' -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('1') or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
+          done
+          sleep 3
+          xcrun simctl io "$UDID" screenshot output/ios-app/demo.png
+          python3 - "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          t = (s.get('translation') or {}).get('1') or {}
+          ok = s.get('pages') == 3 and t.get('status') == 'done' and not t.get('error') and t.get('overlay.committed', 0) == t.get('overlay.replaceable', -1) > 5
+          print('PMDEMO', json.dumps({'pages': s.get('pages'), **t}, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(en)" -AppleLocale en_US
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/rowsen.png
+          for shot in library demo rowsen reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

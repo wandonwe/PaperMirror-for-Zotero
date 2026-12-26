@@ -1,4 +1,4 @@
-// iOS library (2026-12-26): the two columns, all papers and the favourites, with the order and the layout beside them.
+// iOS library: what to list — all papers, those being read, the unread, the favourites — with the order and the layout beside it.
 import SwiftUI
 
 /// Books-A: covers (grid) or rows with whole titles (list).
@@ -21,9 +21,35 @@ enum LibrarySort: String, CaseIterable {
 
 /// What the library lists.
 enum LibraryColumn: String, CaseIterable {
-    case all, starred
+    case all, reading, unread, starred
 
-    var name: LocalizedStringKey { self == .all ? "全部论文" : "收藏" }
+    var name: LocalizedStringKey {
+        switch self {
+        case .all: return "全部论文"
+        case .reading: return "在读"
+        case .unread: return "未读"
+        case .starred: return "收藏"
+        }
+    }
+
+    /// What is said when it holds nothing.
+    var empty: LocalizedStringKey {
+        switch self {
+        case .all: return "没有找到论文"
+        case .reading: return "没有在读的论文。"
+        case .unread: return "没有未读的论文。"
+        case .starred: return "还没有收藏。点论文旁的“…”，选“加入收藏”。"
+        }
+    }
+
+    func holds(_ info: PaperInfo) -> Bool {
+        switch self {
+        case .all: return true
+        case .reading: return info.opened != nil && !ReadingProgress(info).isFinished
+        case .unread: return info.opened == nil
+        case .starred: return info.starred
+        }
+    }
 }
 
 struct LibraryHeader: View {
@@ -37,21 +63,14 @@ struct LibraryHeader: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            HStack(spacing: 18) {
-                ForEach(LibraryColumn.allCases, id: \.self) { c in
-                    Button { withAnimation(.snappy(duration: 0.2)) { column = c } } label: {
-                        Text(c.name)
-                            .font(.headline)
-                            .foregroundStyle(column == c ? Color.primary : Color.secondary)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(column == c ? [.isHeader, .isSelected] : [])
-                    .accessibilityIdentifier("column-\(c.rawValue)")
+            // Where the four do not fit (English, large type), they scroll under the two buttons.
+            ScrollViewReader { place in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) { ForEach(LibraryColumn.allCases, id: \.self) { c in tab(c).id(c) } }
                 }
+                .onChange(of: column) { c in withAnimation(.snappy(duration: 0.2)) { place.scrollTo(c) } }
+                .onAppear { place.scrollTo(column) }
             }
-            Spacer(minLength: 8)
             Menu {
                 Picker(selection: $sort) {
                     Label("最近阅读", systemImage: "clock").tag(LibrarySort.recent.rawValue)
@@ -70,7 +89,25 @@ struct LibraryHeader: View {
                 .accessibilityIdentifier("libraryLayout")
             }
         }
-        .padding(.leading, 4)
+    }
+
+    private func tab(_ c: LibraryColumn) -> some View {
+        let on = column == c
+        return Button { withAnimation(.snappy(duration: 0.2)) { column = c } } label: {
+            Text(c.name)
+                .font(.subheadline.weight(on ? .semibold : .medium))
+                .foregroundStyle(on ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(on ? DuoleafTheme.cardSurface : Color.clear, in: Capsule())
+                .overlay(Capsule().strokeBorder(on ? Color.primary.opacity(0.10) : Color.clear, lineWidth: 0.5))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? [.isHeader, .isSelected] : [])
+        .accessibilityIdentifier("column-\(c.rawValue)")
     }
 
     private func icon(_ name: String) -> some View {

@@ -1,0 +1,645 @@
+{
+	"notice": {
+		"en": "DuoLeaf sample paper. The study and all its data are invented; not medical evidence.",
+		"hans": "霜叶示例论文。研究和全部数据均为虚构，不是医学证据。",
+		"hant": "霜葉範例論文。研究和全部資料均為虛構，不是醫學證據。"
+	},
+	"title": {
+		"en": "Heart Rate and Image Quality in Coronary CT Angiography: A Sample Study With Invented Data",
+		"hans": "心率与冠状动脉 CT 血管造影图像质量：一项使用虚构数据的示例研究",
+		"hant": "心率與冠狀動脈 CT 血管攝影影像品質：一項使用虛構資料的範例研究"
+	},
+	"author": {
+		"en": "The DuoLeaf Sample Group",
+		"hans": "霜叶示例小组",
+		"hant": "霜葉範例小組"
+	},
+	"abstract": {
+		"en": "Abstract",
+		"hans": "摘要",
+		"hant": "摘要"
+	},
+	"background": {
+		"en": "Background: Motion artifacts limit coronary CT angiography when the heart beats fast. We asked how often they occur above and below 60 beats per minute.",
+		"hans": "背景：心率较快时，运动伪影会限制冠状动脉 CT 血管造影。我们想知道，心率高于和低于每分钟 60 次时，伪影各有多常见。",
+		"hant": "背景：心率較快時，運動假影會限制冠狀動脈 CT 血管攝影。我們想知道，心率高於和低於每分鐘 60 次時，假影各有多常見。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "We asked how often they occur：how often 引导宾语从句，they 指 motion artifacts。",
+					"hant": "We asked how often they occur：how often 引導賓語從句，they 指 motion artifacts。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "motion artifact（运动伪影）：心脏跳动造成的模糊或重影。",
+					"hant": "motion artifact（運動假影）：心臟跳動造成的模糊或重影。"
+				}
+			}
+		]
+	},
+	"methodsShort": {
+		"en": "Methods: In this invented study, 120 patients were scanned once. Two readers graded every scan without knowing the heart rate.",
+		"hans": "方法：在这项虚构研究中，120 名患者各扫描一次。两名阅片者在不知道心率的情况下为每次扫描评分。",
+		"hant": "方法：在這項虛構研究中，120 名患者各掃描一次。兩名判讀者在不知道心率的情況下為每次掃描評分。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "Two readers graded every scan without knowing the heart rate：without 短语说明评分时不知道心率。",
+					"hant": "Two readers graded every scan without knowing the heart rate：without 短語說明評分時不知道心率。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "这种做法叫盲法（blinding），避免阅片者受心率影响而偏向某个分数。",
+					"hant": "這種做法叫盲法（blinding），避免判讀者受心率影響而偏向某個分數。"
+				}
+			}
+		]
+	},
+	"resultsShort": {
+		"en": "Results: Motion artifacts were seen in 9 of 58 patients (15.5%) with a low heart rate and in 24 of 62 patients (38.7%) with a higher one (odds ratio, 0.29; 95% CI, 0.12 to 0.70; p = 0.006).",
+		"hans": "结果：低心率组 58 名患者中有 9 名（15.5%）出现运动伪影，较高心率组 62 名患者中有 24 名（38.7%）出现（比值比 0.29；95% CI 0.12 至 0.70；p = 0.006）。",
+		"hant": "結果：低心率組 58 名患者中有 9 名（15.5%）出現運動假影，較高心率組 62 名患者中有 24 名（38.7%）出現（勝算比 0.29；95% CI 0.12 至 0.70；p = 0.006）。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "Motion artifacts were seen in … patients：运动伪影见于……患者。两个 in 引出两组，各自的分母不同（58 和 62），比较时要看百分比，不要只比 9 和 24。",
+					"hant": "Motion artifacts were seen in … patients：運動假影見於……患者。兩個 in 引出兩組，各自的分母不同（58 和 62），比較時要看百分比，不要只比 9 和 24。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "odds ratio（比值比）：两组发生比之比。0.29 小于 1，表示低心率组出现伪影的可能性更低。95% CI 0.12 至 0.70 不包含 1，与 p = 0.006 一致。",
+					"hant": "odds ratio（勝算比）：兩組發生比之比。0.29 小於 1，表示低心率組出現假影的可能性更低。95% CI 0.12 至 0.70 不包含 1，與 p = 0.006 一致。"
+				}
+			},
+			{
+				"label": {
+					"hans": "缩写",
+					"hant": "縮寫"
+				},
+				"text": {
+					"hans": "CI：confidence interval，置信区间。",
+					"hant": "CI：confidence interval，信賴區間。"
+				}
+			}
+		]
+	},
+	"conclusionShort": {
+		"en": "Conclusion: In this sample, a heart rate of 60 or less went with fewer artifacts.",
+		"hans": "结论：在这个示例中，心率不超过 60 次时伪影较少。",
+		"hant": "結論：在這個範例中，心率不超過 60 次時假影較少。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "a heart rate of 60 or less went with fewer artifacts：主语是心率，went with 表示“与……同时出现”。",
+					"hant": "a heart rate of 60 or less went with fewer artifacts：主語是心率，went with 表示“與……同時出現”。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "went with 只说明相关，没有说是原因。",
+					"hant": "went with 只說明相關，沒有說是原因。"
+				}
+			}
+		]
+	},
+	"introduction": {
+		"en": "1. Introduction",
+		"hans": "1. 引言",
+		"hant": "1. 引言"
+	},
+	"intro1": {
+		"en": "Coronary arteries move with every heartbeat. A scan takes a short but finite time, and a vessel that moves during that time is drawn blurred or doubled. Radiologists call this a motion artifact.",
+		"hans": "冠状动脉随每次心跳而移动。扫描虽然很快，但仍需要一定时间；血管如果在这段时间里移动，图像就会模糊或出现重影。放射科医生称之为运动伪影。",
+		"hant": "冠狀動脈隨每次心跳而移動。掃描雖然很快，但仍需要一定時間；血管如果在這段時間裡移動，影像就會模糊或出現重影。放射科醫生稱之為運動假影。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "a vessel … is drawn blurred or doubled：血管被显示得模糊或成双。中间的 that moves during that time 是定语从句，说明是哪种血管。",
+					"hant": "a vessel … is drawn blurred or doubled：血管被顯示得模糊或成雙。中間的 that moves during that time 是定語從句，說明是哪種血管。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "motion artifact（运动伪影）：扫描期间被摄物移动造成的假影像，并非真实的病变。",
+					"hant": "motion artifact（運動假影）：掃描期間被攝物移動造成的假影像，並非真實的病變。"
+				}
+			}
+		]
+	},
+	"intro2": {
+		"en": "A slow heart rests longer between two beats. Many centers therefore lower the heart rate before the scan, but how much this helps with fast scanners is debated.",
+		"hans": "心跳慢时，两次搏动之间的静止期更长。因此许多中心会在扫描前降低心率；但对于高速扫描仪，这样做有多大帮助仍有争议。",
+		"hant": "心跳慢時，兩次搏動之間的靜止期更長。因此許多中心會在掃描前降低心率；但對於高速掃描器，這樣做有多大幫助仍有爭議。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "how much this helps with fast scanners is debated：how much 引导的从句作主语，this 指降低心率。",
+					"hant": "how much this helps with fast scanners is debated：how much 引導的從句作主語，this 指降低心率。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "rests longer：心脏舒张期较长，此时冠状动脉相对静止，适合成像。",
+					"hant": "rests longer：心臟舒張期較長，此時冠狀動脈相對靜止，適合成像。"
+				}
+			}
+		]
+	},
+	"intro3": {
+		"en": "This paper was written to show how DuoLeaf works. Tap a paragraph to compare it with its original, or hold it to see the English in place. Look at the numbers: they should be the same in both languages.",
+		"hans": "这篇论文是为了展示霜叶的用法而写的。轻点一段可以和原文对照，按住则在原位显示英文。请留意数字：两种语言里的数字应当一致。",
+		"hant": "這篇論文是為了展示霜葉的用法而寫的。輕點一段可以和原文對照，按住則在原位顯示英文。請留意數字：兩種語言裡的數字應當一致。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "两个祈使句（Tap …, or hold …）说明操作；they should be the same 的 they 指数字。",
+					"hant": "兩個祈使句（Tap …, or hold …）說明操作；they should be the same 的 they 指數字。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "in place：在原来的位置上，不离开当前版面。",
+					"hant": "in place：在原來的位置上，不離開當前版面。"
+				}
+			}
+		]
+	},
+	"methods": {
+		"en": "2. Methods",
+		"hans": "2. 方法",
+		"hant": "2. 方法"
+	},
+	"methods1": {
+		"en": "We imagined 120 adults who were referred for a first scan. Patients with an irregular rhythm or a stent were not included. The group with a low heart rate (60 or less) had 58 patients, the other group 62.",
+		"hans": "我们假想了 120 名首次接受扫描的成年人。心律不齐或装有支架的患者未纳入。低心率组（不超过 60 次）有 58 名患者，另一组有 62 名。",
+		"hant": "我們假想了 120 名首次接受掃描的成年人。心律不齊或裝有支架的患者未納入。低心率組（不超過 60 次）有 58 名患者，另一組有 62 名。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "who were referred for a first scan 修饰 120 adults；最后一句省略了动词：the other group (had) 62。",
+					"hant": "who were referred for a first scan 修飾 120 adults；最後一句省略了動詞：the other group (had) 62。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "stent（支架）：撑开血管的金属网管，会造成另一种伪影，因此这类患者未纳入。",
+					"hant": "stent（支架）：撐開血管的金屬網管，會造成另一種假影，因此這類患者未納入。"
+				}
+			}
+		]
+	},
+	"methods2": {
+		"en": "Two readers scored each scan from 1 (not usable) to 4 (no artifact). When they disagreed, a third reader decided. A score of 2 or less counted as a motion artifact.",
+		"hans": "两名阅片者为每次扫描评分，从 1 分（无法使用）到 4 分（无伪影）。意见不一致时由第三名阅片者决定。2 分及以下计为运动伪影。",
+		"hant": "兩名判讀者為每次掃描評分，從 1 分（無法使用）到 4 分（無假影）。意見不一致時由第三名判讀者決定。2 分及以下計為運動假影。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "A score of 2 or less counted as a motion artifact：counted as 表示“计为”。",
+					"hant": "A score of 2 or less counted as a motion artifact：counted as 表示“計為”。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "第三名阅片者的作用叫仲裁（adjudication），用来解决两人的分歧。",
+					"hant": "第三名判讀者的作用叫仲裁（adjudication），用來解決兩人的分歧。"
+				}
+			}
+		]
+	},
+	"methods3": {
+		"en": "Groups were compared with a chi-square test for counts and a t test for dose. We considered p values below 0.05 significant.",
+		"hans": "计数资料用卡方检验比较，剂量用 t 检验比较。p 值小于 0.05 视为有统计学意义。",
+		"hant": "計數資料用卡方檢定比較，劑量用 t 檢定比較。p 值小於 0.05 視為有統計學意義。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "for counts 和 for dose 分别说明两种检验用在哪类数据上。",
+					"hant": "for counts 和 for dose 分別說明兩種檢定用在哪類資料上。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "chi-square test（卡方检验）比较比例；t test（t 检验）比较平均值。",
+					"hant": "chi-square test（卡方檢定）比較比例；t test（t 檢定）比較平均值。"
+				}
+			}
+		]
+	},
+	"results": {
+		"en": "3. Results",
+		"hans": "3. 结果",
+		"hant": "3. 結果"
+	},
+	"results1": {
+		"en": "Motion artifacts were less common at a low heart rate (Table 1). Overall, 33 of 120 scans (27.5%) were affected. Most artifacts were found in the right coronary artery, which moves the most (Fig. 1).",
+		"hans": "低心率时运动伪影较少见（表 1）。总体上，120 次扫描中有 33 次（27.5%）受影响。多数伪影位于移动幅度最大的右冠状动脉（图 1）。",
+		"hant": "低心率時運動假影較少見（表 1）。總體上，120 次掃描中有 33 次（27.5%）受影響。多數假影位於移動幅度最大的右冠狀動脈（圖 1）。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "which moves the most 修饰 the right coronary artery，说明伪影集中在那里的原因。",
+					"hant": "which moves the most 修飾 the right coronary artery，說明假影集中在那裡的原因。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "33/120 = 27.5%，等于两组之和：9 + 24 = 33，58 + 62 = 120。",
+					"hant": "33/120 = 27.5%，等於兩組之和：9 + 24 = 33，58 + 62 = 120。"
+				}
+			}
+		]
+	},
+	"figure": {
+		"en": "Fig. 1. Invented attenuation map of a coronary artery, in Hounsfield units. The colors of a figure stay as they were printed.",
+		"hans": "图 1. 虚构的冠状动脉衰减图，单位为亨氏单位。插图的颜色与印刷时保持一致。",
+		"hant": "圖 1. 虛構的冠狀動脈衰減圖，單位為亨氏單位。插圖的顏色與印刷時保持一致。"
+	},
+	"table": {
+		"en": "Table 1. Image quality and dose by heart rate (invented data).",
+		"hans": "表 1. 不同心率下的图像质量与剂量（虚构数据）。",
+		"hant": "表 1. 不同心率下的影像品質與劑量（虛構資料）。"
+	},
+	"rows": [
+		[
+			{
+				"en": "Measure",
+				"hans": "指标",
+				"hant": "指標"
+			},
+			{
+				"en": "60 or less",
+				"hans": "不超过 60",
+				"hant": "不超過 60"
+			},
+			{
+				"en": "Above 60",
+				"hans": "高于 60",
+				"hant": "高於 60"
+			}
+		],
+		[
+			{
+				"en": "Patients",
+				"hans": "患者数",
+				"hant": "患者數"
+			},
+			"58",
+			"62"
+		],
+		[
+			{
+				"en": "Motion artifact",
+				"hans": "运动伪影",
+				"hant": "運動假影"
+			},
+			"9 (15.5%)",
+			"24 (38.7%)"
+		],
+		[
+			{
+				"en": "Median score",
+				"hans": "评分中位数",
+				"hant": "評分中位數"
+			},
+			"4",
+			"3"
+		],
+		[
+			{
+				"en": "Dose (mSv)",
+				"hans": "剂量（mSv）",
+				"hant": "劑量（mSv）"
+			},
+			"3.1",
+			"3.4"
+		]
+	],
+	"results2": {
+		"en": "The dose was similar in both groups: 3.1 mSv at a low heart rate and 3.4 mSv at a higher one (p = 0.06).",
+		"hans": "两组的剂量相近：低心率组为 3.1 mSv，较高心率组为 3.4 mSv（p = 0.06）。",
+		"hant": "兩組的劑量相近：低心率組為 3.1 mSv，較高心率組為 3.4 mSv（p = 0.06）。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "冒号后面依次给出两组的剂量，可与表 1 最后一行核对。",
+					"hant": "冒號後面依次給出兩組的劑量，可與表 1 最後一行核對。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "mSv（毫希沃特）：有效剂量的单位。p = 0.06 大于 0.05，差异没有统计学意义。",
+					"hant": "mSv（毫希沃特）：有效劑量的單位。p = 0.06 大於 0.05，差異沒有統計學意義。"
+				}
+			}
+		]
+	},
+	"results3": {
+		"en": "Heart rate alone predicted an artifact only moderately well, with an area under the curve of 0.74 (95% CI, 0.65 to 0.83).",
+		"hans": "仅凭心率预测伪影的效果中等，曲线下面积为 0.74（95% CI 0.65 至 0.83）。",
+		"hant": "僅憑心率預測假影的效果中等，曲線下面積為 0.74（95% CI 0.65 至 0.83）。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "with an area under the curve of 0.74 补充说明 only moderately well 的程度。",
+					"hant": "with an area under the curve of 0.74 補充說明 only moderately well 的程度。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "area under the curve（曲线下面积）：0.5 相当于随机猜测，1 为完美区分。",
+					"hant": "area under the curve（曲線下面積）：0.5 相當於隨機猜測，1 為完美區分。"
+				}
+			}
+		]
+	},
+	"discussion": {
+		"en": "4. Discussion",
+		"hans": "4. 讨论",
+		"hant": "4. 討論"
+	},
+	"discussion1": {
+		"en": "In this sample, about one scan in four showed a motion artifact, and a low heart rate went with fewer of them. The difference between the groups was 23.2 percentage points.",
+		"hans": "在这个示例中，约四分之一的扫描出现运动伪影，低心率时伪影较少。两组相差 23.2 个百分点。",
+		"hant": "在這個範例中，約四分之一的掃描出現運動假影，低心率時假影較少。兩組相差 23.2 個百分點。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "a low heart rate went with fewer of them：them 指 motion artifacts。",
+					"hant": "a low heart rate went with fewer of them：them 指 motion artifacts。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "percentage points（百分点）：38.7% − 15.5% = 23.2 个百分点，不是“降低了 23.2%”。",
+					"hant": "percentage points（百分點）：38.7% − 15.5% = 23.2 個百分點，不是“降低了 23.2%”。"
+				}
+			}
+		]
+	},
+	"discussion2": {
+		"en": "An association is not a cause. Patients with a fast heart may differ in other ways, such as age, anxiety or medication, and a study that only observes cannot separate these effects.",
+		"hans": "相关不等于因果。心率快的患者可能在其他方面也不同，例如年龄、焦虑或用药；仅做观察的研究无法区分这些影响。",
+		"hant": "相關不等於因果。心率快的患者可能在其他方面也不同，例如年齡、焦慮或用藥；僅做觀察的研究無法區分這些影響。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "An association is not a cause：相关不等于因果。后一句用 may differ 说明可能的混杂因素。",
+					"hant": "An association is not a cause：相關不等於因果。後一句用 may differ 說明可能的干擾因子。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "a study that only observes 即观察性研究：研究者不分配干预，因此不能单凭它推断因果。",
+					"hant": "a study that only observes 即觀察性研究：研究者不分配干預，因此不能單憑它推斷因果。"
+				}
+			}
+		]
+	},
+	"discussion3": {
+		"en": "The curve for heart rate alone also leaves room for other explanations. An area of 0.74 means that heart rate ranks a scan with an artifact above one without it about three times in four.",
+		"hans": "仅用心率得到的曲线也为其他解释留下了余地。面积 0.74 意味着：任取一次有伪影和一次无伪影的扫描，心率约有四分之三的机会把前者排在前面。",
+		"hant": "僅用心率得到的曲線也為其他解釋留下了餘地。面積 0.74 意味著：任取一次有假影和一次無假影的掃描，心率約有四分之三的機會把前者排在前面。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "ranks a scan with an artifact above one without it：one 指 a scan，it 指 artifact。",
+					"hant": "ranks a scan with an artifact above one without it：one 指 a scan，it 指 artifact。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "这是曲线下面积的含义：随机取一对，排序正确的概率约为 0.74。",
+					"hant": "這是曲線下面積的含義：隨機取一對，排序正確的機率約為 0.74。"
+				}
+			}
+		]
+	},
+	"limitations": {
+		"en": "5. Limitations",
+		"hans": "5. 局限性",
+		"hant": "5. 限制"
+	},
+	"limitations1": {
+		"en": "The largest limitation is that none of this happened. The numbers were chosen to agree with each other, so that a reader can check them, and must not be used for any decision about care.",
+		"hans": "最大的局限是：这一切都没有发生过。这些数字经过挑选，彼此吻合，方便读者核对；不得用于任何诊疗决定。",
+		"hant": "最大的限制是：這一切都沒有發生過。這些數字經過挑選，彼此吻合，方便讀者核對；不得用於任何診療決定。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "so that a reader can check them 说明这样挑选数字的目的。",
+					"hant": "so that a reader can check them 說明這樣挑選數字的目的。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "agree with each other：数字彼此吻合，例如比例可以由人数算出。",
+					"hant": "agree with each other：數字彼此吻合，例如比例可以由人數算出。"
+				}
+			}
+		]
+	},
+	"conclusion": {
+		"en": "6. Conclusion",
+		"hans": "6. 结论",
+		"hant": "6. 結論"
+	},
+	"conclusion1": {
+		"en": "A heart rate of 60 or less went with fewer motion artifacts at a similar dose.",
+		"hans": "在剂量相近的情况下，心率不超过 60 次时运动伪影较少。",
+		"hant": "在劑量相近的情況下，心率不超過 60 次時運動假影較少。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "at a similar dose 说明比较的条件：两组剂量相近。",
+					"hant": "at a similar dose 說明比較的條件：兩組劑量相近。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "went with 仍然只表示相关，与讨论第二段的提醒一致。",
+					"hant": "went with 仍然只表示相關，與討論第二段的提醒一致。"
+				}
+			}
+		]
+	},
+	"about": {
+		"en": "About This Paper",
+		"hans": "关于这篇论文",
+		"hant": "關於這篇論文"
+	},
+	"about1": {
+		"en": "To read a paper of your own, go back to the library and import a PDF. To translate it, choose a service in Settings and enter its key.",
+		"hans": "要阅读自己的论文，请回到文库导入 PDF。要翻译它，请在设置中选择一家服务商并填写密钥。",
+		"hant": "要閱讀自己的論文，請回到文庫匯入 PDF。要翻譯它，請在設定中選擇一家服務商並填寫金鑰。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "To read … 和 To translate it … 是目的状语，后面的祈使句说明怎么做。",
+					"hant": "To read … 和 To translate it … 是目的狀語，後面的祈使句說明怎麼做。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "key（密钥）：服务商发给你的凭证，只存放在这台设备的钥匙串里。",
+					"hant": "key（金鑰）：服務商發給你的憑證，只存放在這臺裝置的鑰匙串裡。"
+				}
+			}
+		]
+	}
+}

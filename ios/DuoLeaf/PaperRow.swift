@@ -25,7 +25,7 @@ struct PaperMenuItems: View {
     var body: some View {
         let url = paper.url, starred = paper.info.starred
         Button { actions.star(!starred) } label: {
-            if starred { Label("取消收藏", systemImage: "star.slash") } else { Label("收藏", systemImage: "star") }
+            if starred { Label("取消收藏", systemImage: "star.slash") } else { Label("加入收藏", systemImage: "star") }
         }
         Button(action: actions.details) { Label("论文信息", systemImage: "info.circle") }
         ShareLink(item: url) { Label("分享", systemImage: "square.and.arrow.up") }

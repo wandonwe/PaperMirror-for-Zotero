@@ -50,6 +50,50 @@ final class ShelfTests: XCTestCase {
         XCTAssertEqual(PaperMeta.file(pages: 0, added: nil), "PDF")
     }
 
+    // 0.2: "Damluji et al. · | · 2023" and "已撤稿 · … · 2017" on the reviewer's screens.
+    func testTheLineUnderATitleIsShortenedInWholePieces() {
+        let full = PaperMeta(authors: "Damluji et al.", journal: "Circulation", numbers: "2023 · Cited 142")
+        XCTAssertEqual(full.lines(), ["Damluji et al. · Circulation · 2023 · Cited 142", "Damluji et al. · 2023 · Cited 142", "2023 · Cited 142", "2023"])
+        XCTAssertEqual(full.lines(showsJournal: false).first, "Damluji et al. · 2023 · Cited 142")
+        XCTAssertEqual(PaperMeta(journal: "Circulation").lines(showsJournal: false), ["Circulation"])
+        XCTAssertEqual(PaperMeta(authors: "Li", journal: "Circulation").lines(), ["Li · Circulation", "Li"])
+        XCTAssertEqual(PaperMeta(text: "PDF · 9").lines(), ["PDF · 9"])
+        XCTAssertEqual(PaperMeta().lines(), [])
+    }
+
+    func testWhatEachColumnHolds() {
+        var unread = PaperInfo(), reading = PaperInfo(), finished = PaperInfo()
+        unread.pages = 8
+        reading.opened = Date()
+        reading.pages = 8
+        reading.lastPage = 7
+        finished = reading
+        finished.lastPage = 8
+        finished.starred = true
+        let held = { (c: LibraryColumn) in [unread, reading, finished].map(c.holds) }
+        XCTAssertEqual(held(.all), [true, true, true])
+        XCTAssertEqual(held(.reading), [false, true, false])
+        XCTAssertEqual(held(.unread), [true, false, false])
+        XCTAssertEqual(held(.starred), [false, false, true])
+        // To go on with: read into, not at the end.
+        XCTAssertEqual([unread, reading, finished].map(\.isUnderWay), [false, true, false])
+    }
+
+    func testForgettingAPaperKeepsTheOthersCovers() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("covers-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let covers = Thumbnails(folder: folder.appendingPathComponent("cache"))
+        let papers = ["a.pdf", "a.pdf 2.pdf", "b.pdf"].map { folder.appendingPathComponent($0) }
+        for url in papers {
+            try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 60, height: 80)).writePDF(to: url) { $0.beginPage() }
+            let image = await covers.image(for: url, width: 32, scale: 1)
+            XCTAssertNotNil(image)
+        }
+        covers.forget(papers[0])
+        XCTAssertEqual(papers.map { covers.cached($0, width: 32, scale: 1) != nil }, [false, true, true])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("cache").path).count, 2)
+    }
+
     func testWhatIsNotATitle() {
         for label in ["ORIGINAL ARTICLE", "Research Article | Open Access", "Review", "临床研究", "ORIGINAL ARTICLE/Medical physics", "R E S E A R C H A R T I C L E"] {
             XCTAssertTrue(PaperTitle.isSectionLabel(label), label)

@@ -4,6 +4,10 @@
 PM_BUNDLE_ID = org.example.duoleaf.dev
 PM_APP_NAME = DuoLeaf
 DEVELOPMENT_TEAM =
+// The version, for the app and its extension. Here and not in project.yml, so that Local.xcconfig can say
+// another (a higher build number, for one) and `xcodegen generate` keeps it.
+MARKETING_VERSION = 0.2.0
+CURRENT_PROJECT_VERSION = 9
 // iCloud sync: both empty, the app is built without it and does not offer it.
 // Local.xcconfig (or the TestFlight build) names the container and the entitlements.
 PM_ICLOUD_CONTAINER =

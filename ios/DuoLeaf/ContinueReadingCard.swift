@@ -20,7 +20,7 @@ struct ContinueReadingCard: View {
                     .lineLimit(typeSize.isAccessibilitySize ? 5 : 3)
                     .multilineTextAlignment(.leading)
                     .padding(.trailing, 20) // the … in the corner
-                ProgressView(value: progress.fraction).tint(DuoleafTheme.reading).accessibilityHidden(true)
+                ProgressView(value: progress.fraction).tint(.accentColor).accessibilityHidden(true)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) { state(progress); Spacer(minLength: 0) }
                     VStack(alignment: .leading, spacing: 2) { state(progress) }

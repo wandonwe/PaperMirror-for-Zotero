@@ -1,5 +1,5 @@
 // iOS library (2026-12-26): a paper's state in one line, each thing said once — "已读 4/9 页 · 已译完":
-// orange for how far it was read, green once all of it is translated.
+// grey for how far it was read (0.2: red is left to a retraction), green once all of it is translated.
 import SwiftUI
 
 /// How far the reader got.
@@ -19,6 +19,12 @@ enum ReadingProgress: Equatable {
     var fraction: Double {
         if case let .page(at, pages) = self { return Double(at) / Double(pages) }
         return 0
+    }
+
+    /// Read to the last page.
+    var isFinished: Bool {
+        if case let .page(at, pages) = self { return at >= pages }
+        return false
     }
 }
 
@@ -40,7 +46,8 @@ struct ReadingText: View {
         switch progress {
         case .unread: Text("未读").foregroundStyle(.secondary)
         case .opened: Text("已打开").foregroundStyle(.secondary)
-        case let .page(at, pages): Text("已读 \(at)/\(pages) 页").monospacedDigit().foregroundStyle(DuoleafTheme.reading)
+        case .page where progress.isFinished: Text("已读完").foregroundStyle(.secondary)
+        case let .page(at, pages): Text("已读 \(at)/\(pages) 页").monospacedDigit().foregroundStyle(.secondary)
         }
     }
 }

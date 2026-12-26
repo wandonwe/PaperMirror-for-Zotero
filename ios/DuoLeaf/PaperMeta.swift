@@ -29,35 +29,60 @@ struct PaperMeta: Equatable {
     }
 }
 
-/// A retraction is said first, in red: not a destructive action, but nothing a reader may miss.
-/// On one line; where it is too long the journal gives way, not the year or the citations.
+extension PaperMeta {
+    /// The line at its fullest, then shorter, each whole in itself: the journal goes first, then the authors, then all
+    /// but the year. (0.2: pieces side by side were squeezed to "· | ·" and "· … ·".)
+    func lines(showsJournal: Bool = true) -> [String] {
+        if let text { return [text] }
+        let join = { (parts: [String?]) in parts.compactMap { $0 }.joined(separator: " · ") }
+        let year = numbers?.components(separatedBy: " · ").first
+        var out: [String] = []
+        for line in [showsJournal ? join([authors, journal, numbers]) : "", join([authors, numbers]), numbers ?? "", year ?? "", numbers == nil ? authors ?? journal ?? "" : ""]
+        where !line.isEmpty && !out.contains(line) { out.append(line) }
+        return out
+    }
+}
+
+/// A retraction is said first, in red on a mark of its own: not a destructive action, but nothing a reader may miss.
+/// The rest is one text on one line, as full as there is room for.
 struct PaperMetaLine: View {
     let meta: PaperMeta
     /// Off where there is no room for a journal's name (the grid).
     var showsJournal = true
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// With neither authors nor numbers it is all there is to say.
-    private var journal: String? { showsJournal || (meta.authors == nil && meta.numbers == nil) ? meta.journal : nil }
-    private var known: Bool { meta.text == nil && !typeSize.isAccessibilitySize }
-
     var body: some View {
-        HStack(spacing: 0) {
-            if meta.retracted { Text("已撤稿").foregroundColor(.red).fontWeight(.semibold).fixedSize(); Text(verbatim: " · ").fixedSize() }
-            if known {
-                if let authors = meta.authors { Text(verbatim: authors).layoutPriority(1); if journal != nil || meta.numbers != nil { dot } }
-                if let journal { Text(verbatim: journal); if meta.numbers != nil { dot } }
-                if let numbers = meta.numbers { Text(verbatim: numbers).monospacedDigit().fixedSize() }
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    if meta.retracted { RetractedMark() }
+                    Text(verbatim: meta.line).lineLimit(3)
+                }
             } else {
-                Text(verbatim: meta.line)
+                HStack(spacing: 6) {
+                    if meta.retracted { RetractedMark() }
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(meta.lines(showsJournal: showsJournal), id: \.self) { Text(verbatim: $0).monospacedDigit().lineLimit(1) }
+                    }
+                }
             }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
-        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
         .multilineTextAlignment(.leading)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(meta.retracted ? Text("已撤稿") + Text(verbatim: ", \(meta.line)") : Text(verbatim: meta.line))
     }
+}
 
-    private var dot: some View { Text(verbatim: " · ").fixedSize() }
+struct RetractedMark: View {
+    var body: some View {
+        Text("已撤稿")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(Color.red)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .fixedSize()
+    }
 }

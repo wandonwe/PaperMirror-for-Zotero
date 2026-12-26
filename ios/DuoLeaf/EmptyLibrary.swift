@@ -1,9 +1,11 @@
 // The library before its first paper (iOS library, 2026-12-25: a file of its own).
 import SwiftUI
 
-/// No papers yet: the mark, one line on what the app does, one action.
+/// No papers yet: the mark, one line on what the app does, a paper of one's own or the sample.
 struct EmptyLibrary: View {
     let importPDF: () -> Void
+    /// The sample paper, already translated: no PDF and no key needed.
+    let openSample: () -> Void
 
     var body: some View {
         VStack(spacing: 18) {
@@ -19,11 +21,21 @@ struct EmptyLibrary: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-            Button(action: importPDF) {
-                Label("导入 PDF", systemImage: "plus").font(.headline).padding(.horizontal, 10).padding(.vertical, 4)
+            VStack(spacing: 12) {
+                Button(action: importPDF) {
+                    Label("导入 PDF", systemImage: "plus").font(.headline).padding(.horizontal, 10).padding(.vertical, 4)
+                }
+                .pmProminentButton()
+                .controlSize(.large)
+                .accessibilityIdentifier("importButton")
+                Button(action: openSample) {
+                    Text("体验示例医学论文").font(.subheadline.weight(.medium)).padding(.horizontal, 8).padding(.vertical, 2)
+                }
+                .pmGlassButton()
+                .controlSize(.large)
+                .accessibilityIdentifier("samplePaper")
+                Text("已附译文，不用密钥。").font(.footnote).foregroundStyle(.secondary)
             }
-            .pmProminentButton()
-            .controlSize(.large)
             Text("也可以在别的 App 里用“分享 → 霜叶”打开 PDF。")
                 .font(.footnote)
                 .foregroundStyle(.tertiary)

@@ -6,15 +6,15 @@ struct PaperCard: View {
     let actions: PaperActions
     let zoom: Namespace.ID
 
-    /// Every cover in a box of one height; a longer page is cut at its foot, a wide one stands in the middle.
-    private static let box: CGFloat = 1.3
+    /// Every cover in a box of one height, A4's: the whole first page is there, a lower one stands on the same line.
+    private static let box: CGFloat = 1.42
 
     var body: some View {
         Button(action: actions.open) {
             VStack(alignment: .leading, spacing: 6) {
                 Color.clear
                     .aspectRatio(1 / Self.box, contentMode: .fit)
-                    .overlay {
+                    .overlay(alignment: .bottom) {
                         BookCoverView(url: paper.url, corner: 6, tallest: Self.box)
                             .pmZoomSource(id: "cover:\(paper.url.lastPathComponent)", in: zoom)
                     }

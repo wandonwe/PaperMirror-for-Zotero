@@ -375,6 +375,22 @@
         }
       }
     },
+    "体验示例医学论文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try a Sample Medical Paper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "體驗範例醫學論文"
+          }
+        }
+      }
+    },
     "作者": {
       "localizations": {
         "en": {
@@ -679,6 +695,22 @@
         }
       }
     },
+    "加入收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Favorites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入收藏"
+          }
+        }
+      }
+    },
     "原文": {
       "localizations": {
         "en": {
@@ -851,6 +883,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在瀏覽器裡打開"
+          }
+        }
+      }
+    },
+    "在读": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在讀"
           }
         }
       }
@@ -1239,6 +1287,22 @@
         }
       }
     },
+    "已读完": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已讀完"
+          }
+        }
+      }
+    },
     "已配置": {
       "localizations": {
         "en": {
@@ -1251,6 +1315,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已設定"
+          }
+        }
+      }
+    },
+    "已附译文，不用密钥。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already translated into Chinese. No key needed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已附譯文，不用金鑰。"
           }
         }
       }
@@ -2279,6 +2359,22 @@
         }
       }
     },
+    "没有在读的论文。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing you’re reading right now."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有在讀的論文。"
+          }
+        }
+      }
+    },
     "没有找到论文": {
       "localizations": {
         "en": {
@@ -2291,6 +2387,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒有找到論文"
+          }
+        }
+      }
+    },
+    "没有未读的论文。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No unread papers."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有未讀的論文。"
           }
         }
       }
@@ -3437,18 +3549,18 @@
         }
       }
     },
-    "还没有收藏。点论文旁的“…”，选“收藏”。": {
+    "还没有收藏。点论文旁的“…”，选“加入收藏”。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No favorites yet. Tap “…” beside a paper, then “Favorites”."
+            "value": "No favorites yet. Tap “…” beside a paper, then “Add to Favorites”."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "還沒有收藏。點論文旁的「…」，選「收藏」。"
+            "value": "還沒有收藏。點論文旁的「…」，選「加入收藏」。"
           }
         }
       }

@@ -7,11 +7,15 @@ final class Thumbnails: @unchecked Sendable {
     static let shared = Thumbnails()
     private let memory = NSCache<NSString, UIImage>()
     private let folder: URL
+    /// The keys put into `memory`, to let one paper's images go and not all (NSCache does not list its own).
+    private var keys: Set<String> = []
+    private let lock = NSLock()
 
-    init() {
-        folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    /// `folder` is for tests.
+    init(folder: URL? = nil) {
+        self.folder = folder ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Thumbnails", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
     }
 
     /// Books-A: one image per paper and pixel width (a 44 pt list row and a 200 pt shelf cover are not the same image).
@@ -38,13 +42,22 @@ final class Thumbnails: @unchecked Sendable {
             if let png = image.pngData() { try? png.write(to: disk) }
             return image
         }.value
-        if let image { memory.setObject(image, forKey: key as NSString) }
+        if let image {
+            memory.setObject(image, forKey: key as NSString)
+            lock.withLock { _ = keys.insert(key) }
+        }
         return image
     }
 
     func forget(_ url: URL) {
-        memory.removeAllObjects()
-        let prefix = url.lastPathComponent
+        // With the "@": "a.pdf" is not the beginning of "a.pdf copy.pdf".
+        let prefix = url.lastPathComponent + "@"
+        let gone = lock.withLock { () -> [String] in
+            let gone = keys.filter { $0.hasPrefix(prefix) }
+            keys.subtract(gone)
+            return Array(gone)
+        }
+        for key in gone { memory.removeObject(forKey: key as NSString) }
         for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(prefix) {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }
