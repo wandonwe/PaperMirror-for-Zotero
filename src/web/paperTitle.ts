@@ -2,7 +2,7 @@
 
 /**
  * iOS library: what journals print above a title — the kind of article, the state of the manuscript — not its
- * name. The same expression stands in ios/PaperMirror/PaperTitle.swift (for titles kept earlier);
+ * name. The same expression stands in ios/DuoLeaf/PaperTitle.swift (for titles kept earlier);
  * iosReaderActions60 compares the two.
  */
 // dprint-ignore

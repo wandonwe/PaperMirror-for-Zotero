@@ -9,7 +9,7 @@ import type { PageSource } from '../reader/pageSource';
 export type * from '../reader/pageSource';
 
 function missing(name: string): never {
-	throw new Error(`PaperMirror web core: no page source (${name}). Call setPlatform() with a platform that has a reader.`);
+	throw new Error(`DuoLeaf web core: no page source (${name}). Call setPlatform() with a platform that has a reader.`);
 }
 
 export const getCurrentPageIndex: PageSource['getCurrentPageIndex'] = () => missing('getCurrentPageIndex');

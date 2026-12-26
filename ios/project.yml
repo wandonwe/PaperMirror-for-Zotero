@@ -1,7 +1,7 @@
 # TRACE 6.0 (iOS M2a): the iPhone app. Generate the Xcode project with
 #   brew install xcodegen && (cd ios && xcodegen generate)
 # after `npm run build:web` and copying build/web/ to ios/Web/ (CI: .github/workflows/ios-app.yml).
-name: PaperMirror
+name: DuoLeaf
 options:
   developmentLanguage: zh-Hans
   deploymentTarget:
@@ -11,22 +11,22 @@ configFiles:
   Debug: Config/App.xcconfig
   Release: Config/App.xcconfig
 targets:
-  PaperMirror:
+  DuoLeaf:
     type: application
     platform: iOS
     sources:
       # DuoLeaf: the app icon is Assets.xcassets/AppIcon.appiconset (light, dark and tinted, 1024 px each).
-      - path: PaperMirror
+      - path: DuoLeaf
       - path: Shared
       - path: Web
         type: folder
         buildPhase: resources
     # M5d: the Live Activity's views live in a widget extension.
     dependencies:
-      - target: PaperMirrorWidgets
+      - target: DuoLeafWidgets
         embed: true
     info:
-      path: PaperMirror/Info.plist
+      path: DuoLeaf/Info.plist
       properties:
         CFBundleDisplayName: $(PM_APP_NAME)
         # DuoLeaf: 霜叶 / 霜葉 / DuoLeaf by the system's language (InfoPlist.xcstrings).
@@ -76,18 +76,18 @@ targets:
         # M5a: the string catalogs are written by scripts/ios/strings.py; Xcode does not rewrite them on build.
         SWIFT_EMIT_LOC_STRINGS: NO
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-  PaperMirrorWidgets:
+  DuoLeafWidgets:
     type: app-extension
     platform: iOS
     deploymentTarget: "16.2"
     sources:
-      - path: PaperMirrorWidgets
+      - path: DuoLeafWidgets
       - path: Shared
-      - path: PaperMirror/Localizable.xcstrings
+      - path: DuoLeaf/Localizable.xcstrings
       # DuoLeaf: the activity's app name in the system's language.
-      - path: PaperMirror/InfoPlist.xcstrings
+      - path: DuoLeaf/InfoPlist.xcstrings
     info:
-      path: PaperMirrorWidgets/Info.plist
+      path: DuoLeafWidgets/Info.plist
       properties:
         CFBundleDisplayName: $(PM_APP_NAME)
         LSHasLocalizedDisplayName: true
@@ -105,45 +105,25 @@ targets:
         CURRENT_PROJECT_VERSION: 1
         SWIFT_EMIT_LOC_STRINGS: NO
         SKIP_INSTALL: YES
-  PaperMirrorTests:
+  DuoLeafTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: PaperMirrorTests
+      - path: DuoLeafTests
     dependencies:
-      - target: PaperMirror
+      - target: DuoLeaf
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID).tests
         SWIFT_VERSION: "5.0"
-  PaperMirrorTour:
-    type: bundle.ui-testing
-    platform: iOS
-    sources: [PaperMirrorTour]
-    dependencies:
-      - target: PaperMirror
-    settings:
-      base:
-        GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID).tour
-        SWIFT_VERSION: "5.0"
 schemes:
-  Tour:
+  DuoLeaf:
     build:
       targets:
-        PaperMirror: all
-        PaperMirrorTour: [test]
+        DuoLeaf: all
+        DuoLeafTests: [test]
     test:
       config: Debug
       targets:
-        - PaperMirrorTour
-  PaperMirror:
-    build:
-      targets:
-        PaperMirror: all
-        PaperMirrorTests: [test]
-    test:
-      config: Debug
-      targets:
-        - PaperMirrorTests
+        - DuoLeafTests

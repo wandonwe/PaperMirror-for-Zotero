@@ -1,76 +1,44 @@
 name: iOS app
-on:
-  workflow_dispatch:
-    inputs:
-      only:
-        description: "unused here"
-        default: ''
+on: workflow_dispatch
 jobs:
-  tour:
+  up:
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        kind: [phone]
-    name: tour ${{ matrix.kind }}
+    name: tour upgrade
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
-        with: { node-version: '20', cache: npm }
-      - run: npm ci
-      - run: |
-          npm run build:web
-          rm -rf ios/Web && cp -R build/web ios/Web
-          brew install xcodegen
-          cd ios && xcodegen generate
-      - name: Build
-        run: |
-          cd ios
-          xcodebuild -project PaperMirror.xcodeproj -scheme Tour -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build build-for-testing | grep -E "error:|BUILD|SUCCEEDED|FAILED" | tail -n 30
-          ls build/Build/Products
-      - name: Tour
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && brew install xcodegen
+      - name: Upgrade
         run: |
           set -uo pipefail
-          xcrun simctl list devices available | grep -E "iPhone|iPad|--"
-          pick() { xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          want=sys.argv[1].split('|')
-          d=json.load(sys.stdin)['devices']
-          xs=[x for rt,l in sorted(d.items()) if 'iOS' in rt for x in l]
-          for w in want:
-            m=[x for x in xs if x['name'].startswith(w)]
-            if m: print(m[-1]['udid']); break" "$1"; }
-          mkdir -p /tmp/tour /tmp/papers
-          curl -fsSL --retry 2 -o /tmp/papers/arxiv.pdf https://arxiv.org/pdf/1706.03762v7
-          curl -fsSL --retry 2 -o /tmp/papers/plos.pdf "https://journals.plos.org/plosmedicine/article/file?id=10.1371/journal.pmed.0020124&type=printable" || cp /tmp/papers/arxiv.pdf /tmp/papers/plos.pdf
-          node scripts/ios/sample-pdf.mjs /tmp/papers/sample.pdf || true
-          node scripts/ios/tour-mock.mjs & 
-          APP=$(ls -d ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app)
-          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
-          RUN=$(ls ios/build/Build/Products/*.xctestrun | head -1)
-          run() { # device tag tests…
-            local U=$1 T=$2; shift 2; local O=(); for t in "$@"; do O+=("-only-testing:PaperMirrorTour/TourTests/$t"); done
-            TEST_RUNNER_TOUR_OUT=/tmp/tour TEST_RUNNER_TOUR_TAG=$T xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$U" "${O[@]}" 2>&1 | grep -E "TOUR|Test Case|error:|Executed" | tail -n 30 || true
+          build() { # ref scheme dir
+            git worktree add -f "$3" "$1"; ln -s "$PWD/node_modules" "$3/node_modules"
+            (cd "$3" && node scripts/build-web.mjs >/dev/null && rm -rf ios/Web && cp -R build/web ios/Web && cd ios && xcodegen generate >/dev/null \
+              && xcodebuild -project "$2.xcodeproj" -scheme "$2" -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build PM_BUNDLE_ID=org.example.up.dev build | grep -E "error:|BUILD" | tail -5)
           }
-          seed() { D=$(xcrun simctl get_app_container "$1" "$BID" data); mkdir -p "$D/Documents/Library"; cp /tmp/papers/*.pdf "$D/Documents/Library/"; ls "$D/Documents/Library"; }
-          ready() { xcrun simctl boot "$1" || true; xcrun simctl bootstatus "$1" -b >/dev/null; xcrun simctl install "$1" "$APP"; }
-          if [ "${{ matrix.kind }}" = phone ]; then
-            U=$(pick "iPhone 18 Pro|iPhone 17 Pro|iPhone 17"); ready "$U"
-            seed "$U"
-            run "$U" phone test6Text
-          else
-            U=$(pick "iPad Pro 11|iPad Air 11|iPad (A"); ready "$U"; seed "$U"
-          fi
-          ls /tmp/tour
-          cd /tmp/tour; for f in *.png; do
-            sips -Z 1300 -s format jpeg -s formatOptions 72 "$f" --out "${f%.png}.jpg" >/dev/null
-            true
-          done
+          build f8fdd90 PaperMirror /tmp/old; build a37f12caa490cc842d6b079cbac38b9cf5c6c836 DuoLeaf /tmp/new
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 1')][-1])")
+          BID=org.example.up.dev; xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b >/dev/null
+          xcrun simctl install $UDID /tmp/old/ios/build/Build/Products/Debug-iphonesimulator/PaperMirror.app
+          xcrun simctl launch $UDID $BID; sleep 15; xcrun simctl terminate $UDID $BID
+          box() { xcrun simctl get_app_container $UDID $BID data; }
+          mkdir -p "$(box)/Documents/Library"; node scripts/ios/sample-pdf.mjs "$(box)/Documents/Library/sample.pdf"
+          node /tmp/new/scripts/ios/mock-server.mjs 8787 & sleep 1
+          CONF='{"prefs":{"provider":"ollama","providerProfiles":"{\"ollama\":{\"apiBaseUrl\":\"http://127.0.0.1:8787\",\"model\":\"mock\"}}","sourceLanguage":"en","targetLanguage":"zh-CN"},"keys":{"openai":"dummy-openai","deepl":"dummy-deepl"}}'
+          xcrun simctl launch $UDID $BID -PMOpen sample.pdf -PMConfigure "$CONF" -PMTranslate 1; sleep 40; xcrun simctl terminate $UDID $BID; sleep 5
+          dump() { echo "UP $1 keys: $(python3 -c "import plistlib,sys; d=plistlib.load(open(sys.argv[1],'rb')); print({k:(v if not isinstance(v,(dict,bytes)) else {a:(b.get('translated') if isinstance(b,dict) else len(str(b))) for a,b in v.items()}) for k,v in sorted(d.items())})" "$(box)/Library/Preferences/$BID.plist")"; echo "UP $1 folders: $(ls "$(box)/Library/Application Support")"; echo "UP $1 pages: $(find "$(box)/Library/Application Support" -type f | wc -l)"; }
+          dump before; curl -s http://127.0.0.1:8787/stats | sed 's/^/UP before asked /'; echo
+          xcrun simctl install $UDID /tmp/new/ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
+          xcrun simctl launch $UDID $BID; sleep 20; xcrun simctl terminate $UDID $BID; sleep 5; dump after
+          xcrun simctl launch $UDID $BID -PMOpen sample.pdf -PMTranslate 1; sleep 30
+          curl -s http://127.0.0.1:8787/stats | sed 's/^/UP after asked /'; echo
+          xcrun simctl terminate $UDID $BID; sleep 2
+          xcrun simctl launch $UDID $BID -PMSettings -PMSettingsPage providers -AppleLanguages "(zh-Hans)"; sleep 10; mkdir -p /tmp/tour; xcrun simctl io $UDID screenshot /tmp/tour/providers.png
+          cd /tmp/tour; sips -Z 1300 -s format jpeg providers.png --out providers.jpg >/dev/null
           python3 - <<'PY'
-          import os, glob, base64
-          os.set_blocking(1, True)
-          for f in sorted(glob.glob("/tmp/tour/*.jpg")):
-              b = base64.b64encode(open(f, "rb").read()).decode(); n = os.path.basename(f)[:-4]
-              for i in range(0, len(b), 6000):
-                  print("TOURPART", n, i // 6000, b[i:i+6000], flush=True)
+          import base64
+          b = base64.b64encode(open("/tmp/tour/providers.jpg","rb").read()).decode()
+          for i in range(0, len(b), 6000): print("TOURPART providers", i // 6000, b[i:i+6000], flush=True)
           PY

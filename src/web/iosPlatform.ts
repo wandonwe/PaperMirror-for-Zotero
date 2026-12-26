@@ -2,13 +2,13 @@
  * TRACE 6.0 (iOS M3a): the Platform of the iOS app, on the page's side. Every
  * capability goes to the app through one bridge with replies
  * (window.webkit.messageHandlers.pmNative.postMessage → Promise; Swift:
- * ios/PaperMirror/NativeBridge.swift):
+ * ios/DuoLeaf/NativeBridge.swift):
  *   prefs   UserDefaults. The core reads prefs synchronously, so the app
  *           injects them at load (window.__pmBoot.prefs); writes update that
  *           copy at once and are sent on.
  *   secrets the Keychain (API keys never sit in prefs or files).
  *   http    URLSession: requests from the page to an API are cross-origin.
- *   files   the app container's Application Support/PaperMirror (paths are
+ *   files   the app container's Application Support/DuoLeaf (paths are
  *           relative to it; the app refuses anything outside).
  *   ui      clipboard; no modal dialogs (confirm/choose answer "cannot ask").
  */
@@ -16,7 +16,7 @@ import type { FileStore, HttpTransport, LogSink, PathStore, Platform, PlatformUI
 
 export interface Boot {
 	prefs: Record<string, unknown>;
-	/** Absolute path of the app's data folder (Application Support/PaperMirror). */
+	/** Absolute path of the app's data folder (Application Support/DuoLeaf). */
 	dataDir: string;
 	tempDir: string;
 	/** M4b: the language the app runs in (zh-Hans, zh-Hant, en). */
@@ -27,7 +27,7 @@ type Native = { postMessage(message: unknown): Promise<unknown> };
 
 function native(): Native {
 	const h = (globalThis as unknown as { webkit?: { messageHandlers?: { pmNative?: Native } } }).webkit?.messageHandlers?.pmNative;
-	if (!h) throw new Error('PaperMirror iOS: no native bridge');
+	if (!h) throw new Error('DuoLeaf iOS: no native bridge');
 	return h;
 }
 
