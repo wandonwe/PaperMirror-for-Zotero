@@ -70,6 +70,8 @@ struct LibraryHeader: View {
                 }
                 .onChange(of: column) { c in withAnimation(.snappy(duration: 0.2)) { place.scrollTo(c) } }
                 .onAppear { place.scrollTo(column) }
+                // Cut softly: there is more to the side.
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.92), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
             }
             Menu {
                 Picker(selection: $sort) {

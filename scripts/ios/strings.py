@@ -66,7 +66,7 @@ T = [
  ("从文库删除这篇论文？", "Remove this paper from the library?", "從文庫刪除這篇論文？"),
  ("只删除 App 里的这份副本和它的阅读记录；“文件”里的原件不受影响。", "Only the app’s copy and its reading record are removed; the original in Files is not touched.", "只刪除 App 裡的這份副本和它的閱讀記錄；「檔案」裡的原件不受影響。"),
  ("%lld 页", "%lld pages", "%lld 頁"),
- ("未读", "Not read yet", "未讀"),
+ ("未读", "Unread", "未讀"),
  ("还没有翻译", "Not translated yet", "還沒有翻譯"),
  ("已译 %lld / %lld 页", "%1$lld of %2$lld pages translated", "已譯 %1$lld / %2$lld 頁"),
  ("对照原文，精读论文", "Read papers closely, against the original", "對照原文，精讀論文"),
