@@ -306,7 +306,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		post({ type: 'chrome', hidden, why, top: Math.round(window.scrollY) });
 	};
 	let chromeFrom = 0, chromeHidden = false, chromeToggled = 0, chromeViewHeight = window.innerHeight;
-	let touching = false, touchEnded = 0;
+	// No touch yet: in the first second a jump (back to the page last read) was taken for a finger, and the bars went.
+	let touching = false, touchEnded = -Infinity;
 	window.addEventListener('touchstart', () => (touching = true), { passive: true });
 	const touchUp = (): void => {
 		touching = false;

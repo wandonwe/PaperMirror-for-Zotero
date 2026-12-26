@@ -416,6 +416,9 @@ struct OpeningPaper: View {
             ProgressView()
             Text("正在打开论文…").font(.footnote).foregroundStyle(.secondary)
         }
+        .padding(18)
+        // By night the page under it is white already, before anything is drawn on it.
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .opacity(shown ? 1 : 0)
         .task {
             try? await Task.sleep(nanoseconds: 400_000_000)
