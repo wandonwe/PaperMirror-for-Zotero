@@ -76,20 +76,3 @@ struct PMGlassContainer<Content: View>: View {
         }
     }
 }
-
-/// A Settings-style icon: a white SF Symbol on a colored rounded square, growing with Dynamic Type.
-struct SettingsIcon: View {
-    let symbol: String
-    let color: Color
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 29
-    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 14
-
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: glyph, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: side, height: side)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: side * 0.24, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}

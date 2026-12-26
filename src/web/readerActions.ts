@@ -51,13 +51,3 @@ export async function exportTranslatedPdf(
 	const built = await buildTranslatedPdf(source, pages, { dual: false });
 	return { bytes: built.monoBytes, pages: pages.size, kept: built.keptOriginal };
 }
-
-/** M5b: a title worth showing: not empty, not a file name or a word processor's placeholder. */
-export function meaningfulTitle(raw: string): string {
-	const t = raw.replace(/\s+/g, ' ').trim();
-	if (t.length < 8 || t.length > 300) return '';
-	if (/^(untitled|microsoft word|title|document|pdf|layout \d)/i.test(t) || /\.(docx?|pdf|tex|dvi|indd|qxd)$/i.test(t) || /^[\w.-]+$/.test(t)) {
-		return '';
-	}
-	return t;
-}

@@ -19,16 +19,119 @@ final class ShelfTests: XCTestCase {
         XCTAssertEqual(BookCoverView.aspect(of: image(100, 300)), 1.48, accuracy: 0.001) // a strip: kept from going tall
     }
 
-    func testTheLineUnderACover() {
+    func testReadingAndTranslationAreSaidApart() {
         var info = PaperInfo()
-        info.pages = 25
-        XCTAssertEqual(ShelfProgress(info), .unread)
+        info.pages = 9
+        XCTAssertEqual(ReadingProgress(info), .unread)
+        XCTAssertNil(TranslationProgress(info))
+        // Translated through and not read yet: both are true.
+        info.translated = Set(1 ... 9)
+        XCTAssertEqual(ReadingProgress(info), .unread)
+        XCTAssertEqual(TranslationProgress(info), .whole)
         info.opened = Date()
-        info.lastPage = 16
-        XCTAssertEqual(ShelfProgress(info), .read(page: 16, translated: 0, of: 25))
-        info.translated = [1, 2, 3, 4, 5]
-        XCTAssertEqual(ShelfProgress(info), .read(page: 16, translated: 5, of: 25))
-        info.translated = Set(1 ... 25)
-        XCTAssertEqual(ShelfProgress(info), .translated)
+        info.lastPage = 5
+        info.translated = Set(1 ... 8)
+        XCTAssertEqual(ReadingProgress(info), .page(5, of: 9))
+        XCTAssertEqual(TranslationProgress(info), .part(8, of: 9))
+        info.lastPage = 12 // a stale page past the end
+        XCTAssertEqual(ReadingProgress(info).fraction, 1)
+        info.pages = 0
+        XCTAssertEqual(ReadingProgress(info), .opened)
+        XCTAssertNil(TranslationProgress(info))
+    }
+
+    func testAPaperNothingIsKnownAboutShowsItsFile() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let now = Date(timeIntervalSince1970: 1_798_200_000)
+        let line = { (days: Double) in PaperMeta.file(pages: 9, added: now.addingTimeInterval(-days * 86400), now: now, calendar: calendar) }
+        XCTAssertTrue(line(0).hasPrefix("PDF · "))
+        XCTAssertEqual(Set([line(0), line(1), line(30), line(500)]).count, 4)
+        XCTAssertEqual(PaperMeta.file(pages: 0, added: nil), "PDF")
+    }
+
+    func testWhatIsNotATitle() {
+        for label in ["ORIGINAL ARTICLE", "Research Article | Open Access", "Review", "临床研究", "ORIGINAL ARTICLE/Medical physics", "R E S E A R C H A R T I C L E"] {
+            XCTAssertTrue(PaperTitle.isSectionLabel(label), label)
+            XCTAssertNil(PaperInfo(["title": label]).title, label)
+        }
+        for name in ["Medical physics", "LIPPINCOTT WILLIAMS AND WILKINS", "Journal of Cardiovascular Computed Tomography", "paper_final-2.docx"] { XCTAssertNil(PaperTitle.meaningful(name), name) }
+        for title in ["Review of photon-counting CT", "A Case Report of Silent Sinus Syndrome", "冠状动脉成像的临床研究进展", "Attention Is All You Need"] {
+            XCTAssertEqual(PaperTitle.meaningful(title), title)
+            XCTAssertEqual(PaperInfo(["title": title]).title, title)
+        }
+    }
+
+    func testTheTitleOfAPageIsItsLargestThatReadsLikeOne() {
+        let lines = [("ORIGINAL ARTICLE", 13), ("Medical physics", 18), ("Spectral localizer radiographs", 20), ("for liver fat", 20), ("Li Chen, Ann Lee, Bo Xu", 11),
+                     ("We measured forty patients.", 9), ("All of them agreed.", 9), ("The method is simple.", 9), ("It needs a localizer.", 9)].map { PaperTitle.Line(text: $0.0, size: CGFloat($0.1)) }
+        XCTAssertEqual(PaperTitle.choose(metadata: nil, lines: lines), "Spectral localizer radiographs for liver fat")
+        XCTAssertEqual(PaperTitle.choose(metadata: "Template for authors of articles", lines: lines), "Spectral localizer radiographs for liver fat")
+        XCTAssertEqual(PaperTitle.choose(metadata: "Spectral Localizer Radiographs for Liver Fat", lines: lines), "Spectral Localizer Radiographs for Liver Fat")
+        XCTAssertNil(PaperTitle.choose(metadata: "Untitled", lines: Array(lines.suffix(4))))
+    }
+
+    func testTheRecordsTitleIsShownOnceItIsThisPapers() {
+        var info = PaperInfo()
+        info.title = "Spectral localizer radiographs for liver"
+        var m = PaperMetrics(doi: "10.1/x")
+        m.title = "Spectral Localizer <i>Radiographs</i> for Liver Fat"
+        info.metrics = m
+        info.metrics?.confirmed = true
+        XCTAssertEqual(info.shownTitle, "Spectral Localizer Radiographs for Liver Fat")
+        info.metrics?.confirmed = false
+        info.metrics?.title = "Another study of something else entirely"
+        XCTAssertEqual(info.shownTitle, "Spectral localizer radiographs for liver")
+    }
+
+    @MainActor
+    func testFavouritesAreKeptAndTheLastDecisionCounts() throws {
+        let name = "star-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("%PDF-1.4".utf8).write(to: folder.appendingPathComponent("a.pdf"))
+        let store = DocumentStore(folder: folder, arguments: [], defaults: defaults)
+        let paper = try XCTUnwrap(store.documents.first)
+        store.setStarred(paper, true)
+        XCTAssertTrue(DocumentStore(folder: folder, arguments: [], defaults: defaults).info(for: paper).starred)
+        // Two devices: the star taken off later stays off, whoever read last.
+        var here = store.info(for: paper), there = here
+        here.opened = Date()
+        there.starred = false
+        there.starredAt = Date().addingTimeInterval(60)
+        XCTAssertFalse(here.merged(with: there).starred)
+        XCTAssertFalse(there.merged(with: here).starred)
+    }
+
+    @MainActor
+    func testUnopenedPapersGiveTheirLengthAndTitle() async throws {
+        let name = "count-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let bounds = CGRect(x: 0, y: 0, width: 200, height: 280)
+        try UIGraphicsPDFRenderer(bounds: bounds).writePDF(to: folder.appendingPathComponent("a.pdf")) { c in
+            for page in 0 ..< 3 {
+                c.beginPage()
+                guard page == 0 else { continue }
+                let draw = { (text: String, y: CGFloat, size: CGFloat) in (text as NSString).draw(at: CGPoint(x: 8, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: size)]) }
+                draw("ORIGINAL ARTICLE", 10, 8)
+                draw("Liver fat on localizers", 30, 16)
+                for line in 0 ..< 6 { draw("We measured the liver of forty patients.", 70 + CGFloat(line) * 12, 7) }
+            }
+        }
+        try Data("not a pdf".utf8).write(to: folder.appendingPathComponent("b.pdf"))
+        let store = DocumentStore(folder: folder, arguments: [], defaults: defaults)
+        await store.readFiles()
+        let pages = Dictionary(uniqueKeysWithValues: store.documents.map { ($0.lastPathComponent, store.info(for: $0).pages) })
+        XCTAssertEqual(pages, ["a.pdf": 3, "b.pdf": 0])
+        XCTAssertEqual(store.documents.map { store.title(of: $0) }.sorted(), ["Liver fat on localizers", "b"])
+        // Counted, not read.
+        XCTAssertEqual(ReadingProgress(store.info(for: try XCTUnwrap(store.documents.first { $0.lastPathComponent == "a.pdf" }))), .unread)
     }
 }

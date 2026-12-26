@@ -28,7 +28,8 @@ function swiftStrings(): string[] {
 	const dirs = [IOS, join(IOS, '..', 'PaperMirrorWidgets'), join(IOS, '..', 'Shared')];
 	for (const f of dirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.swift')).map(f => join(d, f)))) {
 		for (const line of readFileSync(f, 'utf8').split('\n')) {
-			if (/^\s*\/\//.test(line)) continue;
+			// Comments, and raw strings (#"…"#: expressions, never shown).
+			if (/^\s*\/\//.test(line) || line.includes('#"')) continue;
 			for (const m of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) if (m[1] && CJK.test(m[1])) out.push(m[1]);
 		}
 	}

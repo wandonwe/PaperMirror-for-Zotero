@@ -117,7 +117,27 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID).tests
         SWIFT_VERSION: "5.0"
+  PaperMirrorTour:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PaperMirrorTour]
+    dependencies:
+      - target: PaperMirror
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(PM_BUNDLE_ID).tour
+        SWIFT_VERSION: "5.0"
 schemes:
+  Tour:
+    build:
+      targets:
+        PaperMirror: all
+        PaperMirrorTour: [test]
+    test:
+      config: Debug
+      targets:
+        - PaperMirrorTour
   PaperMirror:
     build:
       targets:

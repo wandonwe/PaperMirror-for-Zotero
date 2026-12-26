@@ -17,25 +17,36 @@ enum DuoleafTheme {
 
     /// The accent: deep-sea blue #0866E8 by day, maple amber #F0623A by night.
     static let accent = Color.accentColor
-    /// The second leaf (a paper fully translated): jade #1E9E76 / frost amber #F59A3E.
-    static let secondaryLeaf = dynamic(light: 0x1E9E76, dark: 0xF59A3E)
-    /// Where the two leaves overlap: clear cyan #12A8C9 / cinnabar #EB4838.
-    static let overlapGlow = dynamic(light: 0x12A8C9, dark: 0xEB4838)
     /// The library's background: pearl #F3F5F8 / winter obsidian #0D0F14.
     static let groupedCanvas = dynamic(light: 0xF3F5F8, dark: 0x0D0F14)
     /// Behind the reader's pages (reader.html's background): #EDF0F4 / #0D0F14.
     static let readerCanvas = UIColor { $0.userInterfaceStyle == .dark ? rgb(0x0D0F14) : rgb(0xEDF0F4) }
-    /// A card on it: white / warm ink #171920.
-    static let cardSurface = dynamic(light: 0xFFFFFF, dark: 0x171920)
+    /// A card on it: white / #1C1C1E, the system's own dark card.
+    static let cardSurface = dynamic(light: 0xFFFFFF, dark: 0x1C1C1E)
+
+    // iOS library (2026-12-25): the accent is for main actions; what is done is soft green, by day and by night.
+    /// Translated through, key saved: #17795A / #6FCF9F.
+    static let done = dynamic(light: 0x17795A, dark: 0x6FCF9F)
+    /// A switch that is on: the same green, deep enough for the white knob.
+    static let switchOn = dynamic(light: 0x1E9E76, dark: 0x3F9E74)
+    /// Something needs the reader (no key, a test that failed): amber. Red is for what deletes.
+    static let warning = dynamic(light: 0xA65E00, dark: 0xF0A94B)
+    /// How far a paper was read: orange by day and by night (the accent is blue by day).
+    static let reading = dynamic(light: 0xC2470F, dark: 0xF07A45)
+    /// A favourite's star.
+    static let star = dynamic(light: 0xD19A1F, dark: 0xF2C14E)
+    /// A cover's hairline, and by night a little shade over the white page.
+    static let coverStroke = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) : UIColor.black.withAlphaComponent(0.10) })
+    static let coverShade = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.08) : UIColor.clear })
 
     /// The settings' icons: one family of mineral colours (blue–jade by day, maple–amber by night)
     /// in place of the system's rainbow.
     enum SettingsPalette {
         static let provider = Color.accentColor
-        static let connection = overlapGlow
+        static let connection = dynamic(light: 0x12A8C9, dark: 0xEB4838)
         static let model = dynamic(light: 0x3878C7, dark: 0xD65C70)
         static let apiKey = dynamic(light: 0xD1871F, dark: 0xED9438)
-        static let reading = secondaryLeaf
+        static let reading = dynamic(light: 0x1E9E76, dark: 0xF59A3E)
         static let references = dynamic(light: 0x3D8C85, dark: 0xB87557)
         static let language = dynamic(light: 0x148FC2, dark: 0xE8734D)
         static let privacy = dynamic(light: 0x45617F, dark: 0x7A879E)

@@ -33,22 +33,6 @@
         }
       }
     },
-    "%@ · 新密钥待保存": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · New key not saved yet"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · 新金鑰待儲存"
-          }
-        }
-      }
-    },
     "%@ · 还没有密钥": {
       "localizations": {
         "en": {
@@ -61,6 +45,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · 還沒有金鑰"
+          }
+        }
+      }
+    },
+    "%@ 等": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ et al."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 等"
+          }
+        }
+      }
+    },
+    "%@导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@匯入"
           }
         }
       }
@@ -83,6 +99,22 @@
     },
     "%lld / %lld": {
       "shouldTranslate": false
+    },
+    "%lld 家": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld services"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 家"
+          }
+        }
+      }
     },
     "%lld 页": {
       "localizations": {
@@ -112,22 +144,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "API 金鑰"
-          }
-        }
-      }
-    },
-    "Base URL（留空用默认）": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Base URL (empty for the default)"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Base URL（留空用預設）"
           }
         }
       }
@@ -231,6 +247,22 @@
         }
       }
     },
+    "一起翻译的服务商": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Services Sharing the Pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一起翻譯的服務商"
+          }
+        }
+      }
+    },
     "不是，解除关联": {
       "localizations": {
         "en": {
@@ -263,6 +295,22 @@
         }
       }
     },
+    "今天导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added today"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天匯入"
+          }
+        }
+      }
+    },
     "仍然导出": {
       "localizations": {
         "en": {
@@ -291,6 +339,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "從文庫刪除這篇論文？"
+          }
+        }
+      }
+    },
+    "传统翻译与自定义": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Machine Translation and Custom"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傳統翻譯與自訂"
+          }
+        }
+      }
+    },
+    "作者": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authors"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作者"
           }
         }
       }
@@ -407,6 +487,22 @@
         }
       }
     },
+    "关": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關"
+          }
+        }
+      }
+    },
     "关于": {
       "localizations": {
         "en": {
@@ -487,18 +583,34 @@
         }
       }
     },
-    "列表": {
+    "切换到列表": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "List"
+            "value": "Show as List"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "列表"
+            "value": "切換到列表"
+          }
+        }
+      }
+    },
+    "切换到网格": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show as Grid"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換到網格"
           }
         }
       }
@@ -599,6 +711,22 @@
         }
       }
     },
+    "取消收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Favorites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消收藏"
+          }
+        }
+      }
+    },
     "只删除 App 里的这份副本和它的阅读记录；“文件”里的原件不受影响。": {
       "localizations": {
         "en": {
@@ -663,6 +791,22 @@
         }
       }
     },
+    "国内模型与聚合平台": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Models from China and Aggregators"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中國模型與聚合平台"
+          }
+        }
+      }
+    },
     "在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。": {
       "localizations": {
         "en": {
@@ -691,22 +835,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "在瀏覽器裡打開"
-          }
-        }
-      }
-    },
-    "地址": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Address"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "位址"
           }
         }
       }
@@ -1063,6 +1191,54 @@
         }
       }
     },
+    "已读 %lld/%lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %1$lld of %2$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已讀 %1$lld/%2$lld 頁"
+          }
+        }
+      }
+    },
+    "已配置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已設定"
+          }
+        }
+      }
+    },
+    "常用大模型": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popular Models"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常用大模型"
+          }
+        }
+      }
+    },
     "年份": {
       "localizations": {
         "en": {
@@ -1271,6 +1447,22 @@
         }
       }
     },
+    "接口地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server Address"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "介面位址"
+          }
+        }
+      }
+    },
     "推荐": {
       "localizations": {
         "en": {
@@ -1299,6 +1491,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜尋論文"
+          }
+        }
+      }
+    },
+    "收藏": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorites"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收藏"
+          }
+        }
+      }
+    },
+    "放弃修改": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard Changes"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放棄修改"
+          }
+        }
+      }
+    },
+    "放弃未保存的修改？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard unsaved changes?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放棄未儲存的修改？"
           }
         }
       }
@@ -1363,6 +1603,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "舊版"
+          }
+        }
+      }
+    },
+    "昨天导入": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added yesterday"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天匯入"
           }
         }
       }
@@ -1587,6 +1843,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "期刊指標"
+          }
+        }
+      }
+    },
+    "未填写": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not set"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未填寫"
           }
         }
       }
@@ -1939,6 +2211,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒有儲存：鑰匙圈無法使用（%@）"
+          }
+        }
+      }
+    },
+    "没有找到论文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No papers found"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有找到論文"
           }
         }
       }
@@ -2541,6 +2829,22 @@
         }
       }
     },
+    "继续编辑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Editing"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續編輯"
+          }
+        }
+      }
+    },
     "继续阅读": {
       "localizations": {
         "en": {
@@ -2553,22 +2857,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "繼續閱讀"
-          }
-        }
-      }
-    },
-    "网格": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Grid"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "網格"
           }
         }
       }
@@ -2621,18 +2909,18 @@
         }
       }
     },
-    "翻译服务": {
+    "翻译引擎": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Translation Service"
+            "value": "Translation Engine"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "翻譯服務"
+            "value": "翻譯引擎"
           }
         }
       }
@@ -2713,22 +3001,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "自填，如 Q1"
-          }
-        }
-      }
-    },
-    "自定义接口地址": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Custom Server Address"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自訂介面位址"
           }
         }
       }
@@ -2893,22 +3165,6 @@
         }
       }
     },
-    "读到 %lld/%lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Page %1$lld/%2$lld"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "讀到 %1$lld/%2$lld"
-          }
-        }
-      }
-    },
     "读至第 %lld / %lld 页": {
       "localizations": {
         "en": {
@@ -3001,6 +3257,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "還沒有目前語言和服務商的譯文，先翻譯再匯出"
+          }
+        }
+      }
+    },
+    "还没有收藏。点论文旁的“…”，选“收藏”。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No favorites yet. Tap “…” beside a paper, then “Favorites”."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有收藏。點論文旁的「…」，選「收藏」。"
           }
         }
       }
@@ -3161,6 +3433,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "閱讀"
+          }
+        }
+      }
+    },
+    "隐私与数据去向": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy and Where Data Goes"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱私與資料去向"
           }
         }
       }

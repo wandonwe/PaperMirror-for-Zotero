@@ -50,3 +50,6 @@ ios/build/
 
 # iOS: personal signing for device builds (ios/Config/Local.xcconfig.example)
 ios/Config/Local.xcconfig
+
+# iOS: the services' official icons, added by the owner (docs/ios/PROVIDER-ICONS.md)
+ios/PaperMirror/ProviderIcons/
