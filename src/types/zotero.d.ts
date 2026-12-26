@@ -156,8 +156,11 @@ declare interface MozServices {
 		initializationPromise: Promise<void>;
 		searchLoginsAsync(matchData: any): Promise<any[]>;
 		addLoginAsync(login: any): Promise<any>;
-		modifyLogin(oldLogin: any, newLogin: any): void;
-		removeLogin(login: any): void;
+		/** Up to Zotero 10; Zotero 11 has only the Async forms. */
+		modifyLogin?(oldLogin: any, newLogin: any): void;
+		removeLogin?(login: any): void;
+		modifyLoginAsync?(oldLogin: any, newLogin: any): Promise<any>;
+		removeLoginAsync?(login: any): Promise<any>;
 	};
 	prefs: any;
 	wm: { getMostRecentWindow(type: string): any; getEnumerator(type: string): any };

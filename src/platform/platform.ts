@@ -44,8 +44,8 @@ export interface SecretBackend<E extends SecretEntry = SecretEntry> {
 	/** Every entry this app saved. May hang (a locked store): the caller times out. */
 	search(): Promise<E[]>;
 	add(username: string, password: string): Promise<void>;
-	modify(existing: E, username: string, password: string): void;
-	remove(existing: E): void;
+	modify(existing: E, username: string, password: string): void | Promise<void>;
+	remove(existing: E): void | Promise<void>;
 }
 
 /** One HTTP exchange. Status 0 means the request never completed. */

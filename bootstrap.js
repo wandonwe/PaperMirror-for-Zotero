@@ -1,7 +1,7 @@
 /**
  * PaperMirror for Zotero — bootstrap entry.
  *
- * Zotero 9/10 load this file into a per-plugin sandbox that already provides
+ * Zotero 9–11 load this file into a per-plugin sandbox that already provides
  * `Zotero`, `Services`, `ChromeUtils`, `IOUtils`, `PathUtils`, `setTimeout`,
  * `fetch`, etc. (see zotero/zotero chrome/content/zotero/xpcom/plugins.js).
  *
@@ -30,7 +30,8 @@ async function startup({ id, version, rootURI }, reason) {
 		// cache could hand back the previous version's compiled bundle — the
 		// add-on then reported the new version while running old code. Zotero
 		// loads bootstrap.js itself the same way.
-		Services.scriptloader.loadSubScriptWithOptions(rootURI + 'content/index.js', { target: this, ignoreCache: true });
+		// allowUnsafeURL (5.7.0, Zotero 11): scripts from jar:file: are refused without it.
+		Services.scriptloader.loadSubScriptWithOptions(rootURI + 'content/index.js', { target: this, ignoreCache: true, allowUnsafeURL: true });
 		PaperMirror = this.PaperMirrorBundle;
 		if (!PaperMirror) {
 			throw new Error('content/index.js did not export PaperMirrorBundle');
@@ -88,11 +89,11 @@ async function shutdown(_data, reason) {
 // 应用退出(2)都**不**清,否则升级会误删用户密钥与缓存。宁可漏清(残留)也
 // 绝不误清(毁数据),故判定从严;拿不准的 reason 直接返回。
 //
-// 全程重度 try/catch: 清理的任何失败都不得中断卸载。同步项(prefs、Login
-// Manager)先做,保证即使异步被打断也已落地;缓存目录异步删最后。
+// 全程重度 try/catch: 清理的任何失败都不得中断卸载。同步项(prefs)先做,
+// 保证即使异步被打断也已落地;缓存目录异步删最后。
 var ADDON_UNINSTALL = 6;
 
-function _cleanupPrefsAndLogins() {
+function _cleanupPrefs() {
 	// 明文回退密钥 + 其余全部本插件 pref: 删整个 branch(含 apiKeyFallback)。
 	try {
 		if (typeof Services !== 'undefined' && Services.prefs) {
@@ -102,21 +103,41 @@ function _cleanupPrefsAndLogins() {
 	catch (e) {
 		_log('uninstall: pref cleanup failed: ' + e);
 	}
-	// 系统凭据库里的 API Key(origin=chrome://zotero-bilingual-reader)。
+}
+
+// 系统凭据库里的 API Key(origin=chrome://zotero-bilingual-reader)。
+// Zotero 11 (Firefox 153) 只剩异步接口; Zotero 9/10 上同步删除, 卸载被打断也已落地。
+function _cleanupLogins() {
+	var ORIGIN = 'chrome://zotero-bilingual-reader';
 	try {
-		if (typeof Services !== 'undefined' && Services.logins) {
-			var ORIGIN = 'chrome://zotero-bilingual-reader';
-			var all = Services.logins.getAllLogins();
-			for (var i = 0; i < all.length; i++) {
-				if (all[i] && all[i].origin === ORIGIN) {
-					try { Services.logins.removeLogin(all[i]); }
-					catch (inner) { _log('uninstall: removeLogin failed: ' + inner); }
+		if (typeof Services === 'undefined' || !Services.logins) {
+			return Promise.resolve();
+		}
+		var logins = Services.logins;
+		if (typeof logins.removeLogin === 'function' && typeof logins.getAllLogins === 'function') {
+			var all = logins.getAllLogins();
+			if (Array.isArray(all)) {
+				for (var i = 0; i < all.length; i++) {
+					if (all[i] && all[i].origin === ORIGIN) {
+						try { logins.removeLogin(all[i]); }
+						catch (inner) { _log('uninstall: removeLogin failed: ' + inner); }
+					}
 				}
+				return Promise.resolve();
 			}
 		}
+		return Promise.resolve(logins.searchLoginsAsync({ origin: ORIGIN }))
+			.then(function (found) {
+				return Promise.all(found.map(function (login) {
+					return Promise.resolve(logins.removeLoginAsync(login))
+						.catch(function (inner) { _log('uninstall: removeLoginAsync failed: ' + inner); });
+				}));
+			})
+			.catch(function (e) { _log('uninstall: login cleanup failed: ' + e); });
 	}
 	catch (e) {
 		_log('uninstall: login cleanup failed: ' + e);
+		return Promise.resolve();
 	}
 }
 
@@ -137,7 +158,8 @@ function uninstall(_data, reason) {
 		if (reason !== ADDON_UNINSTALL) {
 			return;
 		}
-		_cleanupPrefsAndLogins();
+		_cleanupPrefs();
+		void _cleanupLogins();
 		void _cleanupCacheDir();
 	}
 	catch (e) {
