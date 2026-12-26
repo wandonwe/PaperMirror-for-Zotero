@@ -36,6 +36,9 @@ import { meaningfulTitle, paperTitle } from './paperTitle';
 import { platform } from '../platform';
 import { runProbe, type Probe } from './probe';
 import { WholePaper } from './wholePaper';
+import { articleOf, type PageSource, type PdfBox } from './article';
+import { ArticleView, entriesOf } from './articleView';
+import { continuityLinks } from '../translation/sourceContinuity';
 
 type Message =
 	| { type: 'opened'; pages: number }
@@ -61,6 +64,8 @@ type Message =
 		cached: boolean;
 	}
 	| TapMessage
+	/** The page itself went from one view to the other ("on the page" under a paragraph). */
+	| { type: 'view'; view: 'text' | 'page' }
 	| { type: 'relayout'; width: number }
 	| { type: 'scrolltest' | 'resizetest'; [k: string]: unknown }
 	| { type: 'probe'; ok: boolean; ms: number; httpStatus?: number; code?: string; message?: string }
@@ -68,7 +73,7 @@ type Message =
 	| { type: 'whole'; done: number; total: number; failed: number; page: number; running: boolean }
 	| { type: 'position'; page: number; fraction: number }
 	| { type: 'haptic' }
-	| { type: 'looktest'; [k: string]: unknown }
+	| { type: 'looktest' | 'texttest'; [k: string]: unknown }
 	| { type: 'zoom'; x: number; y: number; width: number; height: number }
 	| { type: 'title'; title: string }
 	| { type: 'contents'; items: ContentsItem[] }
@@ -78,6 +83,11 @@ type Message =
 	/** iCloud: the page cache's folder for this paper. */
 	| { type: 'cache'; dir: string }
 	| { type: 'error'; message: string };
+
+/** The size of the reading view's text, CSS px. */
+function setTextSize(px: number): void {
+	document.documentElement.style.setProperty('--pm-text', `${Math.min(40, Math.max(13, px))}px`);
+}
 
 /** Books-B: the paper's colour; anything unknown is the page as printed. */
 function setPaper(name: string): void {
@@ -121,7 +131,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		fitted = on;
 		refit();
 	};
-	const bridge: Record<string, unknown> = { setPaper, setInsets, setFit };
+	const bridge: Record<string, unknown> = { setPaper, setInsets, setFit, setTextSize };
 	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = bridge;
 	post({ type: 'opened', pages: pdf.numPages });
 	// M5a: the width follows the view (rotation, split view); pages are redrawn when it changes.
@@ -159,6 +169,11 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	let current = 0, pinned: { page: number; top: number } | undefined;
 	/** M4d: the page slider — scrolls to a page (1-based). There before the first page is drawn: the app then goes back to the page last read. */
 	bridge.goTo = (page: number, fraction = 0) => {
+		if (asText) {
+			article?.goTo(page, fraction);
+			pinned = { page, top: window.scrollY };
+			return update();
+		}
 		const el = slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el;
 		if (!el) return;
 		if (!(fraction > 0)) el.scrollIntoView({ block: 'start' });
@@ -170,6 +185,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	};
 	/** iOS audit: the printed leaf beside it was scrolled by the reader: the same place at the top here. */
 	bridge.follow = (page: number, fraction: number) => {
+		if (asText) {
+			pinned = undefined;
+			return article?.goTo(page, fraction);
+		}
 		const el = slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el;
 		if (!el) return;
 		pinned = undefined;
@@ -195,6 +214,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		slot.generation++;
 		slot.evicted = true;
 	};
+	/** Pages translated in the reading view, not laid out on the printed page yet. */
+	const unfitted = new Set<number>();
 	/** Set once translation is ready. */
 	let showSaved: (pageIndex: number) => Promise<PageTranslationState | undefined> = async () => undefined;
 	const drawSlot = async (slot: Slot): Promise<void> => {
@@ -226,7 +247,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			const shown = slot.evicted ? shownStates.get(slot.page - 1) : undefined;
 			slot.evicted = false;
 			if (shown && !shown.evicted) {
-				if (!slot.placing) void overlay(shown, true);
+				// Translated while it was read as text: fitted to the page now, with shorter texts where they are needed.
+				if (!slot.placing) void overlay(shown, !unfitted.delete(slot.page - 1));
 			}
 			else void showSaved(slot.page - 1);
 		} catch (e) {
@@ -239,7 +261,11 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	let lastTop = { page: 0, fraction: -1 };
 	/** Books-B: how far the app's top bar reaches over the page. */
 	const topInset = (): number => parseFloat(document.documentElement.style.getPropertyValue('--pm-top')) || 0;
+	/** The reading view, once asked for; `asText`: it is what is shown (from the start, if it was chosen before). */
+	let article: ArticleView | undefined, asText = new URLSearchParams(location.hash.slice(1)).get('view') === 'text';
+	document.documentElement.classList.toggle('pm-as-text', asText);
 	const update = (): void => {
+		if (asText) return updateText();
 		const top = window.scrollY, bottom = top + window.innerHeight, margin = window.innerHeight * NEAR, far = window.innerHeight * FAR;
 		for (const slot of slots) {
 			const r = slot.el.offsetTop, h = slot.el.offsetHeight;
@@ -263,6 +289,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				post({ type: 'position', page: atTop.page, fraction });
 			}
 		}
+		bars(top);
+	};
+	const bars = (top: number): void => {
 		// M5b: reading down (40 pt or more) tucks the bars away; scrolling up, or the top, brings them back.
 		// The bars going or coming change the view's height and shift the scroll position by their
 		// height, while they animate: that shift is not the reader scrolling (else the bars would
@@ -297,6 +326,20 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		// A jump (the contents, the slider) is followed too: reading on from there starts from there.
 		else if (!byFinger || (chromeHidden && dy > 0)) chromeFrom = top;
 	};
+	/** The same for the reading view: the page and the place on it are those of the paragraph at the top. */
+	const updateText = (): void => {
+		if (!article) return;
+		article.pictures();
+		const at = pinned ?? { ...article.place(window.innerHeight * 0.25), top: 0 }, top = window.scrollY;
+		if (pinned && (touching || Math.abs(top - pinned.top) > 40)) pinned = undefined;
+		if (at.page !== current) post({ type: 'page', page: current = at.page });
+		const place = article.place();
+		if (place.page !== lastTop.page || Math.abs(place.fraction - lastTop.fraction) >= 0.02) {
+			lastTop = place;
+			post({ type: 'position', ...place });
+		}
+		bars(top);
+	};
 	/** Books-B: by a tap or by the app, not by scrolling. */
 	const setChrome = (hidden: boolean, why: string): void => {
 		if (hidden === chromeHidden) return;
@@ -321,6 +364,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	// from memory.
 	const relayout = (force = false): void => {
 		const next = root.clientWidth || window.innerWidth;
+		if (asText) return article?.resized();
 		if (!force && Math.abs(next - width) < 2) return;
 		const from = window.scrollY, under = from + topInset();
 		const anchor = slots.find(s => s.el.offsetTop + s.el.offsetHeight > under);
@@ -400,10 +444,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		pageCount: pdf.numPages,
 		title,
 		blocksFor: async pageIndex => (await structured).pages[pageIndex]?.blocks ?? [],
-		shows: pageIndex => slots[pageIndex]?.drawn === true,
+		shows: pageIndex => (asText ? Math.abs(pageIndex + 1 - current) <= 3 : slots[pageIndex]?.drawn === true),
 		onWait: (pageIndex, code) => post({ type: 'waiting', page: pageIndex + 1, waiting: code }),
 		onPage: state => {
 			if (state.fromCache) fromCache.add(state.pageIndex);
+			if (article && (state.translations.size || state.status === 'done')) {
+				article.translated(state, state.status === 'done' || state.status === 'error');
+				if (asText && state.status === 'done') sayText(state);
+			}
 			if (saving.has(state.pageIndex) && state.fromCache && (state.status === 'done' || state.status === 'idle')) {
 				// What was kept, as it is: laid over; a page kept in part is translated further when asked.
 				if (state.status === 'done') whole.note(state.pageIndex, state.status);
@@ -435,7 +483,15 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				blocks: state.blocks.length,
 				...(state.error ? { error: state.error.code } : {})
 			});
-			if (state.status === 'done' && state.translations.size) void overlay(state);
+			if (state.status === 'done' && state.translations.size) {
+				if (asText) {
+					shownStates.set(state.pageIndex, state);
+					unfitted.add(state.pageIndex);
+					const slot = slots[state.pageIndex];
+					if (slot) slot.evicted = true;
+				}
+				else void overlay(state);
+			}
 			whole.note(state.pageIndex, state.status);
 		}
 	}, engines);
@@ -489,11 +545,110 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			}
 		}
 	);
+	/** How a page stands in the reading view, told as the laid-out page tells it. */
+	const sayText = (state: PageTranslationState): void => {
+		const { placed, missing } = article!.tally(state.pageIndex + 1);
+		post({
+			type: 'overlay',
+			page: state.pageIndex + 1,
+			replaceable: placed,
+			committed: placed,
+			abandoned: 0,
+			untranslated: missing,
+			tableFailed: 0,
+			ms: 0,
+			compressRequests: 0,
+			compressedBlocks: 0,
+			cached: fromCache.has(state.pageIndex)
+		});
+	};
+	/** A part of a page for the reading view, on a canvas of its own. */
+	const pictureOf = async (n: number, box: PdfBox, cssWidth: number): Promise<HTMLCanvasElement> => {
+		const page = await pdf.getPage(n), scale = Math.min(cssWidth * ratio / Math.max(1, box[2] - box[0]), 4 * ratio);
+		const flat = page.getViewport({ scale }),
+			a = flat.convertToViewportPoint(box[0], box[1]) as number[],
+			b = flat.convertToViewportPoint(box[2], box[3]) as number[];
+		const left = Math.min(a[0]!, b[0]!), top = Math.min(a[1]!, b[1]!), canvas = document.createElement('canvas');
+		canvas.width = Math.max(1, Math.round(Math.abs(b[0]! - a[0]!)));
+		canvas.height = Math.max(1, Math.round(Math.abs(b[1]! - a[1]!)));
+		await page.render({ canvasContext: canvas.getContext('2d')!, viewport: page.getViewport({ scale, offsetX: -left, offsetY: -top }) }).promise;
+		return canvas;
+	};
+	const makeArticle = async (): Promise<ArticleView> => {
+		const s = await structured;
+		if (article) return article;
+		const pages = articleOf(s.sources, continuityLinks(s.pages.map(p => p.blocks)));
+		const size = (page: number) => ({
+			width: s.sources[page - 1]!.width,
+			height: s.sources[page - 1]!.height,
+			bottom: s.sources[page - 1]!.origin?.[1] ?? 0
+		});
+		article = new ArticleView(document, entriesOf(pages, s.pages.map(p => p.blocks), size), {
+			picture: pictureOf,
+			size,
+			explain: async (page, id) => {
+				const block = s.pages[page - 1]?.blocks.find(b => b.id === id);
+				if (!block) throw new Error('NO_BLOCK');
+				return explainPassage(block.sourceText, title);
+			},
+			// The page may have been let go from memory since.
+			retranslate: (page, id) => showSaved(page - 1).then(() => manager.retranslateBlock(page - 1, id, { foreground: true })).catch(() => false),
+			showOnPage: (page, fraction) => {
+				void setView('page', { page, fraction });
+				post({ type: 'view', view: 'page' });
+			},
+			emptyTap: () => {
+				if (performance.now() - chromeToggled > 350) setChrome(!chromeHidden, 'tap');
+			}
+		});
+		root.after(article.el);
+		// What is there already, from this session and from earlier ones.
+		for (const state of shownStates.values()) if (!state.evicted) article.translated(state, true);
+		void (async () => {
+			for (let i = 0; i < pdf.numPages; i++) {
+				if (shownStates.has(i) && !shownStates.get(i)!.evicted) continue;
+				await showSaved(i);
+			}
+		})();
+		return article;
+	};
+	/** From the printed pages to the text and back, at the same place. */
+	const setView = async (view: 'text' | 'page', at?: { page: number; fraction: number }): Promise<void> => {
+		if ((view === 'text') === asText && !at) return;
+		const place = at ?? { ...lastTop, page: lastTop.page || current || 1, fraction: Math.max(0, lastTop.fraction) };
+		unpeek();
+		if (view === 'text') {
+			try {
+				await makeArticle();
+			}
+			catch {
+				// The paper's text could not be read: the printed pages are always there.
+				post({ type: 'view', view: 'page' });
+				view = 'page';
+			}
+		}
+		asText = view === 'text';
+		document.documentElement.classList.toggle('pm-as-text', asText);
+		if (asText) {
+			for (const slot of slots) evict(slot, true);
+			article!.resized();
+		}
+		else {
+			// The page number stays while the pages take their places again.
+			pinned = { page: place.page, top: window.scrollY };
+			relayout(true);
+		}
+		(bridge.goTo as (page: number, fraction: number) => void)(place.page, place.fraction > 0.03 ? place.fraction : 0);
+		if (asText) post({ type: 'rendered', page: place.page });
+		// The pages translated so far, told anew: what counts as missing differs from view to view.
+		if (asText) { for (const state of shownStates.values()) if (!state.evicted && state.status === 'done') sayText(state); }
+	};
+	bridge.setView = (view: string) => void setView(view === 'text' ? 'text' : 'page');
 	/** Lays a translated page over its drawing. `restore`: shown before, so fitted with what is kept, without asking for shorter texts. */
 	const overlay = async (state: PageTranslationState, restore = false): Promise<void> => {
 		shownStates.set(state.pageIndex, state);
 		const slot = slots[state.pageIndex];
-		if (!slot) return;
+		if (!slot || asText) return;
 		await draw(slot);
 		if (!slot.canvas || !slot.viewport || slot.placing) return;
 		const started = performance.now(), viewport = slot.viewport;
@@ -674,6 +829,42 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			});
 		})();
 	}
+	// CI: `texttest=1` reads page 1 as text once it is translated: a paragraph's original folds out, pictures are
+	// drawn, and the way to the printed page and back ends at the same page.
+	if (new URLSearchParams(location.hash.slice(1)).get('texttest')) {
+		void (async () => {
+			const wait = (ms: number) => new Promise(r => setTimeout(r, ms)), all = (q: string) => [...document.querySelectorAll<HTMLElement>(`#article ${q}`)];
+			await structured;
+			for (let i = 0; i < 60 && !all('.pm-a-text .pm-a-main:not(.pm-a-source)').length; i++) await wait(500);
+			const main = all('.pm-a-text .pm-a-main:not(.pm-a-source)')[0];
+			main?.click();
+			await wait(600);
+			const unfolded = all('.pm-a-other')[0]?.textContent?.length ?? 0;
+			main?.click();
+			(bridge.goTo as (page: number) => void)(2);
+			await wait(1500);
+			const from = current;
+			await setView('page');
+			await wait(1500);
+			const printed = current, canvases = root.querySelectorAll('canvas').length;
+			await setView('text');
+			await wait(1500);
+			post({
+				type: 'texttest',
+				blocks: all('.pm-a-block').length,
+				translated: all('.pm-a-main:not(.pm-a-source)').length,
+				pictures: all('.pm-a-picture').length,
+				drawn: all('.pm-a-frame canvas').length,
+				unfolded,
+				size: main ? Math.round(parseFloat(getComputedStyle(main).fontSize)) : 0,
+				wide: document.documentElement.scrollWidth - window.innerWidth,
+				from,
+				printed,
+				canvases,
+				back: current
+			});
+		})();
+	}
 	Object.assign(bridge, {
 		/** Translates a page (1-based; default: the one in view). */
 		translate: (page?: number) => start(page ?? (current || 1)),
@@ -683,6 +874,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		showOriginal: (on: boolean) => {
 			unpeek();
 			root.classList.toggle('pm-show-original', on);
+			article?.showOriginal(on);
 		},
 		/** Books-B: the bars shown or put away by the app itself (its small capsule tapped). */
 		setChromeHidden: (hidden: boolean) => setChrome(hidden, 'app'),
@@ -734,6 +926,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		}
 	});
 
+	if (asText) void setView('text', { page: 1, fraction: 0 });
 	return pdf;
 }
 
@@ -756,6 +949,8 @@ interface Slot {
 interface Structured {
 	pages: PageStructure[];
 	images: PdfRect[][];
+	/** What the reading view is made from. */
+	sources: PageSource[];
 	sizes: { width: number; height: number }[];
 }
 
@@ -794,14 +989,25 @@ export async function structure(pdf: PDFDocumentProxy): Promise<Structured> {
 	// M5a: the refiners the plugin runs by default (TextExtractor), the same preference
 	// overriding them — so the app finds the plugin's blocks, and its cache keys.
 	const options = structureOptions();
-	const blocks: number[] = [], types: Record<string, number> = {}, pages: PageStructure[] = [];
-	structureDocumentSpans(spans, (_runs, pageIndex, result) => {
+	const blocks: number[] = [], types: Record<string, number> = {}, pages: PageStructure[] = [], sources: PageSource[] = [];
+	structureDocumentSpans(spans, (runs, pageIndex, result) => {
 		pages[pageIndex] = result;
+		const page = spans.pages[pageIndex]!;
+		sources[pageIndex] = {
+			blocks: result.blocks,
+			drops: result.drops,
+			runs,
+			images: (spans.images?.[pageIndex] ?? []) as PdfBox[],
+			edges: (spans.edges?.[pageIndex] ?? []) as PdfBox[],
+			width: page.pageWidth,
+			height: page.pageHeight,
+			origin: page.origin
+		};
 		blocks[pageIndex] = result.blocks.length;
 		for (const b of result.blocks) types[b.type] = (types[b.type] ?? 0) + 1;
 	}, options);
 	post({ type: 'structure', blocks, types, refine: options.enabled.join(','), ms: Math.round(performance.now() - started), readMs: read });
-	return { pages, images: spans.images ?? [], sizes: spans.pages.map(p => ({ width: p.pageWidth, height: p.pageHeight })) };
+	return { pages, sources, images: spans.images ?? [], sizes: spans.pages.map(p => ({ width: p.pageWidth, height: p.pageHeight })) };
 }
 
 function start(): void {
@@ -828,6 +1034,7 @@ function start(): void {
 		return;
 	}
 	setPaper(params.get('paper') ?? '');
+	if (Number(params.get('size')) > 0) setTextSize(Number(params.get('size')));
 	setInsets(Number(params.get('top')) || 0, Number(params.get('bottom')) || 0);
 	openDocument(doc, root).catch(e => post({ type: 'error', message: String((e as Error)?.message ?? e) }));
 }

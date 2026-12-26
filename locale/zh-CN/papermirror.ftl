@@ -415,3 +415,15 @@ papermirror-error-unreachable = 无法连接 { $provider }。请检查网络后�
 papermirror-capsule-slow = { $provider } 响应较慢，仍在等待
 papermirror-kept-mark-unfit = 此段保留原文（{ $reason }）。完整译文见「完整文章流」。
 papermirror-kept-mark-failed = 此段没有译文：服务没有返回结果。可点圆环「重新翻译本页」再试。
+
+# TRACE 6.0 (iOS reading view)
+papermirror-article-page = 第 { $page } 页
+papermirror-article-explain = 解释
+papermirror-article-again = 重译
+papermirror-article-on-page = 看版面
+papermirror-article-missing = 这段没译成，先显示原文
+papermirror-article-retry = 重试
+papermirror-article-as-printed = 这一页按原样显示
+papermirror-article-working = 请稍候…
+papermirror-article-failed = 没有成功，稍后再试
+papermirror-article-picture = 原页上的图表

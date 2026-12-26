@@ -414,3 +414,15 @@ papermirror-error-unreachable = Could not reach { $provider }. Check your connec
 papermirror-capsule-slow = { $provider } is slow to respond — still waiting
 papermirror-kept-mark-unfit = Kept in the original ({ $reason }). The full translation is in Article flow.
 papermirror-kept-mark-failed = Not translated — the service returned nothing for this paragraph. Use Re-translate this page on the ring to try again.
+
+# TRACE 6.0 (iOS reading view)
+papermirror-article-page = Page { $page }
+papermirror-article-explain = Explain
+papermirror-article-again = Translate again
+papermirror-article-on-page = On the page
+papermirror-article-missing = Not translated; the original is shown
+papermirror-article-retry = Retry
+papermirror-article-as-printed = This page is shown as printed
+papermirror-article-working = One moment…
+papermirror-article-failed = That did not work; try again later
+papermirror-article-picture = Figure or table from the page
