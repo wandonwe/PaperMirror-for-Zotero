@@ -37,7 +37,7 @@ import { platform } from '../platform';
 import { runProbe, type Probe } from './probe';
 import { WholePaper } from './wholePaper';
 import { articleOf, type PageSource, type PdfBox } from './article';
-import { ArticleView, entriesOf } from './articleView';
+import { ArticleView, entriesOf, missingBlocks } from './articleView';
 import { continuityLinks } from '../translation/sourceContinuity';
 
 type Message =
@@ -70,6 +70,8 @@ type Message =
 	| { type: 'scrolltest' | 'resizetest'; [k: string]: unknown }
 	| { type: 'probe'; ok: boolean; ms: number; httpStatus?: number; code?: string; message?: string }
 	| { type: 'chrome'; hidden: boolean; why?: string; top?: number; dy?: number }
+	/** The paragraphs that had not come, asked for again. */
+	| { type: 'retried'; page: number; asked: number; came: number }
 	| { type: 'whole'; done: number; total: number; failed: number; page: number; running: boolean }
 	| { type: 'position'; page: number; fraction: number }
 	| { type: 'haptic' }
@@ -448,7 +450,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		onWait: (pageIndex, code) => post({ type: 'waiting', page: pageIndex + 1, waiting: code }),
 		onPage: state => {
 			if (state.fromCache) fromCache.add(state.pageIndex);
-			if (article && (state.translations.size || state.status === 'done')) {
+			if (article) {
 				article.translated(state, state.status === 'done' || state.status === 'error');
 				if (asText && state.status === 'done') sayText(state);
 			}
@@ -593,6 +595,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			},
 			// The page may have been let go from memory since.
 			retranslate: (page, id) => showSaved(page - 1).then(() => manager.retranslateBlock(page - 1, id, { foreground: true })).catch(() => false),
+			retryPage: page => start(page),
 			showOnPage: (page, fraction) => {
 				void setView('page', { page, fraction });
 				post({ type: 'view', view: 'page' });
@@ -868,6 +871,21 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	Object.assign(bridge, {
 		/** Translates a page (1-based; default: the one in view). */
 		translate: (page?: number) => start(page ?? (current || 1)),
+		/**
+		 * The paper was asked for before (the app remembers it): on from the page in view, the next ones ahead of the
+		 * reader. Off: the page under way is finished, nothing more is asked for.
+		 */
+		follow: (on: boolean) => {
+			reading = on && auto;
+			// Once the page has come to where the reader was.
+			if (reading) setTimeout(() => reading && start(current || 1), 400);
+		},
+		/** The paragraphs of a page that did not come, each asked for again. */
+		retryMissing: async (page: number) => {
+			const state = await showSaved(page - 1).then(s => s ?? shownStates.get(page - 1)), ids = state ? missingBlocks(state) : [];
+			const results = await Promise.all(ids.map(id => manager.retranslateBlock(page - 1, id, { foreground: true }).catch(() => false)));
+			post({ type: 'retried', page, asked: ids.length, came: results.filter(Boolean).length });
+		},
 		/** M4c: the sheet closed — the tapped paragraph shows its translation again. */
 		unpeek,
 		/** M4d: the original switch — every page as the PDF draws it, or with its translation. */

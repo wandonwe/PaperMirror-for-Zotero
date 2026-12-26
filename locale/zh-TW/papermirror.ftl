@@ -426,3 +426,6 @@ papermirror-article-as-printed = 這一頁按原樣顯示
 papermirror-article-working = 請稍候…
 papermirror-article-failed = 沒有成功，稍後再試
 papermirror-article-picture = 原頁上的圖表
+papermirror-article-page-busy = 服務太忙，這一頁先顯示原文
+papermirror-article-page-offline = 連不上服務商，這一頁先顯示原文
+papermirror-article-page-failed = 這一頁沒譯成，先顯示原文

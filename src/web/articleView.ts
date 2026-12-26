@@ -19,6 +19,8 @@ export interface ArticleHost {
 	size(page: number): { width: number; height: number; bottom: number };
 	explain(page: number, id: string): Promise<{ label: string; text: string }[]>;
 	retranslate(page: number, id: string): Promise<boolean>;
+	/** The whole page once more: nothing of it came. */
+	retryPage(page: number): void;
 	/** The same place on the printed page. */
 	showOnPage(page: number, fraction: number): void;
 	/** A tap beside the text. */
@@ -31,6 +33,9 @@ const wording = () => ({
 	again: getString('papermirror-article-again'),
 	onPage: getString('papermirror-article-on-page'),
 	missing: getString('papermirror-article-missing'),
+	busy: getString('papermirror-article-page-busy'),
+	offline: getString('papermirror-article-page-offline'),
+	pageFailed: getString('papermirror-article-page-failed'),
 	retry: getString('papermirror-article-retry'),
 	asPrinted: getString('papermirror-article-as-printed'),
 	working: getString('papermirror-article-working'),
@@ -85,6 +90,16 @@ function opening(page: ArticlePage, blocks: ReadonlyMap<string, SourceBlock>, la
 
 /** Words there is nothing to translate in: an address, a DOI, a running head. */
 const plain = (p: Passage): boolean => isMetadataBlock(p.block.sourceText);
+
+/** What a page that failed says, by the reason. */
+export function pageFailure(code: string): 'busy' | 'offline' | 'pageFailed' {
+	return code === 'RATE_LIMITED' ? 'busy' : code === 'NETWORK' || code === 'TIMEOUT' ? 'offline' : 'pageFailed';
+}
+
+/** The blocks of a page the service returned nothing for, as the laid-out page counts them. */
+export function missingBlocks(state: Pick<PageTranslationState, 'blocks' | 'translations'>): string[] {
+	return state.blocks.filter(b => b.translationMode !== 'preserve' && !isMetadataBlock(b.sourceText) && !state.translations.get(b.id)?.trim()).map(b => b.id);
+}
 
 /** The paper as a list of what comes one under the other. */
 export function entriesOf(
@@ -153,7 +168,7 @@ export class ArticleView {
 	private readonly words: Words = wording();
 	private readonly shown: Shown[] = [];
 	private readonly rows = new Map<string, Row[]>();
-	private readonly states = new Map<number, { texts: Map<string, string>; settled: boolean }>();
+	private readonly states = new Map<number, { texts: Map<string, string>; settled: boolean; error?: string }>();
 	private readonly drawn = new Map<HTMLElement, { canvas?: HTMLCanvasElement }>();
 	private original = false;
 	private width = 0;
@@ -252,13 +267,27 @@ export class ArticleView {
 			row.paragraph.passages.some(p => !plain(p) && this.states.get(p.page)?.settled && !this.states.get(p.page)!.texts.get(p.block.id)?.trim());
 		row.note?.remove();
 		row.note = undefined;
-		if (missing) {
+		// The whole page failed: said once, where it begins, and tried again as a page.
+		const failed = missing ? row.paragraph.passages.find(p => this.states.get(p.page)?.error) : undefined;
+		if (missing && (!failed || this.begins(row, failed.page))) {
 			const note = this.node('div', 'pm-a-note');
-			note.append(this.node('span', '', this.words.missing), this.button('retry', () => void this.again(row)));
+			note.append(
+				this.node('span', '', failed ? this.words[pageFailure(this.states.get(failed.page)!.error!)] : this.words.missing),
+				this.button('retry', () => failed ? this.host.retryPage(failed.page) : void this.again(row))
+			);
 			row.note = note;
 			row.main.after(note);
 		}
 		if (row.under) this.unfold(row);
+	}
+
+	/** The first paragraph of a page there is something to translate in. */
+	private begins(row: Row, page: number): boolean {
+		const first = this.shown.find(s =>
+			s.entry.kind === 'paragraph' && s.entry.page === page && s.entry.paragraph.kind !== 'reference' &&
+			s.entry.paragraph.passages.some(p => p.page === page && !plain(p))
+		);
+		return first?.el === row.el;
 	}
 
 	private unfold(row: Row): void {
@@ -328,7 +357,7 @@ export class ArticleView {
 		const target = event.target as Element | null;
 		// Words are being chosen: not a tap.
 		if (this.doc.getSelection?.()?.toString()) return;
-		const block = target?.closest?.('.pm-a-block'), row = block ? [...this.rows.values()].flat().find(r => r.el === block) : undefined;
+		const block = target?.closest?.('.pm-a-block'), row = block ? this.rowOf(block) : undefined;
 		if (row) {
 			if (target!.closest('.pm-a-under')) return;
 			if (row.under) this.fold(row);
@@ -371,8 +400,18 @@ export class ArticleView {
 
 	/** A page's translation as far as it has come. `settled`: nothing more is on its way. */
 	translated(state: PageTranslationState, settled: boolean): void {
-		const page = state.pageIndex + 1,
-			before = this.states.get(page)?.texts, // The full texts: one shortened to fit the printed page is not wanted here, where there is room.
+		const page = state.pageIndex + 1, error = state.status === 'error' ? state.error?.code ?? 'UNKNOWN' : undefined, known = this.states.get(page);
+		if (!state.translations.size && state.status !== 'done') {
+			// Nothing came: the page failed, or it is being tried again. What it had, it keeps.
+			if (!error && !known?.error) return;
+			this.states.set(page, { texts: known?.texts ?? new Map(), settled: !!error, ...(error ? { error } : {}) });
+			this.steady(() => this.shown.forEach(s => {
+				if (s.entry.kind !== 'paragraph' || s.entry.paragraph.passages.every(p => p.page !== page)) return;
+				this.fill(this.rowOf(s.el)!);
+			}));
+			return;
+		}
+		const before = this.states.get(page)?.texts, // The full texts: one shortened to fit the printed page is not wanted here, where there is room.
 			texts = new Map(state.translations);
 		this.states.set(page, { texts, settled });
 		const changed = new Set<Row>();
@@ -380,6 +419,10 @@ export class ArticleView {
 			if (settled || before?.get(b.id) !== texts.get(b.id)) { for (const row of this.rows.get(`${page}:${b.id}`) ?? []) changed.add(row); }
 		}
 		if (changed.size) this.steady(() => changed.forEach(row => this.fill(row)));
+	}
+
+	private rowOf(el: Element): Row | undefined {
+		return [...this.rows.values()].flat().find(r => r.el === el);
 	}
 
 	/** How many of a page's paragraphs have their translation. */

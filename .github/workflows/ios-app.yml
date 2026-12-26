@@ -465,6 +465,36 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+          # 10e. "Translate this paper" is asked once: page 1 and only the next ones ahead; opened again without
+          #      asking, the page jumped to (the last) is translated too, because the paper remembers.
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMAskPaper -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=s.get('translation') or {}; sys.exit(0 if (t.get('1') or {}).get('overlay.committed') and (t.get('2') or {}).get('status')=='done' or s.get('error') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
+          done
+          sleep 6
+          xcrun simctl io "$UDID" screenshot output/ios-app/asked.png
+          cp "$DATA/Documents/pm-status.json" /tmp/asked.json || true
+          rm -f "$DATA/Documents/pm-status.json"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -PMOpen long.pdf -PMContentsTest -AppleLanguages "(zh-Hans)"
+          for i in $(seq 1 45); do
+            sleep 2
+            python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=s.get('translation') or {}; sys.exit(0 if (t.get('48') or {}).get('overlay.committed') or s.get('error') else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
+          done
+          python3 - /tmp/asked.json "$DATA/Documents/pm-status.json" <<'PY' || FAILED=1
+          import json, sys
+          a, b = (json.load(open(p)) for p in sys.argv[1:3])
+          first, again = a.get('translation') or {}, b.get('translation') or {}
+          asked = sorted(int(p) for p, e in first.items() if e.get('status'))
+          last = again.get('48') or {}
+          ok = 1 in asked and max(asked, default=99) <= 3 and (last.get('overlay.committed') or 0) > 0 and not a.get('error') and not b.get('error')
+          print('PMASKED', json.dumps({'asked': asked, 'again': sorted(int(p) for p in again), 'last': last.get('overlay.committed')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+
           # 11. A new width (M5a, as on rotation): page 1, translated (from the cache), narrows to
           #     70 %; the drawing and its translation follow the new width.
           rm -f "$DATA/Documents/pm-status.json"
@@ -652,7 +682,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text export reopened ipad ipadlong island islandpage; do
+          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

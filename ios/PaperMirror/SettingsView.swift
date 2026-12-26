@@ -113,7 +113,7 @@ struct SettingsView: View {
             Toggle(isOn: Binding(get: { references }, set: { references = $0; settings.translateReferences = $0 })) { SettingsLabel("翻译参考文献", symbol: "text.book.closed.fill", color: DuoleafTheme.SettingsPalette.references) }
                 .tint(DuoleafTheme.switchOn)
         } header: { Text("阅读") } footer: {
-            Text("在一篇论文里点过一次“翻译本页”后，翻到哪页译哪页。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。")
+            Text("点过一次“翻译这篇”后，读到哪里译到哪里，只提前译后面一两页；下次打开这篇会接着译。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。")
         }
     }
 

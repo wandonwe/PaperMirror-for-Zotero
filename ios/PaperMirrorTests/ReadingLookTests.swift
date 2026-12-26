@@ -44,11 +44,26 @@ final class ReadingLookTests: XCTestCase {
         XCTAssertEqual(shown.following(width: 669, safeTop: 82, safeBottom: 34, safeTrailing: 0, barsHidden: false).trailing, 0)
     }
 
-    func testTranslateIsOfferedOnlyWhenThereIsSomethingToDo() {
-        XCTAssertTrue(ReaderView.offersTranslate(nil))
-        XCTAssertTrue(ReaderView.offersTranslate(.failed("NETWORK")))
-        XCTAssertFalse(ReaderView.offersTranslate(.translating(0.3)))
-        XCTAssertFalse(ReaderView.offersTranslate(.done))
-        XCTAssertFalse(ReaderView.offersTranslate(.partial(2)))
+    /// "Translate this paper" is asked once; the button comes back only where something did not come.
+    func testThePaperIsAskedForOnce() {
+        func action(_ ring: RingState?, missing: Int = 0, whileReading: Bool = true, asked: Bool = false, capsule: Bool = false) -> ReaderView.MainAction? {
+            ReaderView.mainAction(ring: ring, missing: missing, whileReading: whileReading, asked: asked, capsule: capsule)
+        }
+        XCTAssertEqual(action(nil), .paper)
+        XCTAssertNil(action(nil, asked: true), "asked before: nothing to press on the next page")
+        XCTAssertEqual(action(nil, whileReading: false, asked: true), .page)
+        for ring in [RingState.translating(0.3), .layout, .done] { XCTAssertNil(action(ring)) }
+        XCTAssertNil(action(.partial(2)), "no room on the page: nothing to ask the service again")
+        XCTAssertEqual(action(.partial(3), missing: 2, asked: true), .retryMissing(2))
+        XCTAssertNil(action(.failed("NETWORK"), capsule: true), "the capsule has the button")
+        XCTAssertEqual(action(.failed("NETWORK")), .retryPage, "the capsule was swiped away")
+        XCTAssertNil(action(.failed("NO_TEXT_LAYER")))
+    }
+
+    func testThePaperRemembersThatItWasAskedFor() {
+        var info = PaperInfo()
+        XCTAssertFalse(PaperInfo(info.dict).follows)
+        info.follows = true
+        XCTAssertTrue(PaperInfo(info.dict).follows)
     }
 }
