@@ -595,21 +595,15 @@
 		"text": "Note.—Data in parentheses are the 95% CI"
 	},
 	{
-		"type": "paragraph",
-		"column": -1,
-		"readingIndex": 67,
-		"text": "† HR was adjusted for RS and conventiona"
-	},
-	{
 		"type": "table",
 		"column": 0,
-		"readingIndex": 68,
+		"readingIndex": 67,
 		"text": "Table 6: Incremental Prognostic Value of"
 	},
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 69,
+		"readingIndex": 68,
 		"tableRow": 1,
 		"tableCol": 0,
 		"mode": "translate",
@@ -618,7 +612,7 @@
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 70,
+		"readingIndex": 69,
 		"tableRow": 1,
 		"tableCol": 1,
 		"mode": "translate",
@@ -627,7 +621,7 @@
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 71,
+		"readingIndex": 70,
 		"tableRow": 2,
 		"tableCol": 0,
 		"mode": "translate",
@@ -636,7 +630,7 @@
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 72,
+		"readingIndex": 71,
 		"tableRow": 2,
 		"tableCol": 1,
 		"mode": "preserve",
@@ -645,7 +639,7 @@
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 73,
+		"readingIndex": 72,
 		"tableRow": 3,
 		"tableCol": 0,
 		"mode": "translate",
@@ -654,7 +648,7 @@
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 74,
+		"readingIndex": 73,
 		"tableRow": 3,
 		"tableCol": 1,
 		"mode": "preserve",
@@ -663,7 +657,7 @@
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 75,
+		"readingIndex": 74,
 		"tableRow": 4,
 		"tableCol": 0,
 		"mode": "translate",
@@ -672,7 +666,7 @@
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 76,
+		"readingIndex": 75,
 		"tableRow": 4,
 		"tableCol": 1,
 		"mode": "preserve",
@@ -681,7 +675,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 77,
+		"readingIndex": 76,
 		"tableRow": 0,
 		"tableCol": 4,
 		"mode": "translate",
@@ -690,7 +684,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 78,
+		"readingIndex": 77,
 		"tableRow": 1,
 		"tableCol": 2,
 		"mode": "translate",
@@ -699,7 +693,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 79,
+		"readingIndex": 78,
 		"tableRow": 1,
 		"tableCol": 3,
 		"mode": "translate",
@@ -708,7 +702,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 80,
+		"readingIndex": 79,
 		"tableRow": 1,
 		"tableCol": 5,
 		"mode": "translate",
@@ -717,7 +711,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 81,
+		"readingIndex": 80,
 		"tableRow": 2,
 		"tableCol": 2,
 		"mode": "preserve",
@@ -726,7 +720,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 82,
+		"readingIndex": 81,
 		"tableRow": 2,
 		"tableCol": 3,
 		"mode": "preserve",
@@ -735,9 +729,18 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 83,
+		"readingIndex": 82,
 		"tableRow": 2,
 		"tableCol": 5,
+		"mode": "preserve",
+		"text": "<.001"
+	},
+	{
+		"type": "paragraph",
+		"column": 1,
+		"readingIndex": 83,
+		"tableRow": 3,
+		"tableCol": 2,
 		"mode": "preserve",
 		"text": "<.001"
 	},
@@ -746,15 +749,6 @@
 		"column": 1,
 		"readingIndex": 84,
 		"tableRow": 3,
-		"tableCol": 2,
-		"mode": "preserve",
-		"text": "<.001"
-	},
-	{
-		"type": "paragraph",
-		"column": 1,
-		"readingIndex": 85,
-		"tableRow": 3,
 		"tableCol": 3,
 		"mode": "preserve",
 		"text": "…"
@@ -762,7 +756,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 86,
+		"readingIndex": 85,
 		"tableRow": 3,
 		"tableCol": 5,
 		"mode": "preserve",
@@ -771,7 +765,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 87,
+		"readingIndex": 86,
 		"tableRow": 4,
 		"tableCol": 2,
 		"mode": "preserve",
@@ -780,7 +774,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 88,
+		"readingIndex": 87,
 		"tableRow": 4,
 		"tableCol": 3,
 		"mode": "preserve",
@@ -789,7 +783,7 @@
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 89,
+		"readingIndex": 88,
 		"tableRow": 4,
 		"tableCol": 5,
 		"mode": "preserve",
@@ -798,38 +792,38 @@
 	{
 		"type": "paragraph",
 		"column": -1,
-		"readingIndex": 90,
+		"readingIndex": 89,
 		"text": "Note.—Data in parentheses are 95% CIs. T"
 	},
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 91,
+		"readingIndex": 90,
 		"text": "For example, the lesions of the entire c"
 	},
 	{
 		"type": "paragraph",
 		"column": 0,
-		"readingIndex": 92,
+		"readingIndex": 91,
 		"mode": "preserve",
 		"text": "10"
 	},
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 93,
+		"readingIndex": 92,
 		"text": "In conclusion, this study presents a rad"
 	},
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 94,
+		"readingIndex": 93,
 		"text": "Author contributions: Guarantors of inte"
 	},
 	{
 		"type": "paragraph",
 		"column": 1,
-		"readingIndex": 95,
+		"readingIndex": 94,
 		"mode": "preserve",
 		"text": "radiology.rsna.org ■ Radiology: Volume 3"
 	}
