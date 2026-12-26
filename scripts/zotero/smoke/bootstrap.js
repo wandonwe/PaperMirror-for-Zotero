@@ -137,16 +137,18 @@ async function run() {
 			await first.Zotero_Tabs.moveToWindow(id, second);
 			await sleep(3000);
 			expect(reader.tabID !== id && reader._window === second, 'the tab did not move');
+			// The translation comes along by itself, and closing it brings the switch back.
+			await until('a translated page after', () => translated(blocks(reader)) >= 5);
+			await sleep(4000);
 			await shot('moved');
-			const out = { sessions: (await api().diagnose()).match(/Active bilingual sessions: (\d+)/)?.[1], leftBlocks: blocks(reader).length };
 			second.focus();
 			await sleep(800);
-			expect(reader._iframeWindow.document.querySelector('.pm-compare-wrap'), 'no switch after the move');
-			await api().setMode('split');
-			await until('a translated page after', () => translated(blocks(reader)) >= 5);
-			await sleep(2500);
-			await shot('moved-split');
-			return out;
+			await api().setMode('original');
+			await sleep(1000);
+			const shown = reader._iframeWindow.document.querySelector('.pm-compare-wrap')?.getBoundingClientRect().width;
+			await shot('moved-original');
+			expect(shown > 0, 'no switch after the move');
+			return { sessions: (await api().diagnose()).match(/Active bilingual sessions: (\d+)/)?.[1], shown };
 		});
 		await step('close the second window', async () => {
 			second.close();

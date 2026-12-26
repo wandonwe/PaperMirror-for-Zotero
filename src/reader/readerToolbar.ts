@@ -220,20 +220,7 @@ export class ReaderToolbarController {
 			{
 				notify: (action: string, type: string, ids: (number | string)[]) => {
 					if (type === 'tab' && action === 'close') {
-						for (const id of ids) {
-							const session = this.sessions.get(String(id));
-							if (session) {
-								// 5.3.0: drop it from the map even if teardown throws, or the
-								// map itself keeps the closed tab's session alive.
-								this.sessions.delete(String(id));
-								destroyQuietly(session);
-							}
-							this.modes.delete(String(id));
-							// 清理口径与 disposeWindow 对齐 (2.0.10, 审核 P3):
-							// 长会话反复开关标签,按 tabID 键的登记只增不减。
-							this.lastTranslatedMode.delete(String(id));
-							this.busy.delete(String(id));
-						}
+						for (const id of ids) this.tabClosed(String(id));
 					}
 				}
 			},
@@ -250,6 +237,28 @@ export class ReaderToolbarController {
 			}
 		}
 		logger.info(MODULE, `Toolbar controller initialized (${adapter.getAllReaders().length} open reader(s))`);
+	}
+
+	/**
+	 * A tab closed. 5.7.0: in Zotero 11 a tab also closes when it moves to another window; the reader lives on
+	 * there under a new tab ID. Its translation is opened again in the same mode — otherwise the pane was gone,
+	 * and the toolbar button, hidden while the pane is open, did not come back.
+	 */
+	private tabClosed(id: string): void {
+		const session = this.sessions.get(id), mode = this.modes.get(id);
+		if (session) {
+			// 5.3.0: drop it from the map even if teardown throws, or the
+			// map itself keeps the closed tab's session alive.
+			this.sessions.delete(id);
+			destroyQuietly(session);
+		}
+		this.modes.delete(id);
+		// 清理口径与 disposeWindow 对齐 (2.0.10, 审核 P3):
+		// 长会话反复开关标签,按 tabID 键的登记只增不减。
+		this.lastTranslatedMode.delete(id);
+		this.busy.delete(id);
+		const moved = session && adapter.getAllReaders().find(r => session.isFor(r) && this.sessionKey(r) !== id);
+		if (moved && !this.disposed) void this.setMode(moved, mode ?? 'original');
 	}
 
 	private ensureStyle(doc: Document): void {
