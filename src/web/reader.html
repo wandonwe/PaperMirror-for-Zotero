@@ -19,9 +19,15 @@
 	:root[data-pm-paper] .pm-ios-page::after { content: ''; position: absolute; inset: 0; z-index: 9; background: var(--pm-tint); mix-blend-mode: multiply; pointer-events: none; }
 	:root[data-pm-paper="cotton"] { --pm-desk: #e8e4dc; --pm-tint: #faf6ec; }
 	:root[data-pm-paper="warm"] { --pm-desk: #dfd7c7; --pm-tint: #f4ead3; }
-	@media (prefers-color-scheme: dark) {
-		:root, :root[data-pm-paper] { --pm-desk: #0d0f14; }
-	}
+	/* 0.2: the quiet paper. Ink and paper are turned over (white to #181818, black to #e7e7e7), hues kept; the
+	   figures lie between the page and its translation in their own colours (quietPaper.ts). The paper is what the
+	   app says, by day and by night: a light paper has its light desk at night too. */
+	:root[data-pm-paper="quiet"] { --pm-desk: #0b0d11; }
+	:root[data-pm-paper="quiet"] .pm-ios-page { background: #181818; box-shadow: none; }
+	:root[data-pm-paper="quiet"] .pm-repage { background: #181818 !important; }
+	:root[data-pm-paper="quiet"] .pm-ios-page::after { content: none; }
+	:root[data-pm-paper="quiet"] .pm-ios-page > canvas:not(.pm-figure-shield),
+	:root[data-pm-paper="quiet"] .pm-repage > :not(.pm-figure-shield) { filter: invert(.905) hue-rotate(180deg); }
 </style>
 </head>
 <body>

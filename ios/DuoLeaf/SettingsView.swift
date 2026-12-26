@@ -21,7 +21,8 @@ struct SettingsView: View {
     @State private var sharing: [ProviderOption] = []
     @State private var target = "zh-CN"
     @State private var whileReading = true
-    @State private var references = true
+    @State private var references = false
+    @AppStorage(DocumentStore.autoMetricsKey) private var automatic = false
 
     @MainActor init(settings: TranslationSettings? = nil, onClosed: ((Bool) -> Void)? = nil) {
         self.settings = settings ?? TranslationSettings()
@@ -92,12 +93,6 @@ struct SettingsView: View {
                 LabeledContent { Text(verbatim: provider.name) } label: { SettingsLabel("翻译引擎", symbol: "sparkles", color: DuoleafTheme.SettingsPalette.provider) }
             }
             .accessibilityIdentifier("engineRow")
-            NavigationLink(value: Page.parallel) {
-                LabeledContent {
-                    if sharing.isEmpty { Text("关") } else { Text("\(sharing.count + 1) 家") }
-                } label: { SettingsLabel("多引擎并行", symbol: "arrow.triangle.branch", color: DuoleafTheme.SettingsPalette.connection) }
-            }
-            .accessibilityIdentifier("parallelRow")
             Picker(selection: Binding(get: { target }, set: { target = $0; settings.targetLanguage = $0 })) {
                 Text("简体中文").tag("zh-CN")
                 Text("繁體中文").tag("zh-TW")
@@ -112,8 +107,14 @@ struct SettingsView: View {
                 .tint(DuoleafTheme.switchOn)
             Toggle(isOn: Binding(get: { references }, set: { references = $0; settings.translateReferences = $0 })) { SettingsLabel("翻译参考文献", symbol: "text.book.closed.fill", color: DuoleafTheme.SettingsPalette.references) }
                 .tint(DuoleafTheme.switchOn)
+            Toggle(isOn: $automatic) { SettingsLabel("自动查询文库里的论文", symbol: "magnifyingglass", color: DuoleafTheme.SettingsPalette.language) }
+                .tint(DuoleafTheme.switchOn)
+                .accessibilityIdentifier("autoMetricsToggle")
         } header: { Text("阅读") } footer: {
-            Text("点过一次“翻译这篇”后，读到哪里译到哪里，只提前译后面一两页；下次打开这篇会接着译。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("点过一次“翻译这篇”后，读到哪里译到哪里，只提前译后面一两页；下次打开这篇会接着译。译过的页存在本机，再看时不用重译；换服务商、模型或译文语言后要重新翻译。")
+                Text("参考文献建议保留英文，方便检索，也省用量。自动查询只把 DOI 发给 OpenAlex，用来显示期刊、引用数和撤稿。")
+            }
         }
     }
 

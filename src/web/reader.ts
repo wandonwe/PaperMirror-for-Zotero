@@ -32,6 +32,7 @@ import type { PdfRect } from '../reader/imageObstacles';
 import { readDocumentOnce, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
 import { structureOptions } from './structureOptions';
 import { DemoPaper } from './demo';
+import { figuresOf, type PageFigures, shieldFigures, unshield } from './quietPaper';
 import { explainPassage, explanationTarget, exportTranslatedPdf } from './readerActions';
 import { meaningfulTitle, paperTitle } from './paperTitle';
 import { platform } from '../platform';
@@ -95,9 +96,13 @@ function setTextSize(px: number): void {
 
 /** Books-B: the paper's colour; anything unknown is the page as printed. */
 function setPaper(name: string): void {
-	if (name === 'cotton' || name === 'warm') document.documentElement.setAttribute('data-pm-paper', name);
+	if (name === 'cotton' || name === 'warm' || name === 'quiet') document.documentElement.setAttribute('data-pm-paper', name);
 	else document.documentElement.removeAttribute('data-pm-paper');
+	paperChanged();
 }
+const isQuiet = (): boolean => document.documentElement.getAttribute('data-pm-paper') === 'quiet';
+/** Set once there are pages. */
+let paperChanged = (): void => {};
 
 function setInsets(top: number, bottom: number): void {
 	const style = document.documentElement.style, before = parseFloat(style.getPropertyValue('--pm-top')) || 0;
@@ -218,6 +223,23 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		slot.generation++;
 		slot.evicted = true;
 	};
+	/** On the quiet paper a page's figures keep their own colours (quietPaper.ts). */
+	let figures: Promise<PageFigures[]> | undefined;
+	const shield = async (slot: Slot): Promise<void> => {
+		if (!isQuiet()) return unshield(slot.el);
+		const canvas = slot.canvas, boxes = await (figures ??= structured.then(s => figuresOf(s.sources)));
+		if (!canvas || slot.canvas !== canvas || !slot.viewport || !isQuiet()) return;
+		const viewport = slot.viewport;
+		shieldFigures(
+			canvas,
+			boxes[slot.page - 1] ?? { boxes: [], text: [], prose: [] },
+			viewport.width,
+			b => [...viewport.convertToViewportPoint(b[0], b[1]), ...viewport.convertToViewportPoint(b[2], b[3])] as PdfBox
+		);
+	};
+	paperChanged = () => {
+		for (const slot of slots) if (slot.canvas) void shield(slot).catch(() => {});
+	};
 	/** Pages translated in the reading view, not laid out on the printed page yet. */
 	const unfitted = new Set<number>();
 	/** Set once translation is ready. */
@@ -244,6 +266,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			}
 			slot.canvas = canvas;
 			slot.viewport = viewport;
+			void shield(slot).catch(() => {});
 			post({ type: 'rendered', page: slot.page });
 			// M5a: a page drawn again (its pixels were let go) shows its translation again, from memory (no request).
 			// iOS audit: a page translated in an earlier session (or let go from memory) shows its translation from the
@@ -406,6 +429,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	const structured = new Promise<Structured>((resolve, reject) => {
 		window.setTimeout(() => structure(pdf).then(resolve, reject), 300);
 	});
+	// The pages drawn before this was known.
+	paperChanged();
 	structured.catch(e => post({ type: 'error', message: `structure: ${String((e as Error)?.message ?? e)}` }));
 	// M5b: the paper's title for the library: its metadata title when it is printed on page 1,
 	// else the largest title there (once structured).
@@ -681,6 +706,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		built.element.style.top = '0';
 		slot.el.querySelector('.pm-repage')?.remove();
 		slot.el.appendChild(built.element);
+		if (isQuiet()) void shield(slot).catch(() => {});
 		// M3c: the plugin's order — widen, shrink, ask for a shorter text (two rounds), else keep the original.
 		const element = built.element;
 		slot.placing = element;
@@ -905,7 +931,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		},
 		/** Books-B: the bars shown or put away by the app itself (its small capsule tapped). */
 		setChromeHidden: (hidden: boolean) => setChrome(hidden, 'app'),
-		/** Books-B: the paper's colour (original, cotton, warm). */
+		/** Books-B: the paper's colour (original, cotton, warm, quiet). */
 		setPaper,
 		/** Books-B: the room under the app's bars, in points; the page in view stays where it is. */
 		setInsets,

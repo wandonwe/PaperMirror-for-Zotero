@@ -88,7 +88,7 @@ jobs:
             done
           done
           test -f "$APP/DuoLeaf" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo)|pm-status.json'; then
+          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo|Page)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -715,7 +715,30 @@ jobs:
           xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(en)" -AppleLocale en_US
           sleep 5
           xcrun simctl io "$UDID" screenshot output/ios-app/rowsen.png
-          for shot in library demo rowsen reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
+          # 16. The quiet paper (0.2): by night by itself, the figure in its own colours; a light paper kept by
+          #     night has dark letters on the glass over it; the look; a paragraph's card at its first height.
+          FSURG=fsurg.2022.809699.pdf
+          for SHOT in "quiet dark YES original DuoLeaf%Sample.pdf 2" "quietpaper dark YES original $FSURG 4" "nightlight dark NO warm DuoLeaf%Sample.pdf 1" "quietday light YES quiet DuoLeaf%Sample.pdf 1"; do
+            read -r NAME MODE AUTO PAPER FILE PAGE <<< "$SHOT"
+            [ -f "$DATA/Documents/Library/${FILE//%/ }" ] || { echo "PMQUIET $NAME skipped"; continue; }
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl ui "$UDID" appearance "$MODE"
+            sleep 1
+            xcrun simctl launch "$UDID" "$BID" -PMOpen "${FILE//%/ }" -PMPage "$PAGE" -DuoLeaf.autoQuietPaper "$AUTO" -DuoLeaf.paperTheme "$PAPER" -AppleLanguages "(zh-Hans)"
+            sleep 14
+            xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
+          done
+          for SHOT in "card light" "cardquiet dark"; do
+            read -r NAME MODE <<< "$SHOT"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl ui "$UDID" appearance "$MODE"
+            sleep 1
+            xcrun simctl launch "$UDID" "$BID" -PMOpen "DuoLeaf Sample.pdf" -PMPage 1 -PMTranslate 1 -PMTapBlock 1 -AppleLanguages "(zh-Hans)"
+            sleep 16
+            xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
+          done
+          xcrun simctl ui "$UDID" appearance light
+          for shot in library demo rowsen quiet quietpaper nightlight quietday card cardquiet reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

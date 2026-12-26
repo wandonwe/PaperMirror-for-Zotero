@@ -1,6 +1,6 @@
-// TRACE 6.0 (iOS M4c, M5b): the card for a tapped paragraph — its translation
-// and its original, the numbers marked in both so values can be checked at a
-// glance; a deep explanation (the plugin's explainer), translating the
+// TRACE 6.0 (iOS M4c, M5b): the card for a tapped paragraph — its original
+// (in a serif) and its translation, the numbers marked in both so values can be
+// checked at a glance, without scrolling (0.2); a deep explanation (the plugin's explainer), translating the
 // paragraph again, copying. The page stays usable above the card.
 import SwiftUI
 
@@ -12,31 +12,42 @@ struct BlockSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var asked = false
     @State private var retranslating = false
+    /// Both texts of a usual paragraph fit at the smallest height; an explanation opens the card further.
+    private static let small = PresentationDetent.height(310)
+    @State private var detent = BlockSheet.small
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if let note = block.note {
-                        Label(note, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            header
+            ScrollViewReader { place in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let note = block.note {
+                            Label(note, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        // First what the page does not show: the original of a translated paragraph, the translation
+                        // of one that had no room.
+                        if block.kind == .unfit { translation; original } else { original; translation }
+                        if asked { explanation.id("explanation") }
                     }
-                    if !block.translation.isEmpty {
-                        Passage(title: "译文", text: block.translation)
-                    }
-                    Passage(title: "原文", text: block.source)
-                    if asked { explanation }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                .onChange(of: asked) { on in if on { show(place) } }
+                .onChange(of: state.explanations[block.id]) { result in
+                    guard result != nil else { return }
+                    asked = true
+                    show(place)
+                }
             }
-            .safeAreaInset(edge: .bottom) { actions }
-            .navigationTitle(String(localized: "第 \(block.page) 页"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
-        .presentationDetents([.height(340), .medium, .large])
+        .presentationDetents([BlockSheet.small, .medium, .large], selection: $detent)
+        .presentationDragIndicator(.visible)
         .modifier(BackgroundInteraction())
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("blockSheet")
+        .onAppear { asked = state.explanations[block.id] != nil }
         .onChange(of: state.retranslated[block.id]) { ok in
             guard let ok else { return }
             retranslating = false
@@ -44,37 +55,65 @@ struct BlockSheet: View {
         }
     }
 
-    private var actions: some View {
-        HStack(spacing: 10) {
+    private func show(_ place: ScrollViewProxy) {
+        withAnimation(.easeInOut(duration: 0.3)) { if detent == BlockSheet.small { detent = .medium } }
+        // Once the card is higher and the section stands in it.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation { place.scrollTo("explanation", anchor: .top) } }
+    }
+
+    private var original: some View { Passage(title: "原文", text: block.source, font: .system(.callout, design: .serif)) }
+    @ViewBuilder private var translation: some View {
+        if !block.translation.isEmpty { Passage(title: "译文", text: block.translation, font: .callout) }
+    }
+
+    /// The page and what can be done, on one line: the texts have the rest of the card.
+    private var header: some View {
+        HStack(spacing: 2) {
+            Text("第 \(block.page) 页").font(.subheadline.weight(.semibold)).lineLimit(1)
+            Spacer(minLength: 8)
             Button {
                 asked = true
                 if state.explanations[block.id] == nil { explain() }
-            } label: { Label("深度解析", systemImage: "sparkles") }
-                .pmProminentButton()
+            } label: { Label("解析", systemImage: "sparkles").font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize() }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .tint(.accentColor)
+                .accessibilityLabel(Text("深度解析"))
                 .accessibilityIdentifier("explainButton")
+                .padding(.trailing, 4)
             Button {
                 retranslating = true
                 retranslate()
-            } label: {
-                if retranslating { ProgressView() } else { Label("重译此段", systemImage: "arrow.clockwise").lineLimit(1).minimumScaleFactor(0.8) }
-            }
-            .pmGlassButton()
-            .disabled(retranslating || block.kind == .original)
+            } label: { icon("arrow.clockwise").opacity(retranslating ? 0 : 1).overlay { if retranslating { ProgressView() } } }
+                .disabled(retranslating || block.kind == .original)
+                .accessibilityLabel(Text("重译此段"))
             Menu {
                 if !block.translation.isEmpty { Button { UIPasteboard.general.string = block.translation } label: { Label("拷贝译文", systemImage: "doc.on.doc") } }
                 Button { UIPasteboard.general.string = block.source } label: { Label("拷贝原文", systemImage: "doc.on.doc") }
                 if !block.translation.isEmpty {
                     Button { UIPasteboard.general.string = "\(block.translation)\n\n\(block.source)" } label: { Label("拷贝对照", systemImage: "text.badge.plus") }
                 }
-            } label: { Label("拷贝", systemImage: "doc.on.doc") }
-                .pmGlassButton()
+            } label: { icon("doc.on.doc") }
+                .accessibilityLabel(Text("拷贝"))
+            Button { dismiss() } label: { icon("xmark") }
+                .accessibilityLabel(Text("关闭"))
+                .accessibilityIdentifier("closeBlock")
         }
-        .controlSize(.regular)
-        .lineLimit(1)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 20).padding(.vertical, 10)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
+        .foregroundStyle(.primary)
+        .padding(.leading, 20)
+        .padding(.trailing, 8)
+        .padding(.top, 14)
+        .padding(.bottom, 2)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.body.weight(.medium))
+            .foregroundStyle(Color.secondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
     }
 
     @ViewBuilder private var explanation: some View {
@@ -103,11 +142,12 @@ struct BlockSheet: View {
 private struct Passage: View {
     let title: LocalizedStringKey
     let text: String
+    let font: Font
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
-            Text(NumberMarks.marked(text)).font(.body).textSelection(.enabled)
+            Text(NumberMarks.marked(text, font: font)).font(font).lineSpacing(4).textSelection(.enabled)
         }
     }
 }
@@ -120,13 +160,13 @@ enum NumberMarks {
         pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text) }
     }
 
-    static func marked(_ text: String) -> AttributedString {
+    static func marked(_ text: String, font: Font = .body) -> AttributedString {
         var out = AttributedString()
         var at = text.startIndex
         for r in ranges(in: text) {
             out += AttributedString(String(text[at..<r.lowerBound]))
             var number = AttributedString(String(text[r]))
-            number.font = .body.weight(.semibold).monospacedDigit()
+            number.font = font.weight(.semibold).monospacedDigit()
             number.backgroundColor = Color.accentColor.opacity(0.14)
             out += number
             at = r.upperBound

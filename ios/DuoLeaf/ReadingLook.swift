@@ -1,7 +1,7 @@
 // TRACE 6.0 (Books-B): how the paper looks while reading — three light papers
-// (as printed, cotton, warm) and the sheet to choose one. The colour is
-// multiplied over the page (reader.html), so ink stays black and a figure
-// keeps its colours but for the paper's own tint.
+// (as printed, cotton, warm), a dark one (0.2: quiet) and the sheet to choose one.
+// A light colour is multiplied over the page (reader.html), so ink stays black and a figure
+// keeps its colours but for the paper's own tint; the quiet paper turns ink and paper over, not the figures.
 import SwiftUI
 import UIKit
 
@@ -19,17 +19,31 @@ enum ReadingView: String {
 }
 
 enum PaperTheme: String, CaseIterable, Identifiable {
-    case original, cotton, warm
+    case original, cotton, warm, quiet
     static let key = "DuoLeaf.paperTheme"
     var id: String { rawValue }
 
     init(saved: String) { self = PaperTheme(rawValue: saved) ?? .original }
+
+    /// By night the quiet paper comes by itself, unless the reader switched that off.
+    static let autoQuietKey = "DuoLeaf.autoQuietPaper"
+    static func shown(saved: String, night: Bool, autoQuiet: Bool) -> PaperTheme { night && autoQuiet ? .quiet : PaperTheme(saved: saved) }
+
+    /// Tapping a paper shows it now: a light one by night also ends the quiet paper's coming by itself.
+    static func chosen(_ paper: PaperTheme, night: Bool, autoQuiet: Bool) -> (saved: PaperTheme?, autoQuiet: Bool) {
+        guard night, autoQuiet else { return (paper, autoQuiet) }
+        return paper == .quiet ? (nil, true) : (paper, false)
+    }
+
+    /// What lies over the paper is drawn for it, not for the system's day or night: dark ink on a light one.
+    var scheme: ColorScheme { self == .quiet ? .dark : .light }
 
     var name: LocalizedStringKey {
         switch self {
         case .original: return "原纸"
         case .cotton: return "棉纸"
         case .warm: return "暖黄"
+        case .quiet: return "静夜"
         }
     }
 
@@ -39,28 +53,28 @@ enum PaperTheme: String, CaseIterable, Identifiable {
         case .original: return 0xFFFFFF
         case .cotton: return 0xFAF6EC
         case .warm: return 0xF4EAD3
+        case .quiet: return 0x17191E
         }
     }
 
-    /// Behind the pages (reader.html's --pm-desk); by night the same dark desk for all.
+    /// Over the printed leaf of an open book, multiplied: by night it is only dimmed.
+    var leafTint: Color { self == .quiet ? Color(white: 0.62) : tintColor }
+
+    /// Behind the pages (reader.html's --pm-desk).
     private var desk: UInt32 {
         switch self {
         case .original: return 0xEDF0F4
         case .cotton: return 0xE8E4DC
         case .warm: return 0xDFD7C7
+        case .quiet: return 0x0B0D11
         }
     }
 
     var tintColor: Color { Color(uiColor: Self.rgb(tint)) }
-    var deskColor: UIColor {
-        self == .original ? DuoleafTheme.readerCanvas : UIColor { [desk] in $0.userInterfaceStyle == .dark ? Self.rgb(0x0D0F14) : Self.rgb(desk) }
-    }
+    var deskColor: UIColor { Self.rgb(desk) }
 
-    /// The reading view's paper (ios.css --pm-sheet); by night the same dark one for all.
-    var sheetColor: UIColor {
-        let day: UInt32 = self == .original ? 0xFCFBF9 : tint
-        return UIColor { $0.userInterfaceStyle == .dark ? Self.rgb(0x0D0F14) : Self.rgb(day) }
-    }
+    /// The reading view's paper (ios.css --pm-sheet).
+    var sheetColor: UIColor { Self.rgb(self == .original ? 0xFCFBF9 : tint) }
 
     private static func rgb(_ hex: UInt32) -> UIColor {
         UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
@@ -89,12 +103,20 @@ struct BarInsets: Equatable {
 /// The paper and what is on it, beside the page it changes.
 struct LookSheet: View {
     @Binding var theme: String
-    @Binding var original: Bool
+    @Binding var autoQuiet: Bool
     @Binding var fitText: Bool
     /// Not in an open book: the leaf beside it has its margins.
     var canFit = true
     @Binding var asText: Bool
     @Binding var addedSize: Int
+    @Environment(\.colorScheme) private var system
+
+    private var shown: PaperTheme { .shown(saved: theme, night: system == .dark, autoQuiet: autoQuiet) }
+    private func choose(_ paper: PaperTheme) {
+        let next = PaperTheme.chosen(paper, night: system == .dark, autoQuiet: autoQuiet)
+        if let saved = next.saved { theme = saved.rawValue }
+        autoQuiet = next.autoQuiet
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -104,16 +126,16 @@ struct LookSheet: View {
             } label: { Text("阅读方式") }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("viewPicker")
-            HStack(spacing: 18) {
+            HStack(spacing: 14) {
                 ForEach(PaperTheme.allCases) { paper in
-                    let chosen = PaperTheme(saved: theme) == paper
-                    Button { theme = paper.rawValue } label: {
+                    let chosen = shown == paper
+                    Button { choose(paper) } label: {
                         VStack(spacing: 8) {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(paper.tintColor)
                                 .overlay(VStack(alignment: .leading, spacing: 5) {
                                     ForEach([0.9, 1.0, 0.95, 0.6], id: \.self) { share in
-                                        GeometryReader { g in Capsule().fill(.black.opacity(0.65)).frame(width: g.size.width * share) }.frame(height: 2.5)
+                                        GeometryReader { g in Capsule().fill(paper == .quiet ? Color.white.opacity(0.75) : Color.black.opacity(0.65)).frame(width: g.size.width * share) }.frame(height: 2.5)
                                     }
                                 }.padding(.horizontal, 14))
                                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -128,11 +150,7 @@ struct LookSheet: View {
                     .accessibilityIdentifier("paper-\(paper.rawValue)")
                 }
             }
-            Picker(selection: $original) {
-                Text("译文").tag(false)
-                Text("原文").tag(true)
-            } label: { Text("显示方式") }
-                .pickerStyle(.segmented)
+            Toggle(isOn: $autoQuiet) { Text("随深色模式自动切换静夜") }.accessibilityIdentifier("autoQuietToggle")
             if asText {
                 Stepper(value: $addedSize, in: ReadingView.added) { Text("字号") }.accessibilityIdentifier("textSize")
             } else if canFit { Toggle(isOn: $fitText) { Text("贴合正文（去掉页边）") }.accessibilityIdentifier("fitToggle") }

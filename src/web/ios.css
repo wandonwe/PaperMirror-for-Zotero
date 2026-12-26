@@ -46,7 +46,7 @@ html.pm-app body {
 }
 
 /* Reading view: the paper in one column (articleView.ts) beside the printed pages; one of the two is shown.
-   Paper and ink follow the day and the night; the translation is set in the system's sans, the original
+   Paper and ink follow the paper chosen; the translation is set in the system's sans, the original
    in its serif, so which is which needs no label. */
 :root {
 	--pm-ink: #1d1c1a;
@@ -60,18 +60,15 @@ html.pm-app body {
 }
 :root[data-pm-paper="cotton"] { --pm-sheet: #faf6ec; }
 :root[data-pm-paper="warm"] { --pm-sheet: #f4ead3; --pm-leaf-bg: #e4ead2; }
-@media (prefers-color-scheme: dark) {
-	:root,
-	:root[data-pm-paper] {
-		--pm-ink: #e9e7e3;
-		--pm-quiet: #a3a19d;
-		--pm-line: rgba(255, 255, 255, .14);
-		--pm-leaf: #79cfa6;
-		--pm-leaf-bg: #16241e;
-		--pm-amber: #f0c27a;
-		--pm-act: #f0623a;
-		--pm-sheet: #0d0f14;
-	}
+:root[data-pm-paper="quiet"] {
+	--pm-ink: #e5e2dc;
+	--pm-quiet: #a3a19d;
+	--pm-line: rgba(255, 255, 255, .14);
+	--pm-leaf: #79cfa6;
+	--pm-leaf-bg: #1b2a23;
+	--pm-amber: #f0c27a;
+	--pm-act: #f0623a;
+	--pm-sheet: #17191e;
 }
 #article { display: none; }
 .pm-as-text #pages { display: none; }
@@ -121,7 +118,5 @@ html.pm-app body {
 #article .pm-a-button:disabled { opacity: .45; }
 #article .pm-a-explained { padding: 10px 0 12px; border-top: .5px solid var(--pm-line); font-size: .9em; line-height: 1.65; }
 #article .pm-a-explained p { margin: 0 0 .6em; white-space: pre-line; }
-@media (prefers-color-scheme: dark) {
-	/* A figure stays as printed, only not as glaring. */
-	#article .pm-a-frame canvas { filter: brightness(.86); }
-}
+/* A figure stays as printed, only not as glaring. */
+:root[data-pm-paper="quiet"] #article .pm-a-frame canvas { filter: brightness(.86); }

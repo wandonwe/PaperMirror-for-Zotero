@@ -242,8 +242,13 @@ enum OpenAlex {
         return m
     }
 
+    /// Who asks, as OpenAlex would have it: the app, its version and where to find it; nothing of the reader.
+    static let agent = "DuoLeaf/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0") (https://github.com/wandonwe)"
+
     private static func get(_ url: URL, _ session: URLSession) async throws -> Data {
-        guard let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: 20)) else { throw MetricsError.network }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: request) else { throw MetricsError.network }
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return data
         case 404: throw MetricsError.notFound

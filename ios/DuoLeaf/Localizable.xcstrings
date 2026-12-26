@@ -599,6 +599,22 @@
         }
       }
     },
+    "几家同时翻译更快，但同一个术语可能译法不同。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several services at once are faster, but may translate the same term differently."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "幾家同時翻譯更快，但同一個術語可能譯法不同。"
+          }
+        }
+      }
+    },
     "分享": {
       "localizations": {
         "en": {
@@ -755,6 +771,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "去設定"
+          }
+        }
+      }
+    },
+    "参考文献建议保留英文，方便检索，也省用量。自动查询只把 DOI 发给 OpenAlex，用来显示期刊、引用数和撤稿。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "References are best left in English: easier to look up, and less to pay for. Automatic lookup sends only the DOI to OpenAlex, for the journal, citations and retractions."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "參考文獻建議保留英文，方便檢索，也省用量。自動查詢只把 DOI 傳給 OpenAlex，用來顯示期刊、引用數和撤稿。"
           }
         }
       }
@@ -3325,6 +3357,22 @@
         }
       }
     },
+    "解析": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解析"
+          }
+        }
+      }
+    },
     "论文信息": {
       "localizations": {
         "en": {
@@ -3481,6 +3529,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "貼合正文（去掉頁邊）"
+          }
+        }
+      }
+    },
+    "轻点段落核对解析 · 按住原位透视英文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a paragraph to check it · Hold to see the original"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輕點段落核對解析 · 按住原位透視英文"
           }
         }
       }
@@ -3757,6 +3821,22 @@
         }
       }
     },
+    "随深色模式自动切换静夜": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Night Paper in Dark Mode"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隨深色模式自動切換靜夜"
+          }
+        }
+      }
+    },
     "隐私与数据去向": {
       "localizations": {
         "en": {
@@ -3785,6 +3865,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "霜葉"
+          }
+        }
+      }
+    },
+    "静夜": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Night"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靜夜"
           }
         }
       }
@@ -3849,6 +3945,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "領域加權影響力以同領域、同年份的平均水準為 1。"
+          }
+        }
+      }
+    },
+    "高级": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "進階"
           }
         }
       }

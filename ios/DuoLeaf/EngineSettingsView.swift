@@ -14,6 +14,7 @@ struct EngineSettingsView: View {
     @State private var before: EngineDraft?
     @State private var discarding = false
     @State private var error: String?
+    @State private var sharing: [ProviderOption] = []
     /// M5b: "Test connection".
     @StateObject private var tester = ConnectionTester()
 
@@ -60,6 +61,15 @@ struct EngineSettingsView: View {
             } else if draft.isRemovingKey {
                 Section { Button { draft.restoreKey() } label: { SettingsLabel("恢复密钥", symbol: "arrow.uturn.backward", color: DuoleafTheme.SettingsPalette.neutral).foregroundStyle(Color.primary) } } footer: { Text("点“保存”后才会删除；点“取消”则保留。") }
             }
+            // 0.2: down here, for who looks for it: several models name the same thing differently in one paper.
+            Section {
+                NavigationLink(value: SettingsView.Page.parallel) {
+                    LabeledContent {
+                        if sharing.isEmpty { Text("关") } else { Text("\(sharing.count + 1) 家") }
+                    } label: { SettingsLabel("多引擎并行", symbol: "arrow.triangle.branch", color: DuoleafTheme.SettingsPalette.connection) }
+                }
+                .accessibilityIdentifier("parallelRow")
+            } header: { Text("高级") } footer: { Text("几家同时翻译更快，但同一个术语可能译法不同。") }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(DuoleafTheme.warning) } }
         }
         .navigationTitle("翻译引擎")
@@ -82,6 +92,7 @@ struct EngineSettingsView: View {
             }
         }
         .onAppear {
+            sharing = settings.sharing
             // Back from a list: what was typed stays.
             guard before == nil else { return }
             draft = EngineDraft(settings)

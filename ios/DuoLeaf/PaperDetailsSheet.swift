@@ -6,7 +6,6 @@ struct PaperDetailsSheet: View {
     let url: URL
     @EnvironmentObject private var store: DocumentStore
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(DocumentStore.autoMetricsKey) private var automatic = false
     @State private var doi = ""
     @State private var note = JournalNote()
     @State private var working = false
@@ -82,7 +81,6 @@ struct PaperDetailsSheet: View {
                         Link(destination: link) { Text("在浏览器里打开") }
                     }
                     if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.footnote) }
-                    Toggle(isOn: $automatic) { Text("自动查询文库里的论文") }
                 } footer: { Text("数据来自 OpenAlex。只发送论文的 DOI，不发送论文内容；没打开自动查询时，点了查询才联网。") }
             }
             .navigationTitle("论文信息")
