@@ -1,8 +1,8 @@
-# TRACE 6.0 (iOS M4b): writes ios/PaperMirror/Localizable.xcstrings and
+# TRACE 6.0 (iOS M4b): writes ios/DuoLeaf/Localizable.xcstrings and
 # InfoPlist.xcstrings from the table below (source zh-Hans; en and zh-Hant).
 # Run: python3 scripts/ios/strings.py   (tests/unit/iosStrings60.test.ts checks the result)
 import json, os
-ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'ios', 'PaperMirror')
+ROOT = os.path.join(os.path.dirname(__file__), '..', '..', 'ios', 'DuoLeaf')
 T = [
  # key as Swift builds it at run time (interpolations become %@ / %lld, in order;
  # translations may reorder with %1$@), English, Traditional Chinese

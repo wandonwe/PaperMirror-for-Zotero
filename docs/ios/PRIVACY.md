@@ -1,10 +1,10 @@
-# PaperMirror for iPhone — 隐私政策 / Privacy Policy
+# DuoLeaf for iPhone — 隐私政策 / Privacy Policy
 
 生效日期 / Effective: 待定（TestFlight 前由所有者填写）
 
 ## 中文
 
-**PaperMirror 不收集任何数据。** 开发者没有服务器，不接收你的论文、译文、设置或使用情况。
+**DuoLeaf 不收集任何数据。** 开发者没有服务器，不接收你的论文、译文、设置或使用情况。
 
 - **论文**：你从“文件”App 或分享菜单导入的 PDF，只复制到本 App 在你设备上的存储里。删除 App 即删除这些文件。
 - **翻译**：你点“翻译”或打开“边读边译”时，当前页（以及接下来几页）的文字会直接从你的设备发给**你自己选择并配置的翻译服务**（如 OpenAI、Anthropic、Google Gemini、DeepSeek、DeepL，或你在局域网里运行的 Ollama），使用**你自己的密钥**。这些文字如何处理，由该服务的隐私政策决定。开发者看不到这些请求。
@@ -19,7 +19,7 @@
 
 ## English
 
-**PaperMirror collects no data.** The developer runs no server and receives none of your papers, translations, settings or usage.
+**DuoLeaf collects no data.** The developer runs no server and receives none of your papers, translations, settings or usage.
 
 - **Papers** you import from the Files app or the share sheet are copied into the app's storage on your device only. Deleting the app deletes them.
 - **Translation**: when you tap Translate or turn on “Translate while reading”, the text of the current page (and the next few pages) is sent directly from your device to **the translation service you chose and set up** (such as OpenAI, Anthropic, Google Gemini, DeepSeek, DeepL, or an Ollama server on your local network), with **your own key**. That service’s privacy policy governs the text. The developer never sees these requests.

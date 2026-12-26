@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const swift = readFileSync(join(process.cwd(), 'ios', 'PaperMirror', 'LibraryView.swift'), 'utf8');
+const swift = readFileSync(join(process.cwd(), 'ios', 'DuoLeaf', 'LibraryView.swift'), 'utf8');
 const bar = swift.slice(swift.indexOf('private struct LibraryToolbar'), swift.indexOf('private struct ScrolledPast'));
 
 test("the title is the bar's leading item, not the system large title", () => {

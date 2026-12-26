@@ -135,7 +135,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		refit();
 	};
 	const bridge: Record<string, unknown> = { setPaper, setInsets, setFit, setTextSize };
-	(window as unknown as { PaperMirrorReader: unknown }).PaperMirrorReader = bridge;
+	(window as unknown as { DuoLeafReader: unknown }).DuoLeafReader = bridge;
 	post({ type: 'opened', pages: pdf.numPages });
 	// M5a: the width follows the view (rotation, split view); pages are redrawn when it changes.
 	let width = root.clientWidth || window.innerWidth;
@@ -697,7 +697,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		// CI (M5b): `exporttest=1` exports the translated PDF once page 1 is laid over.
 		if (exportTest) {
 			exportTest = false;
-			void (window as unknown as { PaperMirrorReader: { exportPdf(): Promise<void> } }).PaperMirrorReader.exportPdf();
+			void (window as unknown as { DuoLeafReader: { exportPdf(): Promise<void> } }).DuoLeafReader.exportPdf();
 		}
 		// CI (M5a): `resizetest=1` — the view narrows (as on rotation); the page and its translation must follow.
 		if (resizeTest === 1) {
@@ -730,7 +730,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 					const id = node.getAttribute('data-pm-block') ?? '';
 					setTimeout(
 						() =>
-							void (window as unknown as { PaperMirrorReader: { explain(p: number, id: string): Promise<void> } }).PaperMirrorReader.explain(
+							void (window as unknown as { DuoLeafReader: { explain(p: number, id: string): Promise<void> } }).DuoLeafReader.explain(
 								state.pageIndex + 1,
 								id
 							),
