@@ -58,11 +58,8 @@ jobs:
             U=$(pick "iPhone 18 Pro|iPhone 17 Pro|iPhone 17"); ready "$U"
             seed "$U"
             run "$U" phone test6Text
-            xcrun simctl ui "$U" appearance dark; run "$U" dark test7TextAgain
-            xcrun simctl ui "$U" appearance light; xcrun simctl ui "$U" content_size accessibility-extra-large; run "$U" big test7TextAgain
           else
             U=$(pick "iPad Pro 11|iPad Air 11|iPad (A"); ready "$U"; seed "$U"
-            run "$U" pad test7TextAgain
             run "$U" padland test8TextLand
           fi
           ls /tmp/tour

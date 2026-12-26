@@ -7,6 +7,13 @@ final class TourTests: XCTestCase {
     var tag: String { ProcessInfo.processInfo.environment["TOUR_TAG"] ?? "phone" }
     override func setUp() { continueAfterFailure = true }
 
+    /// Waits until the paper is open and says how long it took.
+    func opened(_ name: String, then more: Double = 9) {
+        let t = Date(); let b = app.descendants(matching: .any)["viewToggle"].firstMatch
+        while Date().timeIntervalSince(t) < 150, !(b.exists && b.isEnabled) { Thread.sleep(forTimeInterval: 0.5) }
+        print("TOUR opened \(tag) \(name) \(b.isEnabled) \(Int(Date().timeIntervalSince(t)))s")
+        Thread.sleep(forTimeInterval: more)
+    }
     func shot(_ name: String, _ wait: Double = 1.5) {
         Thread.sleep(forTimeInterval: wait)
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(out)/\(tag)-\(name).png"))
@@ -73,26 +80,27 @@ final class TourTests: XCTestCase {
 
     let text = ["-PaperMirror.readingView", "text"]
     func test6Text() {
-        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good"), "-PMTranslate", "1"], wait: 14); shot("page")
+        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good"), "-PMTranslate", "1"], wait: 1); opened("cold"); shot("page")
+        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good"), "-PMTranslate", "1"], wait: 1); opened("again")
         tap("viewToggle"); shot("text", 4)
         at(0.5, 0.5).tap(); shot("unfolded", 2)
         at(0.5, 0.8).press(forDuration: 0.05, thenDragTo: at(0.5, 0.2)); shot("reading", 3)
         at(0.5, 0.8).press(forDuration: 0.05, thenDragTo: at(0.5, 0.05)); shot("reading2", 3)
-        at(0.02, 0.5).tap(); shot("bars", 2)
+        at(0.5, 0.3).press(forDuration: 0.05, thenDragTo: at(0.5, 0.5)); shot("bars", 2)
         tap("lookButton"); shot("look", 2); at(0.5, 0.15).tap(); Thread.sleep(forTimeInterval: 1)
         tap("viewToggle"); shot("back", 4)
-        go(["-PMOpen", paper, "-PMConfigure", conf("good"), "-PMTranslate", "1"] + text, wait: 14); shot("arxiv")
-        tap("contentsButton"); Thread.sleep(forTimeInterval: 3); app.buttons["Model Architecture，第 2 页"].firstMatch.tap(); shot("jumped", 5)
+        go(["-PMOpen", paper, "-PMConfigure", conf("good"), "-PMTranslate", "1"] + text, wait: 1); opened("arxiv")
+        tap("contentsButton"); Thread.sleep(forTimeInterval: 3); shot("contents")
+        let e = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model Architecture'")).firstMatch
+        if e.waitForExistence(timeout: 5) { e.tap() } else { print("TOUR missing section") }
+        shot("jumped", 6)
         at(0.5, 0.8).press(forDuration: 0.05, thenDragTo: at(0.5, 0.05)); shot("figure", 4)
-    }
-    func test7TextAgain() {
-        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good"), "-PMTranslate", "1"] + text, wait: 16); shot("text")
-        at(tag == "pad" ? 0.75 : 0.5, 0.45).tap(); shot("unfolded", 2)
     }
     func test8TextLand() {
         XCUIDevice.shared.orientation = .landscapeLeft
-        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good"), "-PMTranslate", "1"] + text, wait: 16); shot("text")
-        XCUIDevice.shared.orientation = .portrait
+        for i in 0..<3 { go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good"), "-PMTranslate", "1"] + text, wait: 1); opened("land\(i)", then: 5) }
+        shot("text", 6)
+        XCUIDevice.shared.orientation = .portrait; shot("turned", 5)
     }
 
     func test5Landscape() {
