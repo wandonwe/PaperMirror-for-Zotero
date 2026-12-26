@@ -69,7 +69,9 @@ struct ReaderView: View {
             // M5e: the page fades under the bottom controls (as a scroll edge does under Apple's bars),
             // so the glass never sits on sharp text.
             .overlay { if state.pages > 0, !state.chromeHidden { EdgeFade(edge: .bottom, height: insets.bottom + 28) } }
-            .overlay(alignment: .bottom) { if state.pages > 0 { bottomBar } }
+            // Nothing is drawn yet: said so, and no button for a page that is not there.
+            .overlay { if state.rendered == 0, !state.openFailed { OpeningPaper() } }
+            .overlay(alignment: .bottom) { if state.pages > 0, state.rendered > 0 { bottomBar } }
             // M5c: the printed leaf and the spine on the leading side when there is room; the reader itself stays.
             .safeAreaInset(edge: .leading, spacing: 0) {
                 if spread, state.pages > 0 {
@@ -154,7 +156,7 @@ struct ReaderView: View {
             .sheet(isPresented: $showLook) { LookSheet(theme: $theme, original: $original, fitText: $fitText, canFit: !spread) }
             .sheet(isPresented: $showContents) {
                 ContentsSheet(document: document, pages: state.pages, page: state.page, headings: state.contents ?? [], headingsReady: state.contents != nil,
-                              translated: state.translatedPages.union(store.info(for: document).translated)) { page, fraction in jump(to: page, fraction: fraction) }
+                              translated: store.info(for: document).translated) { page, fraction in jump(to: page, fraction: fraction) }
             }
             #if DEBUG
             // CI (Books-C): `-PMContentsTest` jumps to the last page once the contents are known, then shows them.
@@ -194,7 +196,7 @@ struct ReaderView: View {
             .onDisappear { store.endReading(document) }
             .onChange(of: state.cacheDir) { dir in if let dir { store.noteCacheDir(document, dir) } }
             .onChange(of: state.pages) { pages in store.noteOpened(document, pages: pages) }
-            .onChange(of: state.translatedPages) { pages in pages.forEach { store.noteTranslated(document, page: $0) } }
+            .onChange(of: state.wholePages) { pages in pages.forEach { store.noteTranslated(document, page: $0.key, whole: $0.value) } }
             .onChange(of: state.page) { page in if state.pages > 0 { store.notePage(document, page: page) } }
             .onChange(of: state.title) { title in if let title { store.noteTitle(document, title: title) } }
             .onChange(of: original) { on in js("PaperMirrorReader.showOriginal(\(on))") }
@@ -344,7 +346,9 @@ struct ReaderView: View {
                                 // Not the "textformat" symbol: in Chinese it is drawn as the word 格式.
                                 Text(verbatim: "Aa")
                                     .font(.body.weight(.medium))
-                                    .frame(width: 44, height: 44)
+                                    .fixedSize()
+                                    .padding(.horizontal, 6)
+                                    .frame(minWidth: 44, minHeight: 44)
                                     .contentShape(Rectangle())
                             }
                             .accessibilityLabel(Text("外观"))
@@ -382,6 +386,8 @@ struct ReaderView: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
+        // As the system's own bars: the controls stop growing before they hide the page.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     /// Books-C: back to the page the jump started from.
@@ -398,6 +404,27 @@ struct ReaderView: View {
         .pmGlassID("back", in: glass)
         .transition(.opacity)
         .accessibilityIdentifier("jumpBack")
+    }
+}
+
+/// The paper is being read in; said only when it takes a moment.
+struct OpeningPaper: View {
+    @State private var shown = false
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ProgressView()
+            Text("正在打开论文…").font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding(18)
+        // By night the page under it is white already, before anything is drawn on it.
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .opacity(shown ? 1 : 0)
+        .task {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            withAnimation(.easeIn(duration: 0.2)) { shown = true }
+        }
+        .accessibilityIdentifier("openingPaper")
     }
 }
 
@@ -490,7 +517,7 @@ struct TappedBlock: Identifiable, Equatable {
         switch kind {
         case .translated: return nil
         case .unfit: return reason.map { String(localized: "此段放不下，页面上保留原文：\($0)") } ?? String(localized: "此段放不下，页面上保留原文")
-        case .failed: return String(localized: "此段没有译文：服务没有返回结果。点“翻译本页”可以再试。")
+        case .failed: return String(localized: "此段没有译文：服务没有返回结果。可以重译此段。")
         case .original: return String(localized: "此段还没有翻译。")
         }
     }
@@ -503,11 +530,15 @@ final class ReaderState: ObservableObject {
     @Published var tapped: TappedBlock?
     /// M4d: pages that show their translation (for the library), and whether the page in view is being translated.
     @Published var translatedPages: Set<Int> = []
+    /// Pages laid out in this session: whether every paragraph has its translation (what the library counts).
+    @Published var wholePages: [Int: Bool] = [:]
     @Published var viewBusy = false
     /// CI: what the last tap found (lengths only, no text).
     var lastTap: [String: Any]?
     @Published var page = 1
     @Published var rendered = 0
+    /// The paper could not be read in (the line says why): nothing more to wait for.
+    @Published var openFailed = false
     @Published var error: String?
     /// M2b: blocks per page and per type from the structure pipeline, and how long it took.
     @Published var blocks: [Int] = []
@@ -586,9 +617,11 @@ final class ReaderState: ObservableObject {
         error = nil
         tapped = nil
         rendered = 0
+        openFailed = false
         // iOS audit: nor do the pages shown, or the whole paper under way: it ended with that page (its
         // translated pages are kept), and the menu offers it again.
         translatedPages = []
+        wholePages = [:]
         if wholeRunning {
             whole["running"] = false
             LiveActivityController.shared.follow(whole, title: title ?? (documentFile as NSString).deletingPathExtension, file: documentFile)
@@ -612,7 +645,7 @@ final class ReaderState: ObservableObject {
         var next = entry
         if !overlay {
             let done = message["status"] as? String == "done"
-            next = entry.filter { done && $0.key.hasPrefix("overlay.") }
+            next = message["type"] as? String == "waiting" ? entry : entry.filter { done && $0.key.hasPrefix("overlay.") }
         }
         for (k, v) in message where k != "type" && k != "page" { next[overlay ? "overlay.\(k)" : k] = v }
         return next
@@ -656,14 +689,20 @@ final class ReaderState: ObservableObject {
             default: return String(localized: "第 \(page) 页没译（\(code)）")
             }
         }
-        if let committed = e["overlay.committed"] as? Int, let replaceable = e["overlay.replaceable"] as? Int {
-            let kept = max(0, replaceable - committed)
+        if let tally = PageTally(e) {
+            let missing = tally.missing, kept = tally.unfit
+            if missing > 0 { return String(localized: "第 \(page) 页 · \(missing) 段没译成") }
             return kept > 0 ? String(localized: "第 \(page) 页已译 · \(kept) 处保留原文") : String(localized: "第 \(page) 页已译")
         }
         switch e["status"] as? String {
         case "done": return String(localized: "第 \(page) 页排版中…")
         case "error": return String(localized: "第 \(page) 页没译")
-        case .some: return String(localized: "正在翻译第 \(page) 页…")
+        case .some:
+            switch e["waiting"] as? String {
+            case "RATE_LIMITED": return String(localized: "第 \(page) 页：服务太忙，稍后自动再试")
+            case .some: return String(localized: "第 \(page) 页：连不上服务商，正在再试")
+            case nil: return String(localized: "正在翻译第 \(page) 页…")
+            }
         default: return nil
         }
     }
@@ -736,12 +775,14 @@ final class ReaderState: ObservableObject {
             viewBusy = translation["\(page)"].map(Self.busy) ?? false
             needsSettings = translation["\(page)"].map(Self.needsSettings) ?? false
         case "rendered": rendered += 1
-        case "error": error = message["message"] as? String
+        case "error":
+            error = message["message"] as? String
+            if rendered == 0 { openFailed = true }
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
         case "block":
             tapped = TappedBlock(message)
             lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "source": $0.source.count, "translation": $0.translation.count] }
-        case "translation", "overlay":
+        case "translation", "overlay", "waiting":
             let page = "\(message["page"] as? Int ?? 0)"
             let entry = Self.merged(translation[page] ?? [:], message)
             translation[page] = entry
@@ -757,7 +798,11 @@ final class ReaderState: ObservableObject {
                     tests["activity"] = LiveActivityController.shared.log
                 }
             }
-            if message["type"] as? String == "overlay", (entry["overlay.committed"] as? Int ?? 0) > 0, let n = Int(page) { translatedPages.insert(n) }
+            if message["type"] as? String == "overlay", let tally = PageTally(entry), let n = Int(page) {
+                if tally.placed > 0 { translatedPages.insert(n) }
+                // Counted as translated only when no paragraph is missing its translation.
+                wholePages[n] = tally.placed > 0 && tally.missing == 0
+            }
         case "structure":
             blocks = message["blocks"] as? [Int] ?? []
             blockTypes = message["types"] as? [String: Int] ?? [:]

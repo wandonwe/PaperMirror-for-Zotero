@@ -41,7 +41,7 @@ test('the sheet says why the page shows the original: did not fit (with the reas
 });
 
 /** Just enough DOM: a root that takes listeners, one page, its block nodes. */
-function fakePage() {
+function fakePage(failed: unknown[] = []) {
 	const peeks: Array<[string[], boolean]> = [];
 	const node = (id: string, rect: { left: number; top: number; width: number; height: number }, text: string, attrs: Record<string, string> = {}) => ({
 		getAttribute: (n: string) => (n === 'data-pm-block' ? id : attrs[n] ?? null),
@@ -59,7 +59,7 @@ function fakePage() {
 	};
 	const page = {
 		getAttribute: (n: string) => (n === 'data-pm-page' ? '0' : null),
-		querySelectorAll: () => nodes,
+		querySelectorAll: (sel: string) => (sel.includes('pm-kept-mark') ? failed : nodes),
 		querySelector: (sel: string) => (sel.includes('p2') ? mark : null),
 		pmPeek: (ids: string[], on: boolean) => peeks.push([ids, on])
 	};
@@ -99,6 +99,36 @@ test('a tap shows the original in place and tells the app; unpeek (sheet closed)
 	tap(50, 75);
 	await tick();
 	assert.equal(sent.length, 3);
+});
+
+test('a paragraph the service returned nothing for can be tapped too: its source, and no translation', async () => {
+	const failedMark = {
+		getAttribute: (n: string) => ({ 'data-pm-mark-for': 'p3', 'data-pm-kept': 'failed', 'data-pm-width': '100' } as Record<string, string>)[n] ?? null,
+		hasAttribute: () => false,
+		// The page is drawn at twice the size it was laid out for.
+		getBoundingClientRect: () => ({ left: 0, top: 200, width: 14, height: 80 }),
+		style: { height: '40px' },
+		textContent: ''
+	};
+	const { root, tap, fire, peeks } = fakePage([failedMark]);
+	const sent: TapMessage[] = [];
+	let empty = 0;
+	listenForTaps(root as unknown as HTMLElement, (_p, id) => ({ text: `source of ${id}`, type: 'paragraph' }), m => sent.push(m), {
+		onEmptyTap: () => empty++,
+		holdMs: 10
+	});
+	tap(190, 230);
+	await tick();
+	assert.equal(empty, 0, 'the bars stay');
+	assert.equal(sent[0]?.id, 'p3');
+	assert.equal(sent[0]?.source, 'source of p3');
+	assert.equal(sent[0]?.translation, '');
+	assert.notEqual(sent[0]?.kind, 'translated');
+	fire('pointerdown', { clientX: 190, clientY: 230, isPrimary: true });
+	await tick(30);
+	assert.equal(peeks.length, 0, 'it shows its original already');
+	tap(260, 230);
+	assert.equal(empty, 1, 'beside it: the bars');
 });
 
 test('M5b: a hold shows the original in place until the finger lifts — no sheet; moving 8 px is a scroll, not a hold', async () => {

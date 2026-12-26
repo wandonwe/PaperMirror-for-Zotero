@@ -167,6 +167,7 @@ struct ContentsSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .modifier(SolidSheet())
         .task { outline = await pictures.outline() }
     }
 
@@ -231,6 +232,19 @@ struct ContentsSheet: View {
             }
             .accessibilityIdentifier("pagesGrid")
             .onAppear { proxy.scrollTo(page, anchor: .center) }
+        }
+    }
+}
+
+/// A list to read, not a control: the paper does not show through it, and its lines end at the bar.
+private struct SolidSheet: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.presentationBackground(Color(uiColor: .systemBackground)).scrollEdgeEffectStyle(.hard, for: .top)
+        } else if #available(iOS 16.4, *) {
+            content.presentationBackground(Color(uiColor: .systemBackground))
+        } else {
+            content
         }
     }
 }

@@ -461,6 +461,8 @@ export interface ManagerEvents {
 	 * subsequent requests to a backup engine (provider pool rotation).
 	 */
 	onProviderUnstable?(pageIndex: number, missingRatio: number): void;
+	/** A request failed and is asked again after a wait: why, so the host can say what the page is waiting for. */
+	onRetryWait?(pageIndex: number, code: string): void;
 }
 
 /** How much of a page must be kept for it to count as translated before (showSaved). */
@@ -2715,6 +2717,7 @@ export class TranslationManager {
 				// re-provoked the limit we just hit.
 				const retryAfter = (err as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs;
 				const wait = err.code === 'RATE_LIMITED' ? Math.max(retryAfter ?? 2500, 1500) : Math.min(2000, 400 * (attempt + 1));
+				this.events.onRetryWait?.(pageIndex, err.code);
 				await this.delayUntilAbort(wait, sig);
 			}
 		}

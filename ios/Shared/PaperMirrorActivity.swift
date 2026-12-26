@@ -5,6 +5,24 @@
 import ActivityKit
 import SwiftUI
 
+/// How a page stands once it is laid out, as the plugin counts it (placementTally): what shows its
+/// translation, what found no room, and what the service returned nothing for.
+struct PageTally: Equatable {
+    let placed: Int
+    /// Translated, but no room on the page (the translation is in the paragraph's card).
+    let unfit: Int
+    /// No translation at all.
+    let missing: Int
+    var kept: Int { unfit + missing }
+
+    init?(_ e: [String: Any]) {
+        guard let committed = e["overlay.committed"] as? Int, let replaceable = e["overlay.replaceable"] as? Int else { return nil }
+        placed = committed
+        unfit = max(0, replaceable - committed)
+        missing = (e["overlay.untranslated"] as? Int ?? 0) + (e["overlay.tableFailed"] as? Int ?? 0)
+    }
+}
+
 @available(iOS 16.1, *)
 struct PaperMirrorActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
@@ -30,9 +48,8 @@ struct PaperMirrorActivityAttributes: ActivityAttributes {
             if e["error"] != nil || (e["status"] as? String) == "error" {
                 return Self(done: translated, total: max(blocks, 1), failed: 0, page: page, running: false, paused: false, single: true, error: true)
             }
-            if let committed = e["overlay.committed"] as? Int, let replaceable = e["overlay.replaceable"] as? Int {
-                let kept = max(0, replaceable - committed)
-                return Self(done: committed, total: max(replaceable, 1), failed: kept, page: page, running: false, paused: false, single: true)
+            if let tally = PageTally(e) {
+                return Self(done: tally.placed, total: max(tally.placed + tally.kept, 1), failed: tally.kept, page: page, running: false, paused: false, single: true)
             }
             guard e["status"] is String else { return nil }
             // translating, then laying out (every block translated; the ring full until the page is placed)
