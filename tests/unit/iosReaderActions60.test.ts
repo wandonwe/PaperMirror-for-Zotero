@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { exportPages, isSectionLabel, meaningfulTitle, paperTitle } from '../../src/web/readerActions';
+import { isSectionLabel, meaningfulTitle, paperTitle } from '../../src/web/paperTitle';
+import { exportPages } from '../../src/web/readerActions';
 import type { PageTranslationState } from '../../src/translation/translationManager';
 
 test('a title worth showing: real titles kept; file names, placeholders and fragments dropped', () => {
@@ -70,16 +71,62 @@ test('the kind of article printed above a title is not the title (iOS library)',
 	];
 	assert.equal(paperTitle('Untitled', blocks), 'Deep learning for coronary CT');
 	assert.equal(paperTitle('Original Article', blocks.slice(0, 2)), '');
-	assert.equal(paperTitle('Photon-counting CT of the lung', blocks), 'Photon-counting CT of the lung');
+	assert.equal(paperTitle('Deep Learning for Coronary CT', blocks), 'Deep Learning for Coronary CT');
 });
 
-test('the app hides the same labels in titles kept earlier', () => {
-	const of = (file: string, start: string, end: string) => {
-		const text = readFileSync(join(process.cwd(), file), 'utf8');
-		const from = text.indexOf(start) + start.length;
-		return text.slice(from, text.indexOf(end, from));
-	};
-	const ts = of('src/web/readerActions.ts', 'const SECTION_LABEL = /', '/;');
-	assert.ok(ts.length > 100);
-	assert.equal(of('ios/PaperMirror/PaperMeta.swift', 'static let pattern = #"', '"#'), ts);
+test('a journal, a publisher or its section is not the title; the largest title on the page is', () => {
+	for (const name of [
+		'Medical physics',
+		'ORIGINAL ARTICLE Medical physics',
+		'Cardiovascular Diabetology',
+		'Journal of Cardiovascular Computed Tomography',
+		'LIPPINCOTT WILLIAMS AND WILKINS',
+		'PowerPoint-Präsentation',
+		'INTRODUCTION Ischemic strokes constitute approximately 85% of all strokes'
+	]) {
+		assert.equal(meaningfulTitle(name), '', name);
+	}
+	for (const real of [
+		'Sarcopenia and Cardiovascular Diseases',
+		'The meaning of blood pressure',
+		'Journal clubs in radiology training: a survey of ninety residents',
+		'原发性系统性血管炎的肺部表现'
+	]) assert.equal(meaningfulTitle(real), real);
+	const at = (type: string, sourceText: string, height: number) => ({
+		type,
+		sourceText,
+		lineRectsPdf: [[0, 0, 100, height]] as [number, number, number, number][]
+	});
+	const page = [
+		at('heading', 'ORIGINAL ARTICLE', 13),
+		at('title', 'Medical physics', 16),
+		at('title', 'Proceedings of the Spring Meeting', 24),
+		at('title', 'Spectral localizer radiographs for liver fat', 20),
+		at('title', 'Li Chen, Ann Lee, Bo Xu', 20),
+		at('paragraph', 'We measured the liver of forty patients.', 9)
+	];
+	const title = 'Spectral localizer radiographs for liver fat';
+	assert.equal(paperTitle('', page), title);
+	// The file's own title: a template's or another paper's is not believed, the printed one is (with its own spelling).
+	assert.equal(paperTitle('Template for authors of articles', page), title);
+	assert.equal(paperTitle('Spectral Localizer Radiographs for Liver Fat', page), 'Spectral Localizer Radiographs for Liver Fat');
+	assert.equal(paperTitle('Spectral localizer radiographs', []), 'Spectral localizer radiographs');
+	// No block was taken for a title: much larger type is one.
+	const loose = [
+		at('paragraph', 'Postoperative images of the hip', 21),
+		at('paragraph', 'Text of the paper here.', 9),
+		at('paragraph', 'More text of the paper.', 9)
+	];
+	assert.equal(paperTitle('', loose), 'Postoperative images of the hip');
+	assert.equal(paperTitle('', loose.slice(1)), '');
+});
+
+test('the app judges titles kept earlier by the same expressions', () => {
+	const ts = readFileSync(join(process.cwd(), 'src/web/paperTitle.ts'), 'utf8');
+	const swift = readFileSync(join(process.cwd(), 'ios/PaperMirror/PaperTitle.swift'), 'utf8');
+	for (const [here, there] of [['SECTION_LABEL', 'sectionLabel'], ['JOURNAL_NAME', 'journalName'], ['NOT_A_TITLE', 'notATitle']]) {
+		const own = new RegExp(`const ${here} = /(.*)/;`).exec(ts)?.[1];
+		assert.ok(own && own.length > 100, here);
+		assert.equal(new RegExp(`static let ${there} = #"(.*)"#`).exec(swift)?.[1], own);
+	}
 });

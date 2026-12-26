@@ -24,11 +24,18 @@ final class PaperMetricsTests: XCTestCase {
         XCTAssertEqual(PaperMetrics(m.dict)?.dict as NSDictionary?, m.dict as NSDictionary)
         XCTAssertEqual(m.authors, ["Li Chen", "Ann Lee"])
         XCTAssertEqual(m.authorCount, 3)
-        XCTAssertTrue(m.citation.hasPrefix("Li Chen"))
-        XCTAssertTrue(m.citation.hasSuffix(" · 2023 · Radiology"))
-        XCTAssertTrue(try XCTUnwrap(m.numbers(note: JournalNote(impactFactor: "12.1", quartile: "Q1"))).hasSuffix("IF 12.1 · Q1"))
+        XCTAssertTrue(try XCTUnwrap(m.byline).hasPrefix("Li Chen"))
+        let numbers = try XCTUnwrap(m.numbers(note: JournalNote(impactFactor: "12.1", quartile: "Q1")))
+        XCTAssertTrue(numbers.hasPrefix("2023 · "))
+        XCTAssertTrue(numbers.contains("45"))
+        XCTAssertTrue(numbers.hasSuffix("IF 12.1"))
+        XCTAssertEqual(PaperMeta(authors: "Li Chen", journal: "Radiology", numbers: "2023").line, "Li Chen · Radiology · 2023")
         m.authorCount = 2
-        XCTAssertEqual(m.citation, "Li Chen, Ann Lee · 2023 · Radiology")
+        XCTAssertEqual(m.byline, "Li Chen, Ann Lee")
+        XCTAssertEqual(m.shortByline, "Chen, Lee")
+        m.authors = ["陈力"]
+        m.authorCount = 1
+        XCTAssertEqual(m.shortByline, "陈力")
         XCTAssertNil(PaperMetrics(doi: "10.1/x").numbers(note: nil))
         // A record without a journal or numbers is still a record.
         XCTAssertNil(try XCTUnwrap(OpenAlex.work(Data(#"{"title":null,"primary_location":null,"fwci":null}"#.utf8), doi: "10.1/x")).journal)
@@ -79,7 +86,7 @@ final class PaperMetricsTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(store.metaLine(for: url).numbers).contains("45"))
         XCTAssertTrue(store.metaLine(for: url).retracted)
         store.dropRecord(url)
-        XCTAssertTrue(store.metaLine(for: url).text.hasPrefix("PDF"))
+        XCTAssertTrue(store.metaLine(for: url).line.hasPrefix("PDF"))
         XCTAssertEqual(DocumentStore(folder: folder, arguments: [], defaults: defaults).info(for: url).notThese, ["10.1/ref"])
     }
 

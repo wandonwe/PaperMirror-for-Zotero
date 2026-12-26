@@ -21,6 +21,8 @@ struct LibraryView: View {
     @State private var scrolled = false
     /// Rows with whole titles (list), unless the reader chose covers (grid).
     @AppStorage("PaperMirror.libraryLayout") private var layout = LibraryLayout.list.rawValue
+    /// All papers or the favourites.
+    @State private var column = LibraryColumn.all
     /// Books-A: the cover the open paper grew out of (the zoom transition goes back into it).
     @State private var openedFrom: String?
     @EnvironmentObject private var sync: LibrarySync
@@ -29,7 +31,7 @@ struct LibraryView: View {
 
     /// Books-A: the paper to go on with, as Books' "Continue": the one read last, if it was read into or translated.
     private var continuing: URL? {
-        guard query.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        guard column == .all, query.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         let read = store.documents.compactMap { url in store.info(for: url).opened.map { (url, $0) } }
         guard let last = read.max(by: { $0.1 < $1.1 })?.0 else { return nil }
         let info = store.info(for: last)
@@ -44,17 +46,19 @@ struct LibraryView: View {
     private func paper(_ url: URL) -> ShelfPaper { ShelfPaper(url: url, info: store.info(for: url), title: title(url), meta: store.metaLine(for: url)) }
 
     private func actions(_ url: URL, from place: String) -> PaperActions {
-        PaperActions(open: { open(url, from: "\(place):\(url.lastPathComponent)") }, details: { detailed = DetailedPaper(url: url) }, delete: { deleting = url })
+        PaperActions(open: { open(url, from: "\(place):\(url.lastPathComponent)") }, star: { store.setStarred(url, $0) },
+                     details: { detailed = DetailedPaper(url: url) },
+                     delete: { deleting = url })
     }
 
     private var shown: [URL] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        let all = (LibrarySort(rawValue: sort) ?? .recent).order(store.documents, title: title)
+        let all = (LibrarySort(rawValue: sort) ?? .recent).order(store.documents.filter { column == .all || store.info(for: $0).starred }, title: title)
         guard !q.isEmpty else { return all }
         return all.filter { title($0).localizedCaseInsensitiveContains(q) || $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(q) }
     }
 
-    private func title(_ url: URL) -> String { store.info(for: url).title ?? url.deletingPathExtension().lastPathComponent }
+    private func title(_ url: URL) -> String { store.title(of: url) }
 
     var body: some View {
         NavigationStack {
@@ -66,18 +70,30 @@ struct LibraryView: View {
                         VStack(alignment: .leading, spacing: 14) {
                             if let hero = continuing {
                                 Button { open(hero, from: "hero:\(hero.lastPathComponent)") } label: {
-                                    ContinueReadingCard(url: hero, info: store.info(for: hero))
+                                    ContinueReadingCard(paper: paper(hero))
                                         .pmZoomSource(id: "hero:\(hero.lastPathComponent)", in: bookZoom)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("continueReading")
                             }
-                            LibraryHeader(sort: $sort, layout: $layout, onlyList: typeSize.isAccessibilitySize)
-                            // Very large type has no room beside a second cover.
-                            if LibraryLayout(rawValue: layout) != .grid || typeSize.isAccessibilitySize {
-                                LazyVStack(spacing: 10) {
-                                    ForEach(shown, id: \.self) { PaperRow(paper: paper($0), actions: actions($0, from: "row"), zoom: bookZoom) }
+                            LibraryHeader(column: $column, sort: $sort, layout: $layout, onlyList: typeSize.isAccessibilitySize)
+                            if shown.isEmpty {
+                                Group {
+                                    if column == .starred, query.isEmpty { Text("还没有收藏。点论文旁的“…”，选“收藏”。") } else { Text("没有找到论文") }
                                 }
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 40)
+                            // Very large type has no room beside a second cover.
+                            } else if LibraryLayout(rawValue: layout) != .grid || typeSize.isAccessibilitySize {
+                                LazyVStack(spacing: 0) {
+                                    ForEach(shown, id: \.self) { url in
+                                        if url != shown.first { Divider().padding(.leading, PaperRow.coverWidth + 24) }
+                                        PaperRow(paper: paper(url), actions: actions(url, from: "row"), zoom: bookZoom)
+                                    }
+                                }
+                                .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             } else {
                                 // Two columns on a phone, more where there is room.
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 152, maximum: 220), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
@@ -101,8 +117,8 @@ struct LibraryView: View {
             .modifier(LibraryToolbar(scrolled: scrolled, importPDF: { importing = true }, openSettings: { showSettings = true }))
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(item: $detailed) { PaperDetailsSheet(url: $0.url) }
-            // The page counts the metadata line falls back to, for papers not opened yet.
-            .task(id: store.documents) { await store.countPages() }
+            // The length and the title of papers not opened yet.
+            .task(id: store.documents) { await store.readFiles() }
             .task(id: automaticMetrics ? store.documents.count : -1) { if automaticMetrics { await store.lookUpAll() } }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
                 if case let .success(urls) = result, urls.count > 1 {
@@ -138,10 +154,14 @@ struct LibraryView: View {
             }
             .onAppear { if let waiting = store.takeOpened() { opened = waiting } }
             #if DEBUG
-            // CI's screenshots: `-PMSettings` opens the settings, `-PMDetails <file>` a paper's details.
+            // CI's screenshots: `-PMSettings` opens the settings, `-PMStarred` the favourites (with one paper in them), `-PMDetails <file>` a paper's details.
             .onAppear {
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("-PMSettings") { showSettings = true }
+                if args.contains("-PMStarred") {
+                    if let first = store.documents.first { store.setStarred(first, true) }
+                    column = .starred
+                }
                 if let i = args.firstIndex(of: "-PMDetails"), i + 1 < args.count, let url = store.documents.first(where: { $0.lastPathComponent == args[i + 1] }) {
                     detailed = DetailedPaper(url: url)
                 }

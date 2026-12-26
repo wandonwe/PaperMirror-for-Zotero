@@ -31,7 +31,8 @@ import type { PageStructure } from '../reader/pagePipeline';
 import type { PdfRect } from '../reader/imageObstacles';
 import { readDocumentOnce, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
 import { structureOptions } from './structureOptions';
-import { explainPassage, exportTranslatedPdf, meaningfulTitle, paperTitle } from './readerActions';
+import { explainPassage, exportTranslatedPdf } from './readerActions';
+import { meaningfulTitle, paperTitle } from './paperTitle';
 import { platform } from '../platform';
 import { runProbe, type Probe } from './probe';
 import { WholePaper } from './wholePaper';
@@ -352,8 +353,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		window.setTimeout(() => structure(pdf).then(resolve, reject), 300);
 	});
 	structured.catch(e => post({ type: 'error', message: `structure: ${String((e as Error)?.message ?? e)}` }));
-	// M5b: the paper's title for the library: its metadata title when it reads like one,
-	// else the first title block on page 1 (once structured).
+	// M5b: the paper's title for the library: its metadata title when it is printed on page 1,
+	// else the largest title there (once structured).
 	const metadataTitle = String(((await pdf.getMetadata().catch(() => null))?.info as { Title?: string } | undefined)?.Title ?? '');
 	const title = meaningfulTitle(metadataTitle);
 	void structured.then(s => {

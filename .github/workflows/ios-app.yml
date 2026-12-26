@@ -337,6 +337,14 @@ jobs:
             sleep 6
             xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
           done
+          # The favourites, with one paper in them.
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl ui "$UDID" content_size large
+          sleep 1
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMStarred
+          sleep 5
+          xcrun simctl io "$UDID" screenshot output/ios-app/starred.png
           xcrun simctl ui "$UDID" appearance light
           xcrun simctl ui "$UDID" content_size large
           pmconf "$(python3 -c "import json,sys; c=json.loads(sys.argv[1]); c['prefs'].update(parallelEnabled=False, parallelProviders='[]'); print(json.dumps(c))" "$CONFL")"
@@ -625,7 +633,7 @@ jobs:
           PY
           echo "PMMOCKSLOW $(curl -s http://127.0.0.1:8789/stats)"
           kill "$MOCKW" "$MOCKL" 2>/dev/null || true
-          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look export reopened ipad ipadlong island islandpage; do
+          for shot in library reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

@@ -23,16 +23,16 @@ struct EngineSettingsView: View {
     var body: some View {
         Form {
             Section {
-                NavigationLink(value: Page.providers) { LabeledContent("服务商") { Text(verbatim: option.name) } }
+                NavigationLink(value: Page.providers) { LabeledContent { Text(verbatim: option.name) } label: { Label { Text("服务商") } icon: { ProviderIcon(id: draft.provider) } } }
                     .accessibilityIdentifier("providerRow")
                 // iOS polish: the model from the catalogue; DeepL has none to choose.
                 if draft.provider != "deepl" {
                     NavigationLink(value: Page.models) {
-                        LabeledContent("模型") {
+                        LabeledContent {
                             if !draft.current.model.isEmpty { Text(verbatim: draft.current.model) }
                             else if let name = ModelCatalog.all[draft.provider]?.default { Text(verbatim: name) }
                             else { Text("默认") }
-                        }
+                        } label: { SettingsLabel("模型", symbol: "cpu", color: DuoleafTheme.SettingsPalette.model) }
                         .lineLimit(1)
                     }
                     .accessibilityIdentifier("modelRow")
@@ -40,25 +40,25 @@ struct EngineSettingsView: View {
             }
             Section {
                 if option.needsKey {
-                    LabeledContent("API 密钥") {
+                    LabeledContent {
                         SecureField(text: $draft.current.key, prompt: draft.hasKey ? Text("已保存（输入新的以替换）").foregroundColor(DuoleafTheme.done) : Text("未填写")) { Text("API 密钥") }
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .multilineTextAlignment(.trailing)
-                    }
+                    } label: { SettingsLabel("API 密钥", symbol: "key.fill", color: DuoleafTheme.SettingsPalette.apiKey) }
                 }
-                LabeledContent("接口地址") {
+                LabeledContent {
                     TextField(text: $draft.current.baseURL, prompt: option.baseURLHint.isEmpty ? Text("默认") : Text(verbatim: option.baseURLHint)) { Text("接口地址") }
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .multilineTextAlignment(.trailing)
-                }
+                } label: { SettingsLabel("接口地址", symbol: "link", color: DuoleafTheme.SettingsPalette.neutral) }
                 test
             } footer: {
                 if option.needsKey { Text("密钥只存在本机钥匙串里，只发给你选的服务商。") }
             }
             if option.needsKey, draft.hasKey {
-                Section { Button("删除已保存的密钥", role: .destructive) { draft.removeKey() }.frame(maxWidth: .infinity) }
+                Section { Button(role: .destructive) { draft.removeKey() } label: { SettingsLabel("删除已保存的密钥", symbol: "trash.fill", color: .red).foregroundStyle(Color.red) } }
             } else if draft.isRemovingKey {
-                Section { Button("恢复密钥") { draft.restoreKey() }.frame(maxWidth: .infinity) } footer: { Text("点“保存”后才会删除；点“取消”则保留。") }
+                Section { Button { draft.restoreKey() } label: { SettingsLabel("恢复密钥", symbol: "arrow.uturn.backward", color: DuoleafTheme.SettingsPalette.neutral).foregroundStyle(Color.primary) } } footer: { Text("点“保存”后才会删除；点“取消”则保留。") }
             }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(DuoleafTheme.warning) } }
         }
@@ -99,7 +99,7 @@ struct EngineSettingsView: View {
             Task { await tester.run(provider: draft.provider, baseURL: f.baseURL, model: f.model, typedKey: f.key) }
         } label: {
             HStack {
-                Text("测试连接").foregroundStyle(draft.canTest ? Color.primary : Color.secondary)
+                SettingsLabel("测试连接", symbol: "bolt.horizontal.fill", color: DuoleafTheme.SettingsPalette.connection).foregroundStyle(draft.canTest ? Color.primary : Color.secondary)
                 Spacer()
                 switch tester.state {
                 case .running: ProgressView()

@@ -18,7 +18,7 @@ struct PaperDetailsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(info.title ?? url.deletingPathExtension().lastPathComponent).font(.headline)
+                    Text(verbatim: store.title(of: url)).font(.headline)
                     if let m = info.verified {
                         if m.retracted {
                             Label("这篇论文已被撤稿", systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red)

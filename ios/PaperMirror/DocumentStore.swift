@@ -20,6 +20,12 @@ struct PaperInfo: Equatable {
     /// iCloud: when the paper came into this library, and the page cache's folder for it (told by the reader page).
     var imported: Date?
     var cacheDir: String?
+    /// Among the reader's favourites, and when that was last decided (two devices may disagree).
+    var starred = false
+    var starredAt: Date?
+
+    /// The title to show: the record's, once it is known to be this paper's (clean, and in full), else the one read from the paper.
+    var shownTitle: String? { verified?.title.flatMap(PaperTitle.meaningful) ?? title }
 
     /// What is known of the paper, once it is known to be this paper.
     var match: RecordMatch? { metrics.map { RecordMatch($0, title: title) } }
@@ -30,14 +36,16 @@ struct PaperInfo: Equatable {
         opened = (dict["opened"] as? Double).map(Date.init(timeIntervalSince1970:))
         pages = dict["pages"] as? Int ?? 0
         translated = Set(dict["translated"] as? [Int] ?? [])
-        // iOS library: "ORIGINAL ARTICLE", kept as a title by earlier versions, is none.
-        title = (dict["title"] as? String).flatMap { SectionLabel.matches($0) ? nil : $0 }
+        // iOS library: "ORIGINAL ARTICLE" or the journal's name, kept as a title by earlier versions, is none.
+        title = (dict["title"] as? String).flatMap { PaperTitle.meaningful($0) == nil ? nil : $0 }
         lastPage = dict["lastPage"] as? Int ?? 0
         metrics = (dict["metrics"] as? [String: Any]).flatMap(PaperMetrics.init)
         metricsTried = (dict["metricsTried"] as? Double).map(Date.init(timeIntervalSince1970:))
         notThese = Set(dict["notThese"] as? [String] ?? [])
         imported = (dict["imported"] as? Double).map(Date.init(timeIntervalSince1970:))
         cacheDir = dict["cacheDir"] as? String
+        starred = dict["starred"] as? Bool ?? false
+        starredAt = (dict["starredAt"] as? Double).map(Date.init(timeIntervalSince1970:))
     }
     var dict: [String: Any] {
         var d: [String: Any] = ["pages": pages, "translated": translated.sorted(), "lastPage": lastPage]
@@ -48,6 +56,8 @@ struct PaperInfo: Equatable {
         if !notThese.isEmpty { d["notThese"] = notThese.sorted() }
         if let imported { d["imported"] = imported.timeIntervalSince1970 }
         if let cacheDir { d["cacheDir"] = cacheDir }
+        if starred { d["starred"] = true }
+        if let starredAt { d["starredAt"] = starredAt.timeIntervalSince1970 }
         return d
     }
 }
@@ -66,6 +76,8 @@ final class DocumentStore: ObservableObject {
     private let inbox: URL
     /// When each paper's file was last changed, as read by reload().
     private var added: [URL: Date] = [:]
+    /// Papers whose file readFiles() has looked into.
+    private var readOnce: Set<URL> = []
     private let defaults: UserDefaults
 
     /// `folder`, `arguments` and `defaults` are for tests; the app uses Documents/Library, its launch arguments and the standard defaults.
@@ -204,22 +216,45 @@ final class DocumentStore: ObservableObject {
     /// Under a title: what is known of the paper — and known to be this paper's — else its file.
     func metaLine(for url: URL) -> PaperMeta {
         let i = info(for: url)
-        guard let m = i.verified else {
-            if i.metrics != nil { return PaperMeta(text: String(localized: "论文信息待核对")) }
-            return PaperMeta(text: PaperMeta.file(pages: i.pages, added: i.imported ?? added[url]))
-        }
-        let known = m.citation
-        return PaperMeta(text: known.isEmpty ? PaperMeta.file(pages: i.pages, added: i.imported ?? added[url]) : known,
-                         numbers: m.numbers(note: m.journal.flatMap(journalNote)), retracted: m.retracted)
+        let file = PaperMeta(text: PaperMeta.file(pages: i.pages, added: i.imported ?? added[url]))
+        guard let m = i.verified else { return i.metrics == nil ? file : PaperMeta(text: String(localized: "论文信息待核对")) }
+        var known = PaperMeta(authors: m.shortByline, journal: m.journal, numbers: m.numbers(note: m.journal.flatMap(journalNote)))
+        if known.line.isEmpty { known = file }
+        known.retracted = m.retracted
+        return known
     }
 
-    /// The length of papers never opened, read from their files off the main thread, once.
-    func countPages() async {
-        for url in documents where info(for: url).pages == 0 {
+    /// The title to show for a paper: its own, else its file's name.
+    func title(of url: URL) -> String { info(for: url).shownTitle ?? url.deletingPathExtension().lastPathComponent }
+
+    func setStarred(_ url: URL, _ on: Bool) {
+        guard info(for: url).starred != on else { return }
+        update(url) {
+            $0.starred = on
+            $0.starredAt = Date()
+        }
+        changed?()
+    }
+
+    /// The length and the title of papers never opened (or whose title was none), from their files, off the main
+    /// thread; a file that gives none is not read again until the next launch.
+    func readFiles() async {
+        for url in documents where !readOnce.contains(url) && (info(for: url).pages == 0 || info(for: url).title == nil) {
             if Task.isCancelled { return }
-            let pages = await Task.detached(priority: .utility) { PDFDocument(url: url)?.pageCount ?? 0 }.value
-            // Opened or deleted meanwhile: nothing to add.
-            if pages > 0, documents.contains(url), info(for: url).pages == 0 { update(url) { $0.pages = pages } }
+            let (pages, title) = await Task.detached(priority: .utility) { () -> (Int, String?) in
+                guard let pdf = PDFDocument(url: url) else { return (0, nil) }
+                return (pdf.pageCount, PaperTitle.find(in: pdf))
+            }.value
+            readOnce.insert(url)
+            // Opened or deleted meanwhile: what the reader page found stands.
+            guard documents.contains(url) else { continue }
+            let now = info(for: url), length = now.pages == 0 && pages > 0, named = now.title == nil && title != nil
+            if length || named {
+                update(url) {
+                    if length { $0.pages = pages }
+                    if named { $0.title = title }
+                }
+            }
         }
     }
 

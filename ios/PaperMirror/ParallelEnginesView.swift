@@ -12,7 +12,9 @@ struct ParallelEnginesView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("多引擎并行", isOn: Binding(get: { on }, set: { on = $0; settings.setParallel(on, engines) }))
+                Toggle(isOn: Binding(get: { on }, set: { on = $0; settings.setParallel(on, engines) })) {
+                    SettingsLabel("多引擎并行", symbol: "arrow.triangle.branch", color: DuoleafTheme.SettingsPalette.connection)
+                }
                     .tint(DuoleafTheme.switchOn)
                     .disabled(!possible)
                     .accessibilityIdentifier("parallelToggle")
@@ -24,11 +26,13 @@ struct ParallelEnginesView: View {
                 Section {
                     ForEach(partners) { o in
                         Toggle(isOn: Binding(get: { engines.contains(o.id) }, set: { choose(o.id, $0) })) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: o.name)
-                                let own = settings.profile(o.id).model
-                                Text(verbatim: own.isEmpty ? (ModelCatalog.all[o.id]?.default ?? "") : own).font(.caption).foregroundStyle(.secondary)
-                            }
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: o.name)
+                                    let own = settings.profile(o.id).model
+                                    Text(verbatim: own.isEmpty ? (ModelCatalog.all[o.id]?.default ?? "") : own).font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: { ProviderIcon(id: o.id) }
                         }
                         .tint(DuoleafTheme.switchOn)
                     }
