@@ -121,11 +121,11 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
           mkdir -p output/ios-app
-          # 0. What an earlier build kept under the app's former name is there before the first start.
+          # 0. Pages kept under the app's former name are there before the first start. (Settings written into the
+          #    file here are not seen: the system has them in memory since the unit tests. FormerNameTests has those.)
           BOX="$(xcrun simctl get_app_container "$UDID" "$BID" data)/Library"
           OLD="$BOX/Application Support/PaperMirror"
           mkdir -p "$OLD/bilingual-reader/cache" && echo kept > "$OLD/bilingual-reader/cache/former.txt"
-          mkdir -p "$BOX/Preferences" && /usr/libexec/PlistBuddy -c "Add :PaperMirror.former string kept" "$BOX/Preferences/$BID.plist"
           # 1. Empty library.
           xcrun simctl launch "$UDID" "$BID"
           sleep 8
@@ -146,8 +146,7 @@ jobs:
           mkdir -p "$DATA/Documents/Library"
           FAILED=0
           NEW="$DATA/Library/Application Support/DuoLeaf/bilingual-reader/cache/former.txt"
-          if [ -f "$NEW" ] && [ ! -e "$DATA/Library/Application Support/PaperMirror" ] \
-            && [ "$(/usr/libexec/PlistBuddy -c "Print :DuoLeaf.former" "$DATA/Library/Preferences/$BID.plist")" = kept ]; then echo "PMFORMER OK"; else echo "PMFORMER FAILED"; ls "$DATA/Library/Application Support"; FAILED=1; fi
+          if [ -f "$NEW" ] && [ ! -e "$DATA/Library/Application Support/PaperMirror" ]; then echo "PMFORMER OK"; else echo "PMFORMER FAILED"; ls "$DATA/Library/Application Support"; FAILED=1; fi
           for PAPER in sample arxiv-1706.03762 plos-pmed.0020124 fsurg.2022.809699; do
             [ -s "/tmp/$PAPER.pdf" ] || { echo "PMCHECK $PAPER skipped (not downloaded)"; continue; }
             head -c 5 "/tmp/$PAPER.pdf" | grep -q '%PDF' || { echo "PMCHECK $PAPER skipped (not a PDF)"; continue; }
