@@ -31,8 +31,6 @@ enum DuoleafTheme {
     static let switchOn = dynamic(light: 0x1E9E76, dark: 0x3F9E74)
     /// Something needs the reader (no key, a test that failed): amber. Red is for what deletes.
     static let warning = dynamic(light: 0xA65E00, dark: 0xF0A94B)
-    /// How far a paper was read: orange by day and by night (the accent is blue by day).
-    static let reading = dynamic(light: 0xC2470F, dark: 0xF07A45)
     /// A favourite's star.
     static let star = dynamic(light: 0xD19A1F, dark: 0xF2C14E)
     /// A cover's hairline, and by night a little shade over the white page.

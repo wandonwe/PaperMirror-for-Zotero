@@ -31,7 +31,8 @@ import type { PageStructure } from '../reader/pagePipeline';
 import type { PdfRect } from '../reader/imageObstacles';
 import { readDocumentOnce, structureDocumentSpans, type PdfjsDocument } from '../reader/pdfDocumentStructure';
 import { structureOptions } from './structureOptions';
-import { explainPassage, exportTranslatedPdf } from './readerActions';
+import { DemoPaper } from './demo';
+import { explainPassage, explanationTarget, exportTranslatedPdf } from './readerActions';
 import { meaningfulTitle, paperTitle } from './paperTitle';
 import { platform } from '../platform';
 import { runProbe, type Probe } from './probe';
@@ -441,8 +442,11 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	);
 	const docKey = pdf.fingerprints?.[0] ?? `pages-${pdf.numPages}`;
 	post({ type: 'cache', dir: cacheFolder(docKey) });
+	const demo = await DemoPaper.of(metadataTitle);
+	const explain = async (text: string) => demo?.explain(text, explanationTarget()) ?? await explainPassage(text, title);
 	const manager = createTranslation({
 		docKey,
+		builtIn: (blocks, target) => demo?.page(blocks, target) ?? null,
 		prefetch: auto,
 		pageCount: pdf.numPages,
 		title,
@@ -592,7 +596,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			explain: async (page, id) => {
 				const block = s.pages[page - 1]?.blocks.find(b => b.id === id);
 				if (!block) throw new Error('NO_BLOCK');
-				return explainPassage(block.sourceText, title);
+				return explain(block.sourceText);
 			},
 			// The page may have been let go from memory since.
 			retranslate: (page, id) => showSaved(page - 1).then(() => manager.retranslateBlock(page - 1, id, { foreground: true })).catch(() => false),
@@ -778,9 +782,13 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				most = Math.max(most, canvases.length);
 				pixels = Math.max(pixels, canvases.reduce((n, c) => n + c.width * c.height, 0));
 			}
-			window.scrollTo(0, document.documentElement.scrollHeight);
-			update();
-			await new Promise(r => setTimeout(r, 300));
+			// The step before may be reported once more (see below), and pages just drawn may move the end: until it stays.
+			for (let held = 0, i = 0; held < 3 && i < 30; i++) {
+				window.scrollTo(0, document.documentElement.scrollHeight);
+				update();
+				await new Promise(r => setTimeout(r, 200));
+				held = current === slots.length ? held + 1 : 0;
+			}
 			await Promise.all(slots.map(s => s.drawing));
 			const last = current;
 			// The bars, at a reader's pace. On a slow machine WebKit reports the step before once more
@@ -906,7 +914,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			const block = ownerBlock(shownStates.get(page - 1)?.blocks ?? (await structured).pages[page - 1]?.blocks ?? [], id);
 			try {
 				if (!block) throw new Error('NO_BLOCK');
-				post({ type: 'explanation', id, sections: await explainPassage(block.sourceText, title) });
+				post({ type: 'explanation', id, sections: await explain(block.sourceText) });
 			}
 			catch (e) {
 				post({ type: 'explanation', id, error: String((e as { code?: string })?.code ?? (e as Error)?.message ?? e) });

@@ -76,6 +76,10 @@ export async function buildWeb() {
 	copyFileSync(join(root, 'src', 'web', 'ios.css'), join(outDir, 'ios.css'));
 	// iOS polish: the plugin's model catalogue, for the app's settings.
 	writeFileSync(join(outDir, 'models.json'), JSON.stringify(await modelCatalogue()));
+	// DuoLeaf 0.2: the paper to try the app with, and its translations (no key needed).
+	const { demoPdf, demoTexts } = await import('./ios/demo-paper.mjs');
+	writeFileSync(join(outDir, 'demo.pdf'), await demoPdf());
+	writeFileSync(join(outDir, 'demo.json'), JSON.stringify(demoTexts()));
 	// M5b: the plugin's CJK font, for the translated PDF.
 	mkdirSync(join(outDir, 'fonts'), { recursive: true });
 	copyFileSync(join(root, 'assets', 'fonts', 'NotoSansSC-PM.ttf'), join(outDir, 'fonts', 'NotoSansSC-PM.ttf'));

@@ -38,6 +38,8 @@ export interface SessionHost {
 	onPage(state: PageTranslationState): void;
 	/** The page's service is busy or out of reach: asked again after a wait. */
 	onWait?(pageIndex: number, code: string): void;
+	/** Translations that came with the app (the sample paper). */
+	builtIn?(blocks: readonly SourceBlock[], target: string): TranslatedBlock[] | null;
 	/** The page is drawn: its translation stays in memory. */
 	shows?(pageIndex: number): boolean;
 }
@@ -128,7 +130,7 @@ export function createTranslation(host: SessionHost, engines: EnginePool = Engin
 					const other = await cacheManager.readPage(await pageKey(pageIndex, blocks, id));
 					if (other) return other;
 				}
-				return null;
+				return host.builtIn?.(blocks, languages(blocks.map(b => b.sourceText).join('\n').slice(0, 2000)).target) ?? null;
 			},
 			writeCache: async (pageIndex, blocks, translations) =>
 				cacheManager.writePage(await pageKey(pageIndex, blocks), translations, engines.forPage(pageIndex)),

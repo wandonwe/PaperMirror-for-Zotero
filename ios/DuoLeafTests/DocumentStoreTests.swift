@@ -41,6 +41,37 @@ final class DocumentStoreTests: XCTestCase {
         XCTAssertEqual(store.opened?.lastPathComponent, "Paper 2.pdf")
     }
 
+    // 0.2: the same paper brought in twice was "Paper 2.pdf", with a reading record of its own.
+    func testTheSamePaperIsNotCopiedTwice() throws {
+        let name = UUID().uuidString, defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = DocumentStore(folder: root.appendingPathComponent("Library"), arguments: [], defaults: defaults)
+        let write = { (path: String, fill: String) throws -> URL in
+            let url = self.root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(("%PDF-1.4\n" + String(repeating: fill, count: 600)).utf8).write(to: url)
+            return url
+        }
+        let first = try XCTUnwrap(store.open(importing: try write("A/Paper.pdf", "a")))
+        let inbox = try write("Inbox/Renamed.pdf", "a")
+        XCTAssertEqual(store.open(importing: inbox), first)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: inbox.path))
+        XCTAssertEqual(store.opened, first)
+        XCTAssertNotNil(store.info(for: first).opened)
+        XCTAssertTrue(store.importAll([try write("B/Paper.pdf", "a"), try write("C/Paper.pdf", "c")]))
+        // Another paper of the same name and length is another paper.
+        XCTAssertEqual(Set(store.documents.map(\.lastPathComponent)), ["Paper.pdf", "Paper 2.pdf"])
+    }
+
+    func testTheSamplePaperComesWithTheApp() throws {
+        let name = UUID().uuidString, defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = DocumentStore(folder: root.appendingPathComponent("Library"), arguments: [], defaults: defaults)
+        let sample = try XCTUnwrap(store.openSample())
+        XCTAssertEqual(store.openSample(), sample)
+        XCTAssertEqual(store.documents, [sample])
+    }
+
     func testOpenInLeavesNoSecondCopyInInbox() throws {
         let store = DocumentStore(folder: root.appendingPathComponent("Library"), arguments: [])
         let inbox = try pdf("Shared.pdf", in: root.appendingPathComponent("Inbox"))
@@ -137,6 +168,12 @@ final class LibraryInfoTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
         let store = DocumentStore(folder: library, arguments: [], defaults: defaults)
         XCTAssertEqual(store.documents.map(\.lastPathComponent), ["a.pdf", "b.pdf"])
+        // 0.2: a copy whose file is newer (iCloud, a backup) does not go before the paper brought in later.
+        defaults.set(["a.pdf": ["imported": 1000.0], "b.pdf": ["imported": 2000.0]], forKey: DocumentStore.infoKey)
+        store.reload()
+        XCTAssertEqual(store.documents.map(\.lastPathComponent), ["b.pdf", "a.pdf"])
+        defaults.removeObject(forKey: DocumentStore.infoKey)
+        store.reload()
         store.noteOpened(b, pages: 12)
         // iOS audit: at once, not after the next look at the folder.
         XCTAssertEqual(store.documents.map(\.lastPathComponent), ["b.pdf", "a.pdf"])

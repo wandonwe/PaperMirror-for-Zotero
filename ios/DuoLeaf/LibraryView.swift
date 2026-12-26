@@ -29,13 +29,16 @@ struct LibraryView: View {
     @Namespace private var bookZoom
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// Books-A: the paper to go on with, as Books' "Continue": the one read last, if it was read into or translated.
+    /// Books-A: the paper to go on with, as Books' "Continue": the one read last of those read into or translated and
+    /// not finished. The only paper of the library is in the list alone.
     private var continuing: URL? {
-        guard column == .all, query.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        let read = store.documents.compactMap { url in store.info(for: url).opened.map { (url, $0) } }
-        guard let last = read.max(by: { $0.1 < $1.1 })?.0 else { return nil }
-        let info = store.info(for: last)
-        return info.lastPage > 1 || !info.translated.isEmpty ? last : nil
+        guard column == .all, store.documents.count > 1, query.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let read = store.documents.compactMap { url -> (URL, Date)? in
+            let info = store.info(for: url)
+            guard let opened = info.opened, info.isUnderWay else { return nil }
+            return (url, opened)
+        }
+        return read.max { $0.1 < $1.1 }?.0
     }
 
     private func open(_ url: URL, from source: String) {
@@ -53,7 +56,7 @@ struct LibraryView: View {
 
     private var shown: [URL] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        let all = (LibrarySort(rawValue: sort) ?? .recent).order(store.documents.filter { column == .all || store.info(for: $0).starred }, title: title)
+        let all = (LibrarySort(rawValue: sort) ?? .recent).order(store.documents.filter { column.holds(store.info(for: $0)) }, title: title)
         guard !q.isEmpty else { return all.filter { $0 != continuing } } // the paper on the card is not listed again
         return all.filter { title($0).localizedCaseInsensitiveContains(q) || $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(q) }
     }
@@ -64,7 +67,8 @@ struct LibraryView: View {
         NavigationStack {
             Group {
                 if store.documents.isEmpty {
-                    EmptyLibrary { importing = true }
+                    EmptyLibrary(importPDF: { importing = true }, openSample: { store.openSample() })
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
@@ -77,14 +81,11 @@ struct LibraryView: View {
                                 .contextMenu { PaperMenuItems(paper: paper(hero), actions: actions(hero, from: "hero")) }
                                 .accessibilityIdentifier("continueReading")
                                 .overlay(alignment: .topTrailing) { PaperMenu(paper: paper(hero), actions: actions(hero, from: "hero")).padding(4) }
+                                .frame(maxWidth: 560) // on iPad a card, not a banner
                             }
                             LibraryHeader(column: $column, sort: $sort, layout: $layout, onlyList: typeSize.isAccessibilitySize)
-                            if shown.isEmpty, continuing != nil {
-                                EmptyView() // the only paper is on the card
-                            } else if shown.isEmpty {
-                                Group {
-                                    if column == .starred, query.isEmpty { Text("还没有收藏。点论文旁的“…”，选“收藏”。") } else { Text("没有找到论文") }
-                                }
+                            if shown.isEmpty {
+                                Text(query.isEmpty ? column.empty : LibraryColumn.all.empty)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity)
@@ -110,15 +111,16 @@ struct LibraryView: View {
                     }
                     .background(DuoleafTheme.groupedCanvas)
                     .modifier(ScrolledPast(scrolled: $scrolled))
+                    .searchable(text: $query, prompt: Text("搜索论文"))
                 }
             }
-            .searchable(text: $query, prompt: Text("搜索论文"))
+            .background(DuoleafTheme.groupedCanvas)
             .navigationTitle("文库")
             // M5b: PDFs dragged in (from Files, in split view) join the library.
             .dropDestination(for: URL.self) { urls, _ in store.importAll(urls) }
             // M5e: after Apple's own apps (Notes, Books, Files on iOS 26): the large title alone at the top
             // with the settings; search at the bottom with the add button beside it.
-            .modifier(LibraryToolbar(scrolled: scrolled, importPDF: { importing = true }, openSettings: { showSettings = true }))
+            .modifier(LibraryToolbar(scrolled: scrolled && !store.documents.isEmpty, isEmpty: store.documents.isEmpty, importPDF: { importing = true }, openSettings: { showSettings = true }))
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(item: $detailed) { PaperDetailsSheet(url: $0.url) }
             // The length and the title of papers not opened yet.
@@ -158,10 +160,11 @@ struct LibraryView: View {
             }
             .onAppear { if let waiting = store.takeOpened() { opened = waiting } }
             #if DEBUG
-            // CI's screenshots: `-PMSettings` opens the settings, `-PMStarred` the favourites (with one paper in them), `-PMDetails <file>` a paper's details.
+            // CI's screenshots: `-PMSettings` opens the settings, `-PMDemo` the sample paper, `-PMStarred` the favourites (with one paper in them), `-PMDetails <file>` a paper's details.
             .onAppear {
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("-PMSettings") { showSettings = true }
+                if args.contains("-PMDemo") { store.openSample() }
                 if args.contains("-PMStarred") {
                     if let first = store.documents.first { store.setStarred(first, true) }
                     column = .starred
@@ -199,8 +202,11 @@ struct DetailedPaper: Identifiable {
 /// M5f: as in Books, the large title sits on the same line as the button and goes when the papers scroll under the bar.
 private struct LibraryToolbar: ViewModifier {
     let scrolled: Bool
+    /// Before the first paper: nothing to search, and the page itself has the import button.
+    let isEmpty: Bool
     let importPDF: () -> Void
     let openSettings: () -> Void
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var settings: some View {
         Button(action: openSettings) { Image(systemName: "gearshape") }
@@ -237,17 +243,24 @@ private struct LibraryToolbar: ViewModifier {
             content
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .title) { Text(verbatim: "") }
+                    // Under way, the large title is gone and a small one stands in the middle of the bar.
+                    ToolbarItem(placement: .principal) {
+                        Text("文库").font(.headline).opacity(scrolled ? 1 : 0).animation(.easeInOut(duration: 0.2), value: scrolled).accessibilityHidden(!scrolled)
+                    }
                     title
+                    // On iPad the system puts the search at the top too: + stands beside the settings, not alone at the bottom.
+                    if sizeClass == .regular, !isEmpty { ToolbarItem(placement: .topBarTrailing) { add } }
                     ToolbarItem(placement: .topBarTrailing) { settings }
-                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
-                    ToolbarSpacer(.fixed, placement: .bottomBar)
-                    ToolbarItem(placement: .bottomBar) { add }
+                    if sizeClass != .regular, !isEmpty {
+                        DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                        ToolbarSpacer(.fixed, placement: .bottomBar)
+                        ToolbarItem(placement: .bottomBar) { add }
+                    }
                 }
         } else {
             content.toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    add
+                    if !isEmpty { add }
                     settings
                 }
             }
