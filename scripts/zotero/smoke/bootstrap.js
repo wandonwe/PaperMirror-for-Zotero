@@ -108,44 +108,52 @@ async function run() {
 		await sleep(1000);
 		return true;
 	});
-	await step('window', async () => {
-		const before = Zotero.Reader._readers.length;
-		const other = await Zotero.Reader.open(item.id, null, { openInWindow: true, allowDuplicate: true });
-		await other._initPromise;
-		await until('the switch in the new window', () => other._iframeWindow?.document.querySelector('.pm-compare-wrap'));
-		await sleep(1500);
-		await shot('window');
-		const kind = other.constructor.name;
-		(other._window.close || other.close).call(other._window);
-		await sleep(1500);
-		return { before, after: Zotero.Reader._readers.length, kind };
-	});
-	// Zotero 11 moves a tab into another window with its document: same reader, new tab ID.
-	if (typeof Zotero.getMainWindow().Zotero_Tabs.moveToWindow === 'function') await step('move', async () => {
-		const from = reader._window, other = await Zotero.Reader.open(item.id, null, { openInWindow: true, allowDuplicate: true });
-		await other._initPromise;
-		await sleep(1500);
-		from.focus();
-		await sleep(500);
-		await api().setMode('split');
-		await until('a translated page before', () => translated(blocks(reader)) >= 5);
-		const id = reader.tabID;
-		await from.Zotero_Tabs.moveToWindow(id, other._window);
-		await sleep(2500);
-		expect(reader.tabID !== id && reader._window === other._window, 'the tab did not move');
-		await shot('moved');
-		const after = { sessions: (await api().diagnose()).match(/Active bilingual sessions: (\d+)/)?.[1], blocks: blocks(reader).length };
-		reader._window.focus();
-		await sleep(500);
-		const button = reader._iframeWindow.document.querySelector('.pm-compare-wrap');
-		expect(button, 'no switch after the move');
-		await api().setMode('split');
-		await until('a translated page after', () => translated(blocks(reader)) >= 5);
-		await sleep(1500);
-		await shot('moved-split');
-		await api().setMode('original');
-		return after;
-	});
+	// Zotero 11: several main windows, and a tab moves into another one with its document: the same reader under a
+	// new tab ID. (Reader windows of Zotero 9 and 10 have no translation, by design.)
+	if (typeof Zotero.getMainWindow().Zotero_Tabs.moveToWindow === 'function') {
+		const first = reader._window;
+		let second;
+		await step('second window', async () => {
+			Zotero.openMainWindow();
+			second = await until('a second window', () => Zotero.getMainWindows().find(w => w !== first && w.Zotero_Tabs && w.ZoteroPane));
+			await sleep(5000);
+			const other = await Zotero.Reader.open(item.id, null, { window: second, allowDuplicate: true });
+			await other._initPromise;
+			await until('the switch in the second window', () => other._iframeWindow?.document.querySelector('.pm-compare-wrap'));
+			second.focus();
+			await sleep(1500);
+			await api().setMode('split');
+			await until('a translated page in the second window', () => translated(blocks(other)) >= 5);
+			await sleep(2500);
+			await shot('second');
+			return { windows: Zotero.getMainWindows().length, own: other._window === second, blocks: blocks(other).length };
+		});
+		await step('move', async () => {
+			first.focus();
+			await sleep(1000);
+			await api().setMode('split');
+			await until('a translated page before', () => translated(blocks(reader)) >= 5);
+			const id = reader.tabID;
+			await first.Zotero_Tabs.moveToWindow(id, second);
+			await sleep(3000);
+			expect(reader.tabID !== id && reader._window === second, 'the tab did not move');
+			await shot('moved');
+			const out = { sessions: (await api().diagnose()).match(/Active bilingual sessions: (\d+)/)?.[1], leftBlocks: blocks(reader).length };
+			second.focus();
+			await sleep(800);
+			expect(reader._iframeWindow.document.querySelector('.pm-compare-wrap'), 'no switch after the move');
+			await api().setMode('split');
+			await until('a translated page after', () => translated(blocks(reader)) >= 5);
+			await sleep(2500);
+			await shot('moved-split');
+			return out;
+		});
+		await step('close the second window', async () => {
+			second.close();
+			await sleep(2500);
+			return { windows: Zotero.getMainWindows().length, sessions: (await api().diagnose()).match(/Active bilingual sessions: (\d+)/)?.[1] };
+		});
+	}
 	await step('settings', async () => {
 		const win = Zotero.Utilities.Internal.openPreferences('papermirror-prefpane') || Services.wm.getMostRecentWindow('zotero:pref');
 		await until('the settings', () => Services.wm.getMostRecentWindow('zotero:pref')?.document.getElementById('papermirror-provider'));
