@@ -782,9 +782,13 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				most = Math.max(most, canvases.length);
 				pixels = Math.max(pixels, canvases.reduce((n, c) => n + c.width * c.height, 0));
 			}
-			window.scrollTo(0, document.documentElement.scrollHeight);
-			update();
-			await new Promise(r => setTimeout(r, 300));
+			// The step before may be reported once more (see below), and pages just drawn may move the end: until it stays.
+			for (let held = 0, i = 0; held < 3 && i < 30; i++) {
+				window.scrollTo(0, document.documentElement.scrollHeight);
+				update();
+				await new Promise(r => setTimeout(r, 200));
+				held = current === slots.length ? held + 1 : 0;
+			}
 			await Promise.all(slots.map(s => s.drawing));
 			const last = current;
 			// The bars, at a reader's pace. On a slow machine WebKit reports the step before once more
