@@ -73,5 +73,13 @@ jobs:
           ls /tmp/tour
           cd /tmp/tour; for f in *.png; do
             sips -Z 1300 -s format jpeg -s formatOptions 72 "$f" --out "${f%.png}.jpg" >/dev/null
-            echo "TOURSHOT ${f%.png} $(base64 -i "${f%.png}.jpg" | tr -d '\n')"
+            true
           done
+          python3 - <<'PY'
+          import os, glob, base64
+          os.set_blocking(1, True)
+          for f in sorted(glob.glob("/tmp/tour/*.jpg")):
+              b = base64.b64encode(open(f, "rb").read()).decode(); n = os.path.basename(f)[:-4]
+              for i in range(0, len(b), 6000):
+                  print("TOURPART", n, i // 6000, b[i:i+6000], flush=True)
+          PY
