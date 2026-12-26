@@ -466,6 +466,10 @@ export class ReaderSession {
 		}
 	}
 
+	isFor(reader: ReaderLike): boolean {
+		return this.reader === reader;
+	}
+
 	/** Called whenever the mode changes, so the toolbar can restyle itself. */
 	setViewModeListener(listener: (mode: ViewMode) => void): void {
 		this.onViewModeChanged = listener;

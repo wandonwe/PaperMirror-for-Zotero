@@ -23,7 +23,7 @@
 
 目标 Zotero 9.0.x(基线 9.0.6,tag `eabf364`,reader 子模块 `9643fac`),不兼容 6/7/8;macOS/Windows/Linux。
 
-`manifest.json`:manifest_version 2,`applications.zotero` 内 `strict_min_version: "9.0"`、`strict_max_version: "9.0.*"`。
+`manifest.json`:manifest_version 2,`applications.zotero` 内 `strict_min_version: "9.0"`、`strict_max_version: "11.*"`。
 
 以下为对照源码实测确认的结论,全部未公开接口只允许出现在 `src/reader/zoteroReaderAdapter.ts` 适配层中,消失时抛 `READER_API_CHANGED` 并优雅降级:
 

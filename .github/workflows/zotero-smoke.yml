@@ -1,0 +1,35 @@
+name: Zotero smoke
+
+# 5.7.0: the add-on in a real Zotero, every version it says it runs in.
+on:
+  pull_request:
+    branches: [main]
+    paths: [manifest.json, bootstrap.js, 'src/**', 'locale/**', 'scripts/zotero/smoke/**', '.github/workflows/zotero-smoke.yml']
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        zotero: ['9.0.6', '10.0.10', '11.0']
+    name: Zotero ${{ matrix.zotero }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci && npm run package
+      - name: Zotero and a screen
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb imagemagick openbox libgtk-3-0 libdbus-glib-1-2 libxt6 fonts-noto-cjk >/dev/null
+          curl -fsSL "https://www.zotero.org/download/client/dl?channel=release&platform=linux-x86_64&version=${{ matrix.zotero }}" -o zotero.tar
+          mkdir zotero-app && tar -xf zotero.tar -C zotero-app --strip-components=1
+          cat zotero-app/app/application.ini zotero-app/application.ini 2>/dev/null | grep -E "^Version|^MaxVersion" | head -3
+          Xvfb :99 -screen 0 1600x1000x24 & sleep 1; DISPLAY=:99 openbox &
+      - name: Run
+        run: bash scripts/zotero/smoke/run.sh zotero-app dist/*.xpi output/smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'smoke-${{ matrix.zotero }}', path: output/smoke, if-no-files-found: warn }
