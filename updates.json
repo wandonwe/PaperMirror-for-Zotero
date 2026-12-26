@@ -3,8 +3,8 @@
 		"zotero-bilingual-reader@local": {
 			"updates": [
 				{
-					"version": "5.7.0",
-					"update_link": "https://github.com/wandonwe/PaperMirror-for-Zotero/releases/download/v5.7.0/zotero-bilingual-reader-5.7.0.xpi",
+					"version": "5.7.1",
+					"update_link": "https://github.com/wandonwe/PaperMirror-for-Zotero/releases/download/v5.7.1/zotero-bilingual-reader-5.7.1.xpi",
 					"applications": {
 						"zotero": {
 							"strict_min_version": "9.0",
