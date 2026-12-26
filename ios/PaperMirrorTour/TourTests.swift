@@ -80,16 +80,22 @@ final class TourTests: XCTestCase {
 
     let text = ["-PaperMirror.readingView", "text"]
     func test6Text() {
-        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good")], wait: 1); opened("cold", then: 3); shot("ask")
-        tap("translateButton"); shot("translating", 0.5); shot("asked", 9)
-        app.buttons["更多"].firstMatch.tap(); shot("menu", 2); at(0.5, 0.6).tap(); Thread.sleep(forTimeInterval: 1)
-        for _ in 0..<3 { at(0.5, 0.8).press(forDuration: 0.05, thenDragTo: at(0.5, 0.05)) }; shot("later", 6)
-        go(["-PMOpen", "plos.pdf"], wait: 1); opened("again", then: 6); shot("again")
-        go(["-PMOpen", paper, "-PMConfigure", conf("holes")], wait: 1); opened("holes", then: 2)
-        tap("translateButton"); shot("holes", 22)
-        go(["-PMOpen", paper] + text, wait: 1); opened("holestext", then: 6); shot("holestext")
-        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("busy")] + text, wait: 1); opened("busy", then: 2)
-        shot("busy", 45); tap("translateButton"); shot("busy2", 45)
+        func press(_ name: String) {
+            let b = app.descendants(matching: .any)["translateButton"].firstMatch
+            for i in 1...4 {
+                guard b.exists else { print("TOUR press \(name) gone before \(i)"); return }
+                print("TOUR press \(name) \(i) hittable \(b.isHittable) enabled \(b.isEnabled) \(b.frame) label \(b.label)")
+                b.tap(); Thread.sleep(forTimeInterval: 6)
+            }
+        }
+        go(["-PMOpen", "plos.pdf", "-PMConfigure", conf("good")], wait: 1); opened("cold", then: 3)
+        press("cold"); shot("asked", 1)
+        app.buttons["更多"].firstMatch.tap(); shot("menu", 2); tapText("停止边读边译"); shot("stopped", 2)
+        for _ in 0..<2 { at(0.5, 0.8).press(forDuration: 0.05, thenDragTo: at(0.5, 0.05)) }; shot("later", 8)
+        for i in 0..<3 {
+            go(["-PMOpen", "plos.pdf"], wait: 1); opened("again\(i)", then: 3); press("again\(i)"); shot("again\(i)", 1)
+            app.buttons["更多"].firstMatch.tap(); Thread.sleep(forTimeInterval: 1); tapText("停止边读边译")
+        }
     }
     func test8TextLand() {
         XCUIDevice.shared.orientation = .landscapeLeft
