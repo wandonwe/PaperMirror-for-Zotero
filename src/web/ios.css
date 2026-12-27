@@ -45,6 +45,23 @@ html.pm-app body {
 	user-select: none;
 }
 
+/* 0.2: a paragraph jumped to from the search, marked for a moment. */
+@keyframes pm-flash {
+	0%, 70% { opacity: 1; }
+	100% { opacity: 0; }
+}
+.pm-flash {
+	position: absolute;
+	z-index: 12;
+	box-sizing: border-box;
+	border: 2px solid var(--pm-act);
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--pm-act) 12%, transparent);
+	pointer-events: none;
+	animation: pm-flash 1.6s ease-out forwards;
+}
+.pm-flash-text { box-shadow: -10px 0 0 -7px var(--pm-act); transition: box-shadow .3s; }
+
 /* Reading view: the paper in one column (articleView.ts) beside the printed pages; one of the two is shown.
    Paper and ink follow the paper chosen; the translation is set in the system's sans, the original
    in its serif, so which is which needs no label. */

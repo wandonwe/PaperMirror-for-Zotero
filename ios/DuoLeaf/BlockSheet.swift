@@ -9,6 +9,12 @@ struct BlockSheet: View {
     @ObservedObject var state: ReaderState
     let explain: () -> Void
     let retranslate: () -> Void
+    let pictures: FigurePictures
+    let go: (FigureEntry) -> Void
+    /// The figure looked at, in place of the paragraph's texts.
+    @State private var figure: FigureEntry?
+    /// Those of other pages the paragraph speaks of.
+    private var spoken: [FigureEntry] { block.figures.compactMap { key in state.paperFigures.first { $0.key == key } } }
     @Environment(\.dismiss) private var dismiss
     @State private var asked = false
     @State private var retranslating = false
@@ -17,8 +23,31 @@ struct BlockSheet: View {
     @State private var detent = BlockSheet.small
 
     var body: some View {
+        Group {
+            if let figure {
+                FigurePeek(figure: figure, pictures: pictures, back: { withAnimation(.easeInOut(duration: 0.2)) { self.figure = nil } }, close: { dismiss() }) { figure in
+                    dismiss()
+                    go(figure)
+                }
+            } else { texts }
+        }
+        .presentationDetents([BlockSheet.small, .medium, .large], selection: $detent)
+        .presentationDragIndicator(.visible)
+        .modifier(PageStaysLive())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("blockSheet")
+        .onAppear { asked = state.explanations[block.id] != nil }
+        .onChange(of: state.retranslated[block.id]) { ok in
+            guard let ok else { return }
+            retranslating = false
+            if ok { dismiss() }
+        }
+    }
+
+    private var texts: some View {
         VStack(spacing: 0) {
             header
+            if !spoken.isEmpty { figures }
             ScrollViewReader { place in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -42,17 +71,28 @@ struct BlockSheet: View {
                 }
             }
         }
-        .presentationDetents([BlockSheet.small, .medium, .large], selection: $detent)
-        .presentationDragIndicator(.visible)
-        .modifier(BackgroundInteraction())
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("blockSheet")
-        .onAppear { asked = state.explanations[block.id] != nil }
-        .onChange(of: state.retranslated[block.id]) { ok in
-            guard let ok else { return }
-            retranslating = false
-            if ok { dismiss() }
+    }
+
+    /// "Fig. 2" on another page: looked at from here.
+    private var figures: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(spoken) { figure in
+                    let label = figure.label
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            self.figure = figure
+                            if detent == BlockSheet.small { detent = .medium }
+                        }
+                    } label: { Label("查看 \(label)", systemImage: figure.isTable ? "tablecells" : "photo").font(.footnote.weight(.semibold)).lineLimit(1).fixedSize() }
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).tint(.accentColor)
+                        .accessibilityIdentifier("peek-\(figure.key)")
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func show(_ place: ScrollViewProxy) {
@@ -173,16 +213,5 @@ enum NumberMarks {
         }
         out += AttributedString(String(text[at...]))
         return out
-    }
-}
-
-/// The page above stays scrollable while the card is at its small and medium heights (iOS 16.4+).
-private struct BackgroundInteraction: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 16.4, *) {
-            content.presentationBackgroundInteraction(.enabled(upThrough: .medium))
-        } else {
-            content
-        }
     }
 }

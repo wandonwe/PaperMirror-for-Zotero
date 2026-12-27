@@ -13,6 +13,13 @@ struct PaperMetrics: Equatable {
     /// iOS library: the first two authors, and how many there are.
     var authors: [String] = []
     var authorCount = 0
+    /// 0.2: all of them (a hundred at most) and where in the journal, for a reference; nil in a record kept before.
+    var allAuthors: [String]?
+    var volume: String?
+    var issue: String?
+    var firstPage: String?
+    var lastPage: String?
+    var everyAuthor: [String] { allAuthors ?? authors }
     var journal: String?
     var sourceID: String?
     var year: Int?
@@ -37,6 +44,11 @@ struct PaperMetrics: Equatable {
         title = d["title"] as? String
         authors = d["authors"] as? [String] ?? []
         authorCount = d["authorCount"] as? Int ?? authors.count
+        allAuthors = d["allAuthors"] as? [String]
+        volume = d["volume"] as? String
+        issue = d["issue"] as? String
+        firstPage = d["firstPage"] as? String
+        lastPage = d["lastPage"] as? String
         journal = d["journal"] as? String
         sourceID = d["sourceID"] as? String
         year = d["year"] as? Int
@@ -58,6 +70,11 @@ struct PaperMetrics: Equatable {
             d["authors"] = authors
             d["authorCount"] = authorCount
         }
+        d["allAuthors"] = allAuthors
+        d["volume"] = volume
+        d["issue"] = issue
+        d["firstPage"] = firstPage
+        d["lastPage"] = lastPage
         d["journal"] = journal
         d["sourceID"] = sourceID
         d["year"] = year
@@ -201,7 +218,7 @@ enum OpenAlex {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: ";")
         guard let path = doi.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
-        return URL(string: "https://api.openalex.org/works/doi:\(path)?select=doi,title,publication_year,cited_by_count,fwci,is_retracted,open_access,primary_location,authorships")
+        return URL(string: "https://api.openalex.org/works/doi:\(path)?select=doi,title,publication_year,cited_by_count,fwci,is_retracted,open_access,primary_location,authorships,biblio")
     }
 
     static func sourceURL(id: String) -> URL? {
@@ -216,6 +233,11 @@ enum OpenAlex {
         let names = (j["authorships"] as? [[String: Any]] ?? []).compactMap { ($0["author"] as? [String: Any])?["display_name"] as? String }
         m.authors = Array(names.prefix(2))
         m.authorCount = names.count
+        m.allAuthors = Array(names.prefix(100))
+        if let place = j["biblio"] as? [String: Any] {
+            let text = { (key: String) in (place[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+            (m.volume, m.issue, m.firstPage, m.lastPage) = (text("volume"), text("issue"), text("first_page"), text("last_page"))
+        }
         m.year = j["publication_year"] as? Int
         m.citations = j["cited_by_count"] as? Int
         m.fwci = (j["fwci"] as? NSNumber)?.doubleValue

@@ -14,6 +14,10 @@ export interface ContentsItem {
 	title: string;
 	/** 0: a section, 1: a smaller heading under it. */
 	level: number;
+	/** The heading's block. */
+	blockId: string;
+	/** Its translation, once its page is translated. */
+	translation?: string;
 }
 
 const MAX_TITLE = 120, MAX_ITEMS = 400;
@@ -23,6 +27,68 @@ const tidy = (text: string): string => {
 	// "M E T H O D S", "A B S T R A C T": letters set apart.
 	return /^(?:\p{L} ){3,}\p{L}$/u.test(t) ? t.replace(/ /g, '') : t;
 };
+/** How often the running text sets a word in capitals, and how often not. */
+export type WordCases = ReadonlyMap<string, { upper: number; lower: number }>;
+export function wordsOf(pages: readonly (readonly Pick<SourceBlock, 'type' | 'sourceText'>[])[]): WordCases {
+	const out = new Map<string, { upper: number; lower: number }>();
+	for (const blocks of pages) {
+		for (const b of blocks) {
+			if (b.type !== 'paragraph' && b.type !== 'list' && b.type !== 'caption') continue;
+			// "METHODS: …": a heading set into its paragraph.
+			for (const m of b.sourceText.replace(/^[\p{Lu}\s&,-]{4,}[:.]/u, '').matchAll(/\p{L}{2,}/gu)) {
+				const w = m[0], k = w.toLowerCase();
+				if (w === k && w === w.toUpperCase()) continue; // no case
+				const n = out.get(k) ?? { upper: 0, lower: 0 };
+				if (w === w.toUpperCase()) n.upper++;
+				else n.lower++;
+				out.set(k, n);
+			}
+		}
+	}
+	return out;
+}
+
+const SMALL = /^(?:a|an|and|as|at|but|by|for|from|in|into|nor|of|on|or|over|per|the|to|under|versus|via|vs|with|without)$/;
+/** A heading set in capitals as it would be read: "GAPS IN KNOWLEDGE" is "Gaps in Knowledge", and "CT" stays "CT". */
+export function readable(title: string, words: WordCases = new Map()): string {
+	const own = title.match(/\p{L}/gu) ?? [];
+	if (own.length < 4 || own.some(c => c !== c.toUpperCase()) || !own.some(c => c !== c.toLowerCase())) return title;
+	// "A U T H O R  C O N T R I B U T I O N": letters set apart, the words are not known.
+	if ((title.match(/(?<!\p{L})\p{L}(?!\p{L})/gu) ?? []).length > 3) return title;
+	let first = true;
+	return title.replace(/\p{L}+(?:['’]\p{L}+)?/gu, (w, at: number) => {
+		const k = w.toLowerCase(), seen = words.get(k), opens = first;
+		const numeral = /^[IVX]+$/.test(w) && (opens || w.length > 1);
+		first = opens && numeral;
+		if (numeral || w.length === 1 && /[-\d.]$/.test(title.slice(0, at)) || seen && seen.upper > seen.lower && w.length <= 8) return w;
+		if (!opens && SMALL.test(k) && !/[:.]\s*$/.test(title.slice(0, at))) return k;
+		return w[0] + k.slice(1);
+	});
+}
+
+/** A translated heading on one line. */
+export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** The headings of the PDF's own outline as the paper prints them, to find their translations: by page and words. */
+export function outlineBlocks(
+	entries: readonly { title: string; page: number }[],
+	pages: readonly (readonly Pick<SourceBlock, 'id' | 'type' | 'sourceText'>[])[]
+): (string | undefined)[] {
+	const plain = (t: string): string => t.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+	const bare = (t: string): string => plain(t.replace(/^\s*(?:\d+(?:\.\d+)*|[IVX]+|[A-Z])[.)]?\s+/u, ''));
+	return entries.map(e => {
+		const want = plain(e.title), less = bare(e.title);
+		if (less.length < 3) return undefined;
+		// The outline may point to the end of the page before.
+		for (const page of [e.page, e.page + 1]) {
+			const found = (pages[page - 1] ?? []).filter(b => (b.type === 'heading' || b.type === 'title') && b.sourceText.length < 300);
+			const hit = found.find(b => plain(b.sourceText) === want) ?? found.find(b => bare(b.sourceText) === less);
+			if (hit) return hit.id;
+		}
+		return undefined;
+	});
+}
+
 const letters = (t: string): number => (t.match(/\p{L}/gu) ?? []).length;
 /** The words alone, so "Journal 12" and "Journal 13" are one running head; a section number tells sections apart. */
 const key = (t: string): string => (/^\d+(?:\.\d+)*\.?(?=\s)/.exec(t)?.[0] ?? '') + t.toLowerCase().replace(/[^\p{L}]+/gu, '');
@@ -63,6 +129,7 @@ function opensText(h: SourceBlock, blocks: readonly SourceBlock[]): boolean {
 /** `pages`: the structured blocks of each page; `sizesPt`: each page's size in points. */
 export function contentsOf(pages: readonly (readonly SourceBlock[])[], sizesPt: readonly { width: number; height: number }[]): ContentsItem[] {
 	const found: (ContentsItem & { size: number; right: boolean })[] = [];
+	const words = wordsOf(pages);
 	pages.forEach((blocks, i) => {
 		for (const h of blocks) {
 			if (h.type !== 'heading') continue;
@@ -72,8 +139,9 @@ export function contentsOf(pages: readonly (readonly SourceBlock[])[], sizesPt: 
 			found.push({
 				page: i + 1,
 				fraction: Math.min(1, Math.max(0, box.y / Math.max(1, size.height))),
-				title,
+				title: readable(title, words),
 				level: 0,
+				blockId: h.id,
 				size: h.fontSize ?? 0,
 				right: box.x >= size.width / 2
 			});

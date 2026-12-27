@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 
-/** The paper's texts, each with its Chinese; `explain` for what the card's "Explain" shows. */
+/** The paper's texts, each with its Chinese ("…Before": as a sample opened with an earlier version has it, not drawn); `explain` for what the card's "Explain" shows. */
 export const TEXTS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'demo-paper.json'), 'utf8'));
 
 const W = 460, H = 620, M = 34, GUT = 18, GAP = 20, COL = (W - 2 * M - GUT) / 2;

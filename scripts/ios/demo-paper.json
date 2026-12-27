@@ -466,9 +466,9 @@
 		"hant": "4. 討論"
 	},
 	"discussion1": {
-		"en": "In this sample, about one scan in four showed a motion artifact, and a low heart rate went with fewer of them. The difference between the groups was 23.2 percentage points.",
-		"hans": "在这个示例中，约四分之一的扫描出现运动伪影，低心率时伪影较少。两组相差 23.2 个百分点。",
-		"hant": "在這個範例中，約四分之一的掃描出現運動假影，低心率時假影較少。兩組相差 23.2 個百分點。",
+		"en": "In this sample, about one scan in four showed a motion artifact (Table 1), and a low heart rate went with fewer of them. The difference between the groups was 23.2 percentage points.",
+		"hans": "在这个示例中，约四分之一的扫描出现运动伪影（表 1），低心率时伪影较少。两组相差 23.2 个百分点。",
+		"hant": "在這個範例中，約四分之一的掃描出現運動假影（表 1），低心率時假影較少。兩組相差 23.2 個百分點。",
 		"explain": [
 			{
 				"label": {
@@ -638,6 +638,33 @@
 				"text": {
 					"hans": "key（密钥）：服务商发给你的凭证，只存放在这台设备的钥匙串里。",
 					"hant": "key（金鑰）：服務商發給你的憑證，只存放在這臺裝置的鑰匙串裡。"
+				}
+			}
+		]
+	},
+	"discussion1Before": {
+		"en": "In this sample, about one scan in four showed a motion artifact, and a low heart rate went with fewer of them. The difference between the groups was 23.2 percentage points.",
+		"hans": "在这个示例中，约四分之一的扫描出现运动伪影，低心率时伪影较少。两组相差 23.2 个百分点。",
+		"hant": "在這個範例中，約四分之一的掃描出現運動假影，低心率時假影較少。兩組相差 23.2 個百分點。",
+		"explain": [
+			{
+				"label": {
+					"hans": "句子主干",
+					"hant": "句子主幹"
+				},
+				"text": {
+					"hans": "a low heart rate went with fewer of them：them 指 motion artifacts。",
+					"hant": "a low heart rate went with fewer of them：them 指 motion artifacts。"
+				}
+			},
+			{
+				"label": {
+					"hans": "关键术语",
+					"hant": "關鍵術語"
+				},
+				"text": {
+					"hans": "percentage points（百分点）：38.7% − 15.5% = 23.2 个百分点，不是“降低了 23.2%”。",
+					"hant": "percentage points（百分點）：38.7% − 15.5% = 23.2 個百分點，不是“降低了 23.2%”。"
 				}
 			}
 		]

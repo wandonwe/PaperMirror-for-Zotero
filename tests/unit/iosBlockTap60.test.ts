@@ -249,4 +249,20 @@ test('an open book: the app is told where the paragraph is printed, and the tran
 	tap(50, 120);
 	await tick();
 	assert.equal('pdfRects' in sent[2]!, false);
+	assert.equal('figures' in sent[0]!, false);
+});
+
+test('0.2: the app is told which figures of other pages the paragraph speaks of', async () => {
+	const { root, tap } = fakePage();
+	const sent: TapMessage[] = [];
+	listenForTaps(
+		root as unknown as HTMLElement,
+		(_p, id) => ({ text: id, type: 'paragraph', figures: id === 'p1' ? ['figure-2', 'table-1'] : [] }),
+		m => sent.push(m)
+	);
+	tap(50, 20);
+	await tick();
+	tap(50, 120);
+	await tick();
+	assert.deepEqual(sent.map(m => m.figures), [['figure-2', 'table-1'], undefined]);
 });

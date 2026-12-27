@@ -12,12 +12,14 @@ struct ContentsEntry: Equatable, Identifiable {
     /// Down the page, 0 (top) – 1.
     let fraction: Double
     let level: Int
+    /// 0.2: once its page is translated.
+    var translation: String? = nil
 
     /// From the reader page's `contents` message.
     static func from(_ items: [[String: Any]]) -> [ContentsEntry] {
         items.enumerated().compactMap { i, m in
             guard let title = m["title"] as? String, !title.isEmpty, let page = m["page"] as? Int, page > 0 else { return nil }
-            return ContentsEntry(id: i, title: title, page: page, fraction: min(1, max(0, m["fraction"] as? Double ?? 0)), level: max(0, m["level"] as? Int ?? 0))
+            return ContentsEntry(id: i, title: title, page: page, fraction: min(1, max(0, m["fraction"] as? Double ?? 0)), level: max(0, m["level"] as? Int ?? 0), translation: m["translation"] as? String)
         }
     }
 
@@ -45,6 +47,14 @@ struct ContentsEntry: Equatable, Identifiable {
         }
         if let root = document.outlineRoot { walk(root, 0) }
         return found
+    }
+
+    /// The outline with its titles as they are read and their translations (the reader page's `outline` message, in the same order).
+    static func outline(_ entries: [ContentsEntry], told items: [[String: Any]]) -> [ContentsEntry] {
+        guard items.count == entries.count else { return entries }
+        return zip(entries, items).map { e, m in
+            ContentsEntry(id: e.id, title: m["title"] as? String ?? e.title, page: e.page, fraction: e.fraction, level: e.level, translation: m["translation"] as? String)
+        }
     }
 
     /// The section being read: the last that starts at or before the page.
@@ -110,27 +120,36 @@ struct ContentsSheet: View {
     let document: URL
     let pages: Int
     let page: Int
-    /// The structure pipeline's headings (used when the PDF has no outline).
-    let headings: [ContentsEntry]
-    let headingsReady: Bool
+    /// What the reader page tells: the headings (used when the PDF has no outline), the outline's translations, the figures.
+    @ObservedObject var state: ReaderState
     let translated: Set<Int>
+    let figurePictures: FigurePictures
+    /// The PDF's own outline was found: its translations are asked for.
+    let outlined: ([ContentsEntry]) -> Void
     let go: (_ page: Int, _ fraction: Double) -> Void
+    let show: (FigureEntry) -> Void
+    private var headings: [ContentsEntry] { state.contents ?? [] }
+    private var headingsReady: Bool { state.contents != nil }
 
-    enum Tab: Hashable { case contents, pages }
-    @State private var tab = Tab.contents
+    enum Tab: Hashable { case contents, figures, pages }
+    @State private var tab: Tab
     @State private var outline: [ContentsEntry]?
     @State private var pictures: PagePictures
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    init(document: URL, pages: Int, page: Int, headings: [ContentsEntry], headingsReady: Bool, translated: Set<Int>, go: @escaping (Int, Double) -> Void) {
+    init(document: URL, pages: Int, page: Int, state: ReaderState, translated: Set<Int>, figurePictures: FigurePictures, tab: Tab = .contents,
+         outlined: @escaping ([ContentsEntry]) -> Void, go: @escaping (Int, Double) -> Void, show: @escaping (FigureEntry) -> Void) {
         self.document = document
         self.pages = pages
         self.page = page
-        self.headings = headings
-        self.headingsReady = headingsReady
+        self.state = state
         self.translated = translated
+        self.figurePictures = figurePictures
+        self.outlined = outlined
         self.go = go
+        self.show = show
+        _tab = State(initialValue: tab)
         _pictures = State(initialValue: PagePictures(url: document))
     }
 
@@ -139,13 +158,17 @@ struct ContentsSheet: View {
         outline.count >= 2 || headings.isEmpty ? outline : headings
     }
 
-    private var entries: [ContentsEntry] { Self.entries(outline: outline ?? [], headings: headings) }
+    private var entries: [ContentsEntry] { Self.entries(outline: ContentsEntry.outline(outline ?? [], told: state.outline), headings: headings) }
 
     var body: some View {
         NavigationStack {
             Group {
                 switch tab {
                 case .contents: contents
+                case .figures: FigureList(figures: state.paperFigures, pictures: figurePictures) { figure in
+                    show(figure)
+                    dismiss()
+                }
                 case .pages: grid
                 }
             }
@@ -154,10 +177,11 @@ struct ContentsSheet: View {
                 ToolbarItem(placement: .principal) {
                     Picker(selection: $tab) {
                         Text("目录").tag(Tab.contents)
+                        if !state.paperFigures.isEmpty { Text("图表").tag(Tab.figures) }
                         Text("页面").tag(Tab.pages)
                     } label: { Text("目录") }
                         .pickerStyle(.segmented)
-                        .frame(maxWidth: 220)
+                        .frame(maxWidth: state.paperFigures.isEmpty ? 220 : 250)
                         .accessibilityIdentifier("contentsTabs")
                 }
                 ToolbarItem(placement: .cancellationAction) {
@@ -168,7 +192,11 @@ struct ContentsSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .modifier(SolidSheet())
-        .task { outline = await pictures.outline() }
+        .task {
+            let found = await pictures.outline()
+            outline = found
+            if found.count >= 2 { outlined(found) }
+        }
     }
 
     private func open(_ page: Int, _ fraction: Double) {
@@ -195,11 +223,16 @@ struct ContentsSheet: View {
                 List(entries) { entry in
                     Button { open(entry.page, entry.fraction) } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(verbatim: entry.title)
-                                .font(entry.level == 0 ? .body.weight(.medium) : .subheadline)
-                                .foregroundStyle(entry.id == current ? Color.accentColor : entry.level == 0 ? Color.primary : Color.secondary)
-                                .multilineTextAlignment(.leading)
-                                .padding(.leading, CGFloat(min(entry.level, 2)) * 16)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: entry.translation ?? entry.title)
+                                    .font(entry.level == 0 ? .body.weight(.semibold) : .subheadline)
+                                    .foregroundStyle(entry.id == current ? Color.accentColor : Color.primary)
+                                if entry.translation != nil, entry.translation != entry.title {
+                                    Text(verbatim: entry.title).font(entry.level == 0 ? .footnote : .caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            .multilineTextAlignment(.leading)
+                            .padding(.leading, CGFloat(min(entry.level, 2)) * 18)
                             Spacer(minLength: 8)
                             if translated.contains(entry.page) { TranslatedDot() }
                             Text(verbatim: "\(entry.page)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
@@ -208,7 +241,7 @@ struct ContentsSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("\(entry.title)，第 \(entry.page) 页"))
+                    .accessibilityLabel(Text("\(entry.translation ?? entry.title)，第 \(entry.page) 页"))
                     .accessibilityAddTraits(entry.id == current ? [.isButton, .isSelected] : .isButton)
                 }
                 .listStyle(.plain)
