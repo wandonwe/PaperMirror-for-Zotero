@@ -450,6 +450,14 @@ export class ArticleView {
 		return { page: at.entry.page, fraction: at.entry.kind === 'page' ? 0 : at.entry.fraction };
 	}
 
+	/** A paragraph jumped to, marked for a moment. */
+	flash(page: number, id: string): void {
+		for (const row of this.rows.get(`${page}:${id}`) ?? []) {
+			row.el.classList.add('pm-flash-text');
+			setTimeout(() => row.el.classList.remove('pm-flash-text'), 1600);
+		}
+	}
+
 	goTo(page: number, fraction = 0): void {
 		const on = this.shown.filter(s => s.entry.page === page && !s.el.hidden);
 		let best = on[0] ?? this.shown.find(s => s.entry.page >= page) ?? this.shown[this.shown.length - 1];

@@ -52,6 +52,8 @@ export interface TapMessage {
 	/** Where the paragraph is printed (PDF user space, [x1, y1, x2, y2]), one area per column it runs through: the
 	 * open book marks them on the printed leaf. */
 	pdfRects?: PdfArea[];
+	/** The figures and tables on other pages that it speaks of (figureIndex.ts keys). */
+	figures?: string[];
 }
 
 export type PdfArea = [number, number, number, number];
@@ -169,7 +171,7 @@ const peek = (page: HTMLElement, id: string, on: boolean) => (page as HTMLElemen
  */
 export function listenForTaps(
 	root: HTMLElement,
-	source: (pageIndex: number, id: string) => { text: string; type: string; translation?: string } | undefined,
+	source: (pageIndex: number, id: string) => { text: string; type: string; translation?: string; figures?: string[] } | undefined,
 	post: (m: TapMessage) => void,
 	options: TapOptions = {}
 ): () => void {
@@ -195,6 +197,7 @@ export function listenForTaps(
 		});
 		const areas = options.areas?.(hit.pageIndex, hit.id, hit.node) ?? [];
 		if (areas.length) message.pdfRects = areas;
+		if (block.figures?.length) message.figures = block.figures;
 		unpeek();
 		await options.scrollIntoUpperHalf?.(hit.node);
 		if (message.kind === 'translated' && !options.beside?.()) {

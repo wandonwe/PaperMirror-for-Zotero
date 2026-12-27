@@ -36,6 +36,8 @@ test('the bars get their height: the head of the paper stays under them, a place
 	assert.equal(scrollForInset(4, 32, 74), 0);
 	assert.equal(scrollForInset(600, 32, 74), 642);
 	assert.equal(scrollForInset(20, 110, 60), 0);
+	// 0.2: a paper opened at page 2 before the bars' height was known came to stand under them.
+	assert.equal(scrollForInset(600, 0, 89, true), 600);
 	const css = readFileSync('src/web/reader.html', 'utf8');
 	assert.ok(
 		css.includes(`padding: calc(var(--pm-top, 0px) + ${TOP_ROOM}px)`) && css.includes(`scroll-margin-top: calc(var(--pm-top, 0px) + ${TOP_ROOM}px)`),

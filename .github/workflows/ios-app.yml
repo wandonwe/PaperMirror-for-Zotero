@@ -88,7 +88,7 @@ jobs:
             done
           done
           test -f "$APP/DuoLeaf" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo|Page|SingleLeaf)|pm-status.json'; then
+          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo|Page|SingleLeaf|Search|Figures?|TapFigure|Peek)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -107,12 +107,19 @@ jobs:
 
       - name: Unit tests (XCTest, in the simulator)
         run: |
+          set +e
           cd ios
           xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -destination "id=$UDID" \
-            -derivedDataPath build-tests test | grep -E "Test Case|Executed|error:|TEST (SUCCEEDED|FAILED)" | tail -n 40
-          test "${PIPESTATUS[0]}" -eq 0
+            -derivedDataPath build-tests test > /tmp/xctest.log 2>&1
+          STATUS=$?
+          grep -E "Test Case|Executed|TEST (SUCCEEDED|FAILED)" /tmp/xctest.log | tail -n 40
+          # What failed, all of it.
+          grep -E "error:" /tmp/xctest.log | sort -u | head -n 60
+          exit $STATUS
 
+      # Also after a failed unit test: one run says all that is wrong.
       - name: Run in an iPhone simulator
+        if: ${{ !cancelled() && env.UDID != '' }}
         run: |
           set -euo pipefail
           APP=ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
@@ -647,6 +654,8 @@ jobs:
               done
               sleep 6
               xcrun simctl io "$IPAD" screenshot "output/ios-app/pad$NAME.png"
+              # By night both leaves are dark (the printed one was white now and then): few light points on the left half.
+              sips -s format bmp -Z 400 "output/ios-app/pad$NAME.png" --out /tmp/pad.bmp >/dev/null
               python3 - "$IDATA/Documents/pm-status.json" "$NAME" "$LAYOUT" "$MARKS" "$PAGE" <<'PY' || FAILED=1
           import json, sys
           _, path, name, layout, marks, page = sys.argv
@@ -654,6 +663,11 @@ jobs:
           ok = s.get('layout') == layout and (layout == 'single' or (leaf.get('compared', 0) >= 1 and leaf.get('dy', 9) < 3 and leaf.get('dw', 9) < 1 and (leaf.get('marks', 0) > 0) == (marks == '1')))
           if name in ('middle', 'night'): ok = ok and abs(leaf.get('page', 0) + leaf.get('fraction', 9) - int(page)) < 0.03  # a page's top is the foot of the one before
           if name == 'night': ok = ok and leaf.get('figures', 0) > 0
+          if name == 'night':
+              d = open('/tmp/pad.bmp', 'rb').read(); at, w, h, bits = (int.from_bytes(d[a:a + n], 'little') for a, n in ((10, 4), (18, 4), (22, 4), (28, 2)))
+              h = h - 2 ** 32 if h >= 2 ** 31 else h; row = (w * bits // 8 + 3) // 4 * 4
+              light = [d[at + r * row + c * bits // 8 + 1] > 200 for r in range(abs(h) // 6, abs(h) * 5 // 6) for c in range(w // 50, w * 9 // 20)]
+              leaf['light'] = round(sum(light) / len(light), 3); ok = ok and leaf['light'] < 0.2
           print('PMPAD', name, json.dumps({'layout': s.get('layout'), 'page': s.get('page'), 'leaf': leaf, 'error': s.get('error')}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
@@ -766,7 +780,34 @@ jobs:
             xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
           done
           xcrun simctl ui "$UDID" appearance light
-          for shot in library demo rowsen quiet quietpaper nightlight quietday card cardquiet reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary padmiddle padtap padnight padsingle details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
+          # 17. The contents in both languages, the figures, a search across the paper (0.2): the sample paper, whose
+          #     translations come with the app.
+          for SHOT in "contentszh -PMContentsTest" "figures -PMFigures" "figure -PMFigure figure-1" "search -PMSearch 伪影" "peekcard -PMTapFigure 3" "peekfigure -PMTapFigure 3"; do
+            read -r NAME ARG VALUE <<< "$SHOT"
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            rm -f "$DATA/Documents/pm-status.json"
+            xcrun simctl launch "$UDID" "$BID" -PMOpen "DuoLeaf Sample.pdf" -PMTranslate 3 "$ARG" ${VALUE:+"$VALUE"} $([ "$NAME" = peekfigure ] && echo -PMPeek) -AppleLanguages "(zh-Hans)"
+            for i in $(seq 1 30); do
+              sleep 2
+              python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get('3') or {}; sys.exit(0 if 'overlay.committed' in t else 1)" "$DATA/Documents/pm-status.json" 2>/dev/null && break
+            done
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
+            python3 - "$DATA/Documents/pm-status.json" "$NAME" <<'PY' || FAILED=1
+          import json, sys
+          s = json.load(open(sys.argv[1])); x = s.get('tests') or {}; name = sys.argv[2]
+          contents, figures, searched, tap = (x.get('contents') or {}, x.get('figureIndex') or {}, x.get('searched') or {}, s.get('tap') or {})
+          ok = figures.get('count') == 2 and contents.get('count') == 8
+          if name == 'contentszh': ok = ok and contents.get('translated') == 8
+          if name == 'figures': ok = ok and figures.get('translated') == 2
+          if name == 'search': ok = ok and searched.get('total', 0) >= 5 and searched.get('inTranslation') == searched.get('total') and searched.get('translated', 0) >= 2 and s.get('page') == searched.get('page') == 3
+          if name.startswith('peek'): ok = ok and tap.get('page') == 3 and tap.get('figures') == 1
+          print('PMFIND', name, json.dumps({'contents': contents, 'figures': figures, 'searched': searched, 'tap': tap, 'page': s.get('page'), 'error': s.get('error')}, ensure_ascii=False), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+          done
+
+          for shot in library demo contentszh figures figure search peekcard peekfigure rowsen quiet quietpaper nightlight quietday card cardquiet reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary padmiddle padtap padnight padsingle details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"

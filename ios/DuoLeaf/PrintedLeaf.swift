@@ -101,7 +101,7 @@ struct OriginalPane: UIViewRepresentable {
         private var lastTouched = -Double.infinity
         /// The scale at which a page fills the leaf, as last set: another one now is the reader's own zoom.
         private var fitted: CGFloat?
-        private let pages = LeafPages()
+        private var file: URL?
         private var overlays: [Int: LeafOverlay] = [:]
         /// Whether a finger moves the leaf (or it glides on after one); tests say so themselves.
         var byReader: (UIScrollView) -> Bool = { $0.isTracking || $0.isDragging || $0.isDecelerating || $0.isZooming }
@@ -128,11 +128,19 @@ struct OriginalPane: UIViewRepresentable {
         }
 
         func open(_ url: URL, quiet: Bool) {
-            guard let document = LeafDocument(url: url) else { return }
-            document.delegate = pages // before the first page is made
-            document.quiet = quiet
+            file = url
             self.quiet = quiet
-            view?.document = document
+            load()
+        }
+
+        /// The paper with its pages made for the day or for the night, once and for all: PDFKit draws them when and
+        /// where it likes, and a page that asked by itself which it was sometimes came out white by night.
+        private func load() {
+            guard let view, let file else { return }
+            view.document = nil
+            overlays = [:]
+            view.document = quiet ? NightDocument(url: file) : DayDocument(url: file)
+            fitted = nil
         }
 
         func detach() {
@@ -140,14 +148,9 @@ struct OriginalPane: UIViewRepresentable {
             view?.resized = nil
         }
 
-        /// PDFKit keeps what it has drawn: the paper is laid in anew.
         private func redraw() {
-            guard let view, let document = view.document as? LeafDocument, document.quiet != quiet else { return }
-            view.document = nil
-            overlays = [:]
-            document.quiet = quiet
-            view.document = document
-            fitted = nil
+            guard view?.document != nil else { return }
+            load()
             place()
         }
 
@@ -277,20 +280,21 @@ struct OriginalPane: UIViewRepresentable {
     }
 }
 
-/// Makes every page one that can be turned over.
-private final class LeafPages: NSObject, PDFDocumentDelegate {
-    func classForPage() -> AnyClass { LeafPage.self }
+final class DayDocument: PDFDocument {
+    override var pageClass: AnyClass { LeafPage.self }
+}
+final class NightDocument: PDFDocument {
+    override var pageClass: AnyClass { NightPage.self }
 }
 
-final class LeafDocument: PDFDocument {
-    /// Changed only while no view shows the paper: the pages read it as they are drawn, off the main thread.
-    var quiet = false
+class LeafPage: PDFPage {
+    /// As the PDF has it, by night too (its figures).
+    final func drawPrinted(to context: CGContext) { super.draw(with: .cropBox, to: context) }
 }
 
-/// A page that can be drawn as on the quiet paper: ink and paper turned over, the hues kept (reader.html's filter).
-final class LeafPage: PDFPage {
+/// A page as on the quiet paper: ink and paper turned over, the hues kept (reader.html's filter).
+final class NightPage: LeafPage {
     override func draw(with box: PDFDisplayBox, to context: CGContext) {
-        guard (document as? LeafDocument)?.quiet == true else { return super.draw(with: box, to: context) }
         let all = context.boundingBoxOfClipPath
         func printed() {
             context.setFillColor(gray: 1, alpha: 1)
@@ -315,8 +319,6 @@ final class LeafPage: PDFPage {
         context.fill(all)
         context.restoreGState()
     }
-
-    func drawPrinted(to context: CGContext) { super.draw(with: .cropBox, to: context) }
 }
 
 /// Over a printed page: its figures in their own colours by night, and the paragraph tapped on the translation.

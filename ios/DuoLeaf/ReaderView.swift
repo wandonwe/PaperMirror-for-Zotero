@@ -10,7 +10,13 @@ struct ReaderView: View {
     @StateObject private var state = ReaderState()
     @State private var showSettings = false
     /// Books-C: the contents and the pages.
-    @State private var showContents = false
+    @State private var contentsTab: ContentsSheet.Tab?
+    /// 0.2: the search and its words, the figure looked at (after the contents have gone), the paper's figures as pictures.
+    @State private var showSearch = false
+    @State private var words = ""
+    @State private var peeked: FigureEntry?
+    @State private var peekNext: FigureEntry?
+    @State private var figurePictures: FigurePictures?
     /// Books-B: the paper's colour, its sheet, and the room the bars take over the page.
     @AppStorage(PaperTheme.key) private var theme = PaperTheme.original.rawValue
     @State private var showLook = false
@@ -86,6 +92,14 @@ struct ReaderView: View {
     /// Books-C: straight to a page (from the slider, the contents or the pages); a longer jump leaves a way back.
     private func jump(to page: Int, fraction: Double = 0) { state.jump(to: page, fraction: fraction) }
 
+    /// To a figure's page, from its picture.
+    private func go(_ figure: FigureEntry) { jump(to: figure.page, fraction: figure.fraction) }
+    private func openContents(_ tab: ContentsSheet.Tab = .contents) {
+        js("DuoLeafReader.readSaved()")
+        contentsTab = tab
+    }
+    private var drawn: FigurePictures { figurePictures ?? FigurePictures(url: document) }
+
     /// The page (or the open book) with the controls over it.
     private var leaves: some View {
         ReaderWebView(document: document, state: state, fit: fitText && sizeClass != .regular, paper: paper, asText: asText, textSize: textSize)
@@ -109,7 +123,7 @@ struct ReaderView: View {
                 if spread, state.pages > 0 {
                     HStack(spacing: 0) {
                         OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction, bars: insets, paper: paper,
-                                     marked: state.tapped?.mark, figures: state.figures, link: state.leafLink, placed: { state.leafPlaced() }) { page, fraction in
+                                     marked: state.tapped?.mark ?? state.flashed, figures: state.figures, link: state.leafLink, placed: { state.leafPlaced() }) { page, fraction in
                             js("DuoLeafReader.moveWithLeaf(\(page), \(fraction))")
                         }
                             .overlay { if paper != .original, paper != .quiet { paper.tintColor.blendMode(.multiply).allowsHitTesting(false) } }
@@ -171,15 +185,30 @@ struct ReaderView: View {
             // navigation bar too — the page no longer moves with it (BarInsets); in an open book it stays.
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button { show(asText: !asText) } label: { Image(systemName: asText ? "doc.richtext" : "doc.plaintext") }
+                    // On a phone three buttons leave the title its room: this one is in the menu (and under "Aa").
+                    if sizeClass == .regular {
+                        Button { show(asText: !asText) } label: { Image(systemName: asText ? "doc.richtext" : "doc.plaintext") }
+                            .disabled(state.pages == 0)
+                            .accessibilityLabel(asText ? Text("看版面") : Text("看正文"))
+                            .accessibilityIdentifier("viewToggle")
+                    }
+                    Button { showSearch = true } label: { Image(systemName: "magnifyingglass") }
                         .disabled(state.pages == 0)
-                        .accessibilityLabel(asText ? Text("看版面") : Text("看正文"))
-                        .accessibilityIdentifier("viewToggle")
-                    Button { showContents = true } label: { Image(systemName: "list.bullet") }
+                        .accessibilityLabel(Text("在论文里搜索"))
+                        .accessibilityIdentifier("searchButton")
+                    Button { openContents() } label: { Image(systemName: "list.bullet") }
                         .disabled(state.pages == 0)
                         .accessibilityLabel(Text("目录与页面"))
                         .accessibilityIdentifier("contentsButton")
                     Menu {
+                        if sizeClass != .regular {
+                            Button { show(asText: !asText) } label: {
+                                if asText { Label("看版面", systemImage: "doc.richtext") } else { Label("看正文", systemImage: "doc.plaintext") }
+                            }
+                            .disabled(state.pages == 0)
+                            .accessibilityIdentifier("viewToggle")
+                            Divider()
+                        }
                         // M5d: the whole paper, followed by a Live Activity (Lock Screen, Dynamic Island).
                         if state.wholeRunning {
                             Button { js("DuoLeafReader.stopWhole()") } label: { Label("停止翻译全文", systemImage: "stop.circle") }
@@ -211,16 +240,21 @@ struct ReaderView: View {
             }
             .sheet(isPresented: $showLook) { LookSheet(theme: $theme, autoQuiet: $autoQuiet, fitText: $fitText, canFit: !spread,
                                                             asText: Binding(get: { asText }, set: { show(asText: $0) }), addedSize: $addedSize) }
-            .sheet(isPresented: $showContents) {
-                ContentsSheet(document: document, pages: state.pages, page: state.page, headings: state.contents ?? [], headingsReady: state.contents != nil,
-                              translated: store.info(for: document).translated) { page, fraction in jump(to: page, fraction: fraction) }
+            .sheet(item: $contentsTab, onDismiss: { if let next = peekNext { peekNext = nil; peeked = next } }) { tab in
+                ContentsSheet(document: document, pages: state.pages, page: state.page, state: state, translated: store.info(for: document).translated,
+                              figurePictures: drawn, tab: tab,
+                              outlined: { found in
+                                  let entries = found.map { ["title": $0.title, "page": $0.page] as [String: Any] }
+                                  if let data = try? JSONSerialization.data(withJSONObject: entries) { js("DuoLeafReader.setOutline(\(String(decoding: data, as: UTF8.self)))") }
+                              },
+                              go: { page, fraction in jump(to: page, fraction: fraction) }, show: { peekNext = $0 })
             }
             #if DEBUG
             // CI (Books-C): `-PMContentsTest` jumps to the last page once the contents are known, then shows them.
-            .onChange(of: state.contents) { found in
-                guard found != nil, ProcessInfo.processInfo.arguments.contains("-PMContentsTest") else { return }
+            .onChange(of: state.contents != nil) { found in
+                guard found, ProcessInfo.processInfo.arguments.contains("-PMContentsTest") else { return }
                 jump(to: state.pages)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { showContents = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { openContents() }
             }
             #endif
             // M5a: the page asked for the settings (NativeBridge ui.openSettings), or the line says a key is missing.
@@ -231,7 +265,8 @@ struct ReaderView: View {
             .sheet(item: $state.tapped, onDismiss: { js("DuoLeafReader.unpeek()") }) { block in
                 BlockSheet(block: block, state: state,
                            explain: { js("DuoLeafReader.explain(\(block.page), \(Self.quoted(block.id)))") },
-                           retranslate: { js("DuoLeafReader.retranslate(\(block.page), \(Self.quoted(block.id)))") })
+                           retranslate: { js("DuoLeafReader.retranslate(\(block.page), \(Self.quoted(block.id)))") },
+                           pictures: drawn, go: go)
             }
             // M5b: the translated PDF, to share or save.
             .sheet(item: $state.exported) { file in ShareSheet(items: [file.url]) }
@@ -242,8 +277,45 @@ struct ReaderView: View {
             } message: { part in Text("有 \(part.pages) 页译文，全文共 \(part.total) 页；其余页保留原文。") }
     }
 
-    var body: some View {
+    /// … and what is looked for in the paper, or at (0.2).
+    private var searched: some View {
         framed
+            .sheet(isPresented: $showSearch) {
+                SearchSheet(state: state, words: $words, find: { js("DuoLeafReader.search(\(Self.quoted($0)))") }) { hit in
+                    jump(to: hit.page, fraction: hit.fraction)
+                    js("DuoLeafReader.flash(\(hit.page), \(Self.quoted(hit.blockId)))")
+                }
+                .onAppear { js("DuoLeafReader.readSaved()") }
+            }
+            .sheet(item: $peeked) { figure in
+                // Its translation may come while it is looked at.
+                FigurePeekSheet(figure: state.paperFigures.first { $0.key == figure.key } ?? figure, pictures: drawn, go: go)
+                    .onAppear { js("DuoLeafReader.readSaved()") }
+            }
+            #if DEBUG
+            // CI (0.2): `-PMSearch <words>` searches and goes to the last place found; `-PMFigures` lists the figures,
+            // `-PMFigure <key>` looks at one.
+            .onChange(of: state.paperFigures.isEmpty) { none in
+                let args = ProcessInfo.processInfo.arguments
+                guard !none else { return }
+                if args.contains("-PMFigures") { openContents(.figures) }
+                if let i = args.firstIndex(of: "-PMFigure"), i + 1 < args.count { peeked = state.paperFigures.first { $0.key == args[i + 1] } }
+                if let i = args.firstIndex(of: "-PMSearch"), i + 1 < args.count {
+                    words = args[i + 1]
+                    showSearch = true
+                }
+            }
+            .onChange(of: state.found) { found in
+                guard ProcessInfo.processInfo.arguments.contains("-PMSearch"), let found, !found.reading, let hit = found.hits.last, state.tests["searched"] == nil else { return }
+                state.tests["searched"] = ["query": found.query, "total": found.total, "translated": found.translated, "page": hit.page, "inTranslation": found.hits.filter(\.inTranslation).count]
+                jump(to: hit.page, fraction: hit.fraction)
+                js("DuoLeafReader.flash(\(hit.page), \(Self.quoted(hit.blockId)))")
+            }
+            #endif
+    }
+
+    var body: some View {
+        searched
             .animation(.easeInOut(duration: 0.25), value: state.progressLine)
             .animation(.easeInOut(duration: 0.25), value: state.error)
             .animation(.easeInOut(duration: 0.25), value: hinting)
@@ -281,6 +353,7 @@ struct ReaderView: View {
             }
             .onAppear {
                 store.beginReading(document)
+                if figurePictures == nil { figurePictures = FigurePictures(url: document) }
                 state.documentFile = document.lastPathComponent
                 store.noteOpened(document)
                 // M5b: back to the page last read.
@@ -330,7 +403,7 @@ struct ReaderView: View {
     /// The page in view shows its translation (or would, with the original switched off).
     private var hasTranslation: Bool { state.translatedPages.contains(state.page) }
     /// The title's room between the back button and the three at the other side.
-    private var titleWidth: CGFloat { insets.width > 0 ? min(520, max(120, insets.width - 252)) : 150 }
+    private var titleWidth: CGFloat { insets.width > 0 ? sizeClass == .regular ? min(520, max(120, insets.width - 440)) : min(520, max(120, insets.width - 252)) : 150 }
     private var whileReading: Bool { TranslationSettings().translateWhileReading }
     private var asked: Bool { store.info(for: document).follows }
     /// The capsule stands at the top with a button of its own.
@@ -689,10 +762,17 @@ struct TappedBlock: Identifiable, Equatable {
     let reason: String?
     /// Where it is printed (PDF space), for the leaf beside the translation.
     let areas: [CGRect]
+    /// The figures of other pages it speaks of, by key.
+    let figures: [String]
     var mark: PrintedMark? { areas.isEmpty ? nil : PrintedMark(page: page, areas: areas) }
 
     static func rects(_ boxes: Any?) -> [CGRect] {
-        (boxes as? [[Double]] ?? []).filter { $0.count == 4 }.map { CGRect(x: $0[0], y: $0[1], width: $0[2] - $0[0], height: $0[3] - $0[1]).standardized }
+        let all = boxes as? [[NSNumber]] ?? []
+        return all.compactMap { box -> CGRect? in
+            guard box.count == 4 else { return nil }
+            let v: [Double] = box.map { $0.doubleValue }
+            return CGRect(x: v[0], y: v[1], width: v[2] - v[0], height: v[3] - v[1]).standardized
+        }
     }
 
     init?(_ m: [String: Any]) {
@@ -705,6 +785,7 @@ struct TappedBlock: Identifiable, Equatable {
         translation = m["translation"] as? String ?? ""
         reason = m["reason"] as? String
         areas = Self.rects(m["pdfRects"])
+        figures = m["figures"] as? [String] ?? []
     }
 
     /// Why the page shows the original here, if it does.
@@ -777,6 +858,12 @@ final class ReaderState: ObservableObject {
     /// Books-C: the sections the structure pipeline found (nil until it has run), and the page a jump left from.
     @Published var contents: [ContentsEntry]?
     @Published var jumpBack: JumpBack?
+    /// 0.2: the outline's titles and translations as the page tells them; the figures and tables; what a search found; a
+    /// paragraph jumped to, marked on the printed leaf for a moment.
+    @Published var outline: [[String: Any]] = []
+    @Published var paperFigures: [FigureEntry] = []
+    @Published var found: SearchFound?
+    @Published var flashed: PrintedMark?
 
     /// Books-B: the paper and the bars' room, told to the page now and again when it has loaded.
     private var lookScript = ""
@@ -973,7 +1060,18 @@ final class ReaderState: ObservableObject {
         case "contents":
             let items = message["items"] as? [[String: Any]] ?? []
             contents = ContentsEntry.from(items)
-            tests["contents"] = ["count": contents?.count ?? 0]
+            tests["contents"] = ["count": contents?.count ?? 0, "translated": contents?.filter { $0.translation != nil }.count ?? 0]
+        case "outline": outline = message["items"] as? [[String: Any]] ?? []
+        case "figureIndex":
+            paperFigures = FigureEntry.from(message["items"])
+            tests["figureIndex"] = ["count": paperFigures.count, "translated": paperFigures.filter { $0.translation != nil }.count]
+        case "found":
+            found = SearchFound(query: message["query"] as? String ?? "", hits: SearchHit.from(message["hits"]), total: message["total"] as? Int ?? 0,
+                                reading: message["reading"] as? Bool ?? false, translated: message["translated"] as? Int ?? 0)
+        case "flash":
+            let mark = PrintedMark(page: message["page"] as? Int ?? 0, areas: TappedBlock.rects(message["pdfRects"]))
+            flashed = mark
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in if self?.flashed == mark { self?.flashed = nil } }
         case "explanation":
             guard let id = message["id"] as? String else { break }
             if let sections = message["sections"] as? [[String: Any]] {
@@ -1012,7 +1110,7 @@ final class ReaderState: ObservableObject {
         case "block":
             tapped = TappedBlock(message)
             leafPlaced()
-            lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "source": $0.source.count, "translation": $0.translation.count] }
+            lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "figures": $0.figures.count, "source": $0.source.count, "translation": $0.translation.count] }
         case "translation", "overlay", "waiting":
             let page = "\(message["page"] as? Int ?? 0)"
             let entry = Self.merged(translation[page] ?? [:], message)
@@ -1134,6 +1232,10 @@ struct ReaderWebView: UIViewRepresentable {
         // CI: `-PMTapBlock <page>` taps page's first placed paragraph once it is laid out (M4c).
         if let i = args.firstIndex(of: "-PMTapBlock"), i + 1 < args.count, let page = Int(args[i + 1]) {
             hash += "&tapblock=\(page)"
+        }
+        // CI (0.2): `-PMTapFigure <page>` taps its first paragraph that speaks of a figure elsewhere.
+        if let i = args.firstIndex(of: "-PMTapFigure"), i + 1 < args.count, let page = Int(args[i + 1]) {
+            hash += "&tapblock=\(page)&tapfigure=1"
         }
         #endif
         view.load(URLRequest(url: URL(string: "\(AppSchemeHandler.scheme)://app/reader.html#\(hash)")!))

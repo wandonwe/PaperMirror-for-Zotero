@@ -16,7 +16,9 @@ export const TOP_ROOM = 8;
  * the paper that is the head: a paper just opened (scrolled by a few pixels to page 1 before the bars had their
  * height) moved up with them, and its first lines were under the bars.
  */
-export function scrollForInset(scrollY: number, before: number, after: number): number {
+export function scrollForInset(scrollY: number, before: number, after: number, jumped = false): number {
+	// A page just jumped to stands under the bars wherever they end: the room over it grew by as much.
+	if (jumped) return scrollY;
 	return scrollY <= TOP_ROOM ? 0 : Math.max(0, scrollY + after - before);
 }
 

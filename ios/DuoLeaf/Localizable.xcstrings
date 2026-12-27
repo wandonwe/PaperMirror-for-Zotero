@@ -100,6 +100,22 @@
     "%lld / %lld": {
       "shouldTranslate": false
     },
+    "%lld 处": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld found"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 處"
+          }
+        }
+      }
+    },
     "%lld 家": {
       "localizations": {
         "en": {
@@ -128,6 +144,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 頁"
+          }
+        }
+      }
+    },
+    "AMA 格式（医学期刊）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AMA Style (Medical Journals)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AMA 格式（醫學期刊）"
           }
         }
       }
@@ -291,6 +323,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "不是，解除關聯"
+          }
+        }
+      }
+    },
+    "中英文都能搜。还没翻译的页只能搜到原文。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searches both languages. Pages not translated yet are found by their original only."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中英文都能搜尋。還沒翻譯的頁只能搜到原文。"
           }
         }
       }
@@ -711,6 +759,22 @@
         }
       }
     },
+    "到第 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Page %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到第 %lld 頁"
+          }
+        }
+      }
+    },
     "加入收藏": {
       "localizations": {
         "en": {
@@ -935,6 +999,22 @@
         }
       }
     },
+    "图表": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figures"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圖表"
+          }
+        }
+      }
+    },
     "在浏览器里打开": {
       "localizations": {
         "en": {
@@ -947,6 +1027,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在瀏覽器裡打開"
+          }
+        }
+      }
+    },
+    "在论文里搜索": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search This Paper"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在論文裡搜尋"
           }
         }
       }
@@ -1203,6 +1299,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已開啟"
+          }
+        }
+      }
+    },
+    "已拷贝 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拷貝 %@"
           }
         }
       }
@@ -1591,6 +1703,22 @@
         }
       }
     },
+    "拷贝引文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Citation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷貝引文"
+          }
+        }
+      }
+    },
     "拷贝译文": {
       "localizations": {
         "en": {
@@ -1603,6 +1731,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷貝譯文"
+          }
+        }
+      }
+    },
+    "按 OpenAlex 的记录生成，期刊名用全称。投稿前请核对作者、卷期和页码。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Made from the OpenAlex record, with the journal’s full name. Check the authors, volume and pages before you submit."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依 OpenAlex 的紀錄產生，期刊名用全稱。投稿前請核對作者、卷期和頁碼。"
           }
         }
       }
@@ -1651,6 +1795,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "推薦"
+          }
+        }
+      }
+    },
+    "搜索原文和译文": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search original and translation"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋原文和譯文"
           }
         }
       }
@@ -2071,6 +2231,22 @@
         }
       }
     },
+    "查看 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視 %@"
+          }
+        }
+      }
+    },
     "查看页面": {
       "localizations": {
         "en": {
@@ -2439,6 +2615,22 @@
         }
       }
     },
+    "没有找到“%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results for “%@”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有找到「%@」"
+          }
+        }
+      }
+    },
     "没有找到论文": {
       "localizations": {
         "en": {
@@ -2483,6 +2675,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "沒能匯出譯文 PDF（%@）"
+          }
+        }
+      }
+    },
+    "没能画出这张图表": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This figure could not be drawn"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒能畫出這張圖表"
           }
         }
       }
@@ -2563,6 +2771,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "深度解析"
+          }
+        }
+      }
+    },
+    "清除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除"
           }
         }
       }
@@ -3127,6 +3351,22 @@
         }
       }
     },
+    "第 %lld 页，%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page %1$lld, %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %1$lld 頁，%2$@"
+          }
+        }
+      }
+    },
     "第 %lld 页，共 %lld 页": {
       "localizations": {
         "en": {
@@ -3485,6 +3725,22 @@
         }
       }
     },
+    "译文可搜 %lld 页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld translated pages searched"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "譯文可搜 %lld 頁"
+          }
+        }
+      }
+    },
     "译文排在原文的位置上，图表、公式和版式不变；点一段就能核对原文。": {
       "localizations": {
         "en": {
@@ -3609,6 +3865,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "近兩年篇均被引"
+          }
+        }
+      }
+    },
+    "返回段落": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Paragraph"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回段落"
           }
         }
       }

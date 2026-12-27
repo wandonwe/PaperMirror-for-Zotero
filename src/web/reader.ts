@@ -11,7 +11,8 @@
  * corpus tools), so the app finds the blocks the corpus measures.
  * Translation and the overlay come with M3.
  */
-import { contentsOf, type ContentsItem } from './contents';
+import { type ContentsItem, contentsOf, oneLine, outlineBlocks, readable, type WordCases, wordsOf } from './contents';
+import { parseStyledSegments } from '../reader/styleRuns';
 import { pageAt, readingLine, scrollAfterResize, scrollForInset } from './pageAt';
 import { EnginePool, parseEngines } from './enginePool';
 import { type Extent, extentOf, fitForPage, type PageFit, union, WHOLE_PAGE } from './pageFit';
@@ -23,6 +24,9 @@ import { selfTest } from './selfTest';
 import { applyAppLocale } from './locale';
 import { listenForTaps, ownerBlock, pdfAreas, type TapMessage } from './blockTap';
 import { buildStrictPage } from '../ui/strictPageReplacement';
+import { runningHeads } from './articleOrder';
+import { captionOf, type FigureItem, figureIndex, mentionsOf } from './figureIndex';
+import { PaperSearch, type SearchBlock, type SearchHit } from './search';
 import { displayTranslations, type PageTranslationState } from '../translation/translationManager';
 import { cacheFolder, createTranslation, providerId } from './translateSession';
 import { placePage } from './placement';
@@ -84,6 +88,14 @@ type Message =
 	| { type: 'zoom'; x: number; y: number; width: number; height: number }
 	| { type: 'title'; title: string }
 	| { type: 'contents'; items: ContentsItem[] }
+	/** The PDF's own outline, as asked for: its titles to read, and their translations. */
+	| { type: 'outline'; items: { title: string; translation?: string }[] }
+	/** The figures and tables of the paper. */
+	| { type: 'figureIndex'; items: (FigureItem & { translation?: string })[] }
+	/** What was found; `reading`: translations of earlier sessions are still being read in. */
+	| { type: 'found'; query: string; hits: SearchHit[]; total: number; reading: boolean; translated: number }
+	/** A paragraph jumped to: marked for a moment, on the printed leaf too. */
+	| { type: 'flash'; page: number; pdfRects: number[][] }
 	| { type: 'explanation'; id: string; sections?: { label: string; text: string }[]; error?: string }
 	| { type: 'retranslated'; id: string; ok: boolean }
 	| { type: 'exported'; path?: string; pages?: number; total?: number; kept?: number; error?: string }
@@ -120,8 +132,10 @@ function setInsets(top: number, bottom: number): void {
 	const y = window.scrollY, t = Math.max(0, Math.round(top)), b = Math.max(0, Math.round(bottom));
 	style.setProperty('--pm-top', `${t}px`);
 	style.setProperty('--pm-bottom', `${b}px`);
-	if (t !== before) window.scrollTo(0, scrollForInset(y, before, t));
+	if (t !== before) window.scrollTo(0, scrollForInset(y, before, t, jumpedTo()));
 }
+/** Set once there are pages: whether the page in view was jumped to, and the reader has not moved since. */
+let jumpedTo = (): boolean => false;
 
 function post(message: Message): void {
 	const handler = (window as unknown as { webkit?: { messageHandlers?: { pm?: { postMessage(m: unknown): void } } } }).webkit?.messageHandlers?.pm;
@@ -188,6 +202,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	/** The page in view, and the one last jumped to (it stays the page in view until the reader scrolls on). */
 	let current = 0, pinned: { page: number; top: number } | undefined;
 	/** M4d: the page slider — scrolls to a page (1-based). There before the first page is drawn: the app then goes back to the page last read. */
+	jumpedTo = () => pinned !== undefined && !asText;
 	bridge.goTo = (page: number, fraction = 0) => {
 		if (asText) {
 			article?.goTo(page, fraction);
@@ -461,6 +476,59 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		relayoutSoon();
 	});
 	update();
+	// 0.2: the translations known so far, by page and block: for the contents, the captions and the search. They stay
+	// when a page is let go.
+	const texts = new Map<number, ReadonlyMap<string, string>>();
+	const known: { sections: ContentsItem[]; words: WordCases; figures: FigureItem[]; outline: { title: string; id?: string; page: number }[] } = {
+		sections: [],
+		words: new Map(),
+		figures: [],
+		outline: []
+	};
+	const textOf = (page: number, id: string): string | undefined => {
+		const t = texts.get(page - 1)?.get(id);
+		return t?.trim() ? oneLine(parseStyledSegments(t).map(s => s.text).join('')) : undefined;
+	};
+	const withText = <T extends { page: number; blockId: string }>(item: T): T & { translation?: string } => {
+		const translation = textOf(item.page, item.blockId);
+		return translation ? { ...item, translation } : item;
+	};
+	const sayContents = (): void => {
+		post({ type: 'contents', items: known.sections.map(withText) });
+		if (known.outline.length) {
+			post({
+				type: 'outline',
+				items: known.outline.map(o => {
+					const translation = o.id ? textOf(o.page, o.id) ?? textOf(o.page + 1, o.id) : undefined;
+					return { title: readable(o.title, known.words), ...(translation ? { translation } : {}) };
+				})
+			});
+		}
+	};
+	const sayFigures = (): void => post({ type: 'figureIndex', items: known.figures.map(withText) });
+	let sayTimer = 0;
+	/** A page's translations came, from the service or from an earlier session. */
+	const learn = (state: PageTranslationState): void => {
+		if (state.evicted || !state.translations.size) return;
+		texts.set(state.pageIndex, new Map(state.translations));
+		window.clearTimeout(sayTimer);
+		sayTimer = window.setTimeout(() => {
+			sayContents();
+			sayFigures();
+			if (query) runSearch();
+		}, 400);
+	};
+	const search = new PaperSearch();
+	let query = '', readingSaved = false;
+	let searchable: { id: string; fraction: number; source: string }[][] | undefined;
+	const runSearch = (): void => {
+		if (!searchable) return;
+		const pages = searchable.map((blocks, i): SearchBlock[] => {
+			const t = texts.get(i);
+			return t ? blocks.map(b => ({ ...b, translation: textOf(i + 1, b.id) })) : blocks;
+		});
+		post({ type: 'found', query, ...search.run(query, pages), reading: readingSaved, translated: texts.size });
+	};
 	// M2b: the structure, after the first pages are drawn (it reads every page's text and drawing).
 	const structured = new Promise<Structured>((resolve, reject) => {
 		window.setTimeout(() => structure(pdf).then(resolve, reject), 300);
@@ -488,8 +556,12 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const found = paperTitle(metadataTitle, s.pages[0]?.blocks ?? []);
 		if (found) post({ type: 'title', title: found });
 		// Books-C: the sections, for a paper whose PDF has no outline.
-		post({ type: 'contents', items: contentsOf(s.pages.map(p => p.blocks), s.sizes) });
-	}).catch(() => {});
+		known.sections = contentsOf(s.pages.map(p => p.blocks), s.sizes);
+		known.words = wordsOf(s.pages.map(p => p.blocks));
+		sayContents();
+		known.figures = figureIndex(s.sources, articleOf(s.sources));
+		sayFigures();
+	}).catch(e => post({ type: 'error', message: `contents: ${String((e as Error)?.message ?? e)}` }));
 	// M3b: translation on request (the app's Translate button), laid over the page.
 	// M3c: "translate while reading" (the plugin's autoPrefetch): the page in view, then the next ones.
 	const auto = getPref<boolean>('autoPrefetch', true);
@@ -515,6 +587,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		shows: pageIndex => (asText ? Math.abs(pageIndex + 1 - current) <= 3 : slots[pageIndex]?.drawn === true),
 		onWait: (pageIndex, code) => post({ type: 'waiting', page: pageIndex + 1, waiting: code }),
 		onPage: state => {
+			if (state.status === 'done' || state.fromCache) learn(state);
 			if (state.fromCache) fromCache.add(state.pageIndex);
 			if (article) {
 				article.translated(state, state.status === 'done' || state.status === 'error');
@@ -590,7 +663,12 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		root,
 		(pageIndex, id) => {
 			const state = shownStates.get(pageIndex), block = ownerBlock(state?.blocks ?? [], id);
-			return block ? { text: block.sourceText, type: block.type, translation: state?.translations.get(block.id) } : undefined;
+			if (!block) return undefined;
+			// The figures and tables it speaks of, on other pages.
+			const spoken = mentionsOf(block.sourceText), own = captionOf(block);
+			const figures = known.figures.filter(f => spoken.includes(f.key) && f.page !== pageIndex + 1 && !(own && f.key === `${own.kind}-${own.number}`))
+				.map(f => f.key);
+			return { text: block.sourceText, type: block.type, translation: state?.translations.get(block.id), figures };
 		},
 		post,
 		{
@@ -797,7 +875,11 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		// CI (M4c): `tapblock=N` taps the middle of page N's first placed paragraph, as a finger would.
 		if (tapPage === state.pageIndex + 1) {
 			tapPage = 0;
-			const node = [...element.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => !n.hasAttribute('data-pm-unfit'));
+			const node = [...element.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => {
+				if (n.hasAttribute('data-pm-unfit')) return false;
+				const block = ownerBlock(state.blocks, n.getAttribute('data-pm-block') ?? '');
+				return !new URLSearchParams(location.hash.slice(1)).get('tapfigure') || !!block && mentionsOf(block.sourceText).length > 0;
+			});
 			if (node) {
 				node.scrollIntoView({ block: 'center' });
 				await new Promise(r => setTimeout(r, 300));
@@ -968,6 +1050,64 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			const state = await showSaved(page - 1).then(s => s ?? shownStates.get(page - 1)), ids = state ? missingBlocks(state) : [];
 			const results = await Promise.all(ids.map(id => manager.retranslateBlock(page - 1, id, { foreground: true }).catch(() => false)));
 			post({ type: 'retried', page, asked: ids.length, came: results.filter(Boolean).length });
+		},
+		/** 0.2: the contents or the search are open: what was translated in earlier sessions is read in, page by page. */
+		readSaved: async () => {
+			if (readingSaved) return;
+			readingSaved = true;
+			await structured.catch(() => undefined);
+			for (let i = 0; i < pdf.numPages; i++) if (!texts.has(i)) await showSaved(i);
+			readingSaved = false;
+			if (query) runSearch();
+		},
+		/** 0.2: the PDF's own outline, to be given back with its translations. */
+		setOutline: async (entries: { title: string; page: number }[]) => {
+			const pages = (await structured).pages.map(p => p.blocks), ids = outlineBlocks(entries, pages);
+			known.outline = entries.map((e, i) => ({ ...e, id: ids[i] }));
+			sayContents();
+		},
+		/** 0.2: finds words in the paper and its translation; the answer comes again as more of it is read in. */
+		search: async (words: string) => {
+			query = words;
+			const s = await structured;
+			if (!searchable) {
+				const heads = runningHeads(s.pages.map(p => p.blocks), s.sizes.map(z => z.height));
+				searchable = s.pages.map((p, i) =>
+					p.blocks.filter(b => !heads[i]!.has(b.id) && b.sourceText.trim()).map(b => ({
+						id: b.id,
+						fraction: Math.min(1, Math.max(0, (b.boundingBox?.y ?? 0) / Math.max(1, s.sizes[i]!.height))),
+						source: oneLine(b.sourceText)
+					}))
+				);
+			}
+			// Another word was asked for meanwhile: that one is answered.
+			if (words === query) runSearch();
+		},
+		/** 0.2: a paragraph jumped to is marked for a moment. */
+		flash: async (page: number, id: string) => {
+			const block = (await structured).pages[page - 1]?.blocks.find(b => b.id === id), slot = slots[page - 1];
+			if (!block || !slot) return;
+			const areas = pdfAreas(block.lineRectsPdf ?? []);
+			post({ type: 'flash', page, pdfRects: areas });
+			if (asText) return article?.flash(page, id);
+			await draw(slot);
+			const viewport = slot.viewport;
+			if (!viewport) return;
+			for (const a of areas) {
+				const [x0, y0, x1, y1] = [...viewport.convertToViewportPoint(a[0], a[1]), ...viewport.convertToViewportPoint(a[2], a[3])] as [
+					number,
+					number,
+					number,
+					number
+				];
+				const mark = document.createElement('div');
+				mark.className = 'pm-flash';
+				mark.style.cssText = `left:${Math.min(x0, x1) - 5}px;top:${Math.min(y0, y1) - 4}px;width:${Math.abs(x1 - x0) + 10}px;height:${
+					Math.abs(y1 - y0) + 8
+				}px`;
+				slot.el.appendChild(mark);
+				setTimeout(() => mark.remove(), 1600);
+			}
 		},
 		/** M4c: the sheet closed — the tapped paragraph shows its translation again. */
 		unpeek,

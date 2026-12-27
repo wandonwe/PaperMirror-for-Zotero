@@ -10,6 +10,7 @@ struct PaperDetailsSheet: View {
     @State private var note = JournalNote()
     @State private var working = false
     @State private var problem: String?
+    @State private var copied: String?
 
     private var info: PaperInfo { store.info(for: url) }
 
@@ -42,6 +43,22 @@ struct PaperDetailsSheet: View {
                         if info.match == .other { Text("标题和这篇论文不同，读到的可能是参考文献的 DOI。确认前不显示引用数和撤稿状态。") }
                         else { Text("没能确认是不是同一篇。确认前不显示引用数和撤稿状态。") }
                     }
+                }
+                if info.verified != nil {
+                    Section {
+                        Menu {
+                            Button { copy("AMA", Citation.ama) } label: { Text("AMA 格式（医学期刊）") }.accessibilityIdentifier("copyAMA")
+                            Button { copy("BibTeX", Citation.bibTeX) } label: { Text(verbatim: "BibTeX") }.accessibilityIdentifier("copyBibTeX")
+                        } label: {
+                            HStack {
+                                Label("拷贝引文", systemImage: "quote.opening")
+                                Spacer()
+                                if let copied { Label("已拷贝 \(copied)", systemImage: "checkmark").font(.footnote).foregroundStyle(DuoleafTheme.done) }
+                            }
+                        }
+                        .disabled(working)
+                        .accessibilityIdentifier("copyCitation")
+                    } footer: { Text("按 OpenAlex 的记录生成，期刊名用全称。投稿前请核对作者、卷期和页码。") }
                 }
                 if let m = info.verified {
                     Section {
@@ -107,6 +124,27 @@ struct PaperDetailsSheet: View {
 
     private func loadNote() { note = info.metrics?.journal.flatMap(store.journalNote) ?? JournalNote() }
     private func keepNote() { if let journal = info.metrics?.journal { store.setJournalNote(journal, note) } }
+
+    /// A record kept before 0.2 has two of the authors and no volume or pages: asked for once more first.
+    private func copy(_ name: String, _ format: @escaping (PaperMetrics) -> String) {
+        guard let m = info.verified else { return }
+        copied = nil
+        problem = nil
+        if m.allAuthors != nil {
+            UIPasteboard.general.string = format(m)
+            copied = name
+            return
+        }
+        keepNote()
+        working = true
+        Task {
+            do { try await store.lookUp(url, doi: m.doi) } catch { problem = (error as? MetricsError ?? .network).message }
+            working = false
+            guard problem == nil, let now = info.verified else { return }
+            UIPasteboard.general.string = format(now)
+            copied = name
+        }
+    }
 
     private func lookUp() {
         keepNote()

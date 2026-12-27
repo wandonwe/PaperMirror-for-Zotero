@@ -1,7 +1,7 @@
 /** Books-C · the contents read from a paper's structure. Layouts from the corpus, the words are made up. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contentsOf } from '../../src/web/contents';
+import { contentsOf, outlineBlocks, readable, wordsOf } from '../../src/web/contents';
 import type { SourceBlock } from '../../src/types/models';
 
 const SIZE = { width: 612, height: 792 };
@@ -42,7 +42,7 @@ test('labels of a figure, equations, authors and running heads are not sections'
 		block('heading', 'CTA 3VD', 320, 420),
 		block('heading', '100', 320, 440)
 	];
-	assert.deepEqual(titles([first, page(0), page(1), page(2)]), ['ABSTRACT', 'Section A of the paper', 'Section B of the paper', 'Section C of the paper']);
+	assert.deepEqual(titles([first, page(0), page(1), page(2)]), ['Abstract', 'Section A of the paper', 'Section B of the paper', 'Section C of the paper']);
 });
 
 test('nothing but an appendix opens after the references', () => {
@@ -63,4 +63,30 @@ test('a smaller heading sits under its section', () => {
 		body(50, 364)
 	];
 	assert.deepEqual(contentsOf([page], [SIZE]).map(c => c.level), [0, 1, 0]);
+});
+
+test('0.2: a heading in capitals is read as words, abbreviations of the paper stay; a heading set otherwise stays as it is', () => {
+	const words = wordsOf([[
+		{ type: 'paragraph', sourceText: 'We used CT and MRI in all patients. The CT was read twice; knowledge is limited.' },
+		{ type: 'paragraph', sourceText: 'METHODS: Patients were asked.' }
+	]]);
+	assert.equal(readable('GAPS IN KNOWLEDGE', words), 'Gaps in Knowledge');
+	assert.equal(readable('2. METHODS', words), '2. Methods');
+	assert.equal(readable('CT AND MRI OF THE KNEE', words), 'CT and MRI of the Knee');
+	assert.equal(readable('II. IMAGING PROTOCOL', words), 'II. Imaging Protocol');
+	assert.equal(readable('Gaps in Knowledge', words), 'Gaps in Knowledge');
+	assert.equal(readable('A U T H O R  N O T E', words), 'A U T H O R  N O T E');
+	assert.equal(readable('\u7ed3\u679c\u4e0e\u8ba8\u8bba', words), '\u7ed3\u679c\u4e0e\u8ba8\u8bba');
+});
+
+test('0.2: the lines of the PDF outline are found as headings of their page, to take their translations', () => {
+	const pages = [
+		[{ id: 'a', type: 'heading' as const, sourceText: '1 INTRODUCTION' }, { id: 'p', type: 'paragraph' as const, sourceText: 'Methods' }],
+		[{ id: 'm', type: 'heading' as const, sourceText: 'Methods' }]
+	];
+	assert.deepEqual(outlineBlocks([{ title: 'Introduction', page: 1 }, { title: 'Methods', page: 1 }, { title: 'Cover', page: 1 }], pages), [
+		'a',
+		'm',
+		undefined
+	]);
 });
