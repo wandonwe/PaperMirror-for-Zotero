@@ -54,7 +54,7 @@ struct BlockSheet: View {
         }
     }
 
-    /// Reckoned before it opens: a popover that changed its height on the way in went away again.
+    /// Reckoned before it opens, so that the popover does not change its height on the way in.
     private var height: CGFloat {
         if figure != nil { return 480 }
         if asked { return 580 }

@@ -143,9 +143,10 @@ struct ContentsSheet: View {
     @State private var outline: [ContentsEntry]?
     @State private var pictures: PagePictures
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// On iPad. (Within a sheet the size class is a phone's.)
+    let wide: Bool
 
-    init(document: URL, pages: Int, page: Int, state: ReaderState, translated: Set<Int>, figurePictures: FigurePictures, tab: Tab = .contents,
+    init(document: URL, pages: Int, page: Int, state: ReaderState, translated: Set<Int>, figurePictures: FigurePictures, tab: Tab = .contents, wide: Bool = false,
          outlined: @escaping ([ContentsEntry]) -> Void, go: @escaping (Int, Double) -> Void, show: @escaping (FigureEntry) -> Void) {
         self.document = document
         self.pages = pages
@@ -156,6 +157,7 @@ struct ContentsSheet: View {
         self.outlined = outlined
         self.go = go
         self.show = show
+        self.wide = wide
         _tab = State(initialValue: tab)
         _pictures = State(initialValue: PagePictures(url: document))
     }
@@ -196,7 +198,7 @@ struct ContentsSheet: View {
                 }
             }
         }
-        .presentationDetents(sizeClass == .regular ? [.large] : [.medium, .large]) // on iPad .medium is a low box in the middle
+        .presentationDetents(wide ? [.large] : [.medium, .large]) // on iPad .medium is a low box in the middle
         .presentationDragIndicator(.visible)
         .modifier(SolidSheet())
         .task {
@@ -261,7 +263,7 @@ struct ContentsSheet: View {
     private var grid: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: sizeClass == .regular ? 5 : 3), spacing: 18) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: wide ? 5 : 3), spacing: 18) {
                     ForEach(1...max(pages, 1), id: \.self) { n in
                         Button { open(n, 0) } label: { PageCell(pictures: pictures, page: n, current: n == page, translated: translated.contains(n)) }
                             .buttonStyle(.plain)

@@ -245,7 +245,7 @@ struct ReaderView: View {
             .sheet(isPresented: Binding(get: { showLook && sizeClass != .regular }, set: { showLook = $0 })) { lookSheet }
             .sheet(item: $contentsTab, onDismiss: { if let next = peekNext { peekNext = nil; peeked = next } }) { tab in
                 ContentsSheet(document: document, pages: state.pages, page: state.page, state: state, translated: store.info(for: document).translated,
-                              figurePictures: drawn, tab: tab,
+                              figurePictures: drawn, tab: tab, wide: sizeClass == .regular,
                               outlined: { found in
                                   let entries = found.map { ["title": $0.title, "page": $0.page] as [String: Any] }
                                   if let data = try? JSONSerialization.data(withJSONObject: entries) { js("DuoLeafReader.setOutline(\(String(decoding: data, as: UTF8.self)))") }
