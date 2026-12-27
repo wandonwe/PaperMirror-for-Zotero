@@ -88,7 +88,7 @@ jobs:
             done
           done
           test -f "$APP/DuoLeaf" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo|Page)|pm-status.json'; then
+          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo|Page|SingleLeaf)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -605,6 +605,8 @@ jobs:
           leaf = (s.get('tests') or {}).get('leaf') or {}
           # iOS audit: opened and not touched, both leaves stay on page 1, at the same place.
           still = s.get('page') == 1 and leaf.get('page') == 1 and leaf.get('toFraction', 9) <= 0.01 and abs(leaf.get('fraction', 9) - leaf.get('toFraction', 0)) <= 0.03
+          # 0.2: the same pages at the same height (within 3 pt) and equally wide.
+          still = still and leaf.get('compared', 0) >= 1 and leaf.get('dy', 9) < 3 and leaf.get('dw', 9) < 1
           ok = s.get('layout') in ('spread', 'spread-fold') and t.get('overlay.committed', 0) >= 5 and still
           print('PMLEAF', json.dumps({'page': s.get('page'), 'leaf': leaf}), 'OK' if still else 'FAILED')
           print('PMIPAD', json.dumps({'device': sys.argv[2], 'layout': s.get('layout'), 'pages': s.get('pages'), 'rendered': s.get('rendered'), 'error': s.get('error'), 'status': t.get('status'), 'tr_error': t.get('error'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'), 'blocks': sum((s.get('structure') or {}).get('blocks') or []), 'recoveries': s.get('recoveries', 0)}), 'OK' if ok else 'FAILED')
@@ -626,10 +628,36 @@ jobs:
           import json, sys
           s = json.load(open(sys.argv[1]))
           leaf = (s.get('tests') or {}).get('leaf') or {}
-          ok = s.get('pages', 0) > 10 and s.get('page') == 1 and leaf.get('page') == 1 and leaf.get('toFraction', 9) <= 0.01 and leaf.get('fraction', 9) <= 0.01
+          ok = s.get('pages', 0) > 10 and s.get('page') == 1 and leaf.get('page') == 1 and leaf.get('toFraction', 9) <= 0.01 and leaf.get('fraction', 9) <= 0.01 and leaf.get('dy', 9) < 3 and leaf.get('dw', 9) < 1
           print('PMLEAFLONG', json.dumps({'pages': s.get('pages'), 'page': s.get('page'), 'leaf': leaf}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
+            # 0.2: in the middle of the paper; a paragraph tapped (marked on the printed leaf); the quiet paper on both
+            # leaves; the printed leaf put away. name, layout, marks, paper, page, app arguments.
+            cp ios/Web/demo.pdf "$IDATA/Documents/Library/DuoLeaf Sample.pdf"
+            for SHOT in "middle spread 0 original long.pdf 6 -PMX" "tap spread 1 original DuoLeaf%Sample.pdf 1 -PMTapBlock%1" \
+                        "night spread 0 quiet DuoLeaf%Sample.pdf 2 -PMX" "single single 0 original DuoLeaf%Sample.pdf 1 -PMSingleLeaf"; do
+              read -r NAME LAYOUT MARKS PAPER FILE PAGE EXTRA <<< "$SHOT"
+              xcrun simctl terminate "$IPAD" "$BID" || true
+              rm -f "$IDATA/Documents/pm-status.json"
+              xcrun simctl launch "$IPAD" "$BID" -PMOpen "${FILE//%/ }" -PMPage "$PAGE" -PMTranslate "$PAGE" ${EXTRA//%/ } -DuoLeaf.paperTheme "$PAPER" -DuoLeaf.autoQuietPaper NO -AppleLanguages "(zh-Hans)"
+              for i in $(seq 1 45); do
+                sleep 2
+                python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('translation') or {}).get(sys.argv[2]) or {}; sys.exit(0 if 'overlay.committed' in t or t.get('error') else 1)" "$IDATA/Documents/pm-status.json" "$PAGE" 2>/dev/null && break
+              done
+              sleep 6
+              xcrun simctl io "$IPAD" screenshot "output/ios-app/pad$NAME.png"
+              python3 - "$IDATA/Documents/pm-status.json" "$NAME" "$LAYOUT" "$MARKS" "$PAGE" <<'PY' || FAILED=1
+          import json, sys
+          _, path, name, layout, marks, page = sys.argv
+          s = json.load(open(path)); leaf = (s.get('tests') or {}).get('leaf') or {}
+          ok = s.get('layout') == layout and (layout == 'single' or (leaf.get('compared', 0) >= 1 and leaf.get('dy', 9) < 3 and leaf.get('dw', 9) < 1 and (leaf.get('marks', 0) > 0) == (marks == '1')))
+          if name in ('middle', 'night'): ok = ok and abs(leaf.get('page', 0) + leaf.get('fraction', 9) - int(page)) < 0.03  # a page's top is the foot of the one before
+          if name == 'night': ok = ok and leaf.get('figures', 0) > 0
+          print('PMPAD', name, json.dumps({'layout': s.get('layout'), 'page': s.get('page'), 'leaf': leaf, 'error': s.get('error')}), 'OK' if ok else 'FAILED')
+          sys.exit(0 if ok else 1)
+          PY
+            done
             xcrun simctl shutdown "$IPAD" || true
           fi
 
@@ -738,7 +766,7 @@ jobs:
             xcrun simctl io "$UDID" screenshot "output/ios-app/$NAME.png"
           done
           xcrun simctl ui "$UDID" appearance light
-          for shot in library demo rowsen quiet quietpaper nightlight quietday card cardquiet reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
+          for shot in library demo rowsen quiet quietpaper nightlight quietday card cardquiet reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary padmiddle padtap padnight padsingle details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
@@ -833,7 +861,7 @@ jobs:
           import json, sys
           s = json.load(open(sys.argv[1])); t = (s.get('translation') or {}).get('1') or {}; x = s.get('tests') or {}
           print('PMDUO', sys.argv[2], json.dumps({'layout': s.get('layout'), 'page': s.get('page'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'),
-                'error': t.get('error') or s.get('error'), 'geometry': x.get('geometry'), 'leaf': x.get('leaf')}), 'OK' if (ok := s.get('layout') == sys.argv[3] and s.get('page') == 1 and not s.get('error')) else 'FAILED')
+                'error': t.get('error') or s.get('error'), 'geometry': x.get('geometry'), 'leaf': x.get('leaf')}), 'OK' if (ok := s.get('layout') == sys.argv[3] and s.get('page') == 1 and not s.get('error') and (sys.argv[3] == 'single' or ((x.get('leaf') or {}).get('dy', 9) < 3 and (x.get('leaf') or {}).get('dw', 9) < 1))) else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
             xcrun simctl io "$UDID" screenshot --display="$display" "output/ios-app/duo-$name.png" >/dev/null 2>&1 || echo "PMDUOPOSE $name screenshot FAILED"

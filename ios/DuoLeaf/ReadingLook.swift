@@ -57,9 +57,6 @@ enum PaperTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Over the printed leaf of an open book, multiplied: by night it is only dimmed.
-    var leafTint: Color { self == .quiet ? Color(white: 0.62) : tintColor }
-
     /// Behind the pages (reader.html's --pm-desk).
     private var desk: UInt32 {
         switch self {

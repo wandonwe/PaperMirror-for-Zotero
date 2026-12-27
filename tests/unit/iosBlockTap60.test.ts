@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listenForTaps, ownerBlock, pickBlock, tapMessage, type TapMessage } from '../../src/web/blockTap';
+import { listenForTaps, ownerBlock, pdfAreas, pickBlock, tapMessage, type TapMessage } from '../../src/web/blockTap';
 
 test('the smallest box under the finger wins: a cell, not its table; a near miss within 4 px counts', () => {
 	const boxes = [
@@ -219,4 +219,34 @@ test("Books-B: a tap beside the paragraphs, or on a page not translated yet, is 
 	await tick();
 	assert.equal(empty, 2);
 	assert.equal(sent.length, 1);
+});
+
+test('where a paragraph is printed: its lines as one area, and one more for each column it runs on into', () => {
+	const left = [[50, 100, 290, 110], [50, 88, 290, 98], [50, 76, 200, 86]], right = [[310, 700, 550, 710], [310, 688, 550, 698]];
+	assert.deepEqual(pdfAreas(left), [[50, 76, 290, 110]]);
+	assert.deepEqual(pdfAreas([...left, ...right]), [[50, 76, 290, 110], [310, 688, 550, 710]]);
+	// Further down the same column, past a figure.
+	assert.equal(pdfAreas([[50, 700, 290, 710], [50, 300, 290, 310]]).length, 2);
+	assert.deepEqual(pdfAreas([[0, 0, 0, 10], [NaN, 0, 5, 5]]), []);
+});
+
+test('an open book: the app is told where the paragraph is printed, and the translation stays', async () => {
+	const { root, tap, peeks } = fakePage();
+	const sent: TapMessage[] = [];
+	let beside = true;
+	listenForTaps(root as unknown as HTMLElement, (_p, id) => ({ text: `source of ${id}`, type: 'paragraph' }), m => sent.push(m), {
+		beside: () => beside,
+		areas: (_page, id) => (id === 'p1' ? [[50, 76, 290, 110]] : [])
+	});
+	tap(50, 20);
+	await tick();
+	assert.deepEqual(sent[0]?.pdfRects, [[50, 76, 290, 110]]);
+	assert.deepEqual(peeks, []);
+	beside = false;
+	tap(50, 20);
+	await tick();
+	assert.deepEqual(peeks, [[['p1'], true]]);
+	tap(50, 120);
+	await tick();
+	assert.equal('pdfRects' in sent[2]!, false);
 });

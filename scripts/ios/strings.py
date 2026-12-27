@@ -271,6 +271,9 @@ T = [
  ("放弃未保存的修改？", "Discard unsaved changes?", "放棄未儲存的修改？"),
  ("放弃修改", "Discard Changes", "放棄修改"),
  ("继续编辑", "Keep Editing", "繼續編輯"),
+ # 0.2, the open book
+ ("双叶", "Two Pages", "雙葉"),
+ ("单页", "One Page", "單頁"),
 ]
 INFO = [("CFBundleDisplayName", "霜叶", "DuoLeaf", "霜葉"),
         ("CFBundleName", "霜叶", "DuoLeaf", "霜葉"),

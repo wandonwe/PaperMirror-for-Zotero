@@ -26,7 +26,7 @@ struct ReaderView: View {
     @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 17
     private var textSize: Int { ReadingView.size(body: bodySize, added: addedSize) }
     private var deskColor: UIColor { asText ? paper.sheetColor : paper.deskColor }
-    private func tellLook() { state.look(paper: paper, insets: insets, fit: fits, asText: asText, textSize: textSize) }
+    private func tellLook() { state.look(paper: paper, insets: insets, fit: fits, asText: asText, textSize: textSize, beside: spread) }
     private func show(asText on: Bool) {
         guard on != asText else { return }
         savedView = (on ? ReadingView.text : .page).rawValue
@@ -60,7 +60,19 @@ struct ReaderView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var width: CGFloat = 0
     @State private var fold: ClosedRange<CGFloat>?
-    private var spread: Bool { SpreadLayout.isSpread(width: width, regular: sizeClass == .regular) }
+    /// There is room for the two leaves; the reader may put the printed one away for a larger page.
+    private var roomForTwo: Bool { SpreadLayout.isSpread(width: width, regular: sizeClass == .regular) }
+    @State private var forceSingleOnPad = ReaderView.startsSingle
+    private var spread: Bool { roomForTwo && !forceSingleOnPad }
+    private var split: SpreadLayout.Split { SpreadLayout.split(width: width, fold: fold) }
+    private static var startsSingle: Bool {
+        #if DEBUG
+        // CI's screenshots: `-PMSingleLeaf` opens the paper with the printed leaf put away.
+        return ProcessInfo.processInfo.arguments.contains("-PMSingleLeaf")
+        #else
+        return false
+        #endif
+    }
 
     /// iOS audit: named after the paper and the language, each export in a folder of its own.
     private func export() {
@@ -80,7 +92,7 @@ struct ReaderView: View {
             .id(reload)
             // iPhone Duo: with the bar at the side put away, the page keeps its width (it would be laid out anew
             // each time the bars go and come).
-            .padding(.trailing, immersed ? max(0, insets.trailing - safeTrailing) : 0)
+            .padding(.trailing, immersed ? max(0, insets.trailing - safeTrailing) : spread ? max(0, split.trailing - split.page) : 0)
             // Books-B: the page has the whole screen, always; the bars float over it.
             .ignoresSafeArea(edges: [.top, .bottom])
             .overlay { if state.pages > 0, !state.chromeHidden { EdgeFade(desk: deskColor, height: insets.top + 10) } }
@@ -95,17 +107,19 @@ struct ReaderView: View {
             // M5c: the printed leaf and the spine on the leading side when there is room; the reader itself stays.
             .safeAreaInset(edge: .leading, spacing: 0) {
                 if spread, state.pages > 0 {
-                    let split = SpreadLayout.split(width: width, fold: fold)
                     HStack(spacing: 0) {
-                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction, under: insets.top, desk: deskColor,
-                                     placed: { page, fraction in state.leafPlaced(page, fraction) }) { page, fraction in
-                            js("DuoLeafReader.follow(\(page), \(fraction))")
+                        OriginalPane(document: document, page: state.position.page, fraction: state.position.fraction, bars: insets, paper: paper,
+                                     marked: state.tapped?.mark, figures: state.figures, link: state.leafLink, placed: { state.leafPlaced() }) { page, fraction in
+                            js("DuoLeafReader.moveWithLeaf(\(page), \(fraction))")
                         }
-                            .overlay { if paper != .original { paper.leafTint.blendMode(.multiply).allowsHitTesting(false) } }
-                            .frame(width: split.leading)
+                            .overlay { if paper != .original, paper != .quiet { paper.tintColor.blendMode(.multiply).allowsHitTesting(false) } }
+                            .overlay { if !state.chromeHidden { EdgeFade(desk: paper.deskColor, height: insets.top + 10) } }
+                            // Where the fold is not in the middle, its page keeps to the spine.
+                            .frame(width: split.page)
+                            .frame(width: split.leading, alignment: .trailing)
                         Spine(width: split.spine)
                     }
-                    .ignoresSafeArea(edges: .bottom)
+                    .ignoresSafeArea(edges: [.top, .bottom])
                     .transition(.move(edge: .leading).combined(with: .opacity))
                 }
             }
@@ -122,6 +136,11 @@ struct ReaderView: View {
             .onChange(of: insets) { _ in tellLook() }
             .onChange(of: paper) { _ in tellLook() }
             .onChange(of: fits) { _ in tellLook() }
+            .onChange(of: spread) { on in
+                // The original is on the leaf beside it now.
+                if on { original = false }
+                tellLook()
+            }
             .onChange(of: textSize) { _ in tellLook() }
             .onChange(of: asText) { _ in tellLook() }
             // "On the page" under a paragraph, or a paper whose text could not be read.
@@ -469,21 +488,29 @@ struct ReaderView: View {
                     HStack(spacing: 10) {
                         // M5e: one capsule for the two quiet controls (original / translation, the page), as
                         // Apple's bars group related buttons; the one prominent action beside it.
+                        if roomForTwo { Spacer(minLength: 0) }
                         HStack(spacing: 0) {
-                            Button {
-                                // A page not translated yet has nothing to switch to: it is translated.
-                                if hasTranslation { original.toggle() } else if state.ring?.isUnderWay != true { act(.page) }
-                            } label: {
-                                LanguageMark(original: original || !hasTranslation)
-                                    .padding(.horizontal, 11)
-                                    .frame(minWidth: 48, minHeight: 44)
-                                    .fixedSize()
-                                    .opacity(hasTranslation ? 1 : 0.6)
-                                    .contentShape(Rectangle())
+                            if roomForTwo {
+                                leavesPicker
+                                Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
                             }
-                            .accessibilityLabel(!hasTranslation ? Text("翻译本页") : original ? Text("显示译文") : Text("显示原文"))
-                            .accessibilityIdentifier("originalToggle")
-                            Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
+                            // Beside the printed leaf there is nothing to switch to.
+                            if !spread {
+                                Button {
+                                    // A page not translated yet has nothing to switch to: it is translated.
+                                    if hasTranslation { original.toggle() } else if state.ring?.isUnderWay != true { act(.page) }
+                                } label: {
+                                    LanguageMark(original: original || !hasTranslation)
+                                        .padding(.horizontal, 11)
+                                        .frame(minWidth: 48, minHeight: 44)
+                                        .fixedSize()
+                                        .opacity(hasTranslation ? 1 : 0.6)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel(!hasTranslation ? Text("翻译本页") : original ? Text("显示译文") : Text("显示原文"))
+                                .accessibilityIdentifier("originalToggle")
+                                Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
+                            }
                             Button {
                                 jumpTo = Double(state.page)
                                 jumping.toggle()
@@ -515,8 +542,9 @@ struct ReaderView: View {
                         .foregroundStyle(.primary)
                         .pmGlass(in: Capsule(), interactive: true)
                         .pmGlassID("page", in: glass)
-                        Spacer(minLength: 0)
+                        if !roomForTwo { Spacer(minLength: 0) }
                         if let action = mainAction { actionButton(action) }
+                        if roomForTwo { Spacer(minLength: 0) }
                     }
                 }
             }
@@ -525,6 +553,28 @@ struct ReaderView: View {
         .padding(.bottom, 12)
         // As the system's own bars: the controls stop growing before they hide the page.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// Both leaves, or the translated page alone and larger.
+    private var leavesPicker: some View {
+        HStack(spacing: 2) {
+            ForEach([false, true], id: \.self) { single in
+                let on = forceSingleOnPad == single
+                Button { forceSingleOnPad = single } label: {
+                    (single ? Text("单页") : Text("双叶"))
+                        .font(.subheadline.weight(on ? .semibold : .regular))
+                        .lineLimit(1).fixedSize()
+                        .padding(.horizontal, 11)
+                        .frame(minHeight: 32)
+                        .background { if on { Capsule().fill(Color.primary.opacity(0.12)) } }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                .accessibilityIdentifier(single ? "leavesSingle" : "leavesBoth")
+            }
+        }
+        .padding(.horizontal, 6)
     }
 
     /// Books-C: back to the page the jump started from.
@@ -637,6 +687,13 @@ struct TappedBlock: Identifiable, Equatable {
     let source: String
     let translation: String
     let reason: String?
+    /// Where it is printed (PDF space), for the leaf beside the translation.
+    let areas: [CGRect]
+    var mark: PrintedMark? { areas.isEmpty ? nil : PrintedMark(page: page, areas: areas) }
+
+    static func rects(_ boxes: Any?) -> [CGRect] {
+        (boxes as? [[Double]] ?? []).filter { $0.count == 4 }.map { CGRect(x: $0[0], y: $0[1], width: $0[2] - $0[0], height: $0[3] - $0[1]).standardized }
+    }
 
     init?(_ m: [String: Any]) {
         guard let id = m["id"] as? String, let page = m["page"] as? Int,
@@ -647,6 +704,7 @@ struct TappedBlock: Identifiable, Equatable {
         source = m["source"] as? String ?? ""
         translation = m["translation"] as? String ?? ""
         reason = m["reason"] as? String
+        areas = Self.rects(m["pdfRects"])
     }
 
     /// Why the page shows the original here, if it does.
@@ -708,8 +766,12 @@ final class ReaderState: ObservableObject {
     @Published var whole: [String: Any] = [:]
     var documentFile = ""
     var wholeRunning: Bool { whole["running"] as? Bool ?? false }
-    /// M5c: the top of the translated view (page, fraction of it), followed by the printed leaf.
-    @Published var position: (page: Int, fraction: Double) = (1, 0)
+    /// M5c: the top of the translated view (page, fraction of it), followed by the printed leaf: told straight to it,
+    /// at every step of a scroll, not by drawing the reader anew.
+    private(set) var position: (page: Int, fraction: Double) = (1, 0)
+    let leafLink = LeafLink()
+    /// By night: a page's figures (PDF space), which keep their colours on the printed leaf too.
+    @Published var figures: [Int: [CGRect]] = [:]
     /// M5b: the bars tucked away while reading down.
     @Published var chromeHidden = false
     /// Books-C: the sections the structure pipeline found (nil until it has run), and the page a jump left from.
@@ -721,8 +783,8 @@ final class ReaderState: ObservableObject {
     private var desk = DuoleafTheme.readerCanvas
     /// The page went to the other view by itself.
     @Published var viewShown: ReadingView?
-    func look(paper: PaperTheme, insets: BarInsets, fit: Bool, asText: Bool = false, textSize: Int = 17) {
-        lookScript = "DuoLeafReader.setPaper('\(paper.rawValue)');DuoLeafReader.setInsets(\(Int(insets.top.rounded())), \(Int(insets.bottom.rounded())));DuoLeafReader.setFit(\(fit));DuoLeafReader.setTextSize(\(textSize));"
+    func look(paper: PaperTheme, insets: BarInsets, fit: Bool, asText: Bool = false, textSize: Int = 17, beside: Bool = false) {
+        lookScript = "DuoLeafReader.setPaper('\(paper.rawValue)');DuoLeafReader.setInsets(\(Int(insets.top.rounded())), \(Int(insets.bottom.rounded())));DuoLeafReader.setFit(\(fit));DuoLeafReader.setTextSize(\(textSize));DuoLeafReader.setBeside(\(beside));"
         desk = asText ? paper.sheetColor : paper.deskColor
         webView?.backgroundColor = desk
         if pages > 0 { webView?.evaluateJavaScript(lookScript) }
@@ -773,12 +835,26 @@ final class ReaderState: ObservableObject {
         whole = [:]
     }
 
-    /// CI: where the printed leaf stands beside the translation.
-    func leafPlaced(_ page: Int, _ fraction: Double) {
+    #if DEBUG
+    private var measuring: Task<Void, Never>?
+    #endif
+    /// CI: where the printed leaf stands beside the translation, once it stands still: the same pages' tops in the window.
+    func leafPlaced() {
         #if DEBUG
-        tests["leaf"] = ["page": page, "fraction": (fraction * 100).rounded() / 100, "to": position.page, "toFraction": position.fraction]
-        // After the view update that placed it.
-        DispatchQueue.main.async { self.record(["type": "leaf"]) }
+        measuring?.cancel()
+        measuring = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled, let self, let web = self.webView, let leaf = self.leafLink.leaf, let at = leaf.top else { return }
+            let script = "[...document.querySelectorAll('.pm-ios-page')].map(e => { const r = (e.querySelector('.pm-repage') || e).getBoundingClientRect(); return [+e.dataset.page, r.left, r.top, r.width, r.height]; }).filter(r => r[2] < innerHeight && r[2] + r[4] > 0)"
+            let rows = (try? await web.evaluateJavaScript(script)) as? [[Double]] ?? []
+            let origin = web.convert(CGPoint.zero, to: nil)
+            let there = Dictionary(rows.map { (Int($0[0]), CGRect(x: $0[1] + origin.x, y: $0[2] + origin.y, width: $0[3], height: $0[4])) }) { a, _ in a }
+            let apart = SpreadLayout.apart(leaf.pagesInView, there)
+            func short(_ v: CGFloat) -> Double { (Double(v) * 100).rounded() / 100 }
+            self.tests["leaf"] = ["page": at.page, "fraction": short(at.fraction), "to": self.position.page, "toFraction": short(self.position.fraction),
+                                  "dy": short(apart.top), "dw": short(apart.width), "compared": apart.pages, "marks": leaf.marksInView.count, "figures": self.figures.count]
+            self.record(["type": "leaf"])
+        }
         #endif
     }
 
@@ -860,6 +936,11 @@ final class ReaderState: ObservableObject {
 
     /// What the reader page reported, written for CI (Documents/pm-status.json).
     func record(_ message: [String: Any]) {
+        if message["type"] as? String == "position" {
+            position = (message["page"] as? Int ?? 1, message["fraction"] as? Double ?? 0)
+            leafLink.leaf?.show(position.page, fraction: position.fraction)
+            return
+        }
         switch message["type"] as? String {
         case "opened":
             pages = message["pages"] as? Int ?? 0
@@ -877,8 +958,9 @@ final class ReaderState: ObservableObject {
             LiveActivityController.shared.follow(message, title: title ?? (documentFile as NSString).deletingPathExtension, file: documentFile)
             tests["whole"] = message.filter { $0.key != "type" }
             tests["activity"] = LiveActivityController.shared.log
-        case "position":
-            position = (message["page"] as? Int ?? 1, message["fraction"] as? Double ?? 0)
+        case "figures":
+            if let n = message["page"] as? Int { figures[n] = TappedBlock.rects(message["boxes"]) }
+            leafPlaced()
         case "chrome":
             chromeHidden = message["hidden"] as? Bool ?? false
             var log = (tests["chrome"] as? [String: Any])?["log"] as? [String] ?? []
@@ -929,6 +1011,7 @@ final class ReaderState: ObservableObject {
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
         case "block":
             tapped = TappedBlock(message)
+            leafPlaced()
             lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "source": $0.source.count, "translation": $0.translation.count] }
         case "translation", "overlay", "waiting":
             let page = "\(message["page"] as? Int ?? 0)"
