@@ -845,7 +845,7 @@ final class ReaderState: ObservableObject {
         measuring = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000)
             guard !Task.isCancelled, let self, let web = self.webView, let leaf = self.leafLink.leaf, let at = leaf.top else { return }
-            let script = "[...document.querySelectorAll('.pm-ios-page')].map(e => { const r = e.getBoundingClientRect(); return [+e.dataset.page, r.left, r.top, r.width, r.height]; }).filter(r => r[2] < innerHeight && r[2] + r[4] > 0)"
+            let script = "[...document.querySelectorAll('.pm-ios-page')].map(e => { const r = (e.querySelector('.pm-repage') || e).getBoundingClientRect(); return [+e.dataset.page, r.left, r.top, r.width, r.height]; }).filter(r => r[2] < innerHeight && r[2] + r[4] > 0)"
             let rows = (try? await web.evaluateJavaScript(script)) as? [[Double]] ?? []
             let origin = web.convert(CGPoint.zero, to: nil)
             let there = Dictionary(rows.map { (Int($0[0]), CGRect(x: $0[1] + origin.x, y: $0[2] + origin.y, width: $0[3], height: $0[4])) }) { a, _ in a }
