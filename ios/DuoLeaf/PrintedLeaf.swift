@@ -177,17 +177,12 @@ struct OriginalPane: UIViewRepresentable {
                 view.minScaleFactor = scale
                 view.maxScaleFactor = scale * 6
                 view.scaleFactor = scale
+                // Given in points of the page; a new margin is only taken when the pages are laid out anew.
+                view.pageBreakMargins = UIEdgeInsets(top: 0, left: 0, bottom: SpreadLayout.pageGap / scale, right: 0)
+                view.layoutDocumentView()
                 view.layoutIfNeeded()
             }
             fitted = scale
-            // PDFKit may take the margin in points of the page or of the screen: what comes of it is what counts.
-            if let doc = view.document, doc.pageCount > 1, let one = doc.page(at: 0), let two = doc.page(at: 1) {
-                let gap = rect(two).minY - rect(one).maxY, margin = view.pageBreakMargins.bottom
-                if gap > 0.5, abs(gap - SpreadLayout.pageGap) > 0.25 {
-                    view.pageBreakMargins = UIEdgeInsets(top: 0, left: 0, bottom: margin * SpreadLayout.pageGap / gap, right: 0)
-                    view.layoutIfNeeded()
-                }
-            }
         }
 
         private func place() {

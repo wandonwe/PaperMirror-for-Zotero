@@ -114,7 +114,9 @@ struct ReaderView: View {
                         }
                             .overlay { if paper != .original, paper != .quiet { paper.tintColor.blendMode(.multiply).allowsHitTesting(false) } }
                             .overlay { if !state.chromeHidden { EdgeFade(desk: paper.deskColor, height: insets.top + 10) } }
-                            .frame(width: split.leading)
+                            // Where the fold is not in the middle, its page keeps to the spine.
+                            .frame(width: split.page)
+                            .frame(width: split.leading, alignment: .trailing)
                         Spine(width: split.spine)
                     }
                     .ignoresSafeArea(edges: [.top, .bottom])
