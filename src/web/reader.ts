@@ -887,14 +887,22 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		// CI (M4c): `tapblock=N` taps the middle of page N's first placed paragraph, as a finger would.
 		if (tapPage === state.pageIndex + 1) {
 			tapPage = 0;
-			const node = [...element.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => {
+			const paragraph = () => [...slots[state.pageIndex]!.el.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => {
 				if (n.hasAttribute('data-pm-unfit')) return false;
 				const block = ownerBlock(state.blocks, n.getAttribute('data-pm-block') ?? '');
 				return !new URLSearchParams(location.hash.slice(1)).get('tapfigure') || !!block && mentionsOf(block.sourceText).length > 0;
 			});
-			if (node) {
-				node.scrollIntoView({ block: 'center' });
+			let node = paragraph();
+			// The page may be laid out anew meanwhile (the open book takes its width): the paragraph that stays is tapped.
+			for (let i = 0, last = ''; i < 20; i++) {
+				node?.scrollIntoView({ block: 'center' });
 				await new Promise(r => setTimeout(r, 300));
+				const again = paragraph(), at = again ? JSON.stringify(again.getBoundingClientRect()) : '';
+				const still = !!again && again === node && at === last;
+				[node, last] = [again, at];
+				if (still) break;
+			}
+			if (node) {
 				const r = node.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
 				document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
 				// CI (M5b): `explaintest=1` — the card's "Explain" on the paragraph tapped.
