@@ -196,7 +196,7 @@ struct ContentsSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(sizeClass == .regular ? [.large] : [.medium, .large]) // on iPad .medium is a low box in the middle
         .presentationDragIndicator(.visible)
         .modifier(SolidSheet())
         .task {

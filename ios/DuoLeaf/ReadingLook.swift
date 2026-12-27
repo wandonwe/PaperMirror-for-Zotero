@@ -160,7 +160,7 @@ struct LookSheet: View {
         .modifier(PageBehindStaysLive())
         .modifier(PaperSheet())
         .tint(DuoleafTheme.switchOn)
-        .frame(minWidth: 340, idealWidth: 420, minHeight: 280, idealHeight: canFit || asText ? 300 : 250) // a popover on iPad
+        .frame(minWidth: 340, idealWidth: 420, minHeight: 220, idealHeight: canFit || asText ? 280 : 226) // a popover on iPad
     }
 }
 

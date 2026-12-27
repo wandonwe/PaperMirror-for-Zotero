@@ -942,7 +942,7 @@ final class ReaderState: ObservableObject {
         case "block":
             tapped = TappedBlock(message)
             leafPlaced()
-            lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "figures": $0.figures.count, "source": $0.source.count, "translation": $0.translation.count] }
+            lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "figures": $0.figures.count, "source": $0.source.count, "translation": $0.translation.count, "at": [$0.rect.minX, $0.rect.minY, $0.rect.width, $0.rect.height].map { Int($0) }] }
         case "translation", "overlay", "waiting":
             let page = "\(message["page"] as? Int ?? 0)"
             let entry = Self.merged(translation[page] ?? [:], message)

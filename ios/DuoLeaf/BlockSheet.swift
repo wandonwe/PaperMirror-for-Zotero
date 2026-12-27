@@ -13,7 +13,6 @@ struct BlockSheet: View {
     let go: (FigureEntry) -> Void
     /// On iPad: a popover as high as its texts, else a sheet.
     var popover = false
-    @State private var textHeight: CGFloat = 160
     /// The figure looked at, in place of the paragraph's texts.
     @State private var figure: FigureEntry?
     /// Those of other pages the paragraph speaks of.
@@ -55,7 +54,20 @@ struct BlockSheet: View {
         }
     }
 
-    private var height: CGFloat { figure != nil ? 480 : min(580, textHeight + 62 + (spoken.isEmpty ? 0 : 46)) }
+    /// Reckoned before it opens: a popover that changed its height on the way in went away again.
+    private var height: CGFloat {
+        if figure != nil { return 480 }
+        if asked { return 580 }
+        let texts = [block.source, block.translation, block.note ?? ""].filter { !$0.isEmpty }
+        let lines = NSMutableParagraphStyle()
+        lines.lineSpacing = 5
+        let tall = texts.reduce(CGFloat(0)) { sum, text in
+            let box = (text as NSString).boundingRect(with: CGSize(width: 372, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                      attributes: [.font: UIFont.preferredFont(forTextStyle: .callout), .paragraphStyle: lines], context: nil)
+            return sum + ceil(box.height) + 42 // its label and the space to the next
+        }
+        return min(580, tall + 84 + (spoken.isEmpty ? 0 : 46))
+    }
 
     private var texts: some View {
         VStack(spacing: 0) {
@@ -75,7 +87,6 @@ struct BlockSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 24)
-                    .background(GeometryReader { g in Color.clear.onAppear { textHeight = g.size.height }.onChange(of: g.size.height) { textHeight = $0 } })
                 }
                 .onChange(of: asked) { on in if on { show(place) } }
                 .onChange(of: state.explanations[block.id]) { result in
