@@ -20,6 +20,7 @@ import { checkAbbreviationTable } from '../abbreviationTable';
 import { checkKeptMarks } from '../keptMarks';
 import { checkPageContainment, checkProbeReads } from '../probeReads';
 import flowFixtures from '../../fixtures/regression/cadrads2022-flow-overlap.json';
+import { checkShadedPanel } from '../shadedPanel';
 import { checkTurnedCells } from '../turnedCells';
 import { checkImageCaption } from '../imageCaption';
 import { checkScroll } from '../scrollSync';
@@ -54,6 +55,12 @@ async function run() {
 			R.push({ n: 'checkTurnedCells', ok: true });
 		} catch (e) {
 			R.push({ n: 'checkTurnedCells', ok: false, e: String(e).slice(0, 600) });
+		}
+		try {
+			checkShadedPanel();
+			R.push({ n: 'checkShadedPanel', ok: true });
+		} catch (e) {
+			R.push({ n: 'checkShadedPanel', ok: false, e: String(e).slice(0, 600) });
 		}
 		try {
 			checkKeptMarks();

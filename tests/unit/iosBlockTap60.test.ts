@@ -60,7 +60,11 @@ function fakePage(failed: unknown[] = []) {
 	const page = {
 		getAttribute: (n: string) => (n === 'data-pm-page' ? '0' : null),
 		querySelectorAll: (sel: string) => (sel.includes('pm-kept-mark') ? failed : nodes),
-		querySelector: (sel: string) => (sel.includes('p2') ? mark : null),
+		querySelector: (
+			sel: string
+		) => (sel.includes('p2')
+			? mark
+			: (failed as { getAttribute(n: string): string | null }[]).find(m => sel.includes(m.getAttribute('data-pm-mark-for') ?? '-')) ?? null),
 		pmPeek: (ids: string[], on: boolean) => peeks.push([ids, on])
 	};
 	const listeners = new Map<string, (e: unknown) => void>();
@@ -129,6 +133,24 @@ test('a paragraph the service returned nothing for can be tapped too: its source
 	assert.equal(peeks.length, 0, 'it shows its original already');
 	tap(260, 230);
 	assert.equal(empty, 1, 'beside it: the bars');
+});
+
+test('0.2: a paragraph left as printed on a picture opens its card, with its translation and the reason', async () => {
+	const mark = {
+		getAttribute: (n: string) =>
+			({ 'data-pm-mark-for': 'p4', 'data-pm-kept': 'unfit', 'data-pm-reason': 'on a picture', 'data-pm-width': '100' } as Record<string, string>)[n] ??
+				null,
+		hasAttribute: () => false,
+		getBoundingClientRect: () => ({ left: 0, top: 200, width: 7, height: 40 }),
+		style: { height: '40px' },
+		textContent: ''
+	};
+	const { root, tap } = fakePage([mark]);
+	const sent: TapMessage[] = [];
+	listenForTaps(root as unknown as HTMLElement, () => ({ text: 'the source', type: 'paragraph', translation: '\u8bd1\u6587' }), m => sent.push(m), {});
+	tap(60, 220);
+	await tick();
+	assert.deepEqual([sent[0]?.id, sent[0]?.kind, sent[0]?.source, sent[0]?.translation], ['p4', 'unfit', 'the source', '\u8bd1\u6587']);
 });
 
 test('M5b: a hold shows the original in place until the finger lifts — no sheet; moving 8 px is a scroll, not a hold', async () => {

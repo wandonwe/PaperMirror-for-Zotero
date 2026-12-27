@@ -553,8 +553,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	const unpeek = listenForTaps(
 		root,
 		(pageIndex, id) => {
-			const block = ownerBlock(shownStates.get(pageIndex)?.blocks ?? [], id);
-			return block ? { text: block.sourceText, type: block.type } : undefined;
+			const state = shownStates.get(pageIndex), block = ownerBlock(state?.blocks ?? [], id);
+			return block ? { text: block.sourceText, type: block.type, translation: state?.translations.get(block.id) } : undefined;
 		},
 		post,
 		{

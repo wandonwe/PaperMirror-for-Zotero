@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isMarginSidebar, isMetadataBlock, isRunningHeadOrFoot, isVerticalSliver, type Rect } from '../../src/reader/metaFilter';
+import { isJournalStamp, isMarginSidebar, isMetadataBlock, isRunningHeadOrFoot, isVerticalSliver, type Rect } from '../../src/reader/metaFilter';
 
 // ---- the exact failure cases from the ESC review paper ----------------------
 
@@ -330,4 +330,22 @@ test('an interpunct-separated author byline is metadata (·-style, 2.5.13)', asy
 	assert.equal(isMetadataBlock('Xiaofei Wu1· Huiqing Gao2· Yuanyuan Gao1· Huimin Zha1· Xinyi Zhou3· Shudong Hu1· Weifeng Han4· Yuxi Ge1'), false);
 	// Keywords 行同样用 · 分隔,但含小写普通词 —— 不是署名。
 	assert.equal(isMetadataBlock('Photon-counting detector · Computed tomography · Colorectal polyps · Image quality · Diagnostic performance'), false);
+});
+
+test("0.2: a journal's stamps stay as printed; words of the paper do not", () => {
+	for (const t of [
+		'ARTICLE IN PRESS',
+		'Original Investigation',
+		'OPEN ACCESS',
+		'Check for updates',
+		'\u25a0 ORIGINAL RESEARCH \u25a0',
+		'Journal Pre-proof',
+		'Accepted Manuscript',
+		'Review Article'
+	]) {
+		assert.equal(isJournalStamp(t), true, t);
+	}
+	for (const t of ['Open access to health care', 'Original Investigation of Clots', 'Review', 'Methods', 'The article in press was cited.', 'Research']) {
+		assert.equal(isJournalStamp(t), false, t);
+	}
 });

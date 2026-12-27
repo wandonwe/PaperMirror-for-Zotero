@@ -158,9 +158,9 @@ struct EdgeFade: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            LinearGradient(stops: [0, 0.35, 0.6, 0.8, 1].map { at in
+            LinearGradient(stops: [0, 0.72, 0.82, 0.92, 1].map { at in
                 // eased, so that no line shows where it ends
-                .init(color: Color(uiColor: desk).opacity(at < 0.35 ? 0.96 : 0.96 * pow((1 - at) / 0.65, 1.6)), location: at)
+                .init(color: Color(uiColor: desk).opacity(at <= 0.72 ? 0.97 : 0.97 * pow((1 - at) / 0.28, 1.4)), location: at)
             }, startPoint: .top, endPoint: .bottom)
                 .frame(height: max(0, height))
             Spacer(minLength: 0)

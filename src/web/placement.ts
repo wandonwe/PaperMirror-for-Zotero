@@ -29,6 +29,8 @@ export interface PlacementStats {
 	/** Paragraphs without any translation, and table cells that found no place: beside `replaceable`, not in it. */
 	untranslated: number;
 	tableFailed: number;
+	/** Paragraphs translated but left as printed (on a watermark, in a table's area): beside `replaceable` too. */
+	keptText?: number;
 	/** Shorter texts asked for, and blocks they were asked for. */
 	compressRequests: number;
 	compressedBlocks: number;
