@@ -233,7 +233,7 @@ enum NumberMarks {
             out += AttributedString(String(text[at..<r.lowerBound]))
             var number = AttributedString(String(text[r]))
             number.font = font.weight(.semibold).monospacedDigit()
-            number.backgroundColor = Color.accentColor.opacity(0.14)
+            number.backgroundColor = DuoleafTheme.accentShape.opacity(0.18)
             out += number
             at = r.upperBound
         }

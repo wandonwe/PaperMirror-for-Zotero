@@ -136,7 +136,7 @@ struct LookSheet: View {
                                     }
                                 }.padding(.horizontal, 14))
                                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(chosen ? Color.accentColor : Color.primary.opacity(0.15), lineWidth: chosen ? 2.5 : 1))
+                                    .strokeBorder(chosen ? DuoleafTheme.accentShape : Color.primary.opacity(0.15), lineWidth: chosen ? 2.5 : 1))
                                 .frame(height: 64)
                             Text(paper.name).font(.footnote.weight(chosen ? .semibold : .regular)).foregroundStyle(chosen ? Color.accentColor : Color.primary)
                         }

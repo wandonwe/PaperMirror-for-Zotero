@@ -311,7 +311,7 @@ private struct PageCell: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .stroke(current ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: current ? 2 : 0.5))
+                .stroke(current ? DuoleafTheme.accentShape : Color.primary.opacity(0.12), lineWidth: current ? 2 : 0.5))
             .shadow(color: .black.opacity(0.10), radius: 3, y: 1)
             HStack(spacing: 5) {
                 Text(verbatim: "\(page)").font(.caption.monospacedDigit()).foregroundStyle(current ? Color.accentColor : Color.secondary)

@@ -72,7 +72,9 @@ html.pm-app body {
 	--pm-leaf: #17694f;
 	--pm-leaf-bg: #eaf3ee;
 	--pm-amber: #8a5600;
-	--pm-act: #0b6e7f;
+	/* The green of the mark's right leaf, and deeper for words. */
+	--pm-act: #38c79b;
+	--pm-act-text: #11805b;
 	--pm-sheet: #fcfbf9;
 }
 :root[data-pm-paper="cotton"] { --pm-sheet: #faf6ec; }
@@ -85,6 +87,7 @@ html.pm-app body {
 	--pm-leaf-bg: #1b2a23;
 	--pm-amber: #f0c27a;
 	--pm-act: #f0623a;
+	--pm-act-text: #f0623a;
 	--pm-sheet: #17191e;
 }
 #article { display: none; }
@@ -131,7 +134,7 @@ html.pm-app body {
 #article .pm-a-other { font-size: .96em; white-space: pre-line; }
 #article .pm-a-actions { display: flex; flex-wrap: wrap; gap: 0 26px; margin-top: 4px; }
 #article .pm-a-button { min-height: 44px; min-width: 44px; padding: 0; border: 0; background: none; font: 500 15px/1.3 -apple-system, "PingFang SC", system-ui, sans-serif; color: var(--pm-leaf); text-align: left; }
-#article .pm-a-note .pm-a-button { color: var(--pm-act); font-weight: 600; }
+#article .pm-a-note .pm-a-button { color: var(--pm-act-text); font-weight: 600; }
 #article .pm-a-button:disabled { opacity: .45; }
 #article .pm-a-explained { padding: 10px 0 12px; border-top: .5px solid var(--pm-line); font-size: .9em; line-height: 1.65; }
 #article .pm-a-explained p { margin: 0 0 .6em; white-space: pre-line; }

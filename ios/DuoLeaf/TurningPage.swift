@@ -47,7 +47,7 @@ struct TurningPage: View {
 
     private var handle: some View {
         ZStack {
-            Rectangle().fill(Color(red: 0.05, green: 0.43, blue: 0.5)).frame(width: 1.5, height: 600)
+            Rectangle().fill(DuoleafTheme.accentShape).frame(width: 1.5, height: 600)
             LeafMark().frame(width: 20).padding(10).pmGlass(in: Circle(), interactive: true)
         }
         .frame(width: 44, height: 44)
