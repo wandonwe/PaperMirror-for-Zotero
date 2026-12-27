@@ -652,7 +652,7 @@ jobs:
           _, path, name, layout, marks, page = sys.argv
           s = json.load(open(path)); leaf = (s.get('tests') or {}).get('leaf') or {}
           ok = s.get('layout') == layout and (layout == 'single' or (leaf.get('compared', 0) >= 1 and leaf.get('dy', 9) < 3 and leaf.get('dw', 9) < 1 and (leaf.get('marks', 0) > 0) == (marks == '1')))
-          if name in ('middle', 'night'): ok = ok and leaf.get('page') == int(page)
+          if name in ('middle', 'night'): ok = ok and abs(leaf.get('page', 0) + leaf.get('fraction', 9) - int(page)) < 0.03  # a page's top is the foot of the one before
           if name == 'night': ok = ok and leaf.get('figures', 0) > 0
           print('PMPAD', name, json.dumps({'layout': s.get('layout'), 'page': s.get('page'), 'leaf': leaf, 'error': s.get('error')}), 'OK' if ok else 'FAILED')
           sys.exit(0 if ok else 1)

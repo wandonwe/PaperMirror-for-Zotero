@@ -960,6 +960,7 @@ final class ReaderState: ObservableObject {
             tests["activity"] = LiveActivityController.shared.log
         case "figures":
             if let n = message["page"] as? Int { figures[n] = TappedBlock.rects(message["boxes"]) }
+            leafPlaced()
         case "chrome":
             chromeHidden = message["hidden"] as? Bool ?? false
             var log = (tests["chrome"] as? [String: Any])?["log"] as? [String] ?? []
@@ -1010,6 +1011,7 @@ final class ReaderState: ObservableObject {
         case "selftest": selfTest = message["results"] as? [String: String] ?? [:]
         case "block":
             tapped = TappedBlock(message)
+            leafPlaced()
             lastTap = tapped.map { ["page": $0.page, "id": $0.id, "kind": $0.kind.rawValue, "source": $0.source.count, "translation": $0.translation.count] }
         case "translation", "overlay", "waiting":
             let page = "\(message["page"] as? Int ?? 0)"
