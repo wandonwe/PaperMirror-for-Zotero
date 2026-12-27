@@ -9,7 +9,7 @@ import SwiftUI
 /// translation, what found no room, and what the service returned nothing for.
 struct PageTally: Equatable {
     let placed: Int
-    /// Translated, but no room on the page (the translation is in the paragraph's card).
+    /// Translated, but no room on the page, or on a picture (the translation is in the paragraph's card).
     let unfit: Int
     /// No translation at all.
     let missing: Int
@@ -18,7 +18,7 @@ struct PageTally: Equatable {
     init?(_ e: [String: Any]) {
         guard let committed = e["overlay.committed"] as? Int, let replaceable = e["overlay.replaceable"] as? Int else { return nil }
         placed = committed
-        unfit = max(0, replaceable - committed)
+        unfit = max(0, replaceable - committed) + (e["overlay.keptText"] as? Int ?? 0)
         missing = (e["overlay.untranslated"] as? Int ?? 0) + (e["overlay.tableFailed"] as? Int ?? 0)
     }
 }

@@ -10,6 +10,7 @@
  */
 import type { SourceBlock } from '../types/models';
 import type { FurnitureLine } from './documentStyle';
+import { isJournalStamp } from './metaFilter';
 import { assignPageRegions, finalizePageRegions } from './pageRegions';
 import { orderBlocksForReading } from './readingOrder';
 import { formulaBlock, numberedEquations } from './displayFormula';
@@ -252,7 +253,12 @@ function layoutItems(page: SpanPage, items: SpanItem[], apart: SourceBlock[], eq
 		page.pageHeight
 	);
 	return {
-		blocks: finalizePageRegions(structured, page.pageHeight, [...obstacles, ...equations]),
+		// Last, so that every block keeps its number, and with it the translation kept for it.
+		blocks: finalizePageRegions(structured, page.pageHeight, [...obstacles, ...equations]).map(b =>
+			b.translationMode !== 'preserve' && b.tableRow === undefined && isJournalStamp(b.sourceText)
+				? { ...b, translationMode: 'preserve' as const, preserveReason: 'journal-stamp' }
+				: b
+		),
 		sourceBlockCount,
 		referencesStarted: result.referencesStarted
 	};

@@ -472,6 +472,8 @@ export interface StrictPageStats {
 	tableFailed: number;
 	/** Kept original because the box overlapped a real image. */
 	imageExcluded: number;
+	/** 0.2: paragraphs translated but left as printed (on a picture, in a table's area), each with a mark. */
+	keptText?: number;
 	/** The service returned no translation for these blocks. */
 	untranslated: number;
 	/** Below the min-size gate (tiny fragments). */
@@ -912,6 +914,14 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 	// 只是计数,块级摘要里它们仍报 translated —— "请求花了钱、页面仍是英文"没人看得见。
 	// 现在与放弃清单合并进 pmAbandoned,诊断联表后 state = unplaced + abandonReason。
 	const skipped: AbandonedBlock[] = [];
+	// 0.2: a paragraph translated but left as printed (it lies on a watermark, or in a table's area) is not a silent
+	// one: marked like the others that stay, and counted for the reader.
+	let keptText = 0;
+	const keptProse = (block: SourceBlock, box: PixelBox | undefined, reason: string): void => {
+		if ((block.type !== 'paragraph' && block.type !== 'list') || block.sourceText.length < 80) return;
+		keptText++;
+		setKeptMark(block.id, box, 'unfit', reason);
+	};
 	for (const block of translatable) {
 		if (consumedMemberIds.has(block.id)) {
 			continue; // owned by the table cell model (translated cell or kept original)
@@ -944,6 +954,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		if (guard.excluded.has(block.id)) {
 			tableIntentional++;
 			skipped.push({ id: block.id, reason: 'table-structure' });
+			keptProse(block, pxOf.get(block.id), 'table-structure');
 			continue; // protected table content the cell model didn't claim
 		}
 		const box = pxOf.get(block.id)!;
@@ -968,6 +979,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		if (lineBoxesPx.length ? imageInkFraction(lineBoxesPx, imageBoxes) > 0.02 : overlapsImageInk(box, imageBoxes)) {
 			imageExcluded++;
 			skipped.push({ id: block.id, reason: 'image' });
+			keptProse(block, box, 'image');
 			continue;
 		}
 		// A block overlapping a detected table REGION that the cell model did
@@ -979,6 +991,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 		) {
 			tableIntentional++;
 			skipped.push({ id: block.id, reason: 'table-structure' });
+			keptProse(block, box, 'table-structure');
 			continue;
 		}
 		// 结构化区域按段落拆回各自的盒子 (审核: 封面摘要塌顶 / 标题空洞根因):
@@ -2344,6 +2357,7 @@ export function buildStrictPage(doc: Document, input: StrictPageInput): StrictPa
 			annexed,
 			inkBlocked,
 			gentleShrinks,
+			keptText,
 			layoutMs: Math.round(layoutMs)
 		};
 	};

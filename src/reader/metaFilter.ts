@@ -411,6 +411,20 @@ export function classifyContent(text: string, rect?: Rect, pageWidth?: number, t
 	return { decision: 'translate' };
 }
 
+const RE_JOURNAL_STAMP = new RegExp(
+	'^(?:articles? in press|original (?:investigation|article|research|paper)s?(?: article)?|(?:review|research) articles?|open access|check for updates|'
+		+ "(?:journal )?pre-?proofs?|uncorrected proofs?|corrected proofs?|(?:final )?proof only|author[’']?s? accepted manuscript|accepted manuscript)$",
+	'i'
+);
+/**
+ * 0.2 (iOS 审查 12-26): the journal's stamps on a page — "ARTICLE IN PRESS" on every one, the kind of article above
+ * the title. They say nothing of the paper and were set in large bold type in its translation. Only these words, alone.
+ */
+export function isJournalStamp(text: string): boolean {
+	const t = text.trim().replace(/\s+/g, ' ').replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+	return t.length >= 8 && t.length <= 40 && RE_JOURNAL_STAMP.test(t);
+}
+
 /** 小写起头的普通词(≥3 字母)至少 3 个 —— 专名与标签不算,句子才算。 */
 function hasSentenceWords(body: string): boolean {
 	return (body.match(/\b[a-z][a-z'’-]{2,}/g) ?? []).length >= 3;
