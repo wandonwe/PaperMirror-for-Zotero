@@ -62,6 +62,18 @@ function typeSize(b: TitleBlock): number {
 	return h[h.length >> 1] ?? 0;
 }
 
+/** The first page's blocks that make up its title, to take the translation from: "Heart Rate" and "in CT" set as two. */
+export function titleBlocks<T extends TitleBlock>(title: string, firstPage: readonly T[]): T[] {
+	const letters = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+	const whole = letters(title),
+		parts = firstPage.filter(b => {
+			const own = letters(b.sourceText);
+			return own.length > 3 && (b.type === 'title' || b.type === 'heading') && (whole.includes(own) || own.includes(whole));
+		});
+	// All of it, or none: half a title says something else.
+	return whole && parts.reduce((n, b) => n + letters(b.sourceText).length, 0) >= whole.length * 0.9 ? parts : [];
+}
+
 /**
  * The paper's title for the library. The file's own title counts when it is printed on the first page (publishers
  * leave their name or a template's there); else the largest title on the page that reads like one; else the file's.

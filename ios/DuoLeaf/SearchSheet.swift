@@ -93,6 +93,7 @@ struct SearchSheet: View {
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .modifier(PageStaysLive())
+        .modifier(PaperSheet())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("searchSheet")
         .onAppear { if words.isEmpty { typing = true } }

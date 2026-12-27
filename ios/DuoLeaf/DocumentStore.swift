@@ -12,6 +12,8 @@ struct PaperInfo: Equatable {
     var translated: Set<Int> = []
     /// M5b: the paper's title (metadata, else its first title block) and the page last read.
     var title: String?
+    /// 0.3: the title in the reader's language, once the first page is translated.
+    var titleText: String?
     var lastPage = 0
     /// iOS polish: journal, year, citations (PaperMetrics.swift), and when an automatic lookup found nothing.
     var metrics: PaperMetrics?
@@ -44,6 +46,7 @@ struct PaperInfo: Equatable {
         translated = Set(dict["translated"] as? [Int] ?? [])
         // iOS library: "ORIGINAL ARTICLE" or the journal's name, kept as a title by earlier versions, is none.
         title = (dict["title"] as? String).flatMap { PaperTitle.meaningful($0) == nil ? nil : $0 }
+        titleText = dict["titleText"] as? String
         lastPage = dict["lastPage"] as? Int ?? 0
         metrics = (dict["metrics"] as? [String: Any]).flatMap(PaperMetrics.init)
         metricsTried = (dict["metricsTried"] as? Double).map(Date.init(timeIntervalSince1970:))
@@ -58,6 +61,7 @@ struct PaperInfo: Equatable {
         var d: [String: Any] = ["pages": pages, "translated": translated.sorted(), "lastPage": lastPage]
         if let opened { d["opened"] = opened.timeIntervalSince1970 }
         if let title { d["title"] = title }
+        if let titleText { d["titleText"] = titleText }
         if let metrics { d["metrics"] = metrics.dict }
         if let metricsTried { d["metricsTried"] = metricsTried.timeIntervalSince1970 }
         if !notThese.isEmpty { d["notThese"] = notThese.sorted() }
@@ -182,6 +186,13 @@ final class DocumentStore: ObservableObject {
             $0.metrics = metrics
             $0.metricsTried = nil
         }
+    }
+
+    /// The title as the reader page translated it.
+    func noteTitleText(_ url: URL, _ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, t.count < 400, t != info(for: url).title, info(for: url).titleText != t else { return }
+        update(url) { $0.titleText = t }
     }
 
     /// iOS audit: the reader's word on a record whose title is not clearly the paper's.

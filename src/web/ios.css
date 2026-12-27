@@ -72,7 +72,7 @@ html.pm-app body {
 	--pm-leaf: #17694f;
 	--pm-leaf-bg: #eaf3ee;
 	--pm-amber: #8a5600;
-	--pm-act: #0866e8;
+	--pm-act: #0b6e7f;
 	--pm-sheet: #fcfbf9;
 }
 :root[data-pm-paper="cotton"] { --pm-sheet: #faf6ec; }

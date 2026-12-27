@@ -1,7 +1,8 @@
 // TRACE 6.0 (iOS brand: DuoLeaf 霜叶): the app's colours as semantic tokens —
 // by day 碧海青玉 (deep-sea blue and jade, the light icon's two leaves), by night
-// 霜叶红于二月花 (maple crimson and frost amber, the dark icon's). The accent
-// itself is Assets.xcassets/AccentColor. The reader's status ring keeps the
+// 霜叶红于二月花 (maple crimson and frost amber, the dark icon's). 0.3: the two leaves
+// mean something — the left one is the original, the right one the translation (TwoLeaves.swift) — and
+// the accent is the colour where they overlap (Assets.xcassets/AccentColor): what can be done. The reader's status ring keeps the
 // plugin's five state colours (ReaderChrome.RingState): those are states, not brand.
 import SwiftUI
 import UIKit
@@ -15,14 +16,22 @@ enum DuoleafTheme {
         UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
 
-    /// The accent: deep-sea blue #0866E8 by day, maple amber #F0623A by night.
+    /// The accent: the deep teal of the overlap, #0B6E7F, by day; maple amber #F0623A by night.
     static let accent = Color.accentColor
+    /// The original's leaf: sea blue / coral. Light enough by night, dark enough by day, to set small words in.
+    static let original = dynamic(light: 0x1F62DE, dark: 0xF2796B)
+    /// The translation's leaf: jade / amber.
+    static let translation = dynamic(light: 0x11805B, dark: 0xE8954A)
+    static func leaf(_ side: Leaf.Side) -> Color { side == .original ? original : translation }
     /// The library's background: pearl #F3F5F8 / winter obsidian #0D0F14.
     static let groupedCanvas = dynamic(light: 0xF3F5F8, dark: 0x0D0F14)
     /// Behind the reader's pages (reader.html's background): #EDF0F4 / #0D0F14.
     static let readerCanvas = UIColor { $0.userInterfaceStyle == .dark ? rgb(0x0D0F14) : rgb(0xEDF0F4) }
     /// A card on it: white / #1C1C1E, the system's own dark card.
     static let cardSurface = dynamic(light: 0xFFFFFF, dark: 0x1C1C1E)
+
+    /// A sheet with a text to read.
+    static let sheet = dynamic(light: 0xFDFDFC, dark: 0x1A1C20)
 
     // iOS library (2026-12-25): the accent is for main actions; what is done is soft green, by day and by night.
     /// Translated through, key saved: #17795A / #6FCF9F.

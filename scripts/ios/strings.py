@@ -71,7 +71,6 @@ T = [
  ("已译 %lld / %lld 页", "%1$lld of %2$lld pages translated", "已譯 %1$lld / %2$lld 頁"),
  ("对照原文，精读论文", "Read papers closely, against the original", "對照原文，精讀論文"),
  ("译文排在原文的位置上，图表、公式和版式不变；点一段就能核对原文。", "Translations sit where the original was, with figures, formulas and layout unchanged; tap a paragraph to check it against the original.", "譯文排在原文的位置上，圖表、公式和版式不變；點一段就能核對原文。"),
- ("也可以在别的 App 里用“分享 → 霜叶”打开 PDF。", "You can also open a PDF from another app with Share → DuoLeaf.", "也可以在別的 App 裡用「分享 → 霜葉」打開 PDF。"),
  ("显示译文", "Show Translation", "顯示譯文"),
  ("显示原文", "Show Original", "顯示原文"),
  ("第 %lld 页，共 %lld 页", "Page %1$lld of %2$lld", "第 %1$lld 頁，共 %2$lld 頁"),
@@ -232,8 +231,6 @@ T = [
  ("每页只交给一家翻译，不会重复收费；正在读的页交给最快的一家。各家译法略有不同，讲究前后一致时建议只用一家。", "Each page goes to one service only, so nothing is charged twice; the page you’re reading goes to the fastest. Wording varies between services, so use one when consistency matters.", "每頁只交給一家翻譯，不會重複收費；正在讀的頁交給最快的一家。各家譯法略有不同，講究前後一致時建議只用一家。"),
  ("贴合正文（去掉页边）", "Fit to Text (Hide Margins)", "貼合正文（去掉頁邊）"),
  # iOS library (2026-12-25)
- ("切换到列表", "Show as List", "切換到列表"),
- ("切换到网格", "Show as Grid", "切換到網格"),
  ("今天导入", "Added today", "今天匯入"),
  ("昨天导入", "Added yesterday", "昨天匯入"),
  ("%@导入", "Added %@", "%@匯入"),
@@ -257,7 +254,6 @@ T = [
  ("没有未读的论文。", "No unread papers.", "沒有未讀的論文。"),
  ("已读完", "Finished", "已讀完"),
  ("体验示例医学论文", "Try a Sample Medical Paper", "體驗範例醫學論文"),
- ("已附译文，不用密钥。", "Already translated into Chinese. No key needed.", "已附譯文，不用金鑰。"),
  ("没有找到论文", "No papers found", "沒有找到論文"),
  # iOS settings (2026-12-25)
  ("翻译引擎", "Translation Engine", "翻譯引擎"),
@@ -274,6 +270,13 @@ T = [
  ("放弃未保存的修改？", "Discard unsaved changes?", "放棄未儲存的修改？"),
  ("放弃修改", "Discard Changes", "放棄修改"),
  ("继续编辑", "Keep Editing", "繼續編輯"),
+ # 0.3, two leaves
+ ("同一页论文，一半是英文原文，一半是译文，排在相同的位置", "One page of a paper, half in English and half translated, each line in the same place", "同一頁論文，一半是英文原文，一半是譯文，排在相同的位置"),
+ ("显示方式和排序", "View and Sort", "顯示方式和排序"),
+ ("显示方式", "View", "顯示方式"),
+ ("封面", "Covers", "封面"),
+ ("列表", "List", "列表"),
+ ("示例已附译文，不用密钥。", "The sample comes translated. No key needed.", "範例已附譯文，不用金鑰。"),
  # 0.2, the open book
  ("双叶", "Two Pages", "雙葉"),
  ("单页", "One Page", "單頁"),

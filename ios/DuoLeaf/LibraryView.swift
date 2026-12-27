@@ -28,6 +28,7 @@ struct LibraryView: View {
     @EnvironmentObject private var sync: LibrarySync
     @Namespace private var bookZoom
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// Books-A: the paper to go on with, as Books' "Continue": the one read last of those read into or translated and
     /// not finished. The only paper of the library is in the list alone.
@@ -58,7 +59,7 @@ struct LibraryView: View {
         let q = query.trimmingCharacters(in: .whitespaces)
         let all = (LibrarySort(rawValue: sort) ?? .recent).order(store.documents.filter { column.holds(store.info(for: $0)) }, title: title)
         guard !q.isEmpty else { return all.filter { $0 != continuing } } // the paper on the card is not listed again
-        return all.filter { title($0).localizedCaseInsensitiveContains(q) || $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(q) }
+        return all.filter { title($0).localizedCaseInsensitiveContains(q) || store.info(for: $0).titleText?.localizedCaseInsensitiveContains(q) == true || $0.deletingPathExtension().lastPathComponent.localizedCaseInsensitiveContains(q) }
     }
 
     private func title(_ url: URL) -> String { store.title(of: url) }
@@ -81,7 +82,8 @@ struct LibraryView: View {
                                 .contextMenu { PaperMenuItems(paper: paper(hero), actions: actions(hero, from: "hero")) }
                                 .accessibilityIdentifier("continueReading")
                                 .overlay(alignment: .topTrailing) { PaperMenu(paper: paper(hero), actions: actions(hero, from: "hero")).padding(4) }
-                                .frame(maxWidth: 560) // on iPad a card, not a banner
+                                .frame(maxWidth: 760) // on iPad a card, not a banner
+                                .padding(.bottom, 6)
                             }
                             LibraryHeader(column: $column, sort: $sort, layout: $layout, onlyList: typeSize.isAccessibilitySize)
                             if shown.isEmpty {
@@ -98,16 +100,19 @@ struct LibraryView: View {
                                         PaperRow(paper: paper(url), actions: actions(url, from: "row"), zoom: bookZoom)
                                     }
                                 }
-                                .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                             } else {
                                 // Two columns on a phone, more where there is room.
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 152, maximum: 220), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 168 : 148, maximum: 220), spacing: sizeClass == .regular ? 32 : 24, alignment: .top)],
+                                          alignment: .leading, spacing: 28) {
                                     ForEach(shown, id: \.self) { PaperCard(paper: paper($0), actions: actions($0, from: "cover"), zoom: bookZoom) }
                                 }
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, sizeClass == .regular ? 36 : 20)
                         .padding(.vertical, 8)
+                        .frame(maxWidth: 1180)
+                        .frame(maxWidth: .infinity)
                     }
                     .background(DuoleafTheme.groupedCanvas)
                     .modifier(ScrolledPast(scrolled: $scrolled))
@@ -165,6 +170,18 @@ struct LibraryView: View {
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("-PMSettings") { showSettings = true }
                 if args.contains("-PMDemo") { store.openSample() }
+                // A shelf in use: some papers read into and translated, one starred, one read through.
+                if args.contains("-PMShelf") {
+                    Task {
+                        try? await Task.sleep(nanoseconds: 2_500_000_000)
+                        for (i, url) in store.documents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).enumerated() {
+                            let pages = max(1, store.info(for: url).pages)
+                            if i % 4 != 3 { store.noteOpened(url); store.notePage(url, page: i % 4 == 1 ? pages : max(1, pages * (i + 2) / 7)) }
+                            for n in 1...pages where i % 4 == 1 || (i % 4 < 3 && n <= pages * (i + 3) / 7) { store.noteTranslated(url, page: n) }
+                            if i == 1 { store.setStarred(url, true) }
+                        }
+                    }
+                }
                 if args.contains("-PMStarred") {
                     if let first = store.documents.first { store.setStarred(first, true) }
                     column = .starred

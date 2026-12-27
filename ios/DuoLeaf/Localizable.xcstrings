@@ -359,22 +359,6 @@
         }
       }
     },
-    "也可以在别的 App 里用“分享 → 霜叶”打开 PDF。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can also open a PDF from another app with Share → DuoLeaf."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "也可以在別的 App 裡用「分享 → 霜葉」打開 PDF。"
-          }
-        }
-      }
-    },
     "今天导入": {
       "localizations": {
         "en": {
@@ -711,34 +695,18 @@
         }
       }
     },
-    "切换到列表": {
+    "列表": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show as List"
+            "value": "List"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "切換到列表"
-          }
-        }
-      }
-    },
-    "切换到网格": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show as Grid"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "切換到網格"
+            "value": "列表"
           }
         }
       }
@@ -947,6 +915,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "只刪除 App 裡的這份副本和它的閱讀記錄；「檔案」裡的原件不受影響。"
+          }
+        }
+      }
+    },
+    "同一页论文，一半是英文原文，一半是译文，排在相同的位置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One page of a paper, half in English and half translated, each line in the same place"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一頁論文，一半是英文原文，一半是譯文，排在相同的位置"
           }
         }
       }
@@ -1255,6 +1239,22 @@
         }
       }
     },
+    "封面": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Covers"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "封面"
+          }
+        }
+      }
+    },
     "就是这篇": {
       "localizations": {
         "en": {
@@ -1507,22 +1507,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已設定"
-          }
-        }
-      }
-    },
-    "已附译文，不用密钥。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Already translated into Chinese. No key needed."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已附譯文，不用金鑰。"
           }
         }
       }
@@ -2028,13 +2012,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "View As"
+            "value": "View"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "顯示方式"
+          }
+        }
+      }
+    },
+    "显示方式和排序": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View and Sort"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示方式和排序"
           }
         }
       }
@@ -3027,6 +3027,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "看版面"
+          }
+        }
+      }
+    },
+    "示例已附译文，不用密钥。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sample comes translated. No key needed."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "範例已附譯文，不用金鑰。"
           }
         }
       }

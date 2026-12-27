@@ -34,6 +34,7 @@ struct BlockSheet: View {
         .presentationDetents([BlockSheet.small, .medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .modifier(PageStaysLive())
+        .modifier(PaperSheet())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("blockSheet")
         .onAppear {
@@ -56,7 +57,7 @@ struct BlockSheet: View {
             if !spoken.isEmpty { figures }
             ScrollViewReader { place in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 18) {
                         if let note = block.note {
                             Label(note, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
                         }
@@ -107,9 +108,9 @@ struct BlockSheet: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation { place.scrollTo("explanation", anchor: .top) } }
     }
 
-    private var original: some View { Passage(title: "原文", text: block.source, font: .system(.callout, design: .serif)) }
+    private var original: some View { Passage(side: .original, text: block.source, font: .system(.callout, design: .serif)) }
     @ViewBuilder private var translation: some View {
-        if !block.translation.isEmpty { Passage(title: "译文", text: block.translation, font: .callout) }
+        if !block.translation.isEmpty { Passage(side: .translation, text: block.translation, font: .callout) }
     }
 
     /// The page and what can be done, on one line: the texts have the rest of the card.
@@ -184,16 +185,16 @@ struct BlockSheet: View {
     }
 }
 
-/// One passage: a small heading and the text, its numbers marked.
+/// One passage: whose words it is, and the text, its numbers marked.
 private struct Passage: View {
-    let title: LocalizedStringKey
+    let side: Leaf.Side
     let text: String
     let font: Font
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
-            Text(NumberMarks.marked(text, font: font)).font(font).lineSpacing(4).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 5) {
+            LeafLabel(side: side)
+            Text(NumberMarks.marked(text, font: font)).font(font).lineSpacing(5).textSelection(.enabled)
         }
     }
 }

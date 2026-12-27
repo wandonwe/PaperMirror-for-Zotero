@@ -18,7 +18,15 @@ struct PaperDetailsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(verbatim: store.title(of: url)).font(.headline)
+                    HStack(alignment: .center, spacing: 16) {
+                        BookCoverView(url: url, width: 64, corner: 4)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: store.title(of: url)).font(.paperTitle(.headline))
+                            if let translated = info.titleText { Text(verbatim: translated).font(.footnote).foregroundStyle(.secondary) }
+                        }
+                        .textSelection(.enabled)
+                    }
+                    .padding(.vertical, 6)
                     if let m = info.verified {
                         if m.retracted {
                             Label("这篇论文已被撤稿", systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red)

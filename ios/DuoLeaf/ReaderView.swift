@@ -17,6 +17,7 @@ struct ReaderView: View {
     @State private var peeked: FigureEntry?
     @State private var peekNext: FigureEntry?
     @State private var figurePictures: FigurePictures?
+    @State private var pagePictures: PagePictures?
     /// Books-B: the paper's colour, its sheet, and the room the bars take over the page.
     @AppStorage(PaperTheme.key) private var theme = PaperTheme.original.rawValue
     @State private var showLook = false
@@ -55,12 +56,8 @@ struct ReaderView: View {
     @State private var reload = UUID()
     /// M4d: every page as the PDF draws it (the translations hidden).
     @State private var original = false
-    @State private var jumping = false
-    @State private var jumpTo = 1.0
     /// M5b: the status line swiped away (until it changes).
     @State private var dismissedLine: String?
-    @State private var quiet = false
-    @Namespace private var glass
     @Environment(\.scenePhase) private var scenePhase
     /// M5c: the open book — the window's width and the device's fold, if any.
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -117,7 +114,7 @@ struct ReaderView: View {
             .overlay(alignment: .top) { status.environment(\.colorScheme, paper.scheme) }
             // Nothing is drawn yet: said so, and no button for a page that is not there.
             .overlay { if state.rendered == 0, !state.openFailed { OpeningPaper().environment(\.colorScheme, paper.scheme) } }
-            .overlay(alignment: .bottom) { if state.pages > 0, state.rendered > 0 { bottomBar.environment(\.colorScheme, paper.scheme) } }
+            .overlay(alignment: .bottom) { if state.pages > 0, state.rendered > 0 { bar.environment(\.colorScheme, paper.scheme) } }
             // M5c: the printed leaf and the spine on the leading side when there is room; the reader itself stays.
             .safeAreaInset(edge: .leading, spacing: 0) {
                 if spread, state.pages > 0 {
@@ -172,15 +169,10 @@ struct ReaderView: View {
             .onChange(of: [spread, fold != nil]) { now in state.layout = now[0] ? (now[1] ? "spread-fold" : "spread") : "single" }
             .navigationTitle(state.title ?? document.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
-            // M5e: the page's state sits under the title (ring and one line), not over the paper.
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    ReaderTitle(title: state.title ?? document.deletingPathExtension().lastPathComponent,
-                                ring: inTitle ? state.ring : nil, line: inTitle ? state.progressLine : nil, width: titleWidth)
-                        .id(titleWidth)
-                        .environment(\.colorScheme, paper.scheme)
-                }
-            }
+            // Where the reader is — the section in view — and the page's state while there is something to say; a tap opens
+            // the contents.
+            .modifier(TitleInBar(title: ReaderTitle(paper: shownTitle, section: section, ring: inTitle ? state.ring : nil, line: inTitle ? state.progressLine : nil,
+                                                    leading: sizeClass == .regular, width: titleWidth, open: { openContents() }), scheme: paper.scheme))
             // M5b/c: reading down tucks the app's controls away (the bar becomes a small capsule). Books-B: the
             // navigation bar too — the page no longer moves with it (BarInsets); in an open book it stays.
             .toolbar {
@@ -196,10 +188,13 @@ struct ReaderView: View {
                         .disabled(state.pages == 0)
                         .accessibilityLabel(Text("在论文里搜索"))
                         .accessibilityIdentifier("searchButton")
-                    Button { openContents() } label: { Image(systemName: "list.bullet") }
-                        .disabled(state.pages == 0)
-                        .accessibilityLabel(Text("目录与页面"))
-                        .accessibilityIdentifier("contentsButton")
+                    // On a phone the title is the way to the contents.
+                    if sizeClass == .regular {
+                        Button { openContents() } label: { Image(systemName: "list.bullet") }
+                            .disabled(state.pages == 0)
+                            .accessibilityLabel(Text("目录与页面"))
+                            .accessibilityIdentifier("contentsButton")
+                    }
                     Menu {
                         if sizeClass != .regular {
                             Button { show(asText: !asText) } label: {
@@ -300,6 +295,7 @@ struct ReaderView: View {
                 guard !none else { return }
                 if args.contains("-PMFigures") { openContents(.figures) }
                 if let i = args.firstIndex(of: "-PMFigure"), i + 1 < args.count { peeked = state.paperFigures.first { $0.key == args[i + 1] } }
+                if args.contains("-PMLook") { showLook = true }
                 if let i = args.firstIndex(of: "-PMSearch"), i + 1 < args.count {
                     words = args[i + 1]
                     showSearch = true
@@ -319,7 +315,6 @@ struct ReaderView: View {
             .animation(.easeInOut(duration: 0.25), value: state.progressLine)
             .animation(.easeInOut(duration: 0.25), value: state.error)
             .animation(.easeInOut(duration: 0.25), value: hinting)
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: jumping)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.chromeHidden)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.jumpBack)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: mainAction)
@@ -338,6 +333,7 @@ struct ReaderView: View {
             .onChange(of: state.wholePages) { pages in pages.forEach { store.noteTranslated(document, page: $0.key, whole: $0.value) } }
             .onChange(of: state.page) { page in if state.pages > 0 { store.notePage(document, page: page) } }
             .onChange(of: state.title) { title in if let title { store.noteTitle(document, title: title) } }
+            .onChange(of: state.titleText) { text in if let text { store.noteTitleText(document, text) } }
             // Read with understanding once: how to look closer.
             .onChange(of: state.translatedPages.isEmpty) { none in
                 guard !none, !seenGestures else { return }
@@ -353,7 +349,7 @@ struct ReaderView: View {
             }
             .onAppear {
                 store.beginReading(document)
-                if figurePictures == nil { figurePictures = FigurePictures(url: document) }
+                if figurePictures == nil { (figurePictures, pagePictures) = (FigurePictures(url: document), PagePictures(url: document)) }
                 state.documentFile = document.lastPathComponent
                 store.noteOpened(document)
                 // M5b: back to the page last read.
@@ -402,8 +398,16 @@ struct ReaderView: View {
 
     /// The page in view shows its translation (or would, with the original switched off).
     private var hasTranslation: Bool { state.translatedPages.contains(state.page) }
-    /// The title's room between the back button and the three at the other side.
-    private var titleWidth: CGFloat { insets.width > 0 ? sizeClass == .regular ? min(520, max(120, insets.width - 440)) : min(520, max(120, insets.width - 252)) : 150 }
+    /// The title's room: on a phone between the back button and the two at the other side; beside the back button
+    /// where there is more, over the printed leaf in an open book.
+    private var titleWidth: CGFloat {
+        guard insets.width > 0 else { return 150 }
+        guard sizeClass == .regular else { return min(520, max(120, insets.width - 224)) }
+        return max(160, (spread ? split.leading : insets.width - 250) - 96)
+    }
+    private var shownTitle: String {
+        (original || !hasTranslation ? nil : store.info(for: document).titleText) ?? state.title ?? document.deletingPathExtension().lastPathComponent
+    }
     private var whileReading: Bool { TranslationSettings().translateWhileReading }
     private var asked: Bool { store.info(for: document).follows }
     /// The capsule stands at the top with a button of its own.
@@ -426,49 +430,6 @@ struct ReaderView: View {
         }
     }
 
-    @ViewBuilder private func actionButton(_ action: MainAction) -> some View {
-        let again = state.retrying == state.page
-        Button { act(action) } label: {
-            // iOS audit: the page number stays whole; where there is no room the button says less.
-            ViewThatFits(in: .horizontal) {
-                Label { Self.words(action) } icon: { Image(systemName: Self.symbol(action)) }
-                Self.words(action)
-                Self.short(action)
-            }
-            .lineLimit(1)
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 4)
-        }
-        .pmProminentButton()
-        .controlSize(.large)
-        .disabled(state.viewBusy || again)
-        .accessibilityLabel(Self.words(action))
-        .accessibilityIdentifier("translateButton")
-        .pmGlassID("bar", in: glass)
-        .transition(.opacity)
-    }
-
-    private static func words(_ action: MainAction) -> Text {
-        switch action {
-        case .paper: return Text("翻译这篇")
-        case .page: return Text("翻译本页")
-        case .retryPage: return Text("重试")
-        case .retryMissing(let count): return Text("重试 \(count) 段")
-        }
-    }
-    private static func short(_ action: MainAction) -> Text {
-        switch action {
-        case .paper, .page: return Text("翻译")
-        case .retryPage, .retryMissing: return Text("重试")
-        }
-    }
-    private static func symbol(_ action: MainAction) -> String {
-        switch action {
-        case .paper, .page: return "character.bubble.fill"
-        case .retryPage, .retryMissing: return "arrow.clockwise"
-        }
-    }
-
     /// The status bar's and the camera's height (0 on a phone without a cut-out in this orientation).
     static var cameraHeight: CGFloat {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -482,6 +443,21 @@ struct ReaderView: View {
 
     /// M5e: the state goes under the title unless it calls for an action (then the capsule with its button).
     private var inTitle: Bool { RingState.belongsInTitle(error: state.error, ring: state.ring) }
+
+    private var bar: some View {
+        ReaderBar(state: state, original: $original, single: $forceSingleOnPad, roomForTwo: roomForTwo, spread: spread, section: { sectionName(on: $0) }, pictures: pagePictures,
+                  action: mainAction, act: act, look: { showLook = true }, jump: { jump(to: $0) }, show: {
+                      state.chromeHidden = false
+                      js("DuoLeafReader.setChromeHidden(false)")
+                  })
+    }
+
+    /// The section in view, in the language in view.
+    private var section: String? { sectionName(on: state.page) }
+    private func sectionName(on page: Int) -> String? {
+        guard let entries = state.contents, let id = ContentsEntry.current(in: entries, page: page), let entry = entries.first(where: { $0.id == id }) else { return nil }
+        return original || !state.translatedPages.contains(page) ? entry.title : entry.translation ?? entry.title
+    }
 
     /// M5b: the status capsule — only for a state that asks something of the reader (settings, retry) or a page error.
     @ViewBuilder private var status: some View {
@@ -512,159 +488,6 @@ struct ReaderView: View {
         }
     }
 
-    /// M4d/M5b: the floating controls in one glass group; reading down, a small capsule with the ring and the page.
-    @ViewBuilder private var bottomBar: some View {
-        PMGlassContainer(spacing: 12) {
-            if state.chromeHidden {
-                HStack {
-                    if let back = state.jumpBack { backButton(back) }
-                    Spacer()
-                    Button {
-                        state.chromeHidden = false
-                        js("DuoLeafReader.setChromeHidden(false)")
-                    } label: {
-                        HStack(spacing: 6) {
-                            if let ring = state.ring { ProgressRing(state: ring, size: 14) }
-                            Text(verbatim: "\(state.page)/\(state.pages)").font(.footnote.monospacedDigit())
-                        }
-                        .padding(.horizontal, 12).frame(minHeight: 36)
-                    }
-                    .foregroundStyle(.primary)
-                    .pmGlass(in: Capsule(), interactive: true)
-                    .pmGlassID("bar", in: glass)
-                    .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
-                    .accessibilityIdentifier("pageIndicator")
-                    // iOS polish: it lies over the text; once the page is known it steps back.
-                    .opacity(quiet ? 0.28 : 1)
-                    .animation(.easeInOut(duration: 0.4), value: quiet)
-                    .task(id: state.page) {
-                        quiet = false
-                        try? await Task.sleep(nanoseconds: 1_200_000_000)
-                        if !Task.isCancelled { quiet = true }
-                    }
-                }
-            } else {
-                VStack(spacing: 10) {
-                    if let back = state.jumpBack { HStack { backButton(back); Spacer() } }
-                    if jumping {
-                        HStack(spacing: 12) {
-                            Text(verbatim: "1").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                            Slider(value: $jumpTo, in: 1...Double(max(state.pages, 2)), step: 1) { editing in
-                                if !editing { jump(to: Int(jumpTo)) }
-                            }
-                            Text(verbatim: "\(state.pages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 18).padding(.vertical, 12)
-                        .pmGlass(in: Capsule())
-                        .pmGlassID("slider", in: glass)
-                    }
-                    HStack(spacing: 10) {
-                        // M5e: one capsule for the two quiet controls (original / translation, the page), as
-                        // Apple's bars group related buttons; the one prominent action beside it.
-                        if roomForTwo { Spacer(minLength: 0) }
-                        HStack(spacing: 0) {
-                            if roomForTwo {
-                                leavesPicker
-                                Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
-                            }
-                            // Beside the printed leaf there is nothing to switch to.
-                            if !spread {
-                                Button {
-                                    // A page not translated yet has nothing to switch to: it is translated.
-                                    if hasTranslation { original.toggle() } else if state.ring?.isUnderWay != true { act(.page) }
-                                } label: {
-                                    LanguageMark(original: original || !hasTranslation)
-                                        .padding(.horizontal, 11)
-                                        .frame(minWidth: 48, minHeight: 44)
-                                        .fixedSize()
-                                        .opacity(hasTranslation ? 1 : 0.6)
-                                        .contentShape(Rectangle())
-                                }
-                                .accessibilityLabel(!hasTranslation ? Text("翻译本页") : original ? Text("显示译文") : Text("显示原文"))
-                                .accessibilityIdentifier("originalToggle")
-                                Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
-                            }
-                            Button {
-                                jumpTo = Double(state.page)
-                                jumping.toggle()
-                            } label: {
-                                HStack(spacing: 6) {
-                                    if let ring = state.ring { ProgressRing(state: ring, size: 12) }
-                                    Text(verbatim: "\(state.page) / \(state.pages)").font(.subheadline.monospacedDigit().weight(.medium)).lineLimit(1).fixedSize()
-                                }
-                                .padding(.horizontal, 14)
-                                .frame(minWidth: 64, minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
-                            .accessibilityIdentifier("pageIndicator")
-                            Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
-                            Button { showLook = true } label: {
-                                // Not the "textformat" symbol: in Chinese it is drawn as the word 格式.
-                                Text(verbatim: "Aa")
-                                    .font(.body.weight(.medium))
-                                    .fixedSize()
-                                    .padding(.horizontal, 12)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .accessibilityLabel(Text("外观"))
-                            .accessibilityIdentifier("lookButton")
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.primary)
-                        .pmGlass(in: Capsule(), interactive: true)
-                        .pmGlassID("page", in: glass)
-                        if !roomForTwo { Spacer(minLength: 0) }
-                        if let action = mainAction { actionButton(action) }
-                        if roomForTwo { Spacer(minLength: 0) }
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
-        // As the system's own bars: the controls stop growing before they hide the page.
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    }
-
-    /// Both leaves, or the translated page alone and larger.
-    private var leavesPicker: some View {
-        HStack(spacing: 2) {
-            ForEach([false, true], id: \.self) { single in
-                let on = forceSingleOnPad == single
-                Button { forceSingleOnPad = single } label: {
-                    (single ? Text("单页") : Text("双叶"))
-                        .font(.subheadline.weight(on ? .semibold : .regular))
-                        .lineLimit(1).fixedSize()
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: 32)
-                        .background { if on { Capsule().fill(Color.primary.opacity(0.12)) } }
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-                .accessibilityIdentifier(single ? "leavesSingle" : "leavesBoth")
-            }
-        }
-        .padding(.horizontal, 6)
-    }
-
-    /// Books-C: back to the page the jump started from.
-    private func backButton(_ back: JumpBack) -> some View {
-        Button { jump(to: back.page) } label: {
-            Label("回到第 \(back.page) 页", systemImage: "arrow.uturn.backward")
-                .font(.footnote.weight(.medium))
-                .padding(.horizontal, 14).frame(minHeight: 36)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .pmGlass(in: Capsule(), interactive: true)
-        .pmGlassID("back", in: glass)
-        .transition(.opacity)
-        .accessibilityIdentifier("jumpBack")
-    }
 }
 
 /// The paper is being read in; said only when it takes a moment.
@@ -685,20 +508,6 @@ struct OpeningPaper: View {
             withAnimation(.easeIn(duration: 0.2)) { shown = true }
         }
         .accessibilityIdentifier("openingPaper")
-    }
-}
-
-/// iOS polish: which text the page shows, in the letters themselves: 文 (the translation) or A (the original).
-struct LanguageMark: View {
-    let original: Bool
-
-    var body: some View {
-        Text(verbatim: original ? "A" : "\u{6587}")
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(original ? Color.primary : Color.white)
-            .frame(width: 26, height: 26)
-            .background(original ? Color.clear : Color.accentColor, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(original ? Color.primary.opacity(0.45) : Color.clear, lineWidth: 1.5))
     }
 }
 
@@ -887,6 +696,8 @@ final class ReaderState: ObservableObject {
 
     /// M5b: the paper's title (its metadata, else its first title block).
     @Published var title: String?
+    /// 0.3: the paper's title, translated with its first page.
+    @Published var titleText: String?
     /// M5b: deep explanations and re-translations, by paragraph id.
     @Published var explanations: [String: ExplanationResult] = [:]
     @Published var retranslated: [String: Bool] = [:]
@@ -1057,6 +868,7 @@ final class ReaderState: ObservableObject {
         case "haptic": UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case "zoom": zoom(message)
         case "title": title = message["title"] as? String
+        case "titleText": titleText = message["text"] as? String
         case "contents":
             let items = message["items"] as? [[String: Any]] ?? []
             contents = ContentsEntry.from(items)

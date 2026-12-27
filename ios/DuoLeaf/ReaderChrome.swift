@@ -115,38 +115,80 @@ struct StatusCapsule: View {
     }
 }
 
-/// M5e: the reader's title with the page's state under it — the plugin's ring and one quiet line,
-/// the way Apple's apps put a subtitle under the title (Mail, Notes).
+/// Where the reader is. On a phone: the section in view, and under it the page's state while there is something to say
+/// (never "done": the page shows that itself), else the paper. Where there is room, the paper's title first.
+/// A tap opens the contents.
 struct ReaderTitle: View {
-    let title: String
+    let paper: String
+    let section: String?
     let ring: RingState?
     let line: String?
+    /// At the leading edge (iPad), else in the middle.
+    let leading: Bool
     /// Always the same for a window. A title that grew once the paper's name was known was put off its place by the
     /// bar, under the buttons or out of sight.
     let width: CGFloat
+    let open: () -> Void
+
+    private var says: String? { ring == .done ? nil : line }
+    private var main: String { leading ? paper : section ?? paper }
+    private var under: String? { leading ? section : section == nil ? nil : paper }
 
     var body: some View {
-        VStack(spacing: 1) {
-            Text(verbatim: title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let line {
+        Button(action: open) {
+            VStack(alignment: leading ? .leading : .center, spacing: 1) {
                 HStack(spacing: 4) {
-                    if let ring { ProgressRing(state: ring, size: 9) }
-                    Text(line).lineLimit(1)
+                    Text(verbatim: main)
+                        .font(leading ? .paperTitle(.subheadline) : .subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if !leading { Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary) }
                 }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("translationProgress")
-                .transition(.opacity)
+                if let says {
+                    HStack(spacing: 4) {
+                        if let ring { ProgressRing(state: ring, size: 9) }
+                        Text(says).lineLimit(1)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("translationProgress")
+                    .transition(.opacity)
+                } else if let under {
+                    Text(verbatim: under).font(.caption2).foregroundStyle(.secondary).lineLimit(1).transition(.opacity)
+                }
             }
+            .frame(width: width, alignment: leading ? .leading : .center)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .frame(width: width)
-        .animation(.easeInOut(duration: 0.2), value: line)
-        .accessibilityElement(children: .contain)
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .animation(.easeInOut(duration: 0.2), value: says)
+        .animation(.easeInOut(duration: 0.2), value: main)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text("目录与页面"))
+        .accessibilityIdentifier(leading ? "readerTitle" : "contentsButton")
     }
+}
+
+/// The title's place in the bar: beside the back button on iPad, in the middle on a phone.
+struct TitleInBar: ViewModifier {
+    let title: ReaderTitle
+    let scheme: ColorScheme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), title.leading {
+            content.toolbar {
+                ToolbarItem(placement: .topBarLeading) { shown }.sharedBackgroundVisibility(.hidden)
+                // Else the system writes the title in the middle too.
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+            }
+        } else {
+            content.toolbar { ToolbarItem(placement: .principal) { shown } }
+        }
+    }
+
+    private var shown: some View { title.id(title.width).environment(\.colorScheme, scheme) }
 }
 
 /// M5e, Books-B: the page fades out under the bars at the top (Apple's scroll edge effect, drawn here because the

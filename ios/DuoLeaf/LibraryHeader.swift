@@ -73,23 +73,25 @@ struct LibraryHeader: View {
                 // Cut softly: there is more to the side.
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.92), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
             }
+            // How the papers are shown, and in what order: one button, as in Files.
             Menu {
+                if !onlyList {
+                    Picker(selection: Binding(get: { layout }, set: { next in withAnimation(.snappy(duration: 0.25)) { layout = next } })) {
+                        Label("封面", systemImage: "square.grid.2x2").tag(LibraryLayout.grid.rawValue)
+                        Label("列表", systemImage: "list.bullet").tag(LibraryLayout.list.rawValue)
+                    } label: { Text("显示方式") }
+                        .pickerStyle(.inline)
+                        .accessibilityIdentifier("libraryLayout")
+                }
                 Picker(selection: $sort) {
                     Label("最近阅读", systemImage: "clock").tag(LibrarySort.recent.rawValue)
                     Label("标题", systemImage: "text.alignleft").tag(LibrarySort.title.rawValue)
                 } label: { Text("排序方式") }
                     .pickerStyle(.inline)
-            } label: { icon("arrow.up.arrow.down") }
-                .accessibilityLabel(Text("排序方式"))
-                .accessibilityIdentifier("librarySort")
-            if !onlyList {
-                // The button shows what a tap leads to, as in Files.
-                Button { withAnimation(.snappy(duration: 0.25)) { layout = (isGrid ? LibraryLayout.list : .grid).rawValue } } label: {
-                    icon(isGrid ? "list.bullet" : "square.grid.2x2")
-                }
-                .accessibilityLabel(isGrid ? Text("切换到列表") : Text("切换到网格"))
-                .accessibilityIdentifier("libraryLayout")
-            }
+                    .accessibilityIdentifier("librarySort")
+            } label: { icon(isGrid || onlyList ? "square.grid.2x2" : "list.bullet") }
+                .accessibilityLabel(Text("显示方式和排序"))
+                .accessibilityIdentifier("libraryView")
         }
     }
 
