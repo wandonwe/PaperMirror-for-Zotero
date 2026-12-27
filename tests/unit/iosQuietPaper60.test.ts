@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { PageSource, PdfBox } from '../../src/web/article';
-import { colouredParts, figuresOf, hasColour, joined } from '../../src/web/quietPaper';
+import { colouredParts, figuresOf, hasColour, joined, withLabels } from '../../src/web/quietPaper';
 import type { SourceBlock } from '../../src/types/models';
 
 const prose = 'A paragraph long enough to be the running text of a paper, and not a word or two inside a figure.';
@@ -76,6 +76,8 @@ test('panels beside each other are one figure, not across a paragraph', () => {
 	const a: PdfBox = [0, 0, 100, 100], b: PdfBox = [106, 0, 200, 100], c: PdfBox = [0, 108, 200, 200];
 	assert.deepEqual(joined([a, b, c], [], 10), [[0, 0, 200, 200]]);
 	assert.equal(joined([a, c], [[0, 101, 200, 107]], 10).length, 2);
+	// The number at a scale's end, whole; a line of the text beside it stays outside.
+	assert.deepEqual(withLabels(a, [[95, 40, 110, 50], [90, 80, 130, 90]], [[90, 80, 330, 90]]), [0, 0, 112, 100]);
 });
 
 test("the quiet paper is the app's choice, not the system's: a light paper stays light by night", () => {

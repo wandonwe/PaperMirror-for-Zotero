@@ -232,7 +232,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const viewport = slot.viewport;
 		shieldFigures(
 			canvas,
-			boxes[slot.page - 1] ?? { boxes: [], text: [], prose: [] },
+			boxes[slot.page - 1] ?? { boxes: [], text: [], prose: [], labels: [] },
 			viewport.width,
 			b => [...viewport.convertToViewportPoint(b[0], b[1]), ...viewport.convertToViewportPoint(b[2], b[3])] as PdfBox
 		);

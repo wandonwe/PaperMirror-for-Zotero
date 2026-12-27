@@ -46,5 +46,5 @@ const { refiners, mode } = m.builtinRefiners([...m.DEFAULT_REFINERS]);
 m.structureDocumentSpans(spans, (_runs, pageIndex, result) => {
 	blocks[pageIndex] = result.blocks.length;
 	for (const b of result.blocks) types[b.type] = (types[b.type] ?? 0) + 1;
-}, { refine: mode, refiners });
+}, { refine: mode, refiners, includeReferences: false }); // 0.2: as the app does by default
 console.log(JSON.stringify({ pages: pdf.numPages, blocks, types }));

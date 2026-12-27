@@ -20,6 +20,8 @@ export interface PageFigures {
 	text: PdfBox[];
 	/** Those of its paragraphs and tables: no figure reaches over them. */
 	prose: PdfBox[];
+	/** Short words outside those: a figure that has part of one has all of it. */
+	labels: PdfBox[];
 }
 
 const area = (b: PdfBox): number => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
@@ -50,7 +52,12 @@ export function figuresOf(pages: readonly PageSource[]): PageFigures[] {
 		const text = page.blocks.filter(b => b.sourceText.length >= 40 || b.type === 'heading' || b.type === 'title' || b.tableRow !== undefined).flatMap(
 			lines
 		);
-		return { boxes: out, text, prose: [...prose.flat(), ...cells] };
+		return {
+			boxes: out,
+			text,
+			prose: [...prose.flat(), ...cells],
+			labels: page.runs.filter(r => r.text.trim().length > 0 && r.text.trim().length <= 14).map(r => upright(r.rect))
+		};
 	});
 }
 
@@ -137,6 +144,17 @@ export function joined(boxes: readonly PdfBox[], text: readonly PdfBox[], reach:
 	return out;
 }
 
+/** A figure with the words at its edge in full (a scale's numbers), if they are not the text's. */
+export function withLabels(box: PdfBox, labels: readonly PdfBox[], prose: readonly PdfBox[]): PdfBox {
+	const out: PdfBox = [...box];
+	for (const l of labels) {
+		if (shared(l, box) <= 0 || prose.some(p => shared(p, l) > area(l) * 0.5)) continue;
+		const h = (l[3] - l[1]) * 0.2;
+		[out[0], out[1], out[2], out[3]] = [Math.min(out[0], l[0] - h), Math.min(out[1], l[1] - h), Math.max(out[2], l[2] + h), Math.max(out[3], l[3] + h)];
+	}
+	return out;
+}
+
 /**
  * Lays the figures of a drawn page over it, in the page's own pixels, and over the copy of it under its translation
  * (.pm-repage). `at`: a PDF box in CSS px of the page.
@@ -160,8 +178,8 @@ export function shieldFigures(canvas: HTMLCanvasElement, page: PageFigures, cssW
 		if (text.reduce((n, t) => n + shared(t, box), 0) > area(box) * 0.12 || boxes.some(b => shared(b, box) > area(box) * 0.9)) continue;
 		boxes.push(box);
 	}
-	const out: HTMLCanvasElement[] = [];
-	for (const r of joined(boxes, page.prose.map(pixels), 10 * k)) {
+	const out: HTMLCanvasElement[] = [], prose = page.prose.map(pixels), labels = page.labels.map(pixels);
+	for (const r of joined(boxes, prose, 10 * k).map(b => withLabels(b, labels, prose))) {
 		// Whole pixels of the page, so that nothing is drawn anew.
 		const x = Math.max(0, Math.floor(r[0])), y = Math.max(0, Math.floor(r[1]));
 		const w = Math.min(canvas.width, Math.ceil(r[2])) - x, h = Math.min(canvas.height, Math.ceil(r[3])) - y;

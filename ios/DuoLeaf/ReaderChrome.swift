@@ -121,6 +121,9 @@ struct ReaderTitle: View {
     let title: String
     let ring: RingState?
     let line: String?
+    /// Always the same for a window. A title that grew once the paper's name was known was put off its place by the
+    /// bar, under the buttons or out of sight.
+    let width: CGFloat
 
     var body: some View {
         VStack(spacing: 1) {
@@ -140,7 +143,7 @@ struct ReaderTitle: View {
                 .transition(.opacity)
             }
         }
-        .frame(maxWidth: 520)
+        .frame(width: width)
         .animation(.easeInOut(duration: 0.2), value: line)
         .accessibilityElement(children: .contain)
     }

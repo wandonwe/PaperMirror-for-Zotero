@@ -143,7 +143,8 @@ struct ReaderView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     ReaderTitle(title: state.title ?? document.deletingPathExtension().lastPathComponent,
-                                ring: inTitle ? state.ring : nil, line: inTitle ? state.progressLine : nil)
+                                ring: inTitle ? state.ring : nil, line: inTitle ? state.progressLine : nil, width: titleWidth)
+                        .id(titleWidth)
                         .environment(\.colorScheme, paper.scheme)
                 }
             }
@@ -309,6 +310,8 @@ struct ReaderView: View {
 
     /// The page in view shows its translation (or would, with the original switched off).
     private var hasTranslation: Bool { state.translatedPages.contains(state.page) }
+    /// The title's room between the back button and the three at the other side.
+    private var titleWidth: CGFloat { insets.width > 0 ? min(520, max(120, insets.width - 252)) : 150 }
     private var whileReading: Bool { TranslationSettings().translateWhileReading }
     private var asked: Bool { store.info(for: document).follows }
     /// The capsule stands at the top with a button of its own.
@@ -392,7 +395,7 @@ struct ReaderView: View {
     @ViewBuilder private var status: some View {
         if let error = state.error, !state.chromeHidden {
             StatusCapsule(ring: .failed("PAGE"), line: error, openSettings: {}, retry: {}, dismiss: { state.error = nil })
-                .padding(.top, insets.top + 6)
+                .padding(.top, 6)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .task(id: error) {
                     try? await Task.sleep(nanoseconds: 8_000_000_000)
@@ -403,11 +406,11 @@ struct ReaderView: View {
                           openSettings: { showSettings = true },
                           retry: { js("DuoLeafReader.translate(\(state.page))") },
                           dismiss: { dismissedLine = line })
-                .padding(.top, insets.top + 6)
+                .padding(.top, 6)
                 .transition(.move(edge: .top).combined(with: .opacity))
         } else if hinting, !state.chromeHidden {
             StatusCapsule(ring: nil, line: String(localized: "轻点段落核对解析 · 按住原位透视英文"), openSettings: {}, retry: {}, dismiss: { hinting = false })
-                .padding(.top, insets.top + 6)
+                .padding(.top, 6)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .accessibilityIdentifier("gestureHint")
                 .task {
