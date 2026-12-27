@@ -767,7 +767,12 @@ struct TappedBlock: Identifiable, Equatable {
     var mark: PrintedMark? { areas.isEmpty ? nil : PrintedMark(page: page, areas: areas) }
 
     static func rects(_ boxes: Any?) -> [CGRect] {
-        (boxes as? [[NSNumber]] ?? []).map { $0.map(\.doubleValue) }.filter { $0.count == 4 }.map { CGRect(x: $0[0], y: $0[1], width: $0[2] - $0[0], height: $0[3] - $0[1]).standardized }
+        let all = boxes as? [[NSNumber]] ?? []
+        return all.compactMap { box -> CGRect? in
+            guard box.count == 4 else { return nil }
+            let v: [Double] = box.map { $0.doubleValue }
+            return CGRect(x: v[0], y: v[1], width: v[2] - v[0], height: v[3] - v[1]).standardized
+        }
     }
 
     init?(_ m: [String: Any]) {
