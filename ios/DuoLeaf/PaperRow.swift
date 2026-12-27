@@ -67,11 +67,11 @@ struct PaperRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Button(action: actions.open) {
-                HStack(alignment: .center, spacing: 14) {
+                HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 14) {
                     BookCoverView(url: paper.url, width: Self.coverWidth, corner: 3).pmZoomSource(id: "row:\(paper.url.lastPathComponent)", in: zoom)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: paper.title)
-                            .font(.paperTitle(.subheadline))
+                            .font(.paperTitle(.subheadline, for: paper.title))
                             .foregroundStyle(.primary)
                             .lineLimit(typeSize.isAccessibilitySize ? 5 : 2)
                             .multilineTextAlignment(.leading)

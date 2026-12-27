@@ -139,7 +139,7 @@ struct ReaderTitle: View {
             VStack(alignment: leading ? .leading : .center, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(verbatim: main)
-                        .font(leading ? .paperTitle(.subheadline) : .subheadline.weight(.semibold))
+                        .font(leading ? .paperTitle(.subheadline, for: main) : .subheadline.weight(.semibold))
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if !leading { Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary) }

@@ -86,7 +86,8 @@ final class PaperMetricsTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(store.metaLine(for: url).numbers).contains("45"))
         XCTAssertTrue(store.metaLine(for: url).retracted)
         store.dropRecord(url)
-        XCTAssertTrue(store.metaLine(for: url).line.hasPrefix("PDF"))
+        XCTAssertNil(store.metaLine(for: url).numbers)
+        XCTAssertNotNil(store.metaLine(for: url).text)
         XCTAssertEqual(DocumentStore(folder: folder, arguments: [], defaults: defaults).info(for: url).notThese, ["10.1/ref"])
     }
 

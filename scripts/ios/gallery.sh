@@ -13,14 +13,14 @@ shot() { # udid name seconds args...
   local U=$1 N=$2 S=$3; shift 3
   xcrun simctl terminate "$U" "$BID" 2>/dev/null
   xcrun simctl launch "$U" "$BID" -AppleLanguages "(zh-Hans)" -DuoLeaf.seenGestureHint YES "$@" >/dev/null
-  sleep "$S"
+  sleep $((S + W))
   xcrun simctl io "$U" screenshot "$OUT/$N.png" >/dev/null 2>&1
   sips -Z 1300 -s format jpeg -s formatOptions 70 "$OUT/$N.png" --out "/tmp/$N.jpg" >/dev/null
   base64 -i "/tmp/$N.jpg" | fold -w 8000 | sed "s/^/PMSHOT $N /"
 }
 for KIND in iPhone "iPad Pro 11"; do
   U=$(pick "$KIND"); [ -n "$U" ] || U=$(pick iPad)
-  P=$([ "$KIND" = iPhone ] && echo ph || echo pad)
+  P=$([ "$KIND" = iPhone ] && echo ph || echo pad); W=$([ $P = pad ] && echo 5 || echo 0)
   xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
   xcrun simctl status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
   xcrun simctl ui "$U" appearance light

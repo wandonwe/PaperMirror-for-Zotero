@@ -12,7 +12,7 @@ const SECTION_LABEL = /^((open access|original|regular|full length|invited|clini
 const JOURNAL_NAME = /^(the )?((american|british|european|international|asian|chinese|japanese|korean|canadian|indian|scandinavian|open) )*(journal|annals|archives|proceedings|bulletin|transactions|acta)( |$)/;
 /** Sections of a paper, publishers and programs that end up where a title belongs. */
 // dprint-ignore
-const NOT_A_TITLE = /^(abstract|introduction|background|key ?points?|keywords|summary|contents lists?|available online|downloaded from|see (also|related)|doi|https?|copyright|lippincott|elsevier|springer|wiley|powerpoint|microsoft|untitled|title|document|pdf|author|subject|layout \d)\b/;
+const NOT_A_TITLE = /^(abstract|introduction|background|key ?points?|keywords|summary|contents lists?|available online|downloaded from|see (also|related)|doi|https?|copyright|lippincott|elsevier|springer|wiley|powerpoint|microsoft|untitled|title|document|pdf|arxiv|author|subject|layout \d)\b/;
 
 const plainWords = (raw: string): string => raw.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 

@@ -122,6 +122,9 @@ private struct TurnFeedback: ViewModifier {
 }
 
 extension Font {
-    /// A paper's title, set as papers are: in a serif.
-    static func paperTitle(_ style: Font.TextStyle, weight: Font.Weight = .semibold) -> Font { .system(style, design: .serif).weight(weight) }
+    /// A paper's title, set as papers are: in a serif. A Chinese, Japanese or Korean one has none on the system: a few
+    /// Latin letters in it stood out in another face.
+    static func paperTitle(_ style: Font.TextStyle, for title: String) -> Font {
+        .system(style, design: title.range(of: #"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]"#, options: .regularExpression) == nil ? .serif : .default).weight(.semibold)
+    }
 }

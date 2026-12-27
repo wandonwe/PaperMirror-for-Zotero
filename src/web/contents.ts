@@ -157,7 +157,11 @@ export function contentsOf(pages: readonly (readonly SourceBlock[])[], sizesPt: 
 	const last = ordered.map(f => REFERENCES.test(f.title)).lastIndexOf(true);
 	// Past the references only an appendix or a list of abbreviations opens.
 	const first = ordered.findIndex(f => f.page <= 2 && OPENING.test(f.title));
-	const kept = ordered.filter((f, i) => (last < 0 || i <= last || AFTER_REFERENCES.test(f.title)) && (i >= first || f.page > 1));
+	const opening = ordered[first];
+	// In the right column too: an affiliation above the abstract. A numbered section there may well stand higher.
+	const above = (f: typeof ordered[number]): boolean =>
+		opening?.page === 1 && f.page === 1 && f.fraction < opening.fraction - 0.01 && !OPENING.test(f.title) && !/^(?:\d|[IVX]+\.)/.test(f.title);
+	const kept = ordered.filter((f, i) => (last < 0 || i <= last || AFTER_REFERENCES.test(f.title)) && (i >= first || f.page > 1) && !above(f));
 	// Two sizes at most: the larger ones are sections.
 	const sizes = [...new Set(kept.map(f => Math.round(f.size * 2) / 2))].sort((a, b) => b - a);
 	const sections = kept.length ? kept.map(f => f.size).sort((a, b) => a - b)[Math.floor(kept.length * 0.75)]! : 0;

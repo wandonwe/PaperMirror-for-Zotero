@@ -84,6 +84,9 @@ test('a tap shows the original in place and tells the app; unpeek (sheet closed)
 	await tick();
 	assert.equal(sent[0]?.kind, 'translated');
 	assert.equal(sent[0]?.source, 'source of p1');
+	// Where it stands, for the card that points at it (iPad).
+	assert.equal(sent[0]?.rect?.length, 4);
+	assert.ok(sent[0]!.rect![2] > 0 && sent[0]!.rect![3] > 0);
 	assert.equal(sent[0]?.page, 1);
 	assert.deepEqual(peeks, [[['p1'], true]]);
 	// A kept paragraph already shows its original: no peek, the reason goes to the sheet.

@@ -41,7 +41,7 @@ struct ReaderBar: View {
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: turning)
         #if DEBUG
         // `-PMTurn`: the pages being turned over, for the gallery.
-        .onAppear { if ProcessInfo.processInfo.arguments.contains("-PMTurn") { (at, turning) = (Double(state.page), true) } }
+        .onChange(of: state.page) { page in if ProcessInfo.processInfo.arguments.contains("-PMTurn") { (at, turning) = (Double(page), true) } }
         #endif
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: switches)
         // As the system's own bars: the controls stop growing before they hide the page.

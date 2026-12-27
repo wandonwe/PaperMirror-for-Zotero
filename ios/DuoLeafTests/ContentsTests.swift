@@ -45,6 +45,13 @@ final class ContentsTests: XCTestCase {
         XCTAssertEqual(ContentsSheet.entries(outline: [cover], headings: headings), headings, "one bookmark is not a table of contents")
         XCTAssertEqual(ContentsEntry.current(in: headings, page: 2), headings[0].id)
         XCTAssertNil(ContentsEntry.current(in: [headings[1]], page: 1))
+        // 0.3: the title over a page names what the page opens with, not its last section.
+        let page = [("Methods", 2, 0.2), ("Results", 2, 0.6), ("Discussion", 3, 0.7), ("Limits", 3, 0.8)].enumerated().map { i, e in
+            ContentsEntry(id: i, title: e.0, page: e.1, fraction: e.2, level: 0)
+        }
+        XCTAssertEqual(ContentsEntry.current(in: page, page: 2), 0)
+        XCTAssertEqual(ContentsEntry.current(in: page, page: 3), 1, "Results runs on over the upper half")
+        XCTAssertEqual(ContentsEntry.current(in: page, page: 9), 3)
     }
 
     func testAJumpLeavesAWayBack() {

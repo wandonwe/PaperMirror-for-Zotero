@@ -21,7 +21,7 @@ struct PaperDetailsSheet: View {
                     HStack(alignment: .center, spacing: 16) {
                         BookCoverView(url: url, width: 64, corner: 4)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(verbatim: store.title(of: url)).font(.paperTitle(.headline))
+                            Text(verbatim: store.title(of: url)).font(.paperTitle(.headline, for: store.title(of: url)))
                             if let translated = info.titleText { Text(verbatim: translated).font(.footnote).foregroundStyle(.secondary) }
                         }
                         .textSelection(.enabled)

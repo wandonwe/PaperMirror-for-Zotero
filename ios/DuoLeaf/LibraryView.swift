@@ -82,7 +82,6 @@ struct LibraryView: View {
                                 .contextMenu { PaperMenuItems(paper: paper(hero), actions: actions(hero, from: "hero")) }
                                 .accessibilityIdentifier("continueReading")
                                 .overlay(alignment: .topTrailing) { PaperMenu(paper: paper(hero), actions: actions(hero, from: "hero")).padding(4) }
-                                .frame(maxWidth: 760) // on iPad a card, not a banner
                                 .padding(.bottom, 6)
                             }
                             LibraryHeader(column: $column, sort: $sort, layout: $layout, onlyList: typeSize.isAccessibilitySize)
@@ -103,7 +102,7 @@ struct LibraryView: View {
                                 .background(DuoleafTheme.cardSurface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                             } else {
                                 // Two columns on a phone, more where there is room.
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 168 : 148, maximum: 220), spacing: sizeClass == .regular ? 32 : 24, alignment: .top)],
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 176 : 148), spacing: sizeClass == .regular ? 32 : 24, alignment: .top)],
                                           alignment: .leading, spacing: 28) {
                                     ForEach(shown, id: \.self) { PaperCard(paper: paper($0), actions: actions($0, from: "cover"), zoom: bookZoom) }
                                 }
@@ -111,8 +110,6 @@ struct LibraryView: View {
                         }
                         .padding(.horizontal, sizeClass == .regular ? 36 : 20)
                         .padding(.vertical, 8)
-                        .frame(maxWidth: 1180)
-                        .frame(maxWidth: .infinity)
                     }
                     .background(DuoleafTheme.groupedCanvas)
                     .modifier(ScrolledPast(scrolled: $scrolled))
@@ -247,6 +244,7 @@ private struct LibraryToolbar: ViewModifier {
             Text("文库")
                 .font(.largeTitle.bold())
                 .fixedSize()
+                .padding(.leading, sizeClass == .regular ? 20 : 0) // over the papers' edge
                 .opacity(scrolled ? 0 : 1)
                 .animation(.easeInOut(duration: 0.2), value: scrolled)
                 .accessibilityAddTraits(.isHeader)

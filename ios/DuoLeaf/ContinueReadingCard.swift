@@ -9,7 +9,7 @@ struct ContinueReadingCard: View {
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
-        HStack(alignment: .center, spacing: wide ? 28 : 18) {
+        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: wide ? 28 : 18) {
             BookCoverView(url: paper.url, width: typeSize.isAccessibilitySize ? 56 : wide ? 132 : 96, corner: 5)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -18,7 +18,7 @@ struct ContinueReadingCard: View {
                 }
                 .padding(.trailing, 32) // the … in the corner
                 Text(verbatim: paper.title)
-                    .font(.paperTitle(wide ? .title2 : .headline))
+                    .font(.paperTitle(wide ? .title2 : .headline, for: paper.title))
                     .foregroundStyle(.primary)
                     .lineLimit(typeSize.isAccessibilitySize ? 5 : 3)
                 if let translated = paper.info.titleText {

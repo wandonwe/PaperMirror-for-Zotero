@@ -57,8 +57,12 @@ struct ContentsEntry: Equatable, Identifiable {
         }
     }
 
-    /// The section being read: the last that starts at or before the page.
-    static func current(in entries: [ContentsEntry], page: Int) -> Int? { entries.last { $0.page <= page }?.id }
+    /// The section a page is in: the one that opens in its upper half, else the one that runs on from the pages before.
+    static func current(in entries: [ContentsEntry], page: Int) -> Int? {
+        let opens = entries.first { $0.page == page }
+        if let opens, opens.fraction < 0.5 { return opens.id }
+        return (entries.last { $0.page < page } ?? opens)?.id
+    }
 }
 
 /// The page the reader jumped from, offered again until they have read on elsewhere.

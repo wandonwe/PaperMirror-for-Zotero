@@ -705,6 +705,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				if (performance.now() - chromeToggled > 350) setChrome(!chromeHidden, 'tap');
 			},
 			scrollIntoUpperHalf: async node => {
+				// On iPad the card stands beside the paragraph: nothing moves.
+				if (beside || window.innerWidth >= 640) return;
 				const r = node.getBoundingClientRect();
 				const delta = r.top + Math.min(r.height, window.innerHeight * 0.4) / 2 - window.innerHeight * 0.28;
 				if (Math.abs(delta) < 24) return;

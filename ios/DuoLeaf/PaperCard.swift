@@ -21,7 +21,7 @@ struct PaperCard: View {
                     }
                     .padding(.bottom, 10)
                 Text(verbatim: paper.title)
-                    .font(.paperTitle(.subheadline))
+                    .font(.paperTitle(.subheadline, for: paper.title))
                     .foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)

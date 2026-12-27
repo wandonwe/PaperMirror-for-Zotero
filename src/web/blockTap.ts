@@ -54,6 +54,8 @@ export interface TapMessage {
 	pdfRects?: PdfArea[];
 	/** The figures and tables on other pages that it speaks of (figureIndex.ts keys). */
 	figures?: string[];
+	/** Where it stands in the view now, x, y, width, height: on iPad its card points at it. */
+	rect?: [number, number, number, number];
 }
 
 export type PdfArea = [number, number, number, number];
@@ -200,6 +202,8 @@ export function listenForTaps(
 		if (block.figures?.length) message.figures = block.figures;
 		unpeek();
 		await options.scrollIntoUpperHalf?.(hit.node);
+		const r = hit.node.getBoundingClientRect(), v = globalThis.visualViewport, k = v?.scale ?? 1;
+		message.rect = [(r.left - (v?.offsetLeft ?? 0)) * k, (r.top - (v?.offsetTop ?? 0)) * k, r.width * k, r.height * k];
 		if (message.kind === 'translated' && !options.beside?.()) {
 			peek(hit.page, hit.id, true);
 			peeked = { page: hit.page, id: hit.id };

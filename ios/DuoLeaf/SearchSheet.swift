@@ -81,7 +81,7 @@ struct SearchSheet: View {
                 .padding(.trailing, 6)
                 .frame(minHeight: 40)
                 .background(Color(uiColor: .secondarySystemFill), in: Capsule())
-                Button { dismiss() } label: { Image(systemName: "xmark").font(.body.weight(.medium)).foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                Button { dismiss() } label: { Image(systemName: "xmark").font(.body.weight(.medium)).foregroundStyle(Color.secondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .accessibilityLabel(Text("关闭"))
             }
             .padding(.leading, 16)

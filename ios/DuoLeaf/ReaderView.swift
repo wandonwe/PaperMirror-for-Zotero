@@ -101,6 +101,10 @@ struct ReaderView: View {
     private var leaves: some View {
         ReaderWebView(document: document, state: state, fit: fitText && sizeClass != .regular, paper: paper, asText: asText, textSize: textSize)
             .id(reload)
+            // On iPad a paragraph's card points at it, instead of standing in the middle over the text.
+            .popover(item: Binding(get: { sizeClass == .regular ? state.tapped : nil }, set: { state.tapped = $0 }), attachmentAnchor: .rect(.rect(state.tapped?.rect ?? .zero))) { block in
+                card(block, popover: true).onDisappear { js("DuoLeafReader.unpeek()") }
+            }
             // iPhone Duo: with the bar at the side put away, the page keeps its width (it would be laid out anew
             // each time the bars go and come).
             .padding(.trailing, immersed ? max(0, insets.trailing - safeTrailing) : spread ? max(0, split.trailing - split.page) : 0)
@@ -114,7 +118,12 @@ struct ReaderView: View {
             .overlay(alignment: .top) { status.environment(\.colorScheme, paper.scheme) }
             // Nothing is drawn yet: said so, and no button for a page that is not there.
             .overlay { if state.rendered == 0, !state.openFailed { OpeningPaper().environment(\.colorScheme, paper.scheme) } }
-            .overlay(alignment: .bottom) { if state.pages > 0, state.rendered > 0 { bar.environment(\.colorScheme, paper.scheme) } }
+            .overlay(alignment: .bottom) {
+                if state.pages > 0, state.rendered > 0 {
+                    bar.environment(\.colorScheme, paper.scheme)
+                        .popover(isPresented: Binding(get: { showLook && sizeClass == .regular }, set: { showLook = $0 }), attachmentAnchor: .point(.top), arrowEdge: .bottom) { lookSheet }
+                }
+            }
             // M5c: the printed leaf and the spine on the leading side when there is room; the reader itself stays.
             .safeAreaInset(edge: .leading, spacing: 0) {
                 if spread, state.pages > 0 {
@@ -233,8 +242,7 @@ struct ReaderView: View {
                     reload = UUID()
                 }
             }
-            .sheet(isPresented: $showLook) { LookSheet(theme: $theme, autoQuiet: $autoQuiet, fitText: $fitText, canFit: !spread,
-                                                            asText: Binding(get: { asText }, set: { show(asText: $0) }), addedSize: $addedSize) }
+            .sheet(isPresented: Binding(get: { showLook && sizeClass != .regular }, set: { showLook = $0 })) { lookSheet }
             .sheet(item: $contentsTab, onDismiss: { if let next = peekNext { peekNext = nil; peeked = next } }) { tab in
                 ContentsSheet(document: document, pages: state.pages, page: state.page, state: state, translated: store.info(for: document).translated,
                               figurePictures: drawn, tab: tab,
@@ -257,12 +265,7 @@ struct ReaderView: View {
                 if asked { showSettings = true; state.requestSettings = false }
             }
             // M4c/M5b: a tapped paragraph's card; the page shows its original in place meanwhile.
-            .sheet(item: $state.tapped, onDismiss: { js("DuoLeafReader.unpeek()") }) { block in
-                BlockSheet(block: block, state: state,
-                           explain: { js("DuoLeafReader.explain(\(block.page), \(Self.quoted(block.id)))") },
-                           retranslate: { js("DuoLeafReader.retranslate(\(block.page), \(Self.quoted(block.id)))") },
-                           pictures: drawn, go: go)
-            }
+            .sheet(item: Binding(get: { sizeClass == .regular ? nil : state.tapped }, set: { state.tapped = $0 }), onDismiss: { js("DuoLeafReader.unpeek()") }) { card($0) }
             // M5b: the translated PDF, to share or save.
             .sheet(item: $state.exported) { file in ShareSheet(items: [file.url]) }
             // iOS audit: not the whole paper: said before it is passed on.
@@ -444,6 +447,18 @@ struct ReaderView: View {
     /// M5e: the state goes under the title unless it calls for an action (then the capsule with its button).
     private var inTitle: Bool { RingState.belongsInTitle(error: state.error, ring: state.ring) }
 
+    private var lookSheet: some View {
+        LookSheet(theme: $theme, autoQuiet: $autoQuiet, fitText: $fitText, canFit: sizeClass != .regular,
+                  asText: Binding(get: { asText }, set: { show(asText: $0) }), addedSize: $addedSize)
+    }
+
+    private func card(_ block: TappedBlock, popover: Bool = false) -> some View {
+        BlockSheet(block: block, state: state,
+                   explain: { js("DuoLeafReader.explain(\(block.page), \(Self.quoted(block.id)))") },
+                   retranslate: { js("DuoLeafReader.retranslate(\(block.page), \(Self.quoted(block.id)))") },
+                   pictures: drawn, go: go, popover: popover)
+    }
+
     private var bar: some View {
         ReaderBar(state: state, original: $original, single: $forceSingleOnPad, roomForTwo: roomForTwo, spread: spread, section: { sectionName(on: $0) }, pictures: pagePictures,
                   action: mainAction, act: act, look: { showLook = true }, jump: { jump(to: $0) }, show: {
@@ -455,7 +470,8 @@ struct ReaderView: View {
     /// The section in view, in the language in view.
     private var section: String? { sectionName(on: state.page) }
     private func sectionName(on page: Int) -> String? {
-        guard let entries = state.contents, let id = ContentsEntry.current(in: entries, page: page), let entry = entries.first(where: { $0.id == id }) else { return nil }
+        // The first page is the paper itself: its title says it.
+        guard page > 1, let entries = state.contents, let id = ContentsEntry.current(in: entries, page: page), let entry = entries.first(where: { $0.id == id }) else { return nil }
         return original || !state.translatedPages.contains(page) ? entry.title : entry.translation ?? entry.title
     }
 
@@ -571,6 +587,8 @@ struct TappedBlock: Identifiable, Equatable {
     let reason: String?
     /// Where it is printed (PDF space), for the leaf beside the translation.
     let areas: [CGRect]
+    /// Where it stands in the view, for the card that points at it.
+    let rect: CGRect
     /// The figures of other pages it speaks of, by key.
     let figures: [String]
     var mark: PrintedMark? { areas.isEmpty ? nil : PrintedMark(page: page, areas: areas) }
@@ -595,6 +613,8 @@ struct TappedBlock: Identifiable, Equatable {
         reason = m["reason"] as? String
         areas = Self.rects(m["pdfRects"])
         figures = m["figures"] as? [String] ?? []
+        let r = (m["rect"] as? [NSNumber] ?? []).map { CGFloat($0.doubleValue) }
+        rect = r.count == 4 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : .zero
     }
 
     /// Why the page shows the original here, if it does.
