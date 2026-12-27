@@ -40,8 +40,8 @@ struct SettingsView: View {
             Form {
                 brand
                 translation
+                SyncSection(sync: sync)
                 reading
-                if LibrarySync.offered { SyncSection(sync: sync) }
                 about
             }
             .navigationTitle("设置")

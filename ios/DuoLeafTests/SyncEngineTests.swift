@@ -196,3 +196,63 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertNil(SyncRecord(Data(#"{"id":"../../x","name":"a.pdf"}"#.utf8)))
     }
 }
+
+/// The switch in the settings: off by itself, a pass when it is turned on, and how it stands.
+@MainActor
+final class LibrarySyncTests: XCTestCase {
+    private var root: URL!
+    private var defaults: UserDefaults!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+
+    private func made(_ find: @escaping () async -> URL?) throws -> (DocumentStore, LibrarySync) {
+        let store = DocumentStore(folder: root.appendingPathComponent("Library"), arguments: [], defaults: defaults)
+        return (store, LibrarySync(store: store, defaults: defaults, data: root.appendingPathComponent("data"), find: find))
+    }
+
+    private func wait(_ sync: LibrarySync, _ until: (LibrarySync.Status) -> Bool) async throws {
+        for _ in 0..<100 where !until(sync.status) { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertTrue(until(sync.status), "\(sync.status)")
+    }
+
+    func testTurnedOnItSyncsAndSaysWhen() async throws {
+        let cloud = root.appendingPathComponent("cloud")
+        let (store, sync) = try made { cloud }
+        let file = root.appendingPathComponent("a.pdf")
+        try Data("%PDF-1.4 a".utf8).write(to: file)
+        XCTAssertNotNil(store.open(importing: file))
+        XCTAssertFalse(sync.isOn)
+        XCTAssertNil(sync.last)
+        await sync.pass()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cloud.path), "off: nothing leaves the library")
+        sync.turn(true)
+        try await wait(sync) { if case .done = $0 { return true } else { return false } }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cloud.appendingPathComponent("Papers").path).filter { $0.hasSuffix(".pdf") }.count, 1)
+        let last = try XCTUnwrap(sync.last)
+        // Off again: the papers stay, here and there; the next start knows when it was.
+        sync.turn(false)
+        XCTAssertEqual(sync.status, .off)
+        XCTAssertEqual(store.documents.count, 1)
+        let (_, again) = try made { cloud }
+        XCTAssertFalse(again.isOn)
+        XCTAssertEqual(again.last?.timeIntervalSince1970 ?? 0, last.timeIntervalSince1970, accuracy: 0.01)
+    }
+
+    func testWithoutAnAccountItSaysSo() async throws {
+        let (_, sync) = try made { nil }
+        sync.turn(true)
+        try await wait(sync) { $0 == .unavailable }
+        XCTAssertNil(sync.last)
+    }
+
+    /// The tests' app is built without a container, as a clone of the project is: the settings show the switch, not to be turned.
+    func testABuildWithoutAContainerDoesNotOfferIt() {
+        XCTAssertNil(LibrarySync.container)
+        XCTAssertFalse(LibrarySync.offered)
+    }
+}

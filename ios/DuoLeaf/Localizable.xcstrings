@@ -311,6 +311,22 @@
         }
       }
     },
+    "上次同步：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last synced: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次同步：%@"
+          }
+        }
+      }
+    },
     "不是，解除关联": {
       "localizations": {
         "en": {
@@ -1271,18 +1287,18 @@
         }
       }
     },
-    "已同步 · %@": {
+    "已同步 %lld 篇 · %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synced · %@"
+            "value": "Papers synced: %1$lld · %2$@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已同步 · %@"
+            "value": "已同步 %1$lld 篇 · %2$@"
           }
         }
       }
@@ -1635,6 +1651,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "打開第 %lld 頁"
+          }
+        }
+      }
+    },
+    "打开系统设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟系統設定"
           }
         }
       }
@@ -3961,6 +3993,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "還沒有論文"
+          }
+        }
+      }
+    },
+    "这个安装包没有带 iCloud 能力，所以还不能同步。论文和译文只存在这台设备上。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This build of the app comes without iCloud, so it can’t sync yet. Papers and translations are kept on this device only."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個安裝包沒有帶 iCloud 能力，所以還不能同步。論文和譯文只存在這台裝置上。"
           }
         }
       }
