@@ -24,8 +24,11 @@ export interface FigureItem {
 	fraction: number;
 }
 
-const NUMBER = String.raw`(?:[SAE]\.?\s?)?\d{1,3}|[IVX]{1,5}(?![\p{L}\d])`;
-const LABEL = new RegExp(String.raw`^\s*(?:[▶►▸■●]\s*)?(fig(?:ure)?s?|table|tab|图|圖|表)\s*\.?\s*(${NUMBER})`, 'iu');
+const NUMBER = /(?:[SAE]\.?\s?)?\d{1,3}|[IVX]{1,5}(?![\p{L}\d])/u.source;
+const LABEL = new RegExp(/^\s*(?:[▶►▸■●]\s*)?(fig(?:ure)?s?|table|tab|图|圖|表)\s*\.?\s*/u.source + `(${NUMBER})`, 'iu');
+/** "Fig.", "Tables", "图" in running text; another paper's supplement is told apart by what stands before. */
+const WORD = /(?:(?<![\p{L}\d])(?:suppl\w*|extended data)\s+|补充)?((?<![\p{L}\d])(?:fig(?:ure)?s?|tables?|tab)|图|圖|表)\s*\.?\s*/u.source;
+const JOIN = /\s*(?:,|and|&|to|[-–—]|和|、|至|到)\s*/u.source;
 
 const ROMAN: Record<string, number> = { I: 1, V: 5, X: 10 };
 /** "II" and "2", "s3" and "S3" are the same. */
@@ -57,11 +60,7 @@ export function captionOf(block: Pick<SourceBlock, 'type' | 'sourceText'>): { ki
 /** The figures and tables a text speaks of, in its order, each once. */
 export function mentionsOf(text: string): string[] {
 	const out: string[] = [];
-	const each = new RegExp(
-		String
-			.raw`(?:(?<![\p{L}\d])(?:suppl\w*|extended data)\s+|补充)?((?<![\p{L}\d])(?:fig(?:ure)?s?|tables?|tab)|图|圖|表)\s*\.?\s*((?:${NUMBER})[a-h]?(?:\s*(?:,|and|&|to|[-–—]|和|、|至|到)\s*(?:${NUMBER})[a-h]?)*)`,
-		'giu'
-	);
+	const each = new RegExp(`${WORD}((?:${NUMBER})[a-h]?(?:${JOIN}(?:${NUMBER})[a-h]?)*)`, 'giu');
 	for (const m of text.matchAll(each)) {
 		// Another paper's supplement is not among these.
 		if (/^(?:suppl|extended|补充)/iu.test(m[0]) && !/[SE]\s?\d/i.test(m[2]!)) continue;

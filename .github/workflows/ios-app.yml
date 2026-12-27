@@ -107,12 +107,19 @@ jobs:
 
       - name: Unit tests (XCTest, in the simulator)
         run: |
+          set +e
           cd ios
           xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -destination "id=$UDID" \
-            -derivedDataPath build-tests test | grep -E "Test Case|Executed|error:|TEST (SUCCEEDED|FAILED)" | tail -n 40
-          test "${PIPESTATUS[0]}" -eq 0
+            -derivedDataPath build-tests test > /tmp/xctest.log 2>&1
+          STATUS=$?
+          grep -E "Test Case|Executed|TEST (SUCCEEDED|FAILED)" /tmp/xctest.log | tail -n 40
+          # What failed, all of it.
+          grep -E "error:" /tmp/xctest.log | sort -u | head -n 60
+          exit $STATUS
 
+      # Also after a failed unit test: one run says all that is wrong.
       - name: Run in an iPhone simulator
+        if: ${{ !cancelled() && env.UDID != '' }}
         run: |
           set -euo pipefail
           APP=ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app
