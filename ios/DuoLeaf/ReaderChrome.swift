@@ -176,12 +176,18 @@ struct TitleInBar: ViewModifier {
     let title: ReaderTitle
     let scheme: ColorScheme
 
+    // The choice is made among the bar's items, never around `content`: another branch there is another reader, and its
+    // page was loaded anew each time an iPhone Duo was opened or shut or an iPad window made narrow.
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *), title.leading {
+        if #available(iOS 26.0, *) {
             content.toolbar {
-                ToolbarItem(placement: .topBarLeading) { shown }.sharedBackgroundVisibility(.hidden)
-                // Else the system writes the title in the middle too.
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                if title.leading {
+                    ToolbarItem(placement: .topBarLeading) { shown }.sharedBackgroundVisibility(.hidden)
+                    // Else the system writes the title in the middle too.
+                    ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                } else {
+                    ToolbarItem(placement: .principal) { shown }
+                }
             }
         } else {
             content.toolbar { ToolbarItem(placement: .principal) { shown } }

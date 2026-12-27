@@ -1026,6 +1026,10 @@ struct ReaderWebView: UIViewRepresentable {
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: NativeBridge.name)
         config.userContentController.addUserScript(WKUserScript(source: bridge.bootScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: config)
+        #if DEBUG
+        // CI: opened, shut or turned, the reader is still the same one.
+        state.tests["readers"] = (state.tests["readers"] as? Int ?? 0) + 1
+        #endif
         view.navigationDelegate = context.coordinator
         state.webView = view
         view.isOpaque = false

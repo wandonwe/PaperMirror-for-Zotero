@@ -940,7 +940,7 @@ jobs:
           import json, sys
           s = json.load(open(sys.argv[1])); t = (s.get('translation') or {}).get('1') or {}; x = s.get('tests') or {}
           print('PMDUO', sys.argv[2], json.dumps({'layout': s.get('layout'), 'page': s.get('page'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'),
-                'error': t.get('error') or s.get('error'), 'geometry': x.get('geometry'), 'leaf': x.get('leaf')}), 'OK' if (ok := s.get('layout') == sys.argv[3] and s.get('page') == 1 and not s.get('error') and (sys.argv[3] == 'single' or ((x.get('leaf') or {}).get('dy', 9) < 3 and (x.get('leaf') or {}).get('dw', 9) < 1))) else 'FAILED')
+                'error': t.get('error') or s.get('error'), 'geometry': x.get('geometry'), 'leaf': x.get('leaf'), 'readers': x.get('readers')}), 'OK' if (ok := s.get('layout') == sys.argv[3] and x.get('readers') == 1 and s.get('page') == 1 and not s.get('error') and (sys.argv[3] == 'single' or ((x.get('leaf') or {}).get('dy', 9) < 3 and (x.get('leaf') or {}).get('dw', 9) < 1))) else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
             xcrun simctl io "$UDID" screenshot --display="$display" "output/ios-app/duo-$name.png" >/dev/null 2>&1 || echo "PMDUOPOSE $name screenshot FAILED"
