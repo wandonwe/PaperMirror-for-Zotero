@@ -16,14 +16,11 @@ enum DuoleafTheme {
         UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
 
-    // The accent by day is the cyan where the mark's leaves overlap, one hue in three depths: as it is for shapes, deeper
-    // under white words, deeper still for small words on white. By night all three are the maple amber #F0623A.
-    /// Words and symbols: #0A7EA4 (4.6 : 1 on white).
+    // The accent by day is the blue of the mark's left leaf, at two heights of it. By night both are maple amber #F0623A.
+    /// Words and symbols: #176BE5, from its foot (4.9 : 1 on white).
     static let accent = Color.accentColor
-    /// Shapes without words: the mark's own cyan, #2AACD4.
-    static let accentShape = dynamic(light: 0x2AACD4, dark: 0xF0623A)
-    /// Under a button's white words: #1C9CC4 (3.2 : 1).
-    static let accentButton = dynamic(light: 0x1C9CC4, dark: 0xF0623A)
+    /// Shapes, and under a button's white words: #2C80EC, from its middle (3.9 : 1).
+    static let accentShape = dynamic(light: 0x2C80EC, dark: 0xF0623A)
     /// The original's leaf: sea blue / coral. Light enough by night, dark enough by day, to set small words in.
     static let original = dynamic(light: 0x1F62DE, dark: 0xF2796B)
     /// The translation's leaf: jade / amber.
@@ -55,7 +52,7 @@ enum DuoleafTheme {
     /// The settings' icons: one family of mineral colours (blue–jade by day, maple–amber by night)
     /// in place of the system's rainbow.
     enum SettingsPalette {
-        static let provider = accentButton
+        static let provider = accentShape
         static let connection = dynamic(light: 0x12A8C9, dark: 0xEB4838)
         static let model = dynamic(light: 0x3878C7, dark: 0xD65C70)
         static let apiKey = dynamic(light: 0xD1871F, dark: 0xED9438)

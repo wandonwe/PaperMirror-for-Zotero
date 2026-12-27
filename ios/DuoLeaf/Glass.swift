@@ -46,9 +46,9 @@ extension View {
     @ViewBuilder
     func pmProminentButton() -> some View {
         if #available(iOS 26.0, *) {
-            self.buttonStyle(.glassProminent).tint(DuoleafTheme.accentButton)
+            self.buttonStyle(.glassProminent).tint(DuoleafTheme.accentShape)
         } else {
-            self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(DuoleafTheme.accentButton)
+            self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(DuoleafTheme.accentShape)
         }
     }
 

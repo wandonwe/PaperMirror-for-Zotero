@@ -72,9 +72,9 @@ html.pm-app body {
 	--pm-leaf: #17694f;
 	--pm-leaf-bg: #eaf3ee;
 	--pm-amber: #8a5600;
-	/* The cyan where the mark's leaves overlap, and deeper for words. */
-	--pm-act: #2aacd4;
-	--pm-act-text: #0a7ea4;
+	/* The blue of the mark's left leaf, and deeper for words. */
+	--pm-act: #2c80ec;
+	--pm-act-text: #176be5;
 	--pm-sheet: #fcfbf9;
 }
 :root[data-pm-paper="cotton"] { --pm-sheet: #faf6ec; }
