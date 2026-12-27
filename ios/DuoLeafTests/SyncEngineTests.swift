@@ -184,6 +184,7 @@ final class SyncEngineTests: XCTestCase {
         var x = PaperInfo(), y = PaperInfo()
         x.opened = Date(timeIntervalSince1970: 100); x.lastPage = 3; x.translated = [1]; x.title = "T"
         y.opened = Date(timeIntervalSince1970: 200); y.lastPage = 8; y.translated = [2]; y.notThese = ["10.1/a"]
+        x.titleText = "\u{9898}"
         var m = PaperMetrics(doi: "10.1/A")
         m.fetched = Date(timeIntervalSince1970: 50)
         x.metrics = m
@@ -192,6 +193,8 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(z.lastPage, 8)
         XCTAssertEqual(z.translated, [1, 2])
         XCTAssertEqual(z.title, "T")
+        XCTAssertEqual(z.titleText, "\u{9898}")
+        XCTAssertEqual(PaperInfo(z.dict).titleText, "\u{9898}")
         XCTAssertNil(z.metrics, "refused on the other device")
         XCTAssertNil(SyncRecord(Data(#"{"id":"../../x","name":"a.pdf"}"#.utf8)))
     }

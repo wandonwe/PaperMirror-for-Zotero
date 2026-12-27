@@ -60,6 +60,7 @@ extension PaperInfo {
         r.pages = max(pages, other.pages)
         r.translated = translated.union(other.translated)
         r.title = later.title ?? earlier.title
+        r.titleText = later.titleText ?? earlier.titleText
         r.cacheDir = later.cacheDir ?? earlier.cacheDir
         r.notThese = notThese.union(other.notThese)
         // A favourite as decided last.

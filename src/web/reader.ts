@@ -38,7 +38,7 @@ import { structureOptions } from './structureOptions';
 import { DemoPaper } from './demo';
 import { figuresOf, type PageFigures, shieldFigures, unshield } from './quietPaper';
 import { explainPassage, explanationTarget, exportTranslatedPdf } from './readerActions';
-import { meaningfulTitle, paperTitle } from './paperTitle';
+import { meaningfulTitle, paperTitle, titleBlocks } from './paperTitle';
 import { platform } from '../platform';
 import { runProbe, type Probe } from './probe';
 import { readPage } from './readAhead';
@@ -87,6 +87,8 @@ type Message =
 	| { type: 'looktest' | 'texttest'; [k: string]: unknown }
 	| { type: 'zoom'; x: number; y: number; width: number; height: number }
 	| { type: 'title'; title: string }
+	/** The title, translated with the first page. */
+	| { type: 'titleText'; text: string }
 	| { type: 'contents'; items: ContentsItem[] }
 	/** The PDF's own outline, as asked for: its titles to read, and their translations. */
 	| { type: 'outline'; items: { title: string; translation?: string }[] }
@@ -479,12 +481,13 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	// 0.2: the translations known so far, by page and block: for the contents, the captions and the search. They stay
 	// when a page is let go.
 	const texts = new Map<number, ReadonlyMap<string, string>>();
-	const known: { sections: ContentsItem[]; words: WordCases; figures: FigureItem[]; outline: { title: string; id?: string; page: number }[] } = {
-		sections: [],
-		words: new Map(),
-		figures: [],
-		outline: []
-	};
+	const known: {
+		sections: ContentsItem[];
+		words: WordCases;
+		figures: FigureItem[];
+		title: string[];
+		outline: { title: string; id?: string; page: number }[];
+	} = { sections: [], words: new Map(), figures: [], title: [], outline: [] };
 	const textOf = (page: number, id: string): string | undefined => {
 		const t = texts.get(page - 1)?.get(id);
 		return t?.trim() ? oneLine(parseStyledSegments(t).map(s => s.text).join('')) : undefined;
@@ -505,6 +508,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			});
 		}
 	};
+	const sayTitle = (): void => {
+		const parts = known.title.map(id => textOf(1, id));
+		if (parts.length && parts.every(Boolean)) post({ type: 'titleText', text: parts.join(' ') });
+	};
 	const sayFigures = (): void => post({ type: 'figureIndex', items: known.figures.map(withText) });
 	let sayTimer = 0;
 	/** A page's translations came, from the service or from an earlier session. */
@@ -515,6 +522,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		sayTimer = window.setTimeout(() => {
 			sayContents();
 			sayFigures();
+			sayTitle();
 			if (query) runSearch();
 		}, 400);
 	};
@@ -555,6 +563,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		if (fitted && slots.some((slot, i) => Math.abs(fitOf(slot.page).scale - before[i]!) > 0.005)) relayout(true);
 		const found = paperTitle(metadataTitle, s.pages[0]?.blocks ?? []);
 		if (found) post({ type: 'title', title: found });
+		known.title = found ? titleBlocks(found, s.pages[0]?.blocks ?? []).map(b => b.id) : [];
+		sayTitle();
 		// Books-C: the sections, for a paper whose PDF has no outline.
 		known.sections = contentsOf(s.pages.map(p => p.blocks), s.sizes);
 		known.words = wordsOf(s.pages.map(p => p.blocks));
@@ -695,6 +705,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				if (performance.now() - chromeToggled > 350) setChrome(!chromeHidden, 'tap');
 			},
 			scrollIntoUpperHalf: async node => {
+				// On iPad the card stands beside the paragraph: nothing moves.
+				if (beside || window.innerWidth >= 640) return;
 				const r = node.getBoundingClientRect();
 				const delta = r.top + Math.min(r.height, window.innerHeight * 0.4) / 2 - window.innerHeight * 0.28;
 				if (Math.abs(delta) < 24) return;
@@ -875,14 +887,22 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		// CI (M4c): `tapblock=N` taps the middle of page N's first placed paragraph, as a finger would.
 		if (tapPage === state.pageIndex + 1) {
 			tapPage = 0;
-			const node = [...element.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => {
+			const paragraph = () => [...slots[state.pageIndex]!.el.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => {
 				if (n.hasAttribute('data-pm-unfit')) return false;
 				const block = ownerBlock(state.blocks, n.getAttribute('data-pm-block') ?? '');
 				return !new URLSearchParams(location.hash.slice(1)).get('tapfigure') || !!block && mentionsOf(block.sourceText).length > 0;
 			});
-			if (node) {
-				node.scrollIntoView({ block: 'center' });
+			let node = paragraph();
+			// The page may be laid out anew meanwhile (the open book takes its width): the paragraph that stays is tapped.
+			for (let i = 0, last = ''; i < 20; i++) {
+				node?.scrollIntoView({ block: 'center' });
 				await new Promise(r => setTimeout(r, 300));
+				const again = paragraph(), at = again ? JSON.stringify(again.getBoundingClientRect()) : '';
+				const still = !!again && again === node && at === last;
+				[node, last] = [again, at];
+				if (still) break;
+			}
+			if (node) {
 				const r = node.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
 				document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
 				// CI (M5b): `explaintest=1` — the card's "Explain" on the paragraph tapped.

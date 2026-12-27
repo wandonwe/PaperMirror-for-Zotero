@@ -12,7 +12,7 @@ const SECTION_LABEL = /^((open access|original|regular|full length|invited|clini
 const JOURNAL_NAME = /^(the )?((american|british|european|international|asian|chinese|japanese|korean|canadian|indian|scandinavian|open) )*(journal|annals|archives|proceedings|bulletin|transactions|acta)( |$)/;
 /** Sections of a paper, publishers and programs that end up where a title belongs. */
 // dprint-ignore
-const NOT_A_TITLE = /^(abstract|introduction|background|key ?points?|keywords|summary|contents lists?|available online|downloaded from|see (also|related)|doi|https?|copyright|lippincott|elsevier|springer|wiley|powerpoint|microsoft|untitled|title|document|pdf|author|subject|layout \d)\b/;
+const NOT_A_TITLE = /^(abstract|introduction|background|key ?points?|keywords|summary|contents lists?|available online|downloaded from|see (also|related)|doi|https?|copyright|lippincott|elsevier|springer|wiley|powerpoint|microsoft|untitled|title|document|pdf|arxiv|author|subject|layout \d)\b/;
 
 const plainWords = (raw: string): string => raw.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -60,6 +60,18 @@ export interface TitleBlock {
 function typeSize(b: TitleBlock): number {
 	const h = (b.lineRectsPdf ?? []).map(r => Math.abs(r[3] - r[1])).sort((a, c) => a - c);
 	return h[h.length >> 1] ?? 0;
+}
+
+/** The first page's blocks that make up its title, to take the translation from: "Heart Rate" and "in CT" set as two. */
+export function titleBlocks<T extends TitleBlock>(title: string, firstPage: readonly T[]): T[] {
+	const letters = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+	const whole = letters(title),
+		parts = firstPage.filter(b => {
+			const own = letters(b.sourceText);
+			return own.length > 3 && (b.type === 'title' || b.type === 'heading') && (whole.includes(own) || own.includes(whole));
+		});
+	// All of it, or none: half a title says something else.
+	return whole && parts.reduce((n, b) => n + letters(b.sourceText).length, 0) >= whole.length * 0.9 ? parts : [];
 }
 
 /**

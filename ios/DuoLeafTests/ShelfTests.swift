@@ -40,12 +40,25 @@ final class ShelfTests: XCTestCase {
         XCTAssertNil(TranslationProgress(info))
     }
 
+    // 0.3: the two leaves say the same as the words beside them.
+    func testTheLeavesFillAsAPaperIsReadAndTranslated() {
+        var info = PaperInfo()
+        info.pages = 10
+        XCTAssertEqual(LeafProgress(info).read, 0)
+        XCTAssertEqual(LeafProgress(info).translated, 0)
+        info.opened = Date(); info.lastPage = 5; info.translated = Set(1...3)
+        XCTAssertEqual(LeafProgress(info).read, ReadingProgress(info).fraction)
+        XCTAssertEqual(LeafProgress(info).translated, 0.3, accuracy: 0.001)
+        info.translated = Set(1...10)
+        XCTAssertEqual(LeafProgress(info).translated, 1)
+    }
+
     func testAPaperNothingIsKnownAboutShowsItsFile() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
         let now = Date(timeIntervalSince1970: 1_798_200_000)
         let line = { (days: Double) in PaperMeta.file(pages: 9, added: now.addingTimeInterval(-days * 86400), now: now, calendar: calendar) }
-        XCTAssertTrue(line(0).hasPrefix("PDF · "))
+        XCTAssertTrue(line(0).hasPrefix("9 "), "every paper is a PDF: not said")
         XCTAssertEqual(Set([line(0), line(1), line(30), line(500)]).count, 4)
         XCTAssertEqual(PaperMeta.file(pages: 0, added: nil), "PDF")
     }

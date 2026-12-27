@@ -57,7 +57,7 @@ struct StarMark: View {
 }
 
 struct PaperRow: View {
-    static let coverWidth: CGFloat = 42
+    static let coverWidth: CGFloat = 52
 
     let paper: ShelfPaper
     let actions: PaperActions
@@ -67,16 +67,20 @@ struct PaperRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Button(action: actions.open) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 14) {
                     BookCoverView(url: paper.url, width: Self.coverWidth, corner: 3).pmZoomSource(id: "row:\(paper.url.lastPathComponent)", in: zoom)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: paper.title)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.paperTitle(.subheadline, for: paper.title))
                             .foregroundStyle(.primary)
                             .lineLimit(typeSize.isAccessibilitySize ? 5 : 2)
                             .multilineTextAlignment(.leading)
+                        if let translated = paper.info.titleText {
+                            Text(verbatim: translated).font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                        }
                         PaperMetaLine(meta: paper.meta)
                         HStack(spacing: 6) {
+                            LeafProgress(paper.info, width: 18)
                             PaperStatusLine(info: paper.info)
                             if paper.info.starred { StarMark() }
                         }
@@ -84,10 +88,10 @@ struct PaperRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.leading, 12)
-                .padding(.vertical, 10)
+                .padding(.vertical, 14)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressedPaper())
             .contextMenu { PaperMenuItems(paper: paper, actions: actions) }
             .accessibilityIdentifier("paperCard")
             PaperMenu(paper: paper, actions: actions)

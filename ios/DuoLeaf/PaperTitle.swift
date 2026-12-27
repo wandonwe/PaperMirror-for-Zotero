@@ -8,7 +8,7 @@ import UIKit
 enum PaperTitle {
     static let sectionLabel = #"^((open access|original|regular|full length|invited|clinical|brief|short|rapid|mini|special|scientific|technical|research|review|reviews and|case|systematic) )*(articles?|papers?|research|investigations?|contributions?|communications?|reports?|reviews?|letters?|notes?|series|work|study|editorial|commentary|perspectives?|viewpoint|open access|in depth|letter to the editor|article in press|accepted manuscript|author manuscript|hhs public access|论著|综述|原著|临床研究|临床论著|病例报告)( open access)?$"#
     static let journalName = #"^(the )?((american|british|european|international|asian|chinese|japanese|korean|canadian|indian|scandinavian|open) )*(journal|annals|archives|proceedings|bulletin|transactions|acta)( |$)"#
-    static let notATitle = #"^(abstract|introduction|background|key ?points?|keywords|summary|contents lists?|available online|downloaded from|see (also|related)|doi|https?|copyright|lippincott|elsevier|springer|wiley|powerpoint|microsoft|untitled|title|document|pdf|author|subject|layout \d)\b"#
+    static let notATitle = #"^(abstract|introduction|background|key ?points?|keywords|summary|contents lists?|available online|downloaded from|see (also|related)|doi|https?|copyright|lippincott|elsevier|springer|wiley|powerpoint|microsoft|untitled|title|document|pdf|arxiv|author|subject|layout \d)\b"#
 
     private static func plain(_ s: String) -> String {
         s.lowercased().split { !($0.isLetter || $0.isNumber) }.joined(separator: " ")

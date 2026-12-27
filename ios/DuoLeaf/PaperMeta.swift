@@ -1,5 +1,5 @@
 // iOS library (2026-12-25): the line under a title — authors, journal, year, citations;
-// for a paper nothing is known about, its file: "PDF · 9 页 · 今天导入".
+// for a paper nothing is known about, its file: "9 页 · 今天导入".
 import SwiftUI
 
 struct PaperMeta: Equatable {
@@ -14,10 +14,10 @@ struct PaperMeta: Equatable {
     var line: String { [text, authors, journal, numbers].compactMap { $0 }.joined(separator: " · ") }
 
     static func file(pages: Int, added: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
-        var parts = ["PDF"]
+        var parts: [String] = []
         if pages > 0 { parts.append(String(localized: "\(pages) 页")) }
         if let added { parts.append(addedOn(added, now: now, calendar: calendar)) }
-        return parts.joined(separator: " · ")
+        return parts.isEmpty ? "PDF" : parts.joined(separator: " · ")
     }
 
     private static func addedOn(_ date: Date, now: Date, calendar: Calendar) -> String {

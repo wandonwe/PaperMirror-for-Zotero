@@ -11,6 +11,8 @@ struct BlockSheet: View {
     let retranslate: () -> Void
     let pictures: FigurePictures
     let go: (FigureEntry) -> Void
+    /// On iPad: a popover as high as its texts, else a sheet.
+    var popover = false
     /// The figure looked at, in place of the paragraph's texts.
     @State private var figure: FigureEntry?
     /// Those of other pages the paragraph speaks of.
@@ -31,9 +33,11 @@ struct BlockSheet: View {
                 }
             } else { texts }
         }
+        .frame(width: popover ? 420 : nil, height: popover ? height : nil)
         .presentationDetents([BlockSheet.small, .medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .modifier(PageStaysLive())
+        .modifier(PaperSheet())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("blockSheet")
         .onAppear {
@@ -50,13 +54,28 @@ struct BlockSheet: View {
         }
     }
 
+    /// Reckoned before it opens, so that the popover does not change its height on the way in.
+    private var height: CGFloat {
+        if figure != nil { return 480 }
+        if asked { return 580 }
+        let texts = [block.source, block.translation, block.note ?? ""].filter { !$0.isEmpty }
+        let lines = NSMutableParagraphStyle()
+        lines.lineSpacing = 5
+        let tall = texts.reduce(CGFloat(0)) { sum, text in
+            let box = (text as NSString).boundingRect(with: CGSize(width: 372, height: CGFloat(100_000)), options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                      attributes: [.font: UIFont.preferredFont(forTextStyle: .callout), .paragraphStyle: lines], context: nil)
+            return sum + ceil(box.height) + 42 // its label and the space to the next
+        }
+        return min(580, tall + 84 + (spoken.isEmpty ? 0 : 46))
+    }
+
     private var texts: some View {
         VStack(spacing: 0) {
             header
             if !spoken.isEmpty { figures }
             ScrollViewReader { place in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 18) {
                         if let note = block.note {
                             Label(note, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
                         }
@@ -96,7 +115,8 @@ struct BlockSheet: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 8)
+            .padding(.top, 2)
+            .padding(.bottom, 14)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
@@ -107,9 +127,9 @@ struct BlockSheet: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation { place.scrollTo("explanation", anchor: .top) } }
     }
 
-    private var original: some View { Passage(title: "原文", text: block.source, font: .system(.callout, design: .serif)) }
+    private var original: some View { Passage(side: .original, text: block.source, font: .system(.callout, design: .serif)) }
     @ViewBuilder private var translation: some View {
-        if !block.translation.isEmpty { Passage(title: "译文", text: block.translation, font: .callout) }
+        if !block.translation.isEmpty { Passage(side: .translation, text: block.translation, font: .callout) }
     }
 
     /// The page and what can be done, on one line: the texts have the rest of the card.
@@ -184,16 +204,16 @@ struct BlockSheet: View {
     }
 }
 
-/// One passage: a small heading and the text, its numbers marked.
+/// One passage: whose words it is, and the text, its numbers marked.
 private struct Passage: View {
-    let title: LocalizedStringKey
+    let side: Leaf.Side
     let text: String
     let font: Font
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
-            Text(NumberMarks.marked(text, font: font)).font(font).lineSpacing(4).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 5) {
+            LeafLabel(side: side)
+            Text(NumberMarks.marked(text, font: font)).font(font).lineSpacing(5).textSelection(.enabled)
         }
     }
 }

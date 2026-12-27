@@ -227,6 +227,14 @@ struct FigurePeekSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .modifier(PageStaysLive())
+        .modifier(PaperSheet())
+    }
+}
+
+/// A sheet with a text to read is paper, not glass: the page's figures shone through the words.
+struct PaperSheet: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.4, *) { content.presentationBackground(DuoleafTheme.sheet) } else { content }
     }
 }
 

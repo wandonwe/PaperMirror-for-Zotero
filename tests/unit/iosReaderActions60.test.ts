@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isSectionLabel, meaningfulTitle, paperTitle } from '../../src/web/paperTitle';
+import { isSectionLabel, meaningfulTitle, paperTitle, titleBlocks } from '../../src/web/paperTitle';
 import { exportPages } from '../../src/web/readerActions';
 import type { PageTranslationState } from '../../src/translation/translationManager';
 
@@ -129,4 +129,19 @@ test('the app judges titles kept earlier by the same expressions', () => {
 		assert.ok(own && own.length > 100, here);
 		assert.equal(new RegExp(`static let ${there} = #"(.*)"#`).exec(swift)?.[1], own);
 	}
+});
+
+test('0.3: the translated title is taken from the blocks that make up the whole title, or not at all', () => {
+	const page = [
+		{ type: 'title', sourceText: 'Heart Rate and Image Quality' },
+		{ type: 'title', sourceText: 'in Coronary CT' },
+		{ type: 'heading', sourceText: 'Abstract' },
+		{ type: 'paragraph', sourceText: 'Heart rate' }
+	] as Parameters<typeof titleBlocks>[1];
+	assert.deepEqual(titleBlocks('Heart rate and image quality in coronary CT', page).map(b => b.sourceText), [
+		'Heart Rate and Image Quality',
+		'in Coronary CT'
+	]);
+	assert.deepEqual(titleBlocks('Heart Rate and Image Quality in Coronary CT: A Study of Many Things', page), []);
+	assert.deepEqual(titleBlocks('', page), []);
 });

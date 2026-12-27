@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "'duo' runs the iPhone Duo job alone"
+        description: "'duo' runs the iPhone Duo job alone, 'gallery' only takes pictures of the screens"
         default: ''
   pull_request:
     branches: [trace/6.0]
@@ -38,7 +38,7 @@ on:
 jobs:
   simulator:
     runs-on: macos-latest
-    if: github.event_name != 'workflow_dispatch' || inputs.only != 'duo'
+    if: github.event_name != 'workflow_dispatch' || (inputs.only != 'duo' && inputs.only != 'gallery')
     name: iPhone simulator
     steps:
       - uses: actions/checkout@v4
@@ -88,7 +88,7 @@ jobs:
             done
           done
           test -f "$APP/DuoLeaf" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo|Page|SingleLeaf|Search|Figures?|TapFigure|Peek|CloudFolder)|pm-status.json'; then
+          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo|Page|SingleLeaf|Search|Figures?|TapFigure|Peek|CloudFolder|Shelf|Turn|Look)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -831,10 +831,38 @@ jobs:
           path: output/ios-app
           if-no-files-found: warn
 
+  # The app's screens as pictures, by hand: to judge the design by (scripts/ios/gallery.sh).
+  gallery:
+    runs-on: macos-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.only == 'gallery'
+    name: Gallery
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:web && rm -rf ios/Web && cp -R build/web ios/Web
+      - run: brew install xcodegen && cd ios && xcodegen generate
+      - name: Build
+        run: |
+          cd ios
+          xcodebuild -project DuoLeaf.xcodeproj -scheme DuoLeaf -sdk iphonesimulator -configuration Debug -derivedDataPath build build > /tmp/build.log 2>&1 || { grep -E "error:" /tmp/build.log | sort -u | head -n 40; exit 1; }
+      - name: Pictures
+        run: |
+          mkdir -p /tmp/papers
+          curl -fsSL --retry 2 -o /tmp/papers/attention.pdf "https://arxiv.org/pdf/1706.03762v7" || true
+          curl -fsSL --retry 2 -o /tmp/papers/findings.pdf "https://journals.plos.org/plosmedicine/article/file?id=10.1371/journal.pmed.0020124&type=printable" || true
+          curl -fsSL --retry 2 --max-time 60 -o /tmp/papers/knee.pdf "https://www.frontiersin.org/articles/10.3389/fsurg.2022.809699/pdf" || true
+          for f in /tmp/papers/*.pdf; do head -c 5 "$f" | grep -q '%PDF' || rm -f "$f"; done
+          bash scripts/ios/gallery.sh ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app output/gallery
+
   # M5c: iPhone Duo — needs Xcode 27.1 (its SDK has the fold, ReservedRegion .division, and its
   # simulator). Report only: the Xcode 27 runner image may not carry the Duo runtime.
   duo:
     runs-on: xcode-27
+    if: github.event_name != 'workflow_dispatch' || inputs.only != 'gallery'
     name: iPhone Duo (report only)
     continue-on-error: true
     steps:
@@ -912,7 +940,7 @@ jobs:
           import json, sys
           s = json.load(open(sys.argv[1])); t = (s.get('translation') or {}).get('1') or {}; x = s.get('tests') or {}
           print('PMDUO', sys.argv[2], json.dumps({'layout': s.get('layout'), 'page': s.get('page'), 'committed': t.get('overlay.committed'), 'replaceable': t.get('overlay.replaceable'),
-                'error': t.get('error') or s.get('error'), 'geometry': x.get('geometry'), 'leaf': x.get('leaf')}), 'OK' if (ok := s.get('layout') == sys.argv[3] and s.get('page') == 1 and not s.get('error') and (sys.argv[3] == 'single' or ((x.get('leaf') or {}).get('dy', 9) < 3 and (x.get('leaf') or {}).get('dw', 9) < 1))) else 'FAILED')
+                'error': t.get('error') or s.get('error'), 'geometry': x.get('geometry'), 'leaf': x.get('leaf'), 'readers': x.get('readers')}), 'OK' if (ok := s.get('layout') == sys.argv[3] and x.get('readers') == 1 and s.get('page') == 1 and not s.get('error') and (sys.argv[3] == 'single' or ((x.get('leaf') or {}).get('dy', 9) < 3 and (x.get('leaf') or {}).get('dw', 9) < 1))) else 'FAILED')
           sys.exit(0 if ok else 1)
           PY
             xcrun simctl io "$UDID" screenshot --display="$display" "output/ios-app/duo-$name.png" >/dev/null 2>&1 || echo "PMDUOPOSE $name screenshot FAILED"

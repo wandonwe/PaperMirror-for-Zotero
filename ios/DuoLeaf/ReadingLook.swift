@@ -158,6 +158,9 @@ struct LookSheet: View {
         .presentationDetents([.height(326)])
         .presentationDragIndicator(.visible)
         .modifier(PageBehindStaysLive())
+        .modifier(PaperSheet())
+        .tint(DuoleafTheme.switchOn)
+        .frame(minWidth: 340, idealWidth: 420, minHeight: 220, idealHeight: canFit || asText ? 292 : 248) // a popover on iPad
     }
 }
 

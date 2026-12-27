@@ -90,3 +90,18 @@ test('0.2: the lines of the PDF outline are found as headings of their page, to 
 		undefined
 	]);
 });
+
+test('0.3: an affiliation in the right column above the abstract is not a section; a numbered section there is', () => {
+	const page = (
+		heading: string
+	) => [
+		block('heading', heading, 330, 200),
+		body(330, 212),
+		block('heading', 'Abstract', 260, 400, 11, 90),
+		body(190, 412),
+		block('heading', '1 Introduction', 50, 600, 11),
+		body(50, 612)
+	];
+	assert.deepEqual(titles([page('Example Research')]), ['1 Introduction', 'Abstract'].sort((a, b) => a < b ? 1 : -1));
+	assert.ok(titles([page('2 Methods')]).includes('2 Methods'));
+});

@@ -18,7 +18,15 @@ struct PaperDetailsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(verbatim: store.title(of: url)).font(.headline)
+                    HStack(alignment: .center, spacing: 16) {
+                        BookCoverView(url: url, width: 64, corner: 4)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: store.title(of: url)).font(.paperTitle(.headline, for: store.title(of: url)))
+                            if let translated = info.titleText { Text(verbatim: translated).font(.footnote).foregroundStyle(.secondary) }
+                        }
+                        .textSelection(.enabled)
+                    }
+                    .padding(.vertical, 6)
                     if let m = info.verified {
                         if m.retracted {
                             Label("这篇论文已被撤稿", systemImage: "exclamationmark.octagon.fill").foregroundStyle(.red)
@@ -62,7 +70,7 @@ struct PaperDetailsSheet: View {
                 }
                 if let m = info.verified {
                     Section {
-                        if let n = m.citations { row("被引次数", "\(n)") }
+                        if let n = m.citations { row("被引次数", n.formatted()) }
                         if let f = m.fwci { row("领域加权影响力", f.formatted(.number.precision(.fractionLength(1)))) }
                     } header: { Text("这篇论文") } footer: { Text("领域加权影响力以同领域、同年份的平均水平为 1。") }
                     if m.journal != nil {
@@ -102,7 +110,7 @@ struct PaperDetailsSheet: View {
             }
             .navigationTitle("论文信息")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("完成").fontWeight(.semibold).foregroundColor(.accentColor) } } }
         }
         .onAppear {
             doi = info.metrics?.doi ?? ""
