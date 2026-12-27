@@ -12,7 +12,7 @@
 
 ## iCloud 同步（可选，需付费开发者账号）
 
-不配置时 App 不带 iCloud 能力，设置里也不显示同步开关。要打开：
+不配置时 App 不带 iCloud 能力，设置里的同步开关是灰的，并写明原因。要打开：
 
 1. 先定一个**以后不会改**的容器名，如 `iCloud.com.<你的域名>.duoleaf`。容器建好后不能改名也不能删除，但可以给同一团队的其他 Bundle ID 用，所以不必跟着现在的测试 Bundle ID 起名。
 2. `ios/Config/Local.xcconfig` 加两行：

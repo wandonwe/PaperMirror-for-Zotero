@@ -88,7 +88,7 @@ jobs:
             done
           done
           test -f "$APP/DuoLeaf" || { echo "::error::no app binary (the build failed)"; exit 1; }
-          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo|Page|SingleLeaf|Search|Figures?|TapFigure|Peek)|pm-status.json'; then
+          if strings "$APP/DuoLeaf" | grep -E -- '-PM(Configure|SelfTest|Translate|Open|TapBlock|ScrollTest|ResizeTest|ExportTest|ExplainTest|WholeTest|LookTest|ContentsTest|Settings|Details|Demo|Page|SingleLeaf|Search|Figures?|TapFigure|Peek|CloudFolder)|pm-status.json'; then
             echo "::error::CI hooks found in the Release binary"; exit 1
           fi
           plutil -lint "$APP/PrivacyInfo.xcprivacy"
@@ -331,6 +331,16 @@ jobs:
           xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMSettings
           sleep 5
           xcrun simctl io "$UDID" screenshot output/ios-app/settings.png
+          # iCloud: switched on, with a plain folder standing in for it: the whole library goes there, and the settings say so.
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          xcrun simctl launch "$UDID" "$BID" -AppleLanguages "(zh-Hans)" -PMCloudFolder -DuoLeaf.iCloud YES -PMSettings
+          sleep 10
+          xcrun simctl io "$UDID" screenshot output/ios-app/settingscloud.png
+          IN=$(ls "$DATA/Documents/Library" | grep -c '\.pdf$'); OUT=$(ls "$DATA/Documents/CloudStandIn/Papers" 2>/dev/null | grep -c '\.pdf$'); REC=$(ls "$DATA/Documents/CloudStandIn/Records" 2>/dev/null | grep -c '\.json$')
+          # Two copies of one paper are one there.
+          if [ "$OUT" -ge 1 ] && [ "$OUT" -le "$IN" ] && [ "$REC" = "$OUT" ]; then echo "PMCLOUD library $IN cloud $OUT records $REC OK"; else echo "PMCLOUD library $IN cloud $OUT records $REC FAILED"; FAILED=1; fi
+          rm -rf "$DATA/Documents/CloudStandIn"
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
           # iOS settings: the pages below, and the settings by night and in very large type.
           # Two made-up keys, for what a saved key looks like; the mock's settings come back afterwards.
           pmconf() {
@@ -807,7 +817,7 @@ jobs:
           PY
           done
 
-          for shot in library demo contentszh figures figure search peekcard peekfigure rowsen quiet quietpaper nightlight quietday card cardquiet reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary padmiddle padtap padnight padsingle details settings settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
+          for shot in library demo contentszh figures figure search peekcard peekfigure rowsen quiet quietpaper nightlight quietday card cardquiet reader translated compressed english tapped cards cardsdark rows rowsdark rowsbig starred padlibrary padmiddle padtap padnight padsingle details settings settingscloud settingsengine settingsproviders settingsparallel settingsdark settingsenginedark settingsbig resized minimized contents look text asked export reopened ipad ipadlong island islandpage; do
             [ -f "output/ios-app/$shot.png" ] || continue
             sips -Z 900 "output/ios-app/$shot.png" --out "/tmp/$shot-small.png" >/dev/null
             base64 -i "/tmp/$shot-small.png" | fold -w 8000 | sed "s/^/PMSHOT $shot /"
