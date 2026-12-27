@@ -10,8 +10,7 @@ struct ReaderView: View {
     @StateObject private var state = ReaderState()
     @State private var showSettings = false
     /// Books-C: the contents and the pages.
-    @State private var showContents = false
-    @State private var contentsTab = ContentsSheet.Tab.contents
+    @State private var contentsTab: ContentsSheet.Tab?
     /// 0.2: the search and its words, the figure looked at (after the contents have gone), the paper's figures as pictures.
     @State private var showSearch = false
     @State private var words = ""
@@ -96,9 +95,8 @@ struct ReaderView: View {
     /// To a figure's page, from its picture.
     private func go(_ figure: FigureEntry) { jump(to: figure.page, fraction: figure.fraction) }
     private func openContents(_ tab: ContentsSheet.Tab = .contents) {
-        contentsTab = tab
         js("DuoLeafReader.readSaved()")
-        showContents = true
+        contentsTab = tab
     }
     private var drawn: FigurePictures { figurePictures ?? FigurePictures(url: document) }
 
@@ -242,9 +240,9 @@ struct ReaderView: View {
             }
             .sheet(isPresented: $showLook) { LookSheet(theme: $theme, autoQuiet: $autoQuiet, fitText: $fitText, canFit: !spread,
                                                             asText: Binding(get: { asText }, set: { show(asText: $0) }), addedSize: $addedSize) }
-            .sheet(isPresented: $showContents, onDismiss: { if let next = peekNext { peekNext = nil; peeked = next } }) {
+            .sheet(item: $contentsTab, onDismiss: { if let next = peekNext { peekNext = nil; peeked = next } }) { tab in
                 ContentsSheet(document: document, pages: state.pages, page: state.page, state: state, translated: store.info(for: document).translated,
-                              figurePictures: drawn, tab: contentsTab,
+                              figurePictures: drawn, tab: tab,
                               outlined: { found in
                                   let entries = found.map { ["title": $0.title, "page": $0.page] as [String: Any] }
                                   if let data = try? JSONSerialization.data(withJSONObject: entries) { js("DuoLeafReader.setOutline(\(String(decoding: data, as: UTF8.self)))") }
@@ -289,7 +287,11 @@ struct ReaderView: View {
                 }
                 .onAppear { js("DuoLeafReader.readSaved()") }
             }
-            .sheet(item: $peeked) { figure in FigurePeekSheet(figure: figure, pictures: drawn, go: go) }
+            .sheet(item: $peeked) { figure in
+                // Its translation may come while it is looked at.
+                FigurePeekSheet(figure: state.paperFigures.first { $0.key == figure.key } ?? figure, pictures: drawn, go: go)
+                    .onAppear { js("DuoLeafReader.readSaved()") }
+            }
             #if DEBUG
             // CI (0.2): `-PMSearch <words>` searches and goes to the last place found; `-PMFigures` lists the figures,
             // `-PMFigure <key>` looks at one.
@@ -765,7 +767,7 @@ struct TappedBlock: Identifiable, Equatable {
     var mark: PrintedMark? { areas.isEmpty ? nil : PrintedMark(page: page, areas: areas) }
 
     static func rects(_ boxes: Any?) -> [CGRect] {
-        (boxes as? [[Double]] ?? []).filter { $0.count == 4 }.map { CGRect(x: $0[0], y: $0[1], width: $0[2] - $0[0], height: $0[3] - $0[1]).standardized }
+        (boxes as? [[NSNumber]] ?? []).map { $0.map(\.doubleValue) }.filter { $0.count == 4 }.map { CGRect(x: $0[0], y: $0[1], width: $0[2] - $0[0], height: $0[3] - $0[1]).standardized }
     }
 
     init?(_ m: [String: Any]) {
@@ -1225,6 +1227,10 @@ struct ReaderWebView: UIViewRepresentable {
         // CI: `-PMTapBlock <page>` taps page's first placed paragraph once it is laid out (M4c).
         if let i = args.firstIndex(of: "-PMTapBlock"), i + 1 < args.count, let page = Int(args[i + 1]) {
             hash += "&tapblock=\(page)"
+        }
+        // CI (0.2): `-PMTapFigure <page>` taps its first paragraph that speaks of a figure elsewhere.
+        if let i = args.firstIndex(of: "-PMTapFigure"), i + 1 < args.count, let page = Int(args[i + 1]) {
+            hash += "&tapblock=\(page)&tapfigure=1"
         }
         #endif
         view.load(URLRequest(url: URL(string: "\(AppSchemeHandler.scheme)://app/reader.html#\(hash)")!))

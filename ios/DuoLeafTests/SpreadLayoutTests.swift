@@ -141,15 +141,19 @@ final class SpreadLayoutTests: XCTestCase {
             UIColor.black.setFill(); c.fill(CGRect(x: 100, y: 100, width: 50, height: 50))
             UIColor(red: 0, green: 0, blue: 0.6, alpha: 1).setFill(); c.fill(CGRect(x: 200, y: 100, width: 50, height: 50))
         }
-        let (view, _, window) = opened(file, quiet: true)
-        let page = try XCTUnwrap(view.document?.page(at: 0))
+        let (view, leaf, window) = opened(file, quiet: true)
+        let page = try XCTUnwrap(view.document?.page(at: 0) as? NightPage, "made for the night from the first page on")
         for (value, want) in zip(colour(page, 400, 400) + colour(page, 125, 125), [24, 24, 24, 231, 231, 231]) { XCTAssertEqual(value, want, accuracy: 6) }
         let blue = colour(page, 225, 125)
         XCTAssertGreaterThan(blue[2], blue[0] + 10)
         XCTAssertGreaterThan(blue[1], 120)
         // By day as printed.
-        (view.document as? LeafDocument)?.quiet = false
-        XCTAssertEqual(colour(page, 125, 125), [0, 0, 0])
+        leaf.quiet = false
+        let day = try XCTUnwrap(view.document?.page(at: 0) as? LeafPage)
+        XCTAssertFalse(day is NightPage)
+        XCTAssertEqual(colour(day, 125, 125), [0, 0, 0])
+        leaf.quiet = true
+        XCTAssertTrue(view.document?.page(at: 0) is NightPage)
         withExtendedLifetime(window) {}
     }
 

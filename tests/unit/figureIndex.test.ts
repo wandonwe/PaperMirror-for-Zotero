@@ -92,5 +92,5 @@ test('a title under its label; nothing known at the place: the room up to the te
 	);
 	assert.equal(found[0]!.caption, 'Table 1 Characteristics of the patients');
 	assert.deepEqual([found[0]!.page, found.length], [1, 2]);
-	assert.deepEqual(found[1]!.box.map(Math.round), [306, 306, 554, 502]);
+	assert.deepEqual(found[1]!.box.map(Math.round), [306, 311, 554, 502]);
 });

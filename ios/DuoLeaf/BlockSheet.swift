@@ -25,7 +25,7 @@ struct BlockSheet: View {
     var body: some View {
         Group {
             if let figure {
-                FigurePeek(figure: figure, pictures: pictures, back: { withAnimation(.easeInOut(duration: 0.2)) { self.figure = nil } }, close: { dismiss() }) { figure in
+                FigurePeek(figure: state.paperFigures.first { $0.key == figure.key } ?? figure, pictures: pictures, back: { withAnimation(.easeInOut(duration: 0.2)) { self.figure = nil } }, close: { dismiss() }) { figure in
                     dismiss()
                     go(figure)
                 }
@@ -36,7 +36,13 @@ struct BlockSheet: View {
         .modifier(PageStaysLive())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("blockSheet")
-        .onAppear { asked = state.explanations[block.id] != nil }
+        .onAppear {
+            asked = state.explanations[block.id] != nil
+            #if DEBUG
+            // CI: `-PMPeek` looks at the first figure the paragraph speaks of.
+            if ProcessInfo.processInfo.arguments.contains("-PMPeek"), let first = spoken.first { (figure, detent) = (first, .medium) }
+            #endif
+        }
         .onChange(of: state.retranslated[block.id]) { ok in
             guard let ok else { return }
             retranslating = false

@@ -94,8 +94,11 @@ function side(caption: PdfBox, parts: readonly PdfBox[], stops: readonly PdfBox[
 	let found: PdfBox | null = null;
 	const left = [...on];
 	const text = (box: PdfBox, had: PdfBox): boolean => stops.some(s => across(s, box) > 10 && down(s, box) > 4 && !(across(s, had) > 10 && down(s, had) > 4));
-	/** Over (under) another caption, and not over this one: that one's. */
-	const theirs = (p: PdfBox): boolean => across(p, caption) <= 0 && others.some(o => across(p, o) > (p[2] - p[0]) * 0.4);
+	/** Over (under) another caption, or nearer to one on the same line, and not over this one: that one's. */
+	const theirs = (p: PdfBox): boolean => {
+		const away = (c: PdfBox): number => Math.max(0, -across(p, c));
+		return away(caption) > 0 && others.some(o => across(p, o) > (p[2] - p[0]) * 0.4 || (Math.abs(o[3] - caption[3]) < 40 && away(o) < away(caption)));
+	};
 	for (let reach = 60;;) {
 		const from: PdfBox = found ?? caption;
 		const next =
@@ -144,8 +147,15 @@ export function figureIndex(pages: readonly PageSource[], articles: readonly Art
 		const article = articles[i]!, area = (b: PdfBox): number => (b[2] - b[0]) * (b[3] - b[1]);
 		const pictures = article.whole ? [] : article.items.flatMap(p => (p.kind === 'picture' ? [p.box] : []));
 		const images = page.images.map(upright).filter(b => b[2] - b[0] > 20 && b[3] - b[1] > 20 && area(b) < area(sheet) * 0.85);
-		const tables = blocks.flatMap(b => (b.tableRow !== undefined || b.type === 'table' ? [boxOf(b), b.tableRectPdf ? upright(b.tableRectPdf) : null] : []))
-			.filter((b): b is PdfBox => !!b);
+		// A table's cells, those known to be of one table together.
+		const cells = new Map<string, PdfBox[]>();
+		for (const b of blocks) {
+			const r = boxOf(b);
+			if (!r || (b.tableRow === undefined && b.type !== 'table') || captionOf(b)) continue;
+			const of = b.tableId ?? b.id;
+			cells.set(of, [...(cells.get(of) ?? []), r, ...(b.tableRectPdf ? [upright(b.tableRectPdf)] : [])]);
+		}
+		const tables = [...cells.values()].map(around);
 		const parts = [...pictures, ...images, ...tables].filter(b => b[3] - b[1] > 4);
 		for (const { b, k, c, box } of captions) {
 			// The label by itself, its title under it.
@@ -161,7 +171,7 @@ export function figureIndex(pages: readonly PageSource[], articles: readonly Art
 				}
 			}
 			const own = stops.filter(s => !(across(s, whole) > 0 && down(s, whole) > 0));
-			const others = captions.filter(o => o.b !== b).map(o => o.box), reachX = c.kind === 'table' ? 60 : 24;
+			const others = captions.filter(o => o.b !== b).map(o => o.box), reachX = c.kind === 'table' ? 130 : 24;
 			const first = side(whole, parts, own, c.kind === 'figure', others, reachX);
 			const second = first && area(first) > 2500 ? null : side(whole, parts, own, c.kind !== 'figure', others, reachX);
 			let part = second && (!first || area(second) > area(first)) ? second : first;
@@ -183,12 +193,24 @@ export function figureIndex(pages: readonly PageSource[], articles: readonly Art
 				part = room[3] - room[1] > 50 ? room : sheet;
 				sure = room[3] - room[1] > 50 ? 1 : 0;
 			}
+			// The words at its edge (a scale's numbers), then a little room, but nothing of its caption.
+			const small = page.runs.filter(r => r.text.trim() && r.text.trim().length <= 14).map(r => upright(r.rect));
+			for (let round = 0; round < 2 && sure === 2; round++) {
+				for (const r of small) {
+					if (across(r, part) < -6 || down(r, part) < -6 || [...stops, whole].some(s => across(s, r) > 0 && down(s, r) > 0)) continue;
+					part = around([part, r]);
+				}
+			}
 			const shown: PdfBox = [
 				Math.max(sheet[0], part[0] - 4),
 				Math.max(sheet[1], part[1] - 4),
 				Math.min(sheet[2], part[2] + 4),
 				Math.min(sheet[3], part[3] + 4)
 			];
+			if (across(shown, whole) > 0) {
+				if (part[1] >= whole[3] - 4) shown[1] = Math.max(shown[1], whole[3] + 0.5);
+				else if (part[3] <= whole[1] + 4) shown[3] = Math.min(shown[3], whole[1] - 0.5);
+			}
 			const key = `${c.kind}-${c.number}`, top = Math.max(shown[3], whole[3]);
 			const item = {
 				key,

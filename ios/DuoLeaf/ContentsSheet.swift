@@ -131,7 +131,10 @@ struct ContentsSheet: View {
     private var headings: [ContentsEntry] { state.contents ?? [] }
     private var headingsReady: Bool { state.contents != nil }
 
-    enum Tab: Hashable { case contents, figures, pages }
+    enum Tab: Hashable, Identifiable {
+        case contents, figures, pages
+        var id: Self { self }
+    }
     @State private var tab: Tab
     @State private var outline: [ContentsEntry]?
     @State private var pictures: PagePictures

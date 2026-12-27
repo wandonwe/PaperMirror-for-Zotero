@@ -132,8 +132,10 @@ function setInsets(top: number, bottom: number): void {
 	const y = window.scrollY, t = Math.max(0, Math.round(top)), b = Math.max(0, Math.round(bottom));
 	style.setProperty('--pm-top', `${t}px`);
 	style.setProperty('--pm-bottom', `${b}px`);
-	if (t !== before) window.scrollTo(0, scrollForInset(y, before, t));
+	if (t !== before) window.scrollTo(0, scrollForInset(y, before, t, jumpedTo()));
 }
+/** Set once there are pages: whether the page in view was jumped to, and the reader has not moved since. */
+let jumpedTo = (): boolean => false;
 
 function post(message: Message): void {
 	const handler = (window as unknown as { webkit?: { messageHandlers?: { pm?: { postMessage(m: unknown): void } } } }).webkit?.messageHandlers?.pm;
@@ -200,6 +202,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 	/** The page in view, and the one last jumped to (it stays the page in view until the reader scrolls on). */
 	let current = 0, pinned: { page: number; top: number } | undefined;
 	/** M4d: the page slider — scrolls to a page (1-based). There before the first page is drawn: the app then goes back to the page last read. */
+	jumpedTo = () => pinned !== undefined && !asText;
 	bridge.goTo = (page: number, fraction = 0) => {
 		if (asText) {
 			article?.goTo(page, fraction);
@@ -872,7 +875,11 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		// CI (M4c): `tapblock=N` taps the middle of page N's first placed paragraph, as a finger would.
 		if (tapPage === state.pageIndex + 1) {
 			tapPage = 0;
-			const node = [...element.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => !n.hasAttribute('data-pm-unfit'));
+			const node = [...element.querySelectorAll<HTMLElement>('[data-pm-block][data-pm-type="paragraph"]')].find(n => {
+				if (n.hasAttribute('data-pm-unfit')) return false;
+				const block = ownerBlock(state.blocks, n.getAttribute('data-pm-block') ?? '');
+				return !new URLSearchParams(location.hash.slice(1)).get('tapfigure') || !!block && mentionsOf(block.sourceText).length > 0;
+			});
 			if (node) {
 				node.scrollIntoView({ block: 'center' });
 				await new Promise(r => setTimeout(r, 300));

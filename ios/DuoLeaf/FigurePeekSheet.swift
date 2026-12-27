@@ -24,7 +24,7 @@ struct FigureEntry: Equatable, Identifiable {
     static func from(_ items: Any?) -> [FigureEntry] {
         (items as? [[String: Any]] ?? []).compactMap { m in
             guard let key = m["key"] as? String, let number = m["number"] as? String, let page = m["page"] as? Int, page > 0,
-                  let box = TappedBlock.rects([m["box"] ?? []]).first, box.width > 1, box.height > 1 else { return nil }
+                  let box = TappedBlock.rects([m["box"]].compactMap { $0 }).first, box.width > 1, box.height > 1 else { return nil }
             let text = (m["translation"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             return FigureEntry(key: key, isTable: m["kind"] as? String == "table", number: number, page: page, caption: m["caption"] as? String ?? "",
                                translation: text?.isEmpty == false ? text : nil, box: box, fraction: m["fraction"] as? Double ?? 0)
