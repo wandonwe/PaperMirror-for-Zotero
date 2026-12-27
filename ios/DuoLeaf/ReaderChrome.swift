@@ -29,6 +29,14 @@ enum RingState: Equatable {
         return 1
     }
 
+    /// Being translated or laid out: nothing to ask for yet.
+    var isUnderWay: Bool {
+        switch self {
+        case .translating, .layout: return true
+        default: return false
+        }
+    }
+
     /// What the state asks of the reader, if anything.
     enum Action: Equatable { case settings, retry }
     var action: Action? {
@@ -113,13 +121,16 @@ struct ReaderTitle: View {
     let title: String
     let ring: RingState?
     let line: String?
+    /// Always the same for a window. A title that grew once the paper's name was known was put off its place by the
+    /// bar, under the buttons or out of sight.
+    let width: CGFloat
 
     var body: some View {
         VStack(spacing: 1) {
             Text(verbatim: title)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(.tail)
             if let line {
                 HStack(spacing: 4) {
                     if let ring { ProgressRing(state: ring, size: 9) }
@@ -132,28 +143,27 @@ struct ReaderTitle: View {
                 .transition(.opacity)
             }
         }
-        .frame(maxWidth: 260)
+        .frame(width: width)
         .animation(.easeInOut(duration: 0.2), value: line)
         .accessibilityElement(children: .contain)
     }
 }
 
-/// M5e, Books-B: the page's edge fades into a blur under the bars (Apple's scroll edge effect,
-/// drawn here because the page scrolls inside the web view). Reduce Transparency: the system makes the
-/// material opaque.
+/// M5e, Books-B: the page fades out under the bars at the top (Apple's scroll edge effect, drawn here because the
+/// page scrolls inside the web view). 0.2: into the colour of the desk the paper lies on — a system material by night
+/// was a grey smear on a white page.
 struct EdgeFade: View {
-    var edge: VerticalEdge
+    let desk: UIColor
     var height: CGFloat
 
     var body: some View {
         VStack(spacing: 0) {
-            if edge == .bottom { Spacer(minLength: 0) }
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.85), location: 0.55), .init(color: .black, location: 1)],
-                                     startPoint: edge == .bottom ? .top : .bottom, endPoint: edge == .bottom ? .bottom : .top))
+            LinearGradient(stops: [0, 0.35, 0.6, 0.8, 1].map { at in
+                // eased, so that no line shows where it ends
+                .init(color: Color(uiColor: desk).opacity(at < 0.35 ? 0.96 : 0.96 * pow((1 - at) / 0.65, 1.6)), location: at)
+            }, startPoint: .top, endPoint: .bottom)
                 .frame(height: max(0, height))
-            if edge == .top { Spacer(minLength: 0) }
+            Spacer(minLength: 0)
         }
         .ignoresSafeArea(edges: .vertical) // not sideways: in an open book the printed leaf is there
         .allowsHitTesting(false)

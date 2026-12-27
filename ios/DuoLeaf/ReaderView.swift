@@ -36,7 +36,13 @@ struct ReaderView: View {
     @State private var insets = BarInsets()
     /// What the system's bar at the side takes now.
     @State private var safeTrailing: CGFloat = 0
-    private var paper: PaperTheme { PaperTheme(saved: theme) }
+    /// 0.2: the quiet paper by night.
+    @AppStorage(PaperTheme.autoQuietKey) private var autoQuiet = true
+    @Environment(\.colorScheme) private var system
+    private var paper: PaperTheme { .shown(saved: theme, night: system == .dark, autoQuiet: autoQuiet) }
+    /// Said once, after the first translated page: what a tap and a hold on a paragraph do.
+    @AppStorage("DuoLeaf.seenGestureHint") private var seenGestures = false
+    @State private var hinting = false
     /// Reading down (or a tap beside the text) puts every bar away; an open book keeps its own.
     private var immersed: Bool { state.chromeHidden && !spread && state.pages > 0 }
     /// A new value reloads the page, which then reads the saved settings.
@@ -70,24 +76,22 @@ struct ReaderView: View {
 
     /// The page (or the open book) with the controls over it.
     private var leaves: some View {
-        ReaderWebView(document: document, state: state, fit: fitText && sizeClass != .regular, asText: asText, textSize: textSize)
+        ReaderWebView(document: document, state: state, fit: fitText && sizeClass != .regular, paper: paper, asText: asText, textSize: textSize)
             .id(reload)
             // iPhone Duo: with the bar at the side put away, the page keeps its width (it would be laid out anew
             // each time the bars go and come).
             .padding(.trailing, immersed ? max(0, insets.trailing - safeTrailing) : 0)
             // Books-B: the page has the whole screen, always; the bars float over it.
             .ignoresSafeArea(edges: [.top, .bottom])
-            .overlay { if state.pages > 0, !state.chromeHidden { EdgeFade(edge: .top, height: insets.top + 10) } }
+            .overlay { if state.pages > 0, !state.chromeHidden { EdgeFade(desk: deskColor, height: insets.top + 10) } }
             // iOS polish: reading with the bars away, the text fades out under the camera instead of running through it.
-            .overlay { if immersed { EdgeFade(edge: .top, height: Self.cameraHeight) } }
+            .overlay { if immersed { EdgeFade(desk: deskColor, height: Self.cameraHeight) } }
             // The controls belong to the translated pages (on the trailing leaf in a spread).
-            .overlay(alignment: .top) { status }
-            // M5e: the page fades under the bottom controls (as a scroll edge does under Apple's bars),
-            // so the glass never sits on sharp text.
-            .overlay { if state.pages > 0, !state.chromeHidden { EdgeFade(edge: .bottom, height: insets.bottom + 28) } }
+            // What floats is drawn for the paper under it, light or dark, whatever the system shows.
+            .overlay(alignment: .top) { status.environment(\.colorScheme, paper.scheme) }
             // Nothing is drawn yet: said so, and no button for a page that is not there.
-            .overlay { if state.rendered == 0, !state.openFailed { OpeningPaper() } }
-            .overlay(alignment: .bottom) { if state.pages > 0, state.rendered > 0 { bottomBar } }
+            .overlay { if state.rendered == 0, !state.openFailed { OpeningPaper().environment(\.colorScheme, paper.scheme) } }
+            .overlay(alignment: .bottom) { if state.pages > 0, state.rendered > 0 { bottomBar.environment(\.colorScheme, paper.scheme) } }
             // M5c: the printed leaf and the spine on the leading side when there is room; the reader itself stays.
             .safeAreaInset(edge: .leading, spacing: 0) {
                 if spread, state.pages > 0 {
@@ -97,7 +101,7 @@ struct ReaderView: View {
                                      placed: { page, fraction in state.leafPlaced(page, fraction) }) { page, fraction in
                             js("DuoLeafReader.follow(\(page), \(fraction))")
                         }
-                            .overlay { if paper != .original { paper.tintColor.blendMode(.multiply).allowsHitTesting(false) } }
+                            .overlay { if paper != .original { paper.leafTint.blendMode(.multiply).allowsHitTesting(false) } }
                             .frame(width: split.leading)
                         Spine(width: split.spine)
                     }
@@ -116,13 +120,14 @@ struct ReaderView: View {
             // The desk goes on under the bars at the top and at the side (white strips on iPhone Duo and iPad).
             .background(Color(uiColor: deskColor).ignoresSafeArea())
             .onChange(of: insets) { _ in tellLook() }
-            .onChange(of: theme) { _ in tellLook() }
+            .onChange(of: paper) { _ in tellLook() }
             .onChange(of: fits) { _ in tellLook() }
             .onChange(of: textSize) { _ in tellLook() }
             .onChange(of: asText) { _ in tellLook() }
             // "On the page" under a paragraph, or a paper whose text could not be read.
             .onChange(of: state.viewShown) { shown in if let shown { asText = shown == .text; state.viewShown = nil } }
             .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarColorScheme(paper.scheme, for: .navigationBar)
             .toolbar(immersed ? .hidden : .visible, for: .navigationBar)
             .statusBarHidden(immersed)
             .animation(.easeInOut(duration: 0.3), value: spread)
@@ -138,7 +143,9 @@ struct ReaderView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     ReaderTitle(title: state.title ?? document.deletingPathExtension().lastPathComponent,
-                                ring: inTitle ? state.ring : nil, line: inTitle ? state.progressLine : nil)
+                                ring: inTitle ? state.ring : nil, line: inTitle ? state.progressLine : nil, width: titleWidth)
+                        .id(titleWidth)
+                        .environment(\.colorScheme, paper.scheme)
                 }
             }
             // M5b/c: reading down tucks the app's controls away (the bar becomes a small capsule). Books-B: the
@@ -170,7 +177,7 @@ struct ReaderView: View {
                         Button { export() } label: { Label("导出译文 PDF", systemImage: "square.and.arrow.up") }
                             .disabled(state.translatedPages.isEmpty && store.info(for: document).translated.isEmpty)
                         Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                    } label: { Image(systemName: "ellipsis") }
                         .accessibilityLabel(Text("更多"))
                 }
             }
@@ -183,7 +190,7 @@ struct ReaderView: View {
                     reload = UUID()
                 }
             }
-            .sheet(isPresented: $showLook) { LookSheet(theme: $theme, original: $original, fitText: $fitText, canFit: !spread,
+            .sheet(isPresented: $showLook) { LookSheet(theme: $theme, autoQuiet: $autoQuiet, fitText: $fitText, canFit: !spread,
                                                             asText: Binding(get: { asText }, set: { show(asText: $0) }), addedSize: $addedSize) }
             .sheet(isPresented: $showContents) {
                 ContentsSheet(document: document, pages: state.pages, page: state.page, headings: state.contents ?? [], headingsReady: state.contents != nil,
@@ -220,6 +227,7 @@ struct ReaderView: View {
         framed
             .animation(.easeInOut(duration: 0.25), value: state.progressLine)
             .animation(.easeInOut(duration: 0.25), value: state.error)
+            .animation(.easeInOut(duration: 0.25), value: hinting)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: jumping)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.chromeHidden)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: state.jumpBack)
@@ -239,6 +247,12 @@ struct ReaderView: View {
             .onChange(of: state.wholePages) { pages in pages.forEach { store.noteTranslated(document, page: $0.key, whole: $0.value) } }
             .onChange(of: state.page) { page in if state.pages > 0 { store.notePage(document, page: page) } }
             .onChange(of: state.title) { title in if let title { store.noteTitle(document, title: title) } }
+            // Read with understanding once: how to look closer.
+            .onChange(of: state.translatedPages.isEmpty) { none in
+                guard !none, !seenGestures else { return }
+                seenGestures = true
+                hinting = true
+            }
             .onChange(of: original) { on in js("DuoLeafReader.showOriginal(\(on))") }
             .onChange(of: scenePhase) { phase in
                 // M5d: the whole paper's page under way may finish in the background; the activity says when it paused.
@@ -253,6 +267,11 @@ struct ReaderView: View {
                 // M5b: back to the page last read.
                 let last = store.info(for: document).lastPage
                 if last > 1, state.resumePage == nil { state.resumePage = last }
+                #if DEBUG
+                // CI's screenshots: `-PMPage <n>` opens the paper there.
+                let args = ProcessInfo.processInfo.arguments
+                if let i = args.firstIndex(of: "-PMPage"), i + 1 < args.count, let page = Int(args[i + 1]) { state.resumePage = page }
+                #endif
             }
     }
 
@@ -289,6 +308,10 @@ struct ReaderView: View {
         }
     }
 
+    /// The page in view shows its translation (or would, with the original switched off).
+    private var hasTranslation: Bool { state.translatedPages.contains(state.page) }
+    /// The title's room between the back button and the three at the other side.
+    private var titleWidth: CGFloat { insets.width > 0 ? min(520, max(120, insets.width - 252)) : 150 }
     private var whileReading: Bool { TranslationSettings().translateWhileReading }
     private var asked: Bool { store.info(for: document).follows }
     /// The capsule stands at the top with a button of its own.
@@ -372,7 +395,7 @@ struct ReaderView: View {
     @ViewBuilder private var status: some View {
         if let error = state.error, !state.chromeHidden {
             StatusCapsule(ring: .failed("PAGE"), line: error, openSettings: {}, retry: {}, dismiss: { state.error = nil })
-                .padding(.top, 8)
+                .padding(.top, 6)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .task(id: error) {
                     try? await Task.sleep(nanoseconds: 8_000_000_000)
@@ -383,8 +406,17 @@ struct ReaderView: View {
                           openSettings: { showSettings = true },
                           retry: { js("DuoLeafReader.translate(\(state.page))") },
                           dismiss: { dismissedLine = line })
-                .padding(.top, 8)
+                .padding(.top, 6)
                 .transition(.move(edge: .top).combined(with: .opacity))
+        } else if hinting, !state.chromeHidden {
+            StatusCapsule(ring: nil, line: String(localized: "轻点段落核对解析 · 按住原位透视英文"), openSettings: {}, retry: {}, dismiss: { hinting = false })
+                .padding(.top, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .accessibilityIdentifier("gestureHint")
+                .task {
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    hinting = false
+                }
         }
     }
 
@@ -411,11 +443,11 @@ struct ReaderView: View {
                     .accessibilityLabel(Text("第 \(state.page) 页，共 \(state.pages) 页"))
                     .accessibilityIdentifier("pageIndicator")
                     // iOS polish: it lies over the text; once the page is known it steps back.
-                    .opacity(quiet ? 0.35 : 1)
+                    .opacity(quiet ? 0.28 : 1)
                     .animation(.easeInOut(duration: 0.4), value: quiet)
                     .task(id: state.page) {
                         quiet = false
-                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        try? await Task.sleep(nanoseconds: 1_200_000_000)
                         if !Task.isCancelled { quiet = true }
                     }
                 }
@@ -438,12 +470,18 @@ struct ReaderView: View {
                         // M5e: one capsule for the two quiet controls (original / translation, the page), as
                         // Apple's bars group related buttons; the one prominent action beside it.
                         HStack(spacing: 0) {
-                            Button { original.toggle() } label: {
-                                LanguageMark(original: original)
-                                    .frame(width: 48, height: 44)
+                            Button {
+                                // A page not translated yet has nothing to switch to: it is translated.
+                                if hasTranslation { original.toggle() } else if state.ring?.isUnderWay != true { act(.page) }
+                            } label: {
+                                LanguageMark(original: original || !hasTranslation)
+                                    .padding(.horizontal, 11)
+                                    .frame(minWidth: 48, minHeight: 44)
+                                    .fixedSize()
+                                    .opacity(hasTranslation ? 1 : 0.6)
                                     .contentShape(Rectangle())
                             }
-                            .accessibilityLabel(original ? Text("显示译文") : Text("显示原文"))
+                            .accessibilityLabel(!hasTranslation ? Text("翻译本页") : original ? Text("显示译文") : Text("显示原文"))
                             .accessibilityIdentifier("originalToggle")
                             Rectangle().fill(Color.primary.opacity(0.15)).frame(width: 1, height: 20)
                             Button {
@@ -466,7 +504,7 @@ struct ReaderView: View {
                                 Text(verbatim: "Aa")
                                     .font(.body.weight(.medium))
                                     .fixedSize()
-                                    .padding(.horizontal, 6)
+                                    .padding(.horizontal, 12)
                                     .frame(minWidth: 44, minHeight: 44)
                                     .contentShape(Rectangle())
                             }
@@ -942,6 +980,8 @@ struct ReaderWebView: UIViewRepresentable {
     let state: ReaderState
     /// iOS polish: drawn without the printed margins from the first page on.
     var fit = false
+    /// Its paper from the first drawing on (a white page by night would flash).
+    var paper = PaperTheme.original
     /// Reading view, from the start.
     var asText = false
     var textSize = 17
@@ -976,7 +1016,7 @@ struct ReaderWebView: UIViewRepresentable {
         view.navigationDelegate = context.coordinator
         state.webView = view
         view.isOpaque = false
-        view.backgroundColor = DuoleafTheme.readerCanvas // as reader.html's page background
+        view.backgroundColor = asText ? paper.sheetColor : paper.deskColor // as reader.html's page background
         view.scrollView.contentInsetAdjustmentBehavior = .never // Books-B: the page keeps its own room for the bars
         #if DEBUG
         if #available(iOS 16.4, *) { view.isInspectable = true }
@@ -985,6 +1025,7 @@ struct ReaderWebView: UIViewRepresentable {
         var hash = "doc=\(docURL)"
         if fit { hash += "&fit=1" }
         hash += "&size=\(textSize)"
+        hash += "&paper=\(paper.rawValue)"
         if asText { hash += "&view=text" }
         #if DEBUG
         // CI: `-PMSelfTest <mock server URL>` runs the platform self-test (src/web/selfTest.ts).

@@ -74,8 +74,9 @@ struct TranslationSettings {
     }
     /// The plugin's autoPrefetch: after the first Translate in a paper, pages are translated as they come into view.
     /// M5b: the plugin's translateReferences (the references section is translated too); read when a paper opens.
+    /// 0.2: off unless asked for: references are looked up by their own words, and are up to a third of a review.
     var translateReferences: Bool {
-        get { pref("translateReferences") as? Bool ?? true }
+        get { pref("translateReferences") as? Bool ?? false }
         nonmutating set { setPref("translateReferences", newValue) }
     }
     var translateWhileReading: Bool {

@@ -211,6 +211,8 @@ final class DocumentStore: ObservableObject {
             do { try await lookUp(url, doi: info(for: url).metrics?.doi) } catch MetricsError.network { return } catch MetricsError.busy { return } catch {
                 if documents.contains(url) { update(url) { $0.metricsTried = Date() } }
             }
+            // Not all at once.
+            try? await Task.sleep(nanoseconds: 150_000_000)
         }
     }
 

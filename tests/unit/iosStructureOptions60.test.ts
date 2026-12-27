@@ -50,17 +50,17 @@ test('the refiners preference overrides them, as in the plugin: empty turns them
 	}
 });
 
-test('M5b: translate references follows the plugin preference (default on)', () => {
+test('M5b: translate references follows the plugin preference ; 0.2: off unless asked for (the plugin: on)', () => {
 	setPlatform(prefs({}));
 	try {
-		assert.equal(structureOptions().includeReferences, true);
+		assert.equal(structureOptions().includeReferences, false);
 	}
 	finally {
 		setPlatform(null);
 	}
-	setPlatform(prefs({ translateReferences: false }));
+	setPlatform(prefs({ translateReferences: true }));
 	try {
-		assert.equal(structureOptions().includeReferences, false);
+		assert.equal(structureOptions().includeReferences, true);
 	}
 	finally {
 		setPlatform(null);

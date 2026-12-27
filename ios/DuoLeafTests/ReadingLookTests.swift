@@ -1,5 +1,6 @@
 // TRACE 6.0 (Books-B): the papers, the room kept for the bars, and when the
 // translate button is offered.
+import SwiftUI
 import XCTest
 @testable import DuoLeaf
 
@@ -7,8 +8,32 @@ import XCTest
 final class ReadingLookTests: XCTestCase {
     func testAnUnknownPaperIsThePrintedOne() {
         XCTAssertEqual(PaperTheme(saved: "warm"), .warm)
-        XCTAssertEqual(PaperTheme(saved: "quiet"), .original)
+        XCTAssertEqual(PaperTheme(saved: "quiet"), .quiet)
+        XCTAssertEqual(PaperTheme(saved: "unknown"), .original)
         XCTAssertEqual(PaperTheme.original.tint, 0xFFFFFF, "white multiplied changes nothing")
+    }
+
+    // 0.2: a white page by night, with white letters on the glass over it.
+    func testTheQuietPaperComesByNight() {
+        XCTAssertEqual(PaperTheme.shown(saved: "warm", night: true, autoQuiet: true), .quiet)
+        XCTAssertEqual(PaperTheme.shown(saved: "warm", night: false, autoQuiet: true), .warm)
+        XCTAssertEqual(PaperTheme.shown(saved: "warm", night: true, autoQuiet: false), .warm)
+        XCTAssertEqual(PaperTheme.shown(saved: "quiet", night: false, autoQuiet: false), .quiet)
+        // What floats over a paper is drawn for the paper.
+        XCTAssertEqual(PaperTheme.allCases.map(\.scheme), [.light, .light, .light, .dark])
+    }
+
+    func testATappedPaperIsTheOneShown() {
+        for night in [false, true] {
+            for auto in [false, true] {
+                for paper in PaperTheme.allCases {
+                    let next = PaperTheme.chosen(paper, night: night, autoQuiet: auto)
+                    XCTAssertEqual(PaperTheme.shown(saved: (next.saved ?? .cotton).rawValue, night: night, autoQuiet: next.autoQuiet), paper)
+                }
+            }
+        }
+        // Quiet by night already: the day's paper is kept.
+        XCTAssertNil(PaperTheme.chosen(.quiet, night: true, autoQuiet: true).saved)
     }
 
     func testTheTextFollowsTheSystemsSize() {
