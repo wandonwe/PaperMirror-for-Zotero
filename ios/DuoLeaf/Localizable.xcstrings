@@ -727,6 +727,22 @@
         }
       }
     },
+    "单页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One Page"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "單頁"
+          }
+        }
+      }
+    },
     "原文": {
       "localizations": {
         "en": {
@@ -787,6 +803,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "參考文獻建議保留英文，方便檢索，也省用量。自動查詢只把 DOI 傳給 OpenAlex，用來顯示期刊、引用數和撤稿。"
+          }
+        }
+      }
+    },
+    "双叶": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two Pages"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雙葉"
           }
         }
       }

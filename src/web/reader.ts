@@ -21,7 +21,7 @@ import { setPlatform } from '../platform';
 import { iosPlatform, type Boot } from './iosPlatform';
 import { selfTest } from './selfTest';
 import { applyAppLocale } from './locale';
-import { listenForTaps, ownerBlock, type TapMessage } from './blockTap';
+import { listenForTaps, ownerBlock, pdfAreas, type TapMessage } from './blockTap';
 import { buildStrictPage } from '../ui/strictPageReplacement';
 import { displayTranslations, type PageTranslationState } from '../translation/translationManager';
 import { cacheFolder, createTranslation, providerId } from './translateSession';
@@ -77,6 +77,8 @@ type Message =
 	| { type: 'retried'; page: number; asked: number; came: number }
 	| { type: 'whole'; done: number; total: number; failed: number; page: number; running: boolean }
 	| { type: 'position'; page: number; fraction: number }
+	/** The figures of a page on the quiet paper, in PDF space: they keep their colours. */
+	| { type: 'figures'; page: number; boxes: number[][] }
 	| { type: 'haptic' }
 	| { type: 'looktest' | 'texttest'; [k: string]: unknown }
 	| { type: 'zoom'; x: number; y: number; width: number; height: number }
@@ -103,6 +105,15 @@ function setPaper(name: string): void {
 const isQuiet = (): boolean => document.documentElement.getAttribute('data-pm-paper') === 'quiet';
 /** Set once there are pages. */
 let paperChanged = (): void => {};
+
+/** The open book: the printed leaf lies beside this one, and stays at the same height to the point. */
+let beside = false;
+let besideChanged = (): void => {};
+function setBeside(on: boolean): void {
+	if (on === beside) return;
+	beside = on;
+	besideChanged();
+}
 
 function setInsets(top: number, bottom: number): void {
 	const style = document.documentElement.style, before = parseFloat(style.getPropertyValue('--pm-top')) || 0;
@@ -140,7 +151,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		fitted = on;
 		refit();
 	};
-	const bridge: Record<string, unknown> = { setPaper, setInsets, setFit, setTextSize };
+	const bridge: Record<string, unknown> = { setPaper, setInsets, setFit, setTextSize, setBeside };
 	(window as unknown as { DuoLeafReader: unknown }).DuoLeafReader = bridge;
 	post({ type: 'opened', pages: pdf.numPages });
 	// M5a: the width follows the view (rotation, split view); pages are redrawn when it changes.
@@ -193,7 +204,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		update();
 	};
 	/** iOS audit: the printed leaf beside it was scrolled by the reader: the same place at the top here. */
-	bridge.follow = (page: number, fraction: number) => {
+	bridge.moveWithLeaf = (page: number, fraction: number) => {
 		if (asText) {
 			pinned = undefined;
 			return article?.goTo(page, fraction);
@@ -201,7 +212,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const el = slots[Math.min(Math.max(1, Math.round(page)), slots.length) - 1]?.el;
 		if (!el) return;
 		pinned = undefined;
-		window.scrollTo(0, Math.max(0, el.offsetTop + Math.min(1, Math.max(0, fraction)) * el.offsetHeight - topInset()));
+		// A little above the page is the gap over it (the fraction is negative there).
+		const r = el.getBoundingClientRect();
+		window.scrollTo(0, Math.max(0, window.scrollY + r.top + Math.min(1, Math.max(-GAP / r.height, fraction)) * r.height - topInset()));
 	};
 	const draw = (slot: Slot): Promise<void> => (slot.drawing ??= drawSlot(slot));
 	// M5a: a canvas let go gives its pixels back at once (WebKit keeps them otherwise).
@@ -230,12 +243,21 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const canvas = slot.canvas, boxes = await (figures ??= structured.then(s => figuresOf(s.sources)));
 		if (!canvas || slot.canvas !== canvas || !slot.viewport || !isQuiet()) return;
 		const viewport = slot.viewport;
-		shieldFigures(
+		const shields = shieldFigures(
 			canvas,
 			boxes[slot.page - 1] ?? { boxes: [], text: [], prose: [], labels: [] },
 			viewport.width,
 			b => [...viewport.convertToViewportPoint(b[0], b[1]), ...viewport.convertToViewportPoint(b[2], b[3])] as PdfBox
 		);
+		// The printed leaf beside it keeps the same figures as they are.
+		const px = (v: string): number => parseFloat(v) || 0;
+		post({
+			type: 'figures',
+			page: slot.page,
+			boxes: shields.filter(s => s.parentElement === slot.el).map((
+				{ style: s }
+			) => [...viewport.convertToPdfPoint(px(s.left), px(s.top) + px(s.height)), ...viewport.convertToPdfPoint(px(s.left) + px(s.width), px(s.top))])
+		});
 	};
 	paperChanged = () => {
 		for (const slot of slots) if (slot.canvas) void shield(slot).catch(() => {});
@@ -256,7 +278,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			canvas.style.width = `${viewport.width}px`;
 			canvas.style.height = `${viewport.height}px`;
 			slot.aspect = viewport.height / viewport.width;
+			const before = slot.el.offsetHeight;
 			place(slot.el, slot.page, viewport.height);
+			// Another height than thought: what is below it moved, without a scroll event.
+			if (beside && Math.abs(slot.el.offsetHeight - before) >= 1) update();
 			slot.el.replaceChildren(canvas);
 			await page.render({ canvasContext: canvas.getContext('2d')!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined }).promise;
 			// M5a: dropped (scrolled far away, or the width changed) while drawing: let it go.
@@ -309,7 +334,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		);
 		const at = pinned?.page ?? pageAt(slots.map(s => ({ page: s.page, bottom: s.el.offsetTop + s.el.offsetHeight })), line, GAP);
 		if (at !== current) post({ type: 'page', page: current = at });
-		if (atTop) {
+		if (atTop && beside) {
+			const r = atTop.el.getBoundingClientRect(), fraction = (topInset() - r.top) / Math.max(1, r.height);
+			if (atTop.page !== lastTop.page || Math.abs(fraction - lastTop.fraction) * r.height >= 0.5) {
+				lastTop = { page: atTop.page, fraction };
+				post({ type: 'position', page: atTop.page, fraction });
+			}
+		}
+		else if (atTop) {
 			const fraction = Math.round(Math.min(1, Math.max(0, (under - atTop.el.offsetTop) / Math.max(1, atTop.el.offsetHeight))) * 100) / 100;
 			if (atTop.page !== lastTop.page || Math.abs(fraction - lastTop.fraction) >= 0.02) {
 				lastTop = { page: atTop.page, fraction };
@@ -317,6 +349,10 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			}
 		}
 		bars(top);
+	};
+	besideChanged = () => {
+		lastTop = { page: 0, fraction: -1 };
+		update();
 	};
 	const bars = (top: number): void => {
 		// M5b: reading down (40 pt or more) tucks the bars away; scrolling up, or the top, brings them back.
@@ -561,6 +597,18 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			// M5b: hold to see the original (with a light tap of feedback), double tap to zoom to the
 			// column, two fingers held for every page's original; a tap moves the paragraph up first.
 			doubleTapMs: 260,
+			beside: () => beside,
+			areas: (pageIndex, id, node) => {
+				const lines = ownerBlock(shownStates.get(pageIndex)?.blocks ?? [], id)?.lineRectsPdf ?? [], slot = slots[pageIndex];
+				if (!/::p\d+$/.test(id) || !slot?.viewport) return pdfAreas(lines);
+				// One paragraph of a block: the lines printed where it lies.
+				const page = slot.el.getBoundingClientRect(), r = node.getBoundingClientRect(), viewport = slot.viewport;
+				const own = lines.filter(l => {
+					const [x, y] = viewport.convertToViewportPoint((l[0] + l[2]) / 2, (l[1] + l[3]) / 2) as [number, number];
+					return x > r.left - page.left - 2 && x < r.right - page.left + 2 && y > r.top - page.top - 2 && y < r.bottom - page.top + 2;
+				});
+				return pdfAreas(own.length ? own : lines);
+			},
 			onHold: () => post({ type: 'haptic' }),
 			onDoubleTap: box => post({ type: 'zoom', ...box }),
 			showOriginal: on => root.classList.toggle('pm-show-original', on),
@@ -997,7 +1045,13 @@ interface Slot {
 	placing?: HTMLElement;
 	drawing?: Promise<void>;
 	canvas?: HTMLCanvasElement;
-	viewport?: { width: number; height: number; scale: number; convertToViewportPoint(x: number, y: number): number[] };
+	viewport?: {
+		width: number;
+		height: number;
+		scale: number;
+		convertToViewportPoint(x: number, y: number): number[];
+		convertToPdfPoint(x: number, y: number): number[];
+	};
 }
 interface Structured {
 	pages: PageStructure[];

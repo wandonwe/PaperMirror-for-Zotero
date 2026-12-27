@@ -49,6 +49,26 @@ export interface TapMessage {
 	source: string;
 	translation: string;
 	reason?: string;
+	/** Where the paragraph is printed (PDF user space, [x1, y1, x2, y2]), one area per column it runs through: the
+	 * open book marks them on the printed leaf. */
+	pdfRects?: PdfArea[];
+}
+
+export type PdfArea = [number, number, number, number];
+
+/** Lines in reading order as areas: one under the other in one column belong together; the next column is a new area. */
+export function pdfAreas(lines: readonly (readonly number[])[]): PdfArea[] {
+	const out: PdfArea[] = [];
+	for (const l of lines) {
+		const r: PdfArea = [Math.min(l[0]!, l[2]!), Math.min(l[1]!, l[3]!), Math.max(l[0]!, l[2]!), Math.max(l[1]!, l[3]!)];
+		if (!r.every(Number.isFinite) || r[2] - r[0] <= 0 || r[3] - r[1] <= 0) continue;
+		const last = out[out.length - 1], h = r[3] - r[1];
+		if (last && r[0] < last[2] && r[2] > last[0] && r[1] < last[3] && last[1] - r[3] < h * 2.5) {
+			out[out.length - 1] = [Math.min(last[0], r[0]), Math.min(last[1], r[1]), Math.max(last[2], r[2]), Math.max(last[3], r[3])];
+		}
+		else out.push(r);
+	}
+	return out;
 }
 
 /** What the app shows for a tapped paragraph. */
@@ -92,6 +112,10 @@ export interface TapOptions {
 	showOriginal?: (on: boolean) => void;
 	/** Books-B: a tap beside the translated paragraphs — a margin, a figure, a page not translated yet (the app shows or hides its bars). */
 	onEmptyTap?: () => void;
+	/** The open book: the printed leaf marks the original, so a tap leaves the translation where it is. */
+	beside?: () => boolean;
+	/** Where a paragraph is printed (TapMessage.pdfRects). */
+	areas?: (pageIndex: number, id: string, node: HTMLElement) => PdfArea[];
 	/** Hold this long (ms), moving less than 8 px, to see the original in place. */
 	holdMs?: number;
 }
@@ -169,9 +193,11 @@ export function listenForTaps(
 			unfit: !hit.bare && hit.node.hasAttribute('data-pm-unfit'),
 			mark: mark ? { kind: mark.getAttribute('data-pm-kept'), reason: mark.getAttribute('data-pm-reason') } : undefined
 		});
+		const areas = options.areas?.(hit.pageIndex, hit.id, hit.node) ?? [];
+		if (areas.length) message.pdfRects = areas;
 		unpeek();
 		await options.scrollIntoUpperHalf?.(hit.node);
-		if (message.kind === 'translated') {
+		if (message.kind === 'translated' && !options.beside?.()) {
 			peek(hit.page, hit.id, true);
 			peeked = { page: hit.page, id: hit.id };
 		}
