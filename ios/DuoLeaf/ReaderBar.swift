@@ -176,6 +176,7 @@ struct ReaderBar: View {
             HStack(spacing: 12) {
                 Text(verbatim: "1").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Slider(value: $at, in: 1...Double(max(state.pages, 2)), step: 1) { editing in if !editing { jump(Int(at)) } }
+                    .tint(DuoleafTheme.accentShape)
                 Text(verbatim: "\(state.pages)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         }

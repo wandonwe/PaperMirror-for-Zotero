@@ -122,7 +122,7 @@ struct SearchSheet: View {
                             go(hit)
                         } label: { row(hit) }
                             .buttonStyle(.plain)
-                            .listRowBackground(chosen == hit.id ? Color.accentColor.opacity(0.10) : Color.clear)
+                            .listRowBackground(chosen == hit.id ? DuoleafTheme.accentShape.opacity(0.14) : Color.clear)
                     }
                 } header: {
                     HStack(spacing: 6) {

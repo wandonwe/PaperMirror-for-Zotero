@@ -364,7 +364,7 @@ final class LeafOverlay: UIView {
         }
         // Points of the screen, whatever the page is scaled by.
         let point = window == nil ? 1 : bounds.width / max(1, convert(bounds, to: nil).width)
-        let accent = (UIColor(named: "AccentColor") ?? tintColor ?? .systemBlue).resolvedColor(with: traitCollection)
+        let accent = UIColor(DuoleafTheme.accentShape).resolvedColor(with: traitCollection)
         for (mark, box) in zip(marks, marked) {
             mark.frame = place(box).insetBy(dx: -5 * point, dy: -4 * point)
             mark.layer.cornerRadius = 6 * point
