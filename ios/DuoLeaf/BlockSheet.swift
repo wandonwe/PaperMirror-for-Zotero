@@ -62,7 +62,7 @@ struct BlockSheet: View {
         let lines = NSMutableParagraphStyle()
         lines.lineSpacing = 5
         let tall = texts.reduce(CGFloat(0)) { sum, text in
-            let box = (text as NSString).boundingRect(with: CGSize(width: 372, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading],
+            let box = (text as NSString).boundingRect(with: CGSize(width: 372, height: CGFloat(100_000)), options: [.usesLineFragmentOrigin, .usesFontLeading],
                                                       attributes: [.font: UIFont.preferredFont(forTextStyle: .callout), .paragraphStyle: lines], context: nil)
             return sum + ceil(box.height) + 42 // its label and the space to the next
         }
