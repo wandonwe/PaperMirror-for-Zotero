@@ -251,6 +251,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		slot.drawn = false;
 		slot.drawing = undefined;
 		slot.generation++;
+		// Half drawn: the rest is not drawn for nobody.
+		slot.rendering?.cancel();
+		slot.rendering = undefined;
 		slot.evicted = true;
 	};
 	/** On the quiet paper a page's figures keep their own colours (quietPaper.ts). */
@@ -288,6 +291,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const generation = slot.generation;
 		try {
 			const page = await pdf.getPage(slot.page);
+			// Let go before it was even read (a paper opens at the page left last, and the reader is off to another): no
+			// pixels for it. It was given a canvas all the same, and drawn to the end.
+			if (slot.generation !== generation) return;
 			const viewport = page.getViewport({ scale: pageWidth(slot.page) / page.getViewport({ scale: 1 }).width });
 			const canvas = document.createElement('canvas');
 			canvas.width = Math.floor(viewport.width * ratio);
@@ -299,8 +305,14 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			place(slot.el, slot.page, viewport.height);
 			// Another height than thought: what is below it moved, without a scroll event.
 			if (beside && Math.abs(slot.el.offsetHeight - before) >= 1) update();
+			if (slot.generation !== generation) return;
 			slot.el.replaceChildren(canvas);
-			await page.render({ canvasContext: canvas.getContext('2d')!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined }).promise;
+			slot.rendering = page.render({
+				canvasContext: canvas.getContext('2d')!,
+				viewport,
+				transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined
+			});
+			await slot.rendering.promise;
 			// M5a: dropped (scrolled far away, or the width changed) while drawing: let it go.
 			if (slot.generation !== generation || !canvas.isConnected) {
 				release(canvas);
@@ -948,6 +960,16 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			await new Promise(r => setTimeout(r, 800));
 			// Scrolled as a finger would (the bars respond to a reader's scrolling only).
 			touching = true;
+			// To the end and back before those pages were read: none of them may be given pixels.
+			let stray = 0;
+			for (const y of [document.documentElement.scrollHeight, 0]) {
+				window.scrollTo(0, y);
+				update();
+			}
+			for (let i = 0; i < 40; i++) {
+				await new Promise(r => setTimeout(r, 10));
+				stray = Math.max(stray, slots.filter(s => !s.drawn && s.el.querySelector('canvas')).length);
+			}
 			let most = 0, pixels = 0;
 			const step = window.innerHeight * 0.8;
 			for (let y = 0; y <= document.documentElement.scrollHeight; y += step) {
@@ -979,7 +1001,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				await new Promise(r => setTimeout(r, 1200));
 			}
 			touching = false;
-			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, maxMegapixels: Math.round(pixels / 1e5) / 10, last });
+			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, stray, maxMegapixels: Math.round(pixels / 1e5) / 10, last });
 		})();
 	}
 	// CI (Books-B): `looktest=1` taps a margin twice: the bars go and come back, and the page does not move.
@@ -1203,6 +1225,8 @@ interface Slot {
 	evicted?: boolean;
 	/** M5a: the translation being fitted (the page keeps its pixels meanwhile, unless the width changes). */
 	placing?: HTMLElement;
+	/** Being drawn, or drawn. */
+	rendering?: { cancel(): void; promise: Promise<unknown> };
 	drawing?: Promise<void>;
 	canvas?: HTMLCanvasElement;
 	viewport?: {
