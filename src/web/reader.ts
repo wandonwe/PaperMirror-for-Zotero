@@ -251,6 +251,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		slot.drawn = false;
 		slot.drawing = undefined;
 		slot.generation++;
+		// Half drawn: the rest is not drawn for nobody.
+		slot.rendering?.cancel();
+		slot.rendering = undefined;
 		slot.evicted = true;
 	};
 	/** On the quiet paper a page's figures keep their own colours (quietPaper.ts). */
@@ -288,6 +291,9 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 		const generation = slot.generation;
 		try {
 			const page = await pdf.getPage(slot.page);
+			// Let go before it was even read (a paper opens at the page left last, and the reader is off to another): no
+			// pixels for it. It was given a canvas all the same, and drawn to the end.
+			if (slot.generation !== generation) return;
 			const viewport = page.getViewport({ scale: pageWidth(slot.page) / page.getViewport({ scale: 1 }).width });
 			const canvas = document.createElement('canvas');
 			canvas.width = Math.floor(viewport.width * ratio);
@@ -300,7 +306,8 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			// Another height than thought: what is below it moved, without a scroll event.
 			if (beside && Math.abs(slot.el.offsetHeight - before) >= 1) update();
 			slot.el.replaceChildren(canvas);
-			await page.render({ canvasContext: canvas.getContext('2d')!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined }).promise;
+			slot.rendering = page.render({ canvasContext: canvas.getContext('2d')!, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined });
+			await slot.rendering.promise;
 			// M5a: dropped (scrolled far away, or the width changed) while drawing: let it go.
 			if (slot.generation !== generation || !canvas.isConnected) {
 				release(canvas);
@@ -1214,6 +1221,8 @@ interface Slot {
 	evicted?: boolean;
 	/** M5a: the translation being fitted (the page keeps its pixels meanwhile, unless the width changes). */
 	placing?: HTMLElement;
+	/** Being drawn, or drawn. */
+	rendering?: { cancel(): void; promise: Promise<unknown> };
 	drawing?: Promise<void>;
 	canvas?: HTMLCanvasElement;
 	viewport?: {
