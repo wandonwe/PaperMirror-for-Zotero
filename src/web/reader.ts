@@ -948,13 +948,24 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 			await new Promise(r => setTimeout(r, 800));
 			// Scrolled as a finger would (the bars respond to a reader's scrolling only).
 			touching = true;
-			let most = 0, pixels = 0;
+			let most = 0, pixels = 0, peak: unknown;
 			const step = window.innerHeight * 0.8;
 			for (let y = 0; y <= document.documentElement.scrollHeight; y += step) {
 				window.scrollTo(0, y);
 				update();
 				await new Promise(r => setTimeout(r, 120));
 				const canvases = [...document.querySelectorAll('canvas')];
+				if (canvases.length > most) {
+					peak = {
+						ms: Math.round(performance.now()),
+						y: Math.round(y),
+						top: Math.round(window.scrollY),
+						at: canvases.map(c => {
+							const el = c.parentElement!, slot = slots.find(o => o.el === el), r = el.getBoundingClientRect();
+							return `${slot?.page ?? c.className}:${(r.top / window.innerHeight).toFixed(2)}+${Math.round(r.height)}x${c.width}${slot?.canvas === c ? '' : slot?.drawn ? 'D' : 'STRAY'}${slot?.placing ? 'P' : ''}`;
+						})
+					};
+				}
 				most = Math.max(most, canvases.length);
 				pixels = Math.max(pixels, canvases.reduce((n, c) => n + c.width * c.height, 0));
 			}
@@ -979,7 +990,7 @@ export async function openDocument(url: string, root: HTMLElement): Promise<PDFD
 				await new Promise(r => setTimeout(r, 1200));
 			}
 			touching = false;
-			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, maxMegapixels: Math.round(pixels / 1e5) / 10, last });
+			post({ type: 'scrolltest', pages: slots.length, maxCanvases: most, peak, maxMegapixels: Math.round(pixels / 1e5) / 10, last });
 		})();
 	}
 	// CI (Books-B): `looktest=1` taps a margin twice: the bars go and come back, and the page does not move.

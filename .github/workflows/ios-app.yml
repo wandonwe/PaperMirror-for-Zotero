@@ -856,7 +856,17 @@ jobs:
           curl -fsSL --retry 2 -o /tmp/papers/findings.pdf "https://journals.plos.org/plosmedicine/article/file?id=10.1371/journal.pmed.0020124&type=printable" || true
           curl -fsSL --retry 2 --max-time 60 -o /tmp/papers/knee.pdf "https://www.frontiersin.org/articles/10.3389/fsurg.2022.809699/pdf" || true
           for f in /tmp/papers/*.pdf; do head -c 5 "$f" | grep -q '%PDF' || rm -f "$f"; done
-          bash scripts/ios/gallery.sh ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app output/gallery
+          bash /dev/stdin <<'SH'
+          APP=ios/build/Build/Products/Debug-iphonesimulator/DuoLeaf.app; BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; x=[v for r,vs in d.items() if 'iOS' in r for v in vs if v['name'].startswith('iPhone')]; x.sort(key=lambda v:v['name']); print(x[-1]['udid'])")
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null; xcrun simctl install "$U" "$APP"
+          D=$(xcrun simctl get_app_container "$U" "$BID" data); mkdir -p "$D/Documents/Library"; node scripts/ios/sample-pdf.mjs "$D/Documents/Library/long.pdf" 48
+          for n in $(seq 25); do
+            xcrun simctl terminate "$U" "$BID" 2>/dev/null; rm -f "$D/Documents/pm-status.json"
+            xcrun simctl launch "$U" "$BID" -PMOpen long.pdf -PMScrollTest >/dev/null
+            for i in $(seq 40); do sleep 1; python3 -c "import json,sys; s=json.load(open(sys.argv[1])); t=(s.get('tests') or {}).get('scrolltest'); assert t; print('PMPEAK', sys.argv[2], (s.get('structure') or {}).get('ms'), json.dumps(t))" "$D/Documents/pm-status.json" $n 2>/dev/null && break; done
+          done
+          SH
 
   # M5c: iPhone Duo — needs Xcode 27.1 (its SDK has the fold, ReservedRegion .division, and its
   # simulator). Report only: the Xcode 27 runner image may not carry the Duo runtime.
