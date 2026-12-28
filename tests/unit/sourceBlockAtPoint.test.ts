@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceBlockAtPoint } from '../../src/reader/sourceBlockAtPoint';
 import { ReaderSession } from '../../src/reader/readerSession';
-import type { SourceBlock } from '../../src/types/models';
+import type { SourceBlock } from 'trace-pdf/types/models';
 const first: SourceBlock = {
 	id: 'region::body',
 	pageIndex: 0,

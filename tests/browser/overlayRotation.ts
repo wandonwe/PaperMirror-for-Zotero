@@ -1,6 +1,6 @@
 import { PdfOverlay } from '../../src/reader/pdfOverlay';
-import { pageQuarterTurn } from '../../src/reader/overlayGeometry';
-import { buildStrictPage } from '../../src/ui/strictPageReplacement';
+import { pageQuarterTurn } from 'trace-pdf/pdf/overlayGeometry';
+import { buildStrictPage } from 'trace-pdf/typeset/strictPageReplacement';
 
 /** Real DOM checks for the whole-page overlay turn, independently of fitting. */
 export async function checkOverlayRotation(): Promise<void> {

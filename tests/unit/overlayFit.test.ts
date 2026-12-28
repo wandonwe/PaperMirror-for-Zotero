@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPE_LADDER, estimateHeight, fontSizeBounds, MIN_READABLE_PX } from '../../src/reader/textFitter';
 import { groupLineRects, type PdfRect } from '../../src/reader/overlayLayout';
-import { isRunningHeadOrFoot, isMetadataBlock } from '../../src/reader/metaFilter';
+import { isRunningHeadOrFoot, isMetadataBlock } from 'trace-pdf/structure/metaFilter';
 
 // ---- the type ladder --------------------------------------------------------
 

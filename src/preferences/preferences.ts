@@ -28,8 +28,8 @@ import {
 	isFreeMt,
 	buildPool,
 	type ProviderCapability
-} from '../translation/providerPool';
-import { parseProviderProfiles, serializeProviderProfiles, type ProviderProfiles, type ProviderProfile } from '../translation/providerProfiles';
+} from 'trace-pdf/translate/providerPool';
+import { parseProviderProfiles, serializeProviderProfiles, type ProviderProfiles, type ProviderProfile } from 'trace-pdf/translate/providerProfiles';
 import {
 	catalogModelsFor,
 	recommendedModelFor,
@@ -38,9 +38,9 @@ import {
 	catalogProvenance,
 	MODEL_GROUP_ORDER,
 	type CatalogModel
-} from '../translation/providers/modelCatalog';
-import { supportsReasoningControl } from '../translation/providers/advancedParams';
-import { sanitize } from '../security/logSanitizer';
+} from 'trace-pdf/translate/providers/modelCatalog';
+import { supportsReasoningControl } from 'trace-pdf/translate/providers/advancedParams';
+import { sanitize } from 'trace-pdf/host/logSanitizer';
 import { getString, initL10n } from '../utils/l10n';
 import { providerDisplayName } from '../translation/providers/providerName';
 

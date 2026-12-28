@@ -28,7 +28,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { failureKind } from '../../src/export/jsonlWriter';
+import { failureKind } from 'trace-pdf/export/jsonlWriter';
 
 const read = (p: string): string => readFileSync(join(process.cwd(), p), 'utf8');
 
@@ -58,15 +58,6 @@ test('三条抽取路径各自计时,等待与建块分开 (结构性回归闸, 
 	assert.ok(src.indexOf('const buildStartedAt') > src.indexOf('const waitStartedAt'), '先等后建 —— 两段必须分开记,混在一起就分不出该优化哪边');
 });
 
-test('分段计时只是毫秒数,不带任何文本 (隐私闸, 2.8.15)', () => {
-	const src = read('src/translation/pageState.ts'); // 5.4: page-state types moved here
-	const decl = src.slice(src.indexOf('extractPhases?: {'), src.indexOf('}', src.indexOf('extractPhases?: {')));
-	assert.ok(
-		/^[^:]*(\s*\w+\??: number;)+/m.test(decl) && !/string/.test(decl),
-		'extractPhases 的每个字段都必须是 number —— 诊断文件不含原文,这条不能被一个字符串字段破掉'
-	);
-});
-
 // ---- 3. 渲染计数必须对得上账 --------------------------------------------------
 
 test('渲染的每条出路都有计数,started 不再留缺口 (结构性回归闸, 2.8.15)', () => {
@@ -91,7 +82,7 @@ test('读失败记种类不记消息 (2.8.15)', () => {
 	class PMErr extends Error {
 		code = 'EXTRACTION_FAILED';
 	}
-	assert.equal(failureKind(new PMErr('第 12 页 /Users/someone/私密论文.pdf 读失败')), 'EXTRACTION_FAILED', 'PaperMirrorError 取它的枚举 code');
+	assert.equal(failureKind(new PMErr('第 12 页 /Users/someone/私密论文.pdf 读失败')), 'EXTRACTION_FAILED', 'EngineError 取它的枚举 code');
 	assert.equal(failureKind(new TypeError('cannot read property x of undefined')), 'TypeError', '内置异常取构造函数名');
 	assert.equal(failureKind(null), 'unknown');
 	assert.equal(failureKind(undefined), 'unknown');
@@ -99,15 +90,6 @@ test('读失败记种类不记消息 (2.8.15)', () => {
 	// 形状白名单是隐私保证的执行者: 不像枚举/类名的一律降成 unknown。
 	assert.equal(failureKind({ code: 'endpoint https://internal.example/v1 refused' }), 'Object', '带空格/斜杠的 code 不是枚举 —— 不许原样带出去');
 	assert.equal(failureKind({ code: 'A'.repeat(80) }), 'Object', '超长 code 一样拦下');
-});
-
-test('两个写出器都把种类写进失败那一行 (结构性回归闸, 2.8.15)', () => {
-	for (const file of ['src/export/diagnosticsJsonl.ts', 'src/export/corpusJsonl.ts']) {
-		assert.ok(
-			/readFailureKind: read\.kind/.test(read(file)),
-			`${file}: pageReadFailures 只说"失败了一页",连是抛错还是类型错都看不出来 —— 种类必须落进文件`
-		);
-	}
 });
 
 // ---- 5. 2.9.5: 路径 1 为什么不出活 --------------------------------------------

@@ -13,8 +13,8 @@
  * 纯函数,无 Zotero / DOM 依赖,单测覆盖。
  */
 
-import type { ProviderProfiles } from './providerProfiles';
-import { MACHINE_TRANSLATION_ENGINES, isFreeMachineTranslation } from './providers/providerTraits';
+import type { ProviderProfiles } from 'trace-pdf/translate/providerProfiles';
+import { MACHINE_TRANSLATION_ENGINES, isFreeMachineTranslation } from 'trace-pdf/translate/providers/providerTraits';
 
 /** 无需任何设置即可翻译的引擎。 */
 export const ZERO_SETUP_PROVIDERS: ReadonlySet<string> = new Set(Object.keys(MACHINE_TRANSLATION_ENGINES).filter(isFreeMachineTranslation));

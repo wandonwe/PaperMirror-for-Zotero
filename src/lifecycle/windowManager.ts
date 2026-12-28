@@ -4,7 +4,7 @@
  */
 
 import { ensureStyleInjected, removeInjectedStyle } from '../reader/splitView';
-import * as logger from '../utils/logger';
+import * as logger from 'trace-pdf/host/logger';
 
 const MODULE = 'windowManager';
 

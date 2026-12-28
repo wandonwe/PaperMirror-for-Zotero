@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { detectGlyphFormulaRuns, isFormulaCodepoint, isMathFontName } from '../../src/reader/glyphFormula';
-import type { PdfChar } from '../../src/types/models';
+import type { PdfChar } from 'trace-pdf/types/models';
 
 function ch(c: string, opts: Partial<PdfChar> = {}): PdfChar {
 	return { c, rect: [0, 0, 5, 10], fontSize: 10, fontName: 'ABCDEF+Times-Roman', ...opts };

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { structureSpanPage, type SpanPage } from '../../src/reader/pagePipeline';
-import type { SpanItem } from '../../src/reader/spanBlockBuilder';
-import { decideBreak } from '../../src/reader/paragraphHeuristics';
+import { structureSpanPage, type SpanPage } from 'trace-pdf/structure/pagePipeline';
+import type { SpanItem } from 'trace-pdf/structure/spanBlockBuilder';
+import { decideBreak } from 'trace-pdf/structure/paragraphHeuristics';
 import geometry from '../fixtures/regression/r51-bold-heading-geometry.json';
 
 // 5.1: body-size subheadings set in bold. Fixtures are synthetic, or real layout

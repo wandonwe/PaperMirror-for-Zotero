@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TextExtractor } from '../../src/reader/textExtractor';
-import { extractLegendItems, type LegendSpan, type LegendRect } from '../../src/reader/legendItems';
-import { validatePageIR } from '../../src/ir/documentIR';
+import { extractLegendItems, type LegendSpan, type LegendRect } from 'trace-pdf/structure/legendItems';
+import { validatePageIR } from 'trace-pdf/structure/documentIR';
 
 const fixture = JSON.parse(readFileSync('tests/fixtures/regression/kitagawa-legend-p8.spans.json', 'utf8')) as {
 	pageWidth: number;

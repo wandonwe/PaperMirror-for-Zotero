@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { getPageData, type ReaderLike } from '../../src/reader/zoteroReaderAdapter';
 import { TextExtractor } from '../../src/reader/textExtractor';
-import { PaperMirrorError } from '../../src/types/models';
+import { EngineError } from 'trace-pdf/types/models';
 
 // Gecko cannot structured-clone a privileged wrapper when getPageData passes
 // its argument straight to a content Worker. Node cannot emulate Xray, but it
@@ -40,7 +40,7 @@ function fixture() {
 test('DataCloneError (still probed by diagnose) is an extraction transport failure, not encryption or missing text', async () => {
 	const f = fixture();
 	await assert.rejects(getPageData(f.reader, 0), (e: unknown) => {
-		assert.ok(e instanceof PaperMirrorError);
+		assert.ok(e instanceof EngineError);
 		assert.equal(e.code, 'EXTRACTION_FAILED');
 		assert.match(e.message, /could not be cloned/);
 		return true;

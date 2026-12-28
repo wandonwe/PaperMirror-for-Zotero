@@ -1,9 +1,9 @@
-import { decodeLegacyText, legacyFontEncodings, resolvedPdfFont, repeatedImageRefs } from './legacyTextEncoding';
-import { isBoldFontName } from './paragraphHeuristics';
-import { embeddedSymbolRepairs, type SymbolGlyphObservation } from './embeddedFontSymbols';
-import { OPERATOR_SLOTS, hasSymbolCandidate, repairSymbolText } from './symbolFontSemantics';
+import { decodeLegacyText, legacyFontEncodings, resolvedPdfFont, repeatedImageRefs } from 'trace-pdf/pdf/legacyTextEncoding';
+import { isBoldFontName } from 'trace-pdf/structure/paragraphHeuristics';
+import { embeddedSymbolRepairs, type SymbolGlyphObservation } from 'trace-pdf/pdf/embeddedFontSymbols';
+import { OPERATOR_SLOTS, hasSymbolCandidate, repairSymbolText } from 'trace-pdf/pdf/symbolFontSemantics';
 import { onScrollIntent } from './scrollSynchronizer';
-import { canonicalPagePoint, pageQuarterTurn, type PageQuarterTurn } from './overlayGeometry';
+import { canonicalPagePoint, pageQuarterTurn, type PageQuarterTurn } from 'trace-pdf/pdf/overlayGeometry';
 /**
  * ============================================================================
  * Zotero Reader adapter — THE ONLY module allowed to touch undocumented
@@ -53,10 +53,10 @@ export type {
 	TextLayerPage,
 	ImageBackgroundDiagnostics
 } from './pageSource';
-import { PaperMirrorError } from '../types/models';
-import * as logger from '../utils/logger';
-import { imageRectsFromOperatorList, isFaintPageBackground } from './imageObstacles';
-import { segmentsFromOperatorList, type SegmentScanStats } from './tableBorders';
+import { EngineError } from 'trace-pdf/types/models';
+import * as logger from 'trace-pdf/host/logger';
+import { imageRectsFromOperatorList, isFaintPageBackground } from 'trace-pdf/pdf/imageObstacles';
+import { segmentsFromOperatorList, type SegmentScanStats } from 'trace-pdf/pdf/tableBorders';
 
 /**
  * 最近一次取线段的计数 (2.12.7)。模块级单值 —— 取数是逐页串行的,调用方
@@ -118,7 +118,7 @@ export function getReaderItem(reader: ReaderLike): ZoteroItem | null {
 export function getTabContainer(reader: ReaderLike): Element {
 	const container = reader._tabContainer;
 	if (!container || !container.appendChild) {
-		throw new PaperMirrorError('READER_API_CHANGED', 'ReaderTab._tabContainer is unavailable; the Zotero Reader API may have changed.');
+		throw new EngineError('READER_API_CHANGED', 'ReaderTab._tabContainer is unavailable; the Zotero Reader API may have changed.');
 	}
 	return container as Element;
 }
@@ -127,7 +127,7 @@ export function getTabContainer(reader: ReaderLike): Element {
 export function getReaderBrowser(reader: ReaderLike): Element {
 	const iframe = reader._iframe;
 	if (!iframe) {
-		throw new PaperMirrorError('READER_API_CHANGED', 'ReaderTab._iframe is unavailable; the Zotero Reader API may have changed.');
+		throw new EngineError('READER_API_CHANGED', 'ReaderTab._iframe is unavailable; the Zotero Reader API may have changed.');
 	}
 	return iframe as Element;
 }
@@ -233,7 +233,7 @@ function pdfWindow(reader: ReaderLike): any {
 function getPdfApplication(reader: ReaderLike): any {
 	const app = waive(pdfWindow(reader)?.PDFViewerApplication);
 	if (!app) {
-		throw new PaperMirrorError('READER_API_CHANGED', 'PDFViewerApplication is not reachable; the Zotero Reader internals may have changed.');
+		throw new EngineError('READER_API_CHANGED', 'PDFViewerApplication is not reachable; the Zotero Reader internals may have changed.');
 	}
 	return app;
 }
@@ -440,8 +440,8 @@ export function probePageDataApi(reader: ReaderLike): PageDataApiState {
  */
 
 // TRACE 6.0 (iOS M2b): textContentItemRect moved to ./textContentRect (pure; shared with the iOS reader).
-export { textContentItemRect } from './textContentRect';
-import { textContentItemRect } from './textContentRect';
+export { textContentItemRect } from 'trace-pdf/pdf/textContentRect';
+import { textContentItemRect } from 'trace-pdf/pdf/textContentRect';
 
 /**
  * 读一页的文字 —— **不依赖这一页有没有被渲染** (2.9.7)。
@@ -664,7 +664,7 @@ export async function getPageData(reader: ReaderLike, pageIndex: number): Promis
 		app = getPdfApplication(reader);
 	}
 	catch (e) {
-		throw e instanceof PaperMirrorError ? e : new PaperMirrorError('READER_API_CHANGED', String(e));
+		throw e instanceof EngineError ? e : new EngineError('READER_API_CHANGED', String(e));
 	}
 	let pageData: any;
 	try {
@@ -673,13 +673,13 @@ export async function getPageData(reader: ReaderLike, pageIndex: number): Promis
 	catch (e) {
 		const message = e instanceof Error ? e.message : String(e);
 		if (/password/i.test(message)) {
-			throw new PaperMirrorError('PDF_ENCRYPTED', 'This PDF is encrypted and cannot be read.');
+			throw new EngineError('PDF_ENCRYPTED', 'This PDF is encrypted and cannot be read.');
 		}
-		throw new PaperMirrorError('EXTRACTION_FAILED', `Failed to read page ${pageIndex + 1}: ${message}`);
+		throw new EngineError('EXTRACTION_FAILED', `Failed to read page ${pageIndex + 1}: ${message}`);
 	}
 	const chars = pageData?.chars;
 	if (!Array.isArray(chars) && !(chars && typeof chars.length === 'number')) {
-		throw new PaperMirrorError('EXTRACTION_FAILED', 'getPageData returned no chars array.');
+		throw new EngineError('EXTRACTION_FAILED', 'getPageData returned no chars array.');
 	}
 	// Page dimensions from the viewport (fallback: viewBox)
 	let pageWidth = 612;
@@ -758,9 +758,9 @@ export async function getFullTextInfo(itemID: number): Promise<FullTextInfo> {
 	catch (e) {
 		const message = e instanceof Error ? e.message : String(e);
 		if (/password/i.test(message)) {
-			throw new PaperMirrorError('PDF_ENCRYPTED', 'This PDF is encrypted and cannot be read.');
+			throw new EngineError('PDF_ENCRYPTED', 'This PDF is encrypted and cannot be read.');
 		}
-		throw new PaperMirrorError('EXTRACTION_FAILED', `Full-text extraction failed: ${message}`);
+		throw new EngineError('EXTRACTION_FAILED', `Full-text extraction failed: ${message}`);
 	}
 }
 
@@ -1164,17 +1164,8 @@ export function getPageBackground(reader: ReaderLike, pageIndex: number): [numbe
  * and nothing has to be re-rasterised.
  * ------------------------------------------------------------------------ */
 
-export interface PageRender {
-	/** The live PDF.js canvas. Read-only — never draw into this. */
-	canvas: HTMLCanvasElement;
-	/** Page box in CSS px at the current zoom (rotation-aware). */
-	viewportWidth: number;
-	viewportHeight: number;
-	/** CSS px per PDF point at the current zoom. */
-	scale: number;
-	/** PDF point -> CSS px inside the viewport box. */
-	toViewport(x: number, y: number): [number, number];
-}
+export type { PageRender } from 'trace-pdf/typeset/translatedPageView';
+import type { PageRender } from 'trace-pdf/typeset/translatedPageView';
 
 export function getPageRender(reader: ReaderLike, pageIndex: number): PageRender | null {
 	try {

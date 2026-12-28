@@ -9,9 +9,9 @@
  * message already (text layer, temperature, …) keep it.
  */
 import { getString } from '../utils/l10n';
-import type { PaperMirrorError } from '../types/models';
+import type { EngineError } from 'trace-pdf/types/models';
 
-export function userFailureMessage(error: PaperMirrorError | undefined, provider: string): string | undefined {
+export function userFailureMessage(error: EngineError | undefined, provider: string): string | undefined {
 	switch (error?.code) {
 		case 'TIMEOUT':
 			return getString('papermirror-error-unresponsive', { provider });

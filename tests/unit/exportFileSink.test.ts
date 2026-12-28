@@ -29,7 +29,7 @@ import {
 	MODE_SAVE,
 	type PickerHandle
 } from '../../src/export/fileSink';
-import { ExportStageError } from '../../src/export/jsonlWriter';
+import { ExportStageError } from 'trace-pdf/export/jsonlWriter';
 import { setPluginVersion, pluginVersion } from '../../src/export/pluginVersion';
 import { getString } from '../../src/utils/l10n';
 

@@ -1,24 +1,18 @@
 /**
- * The shared core imports the platform from here. Importing this module makes
- * the Zotero platform the default (the plugin and the existing tests); the iOS
- * bundle calls setPlatform() with its own before anything else runs.
+ * The plugin imports its platform from here; importing it makes Zotero the
+ * engine's default host.
  */
-import { setDefaultPlatform } from './platform';
+import { platform as enginePlatform, setDefaultPlatform, setPlatform as setEnginePlatform } from 'trace-pdf/host/platform';
+import type { Platform } from './platform';
 import { zoteroPlatform } from './zotero';
 
 setDefaultPlatform(zoteroPlatform);
 
-export { platform, setPlatform } from './platform';
-export type {
-	FileStore,
-	PageSource,
-	PlatformUI,
-	HttpResult,
-	HttpTransport,
-	LogSink,
-	PathStore,
-	Platform,
-	PrefStore,
-	SecretBackend,
-	SecretEntry
-} from './platform';
+/** The running platform, with the plugin's own parts (only Zotero's, or a test's, is ever set). */
+export const platform = (): Platform => enginePlatform() as Platform;
+
+/** Tests only. */
+export const setPlatform = (p: Platform | null): void => setEnginePlatform(p);
+
+export type { SecretEntry } from 'trace-pdf/host/platform';
+export type { Platform, PageSource } from './platform';

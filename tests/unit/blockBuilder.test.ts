@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLines, buildParagraphs, textForRange, buildBlocks, buildBlocksFromPlainText } from '../../src/reader/blockBuilder';
-import type { PdfChar } from '../../src/types/models';
+import type { PdfChar } from 'trace-pdf/types/models';
 
 /** Helper: build a char stream from words with break flags. */
 function chars(spec: { text: string; x: number; y: number; size?: number; font?: string; br?: 'line' | 'para' | 'space' }[]): PdfChar[] {
@@ -63,7 +63,7 @@ test('buildBlocks: 不译参考文献时条目保留为 preserve 块(墨迹几�
 	assert.equal(entry!.isReference, true);
 	assert.ok(entry!.lineRectsPdf?.length, '有行矩形几何可作遮挡物');
 	// 集成链: 默认配置下 selectInkObstacleBlocks 现在必须选得到它。
-	const { selectInkObstacleBlocks } = await import('../../src/ui/strictPageReplacement');
+	const { selectInkObstacleBlocks } = await import('trace-pdf/typeset/strictPageReplacement');
 	assert.ok(selectInkObstacleBlocks(result.blocks).some(b => b.sourceText.includes('Smith J')), '参考文献墨迹进入扩展遮挡物与几何审计的视野');
 	// 正文段不受影响。
 	const body = result.blocks.find(b => b.sourceText.includes('Body paragraph'));
@@ -116,7 +116,7 @@ test('plain-text fallback splits paragraphs and honors references', () => {
 // ---- bold-aware heading detection (spec §5) --------------------------------
 
 import { classifyBlock } from '../../src/reader/blockBuilder';
-import { isBoldFontName } from '../../src/reader/paragraphHeuristics';
+import { isBoldFontName } from 'trace-pdf/structure/paragraphHeuristics';
 
 function para(text: string, fontName: string, fontSize: number, lines = 1): Parameters<typeof classifyBlock>[0] {
 	const line = { start: 0, end: 0, rect: [0, 0, 100, 10] as [number, number, number, number], fontSize, fontName };

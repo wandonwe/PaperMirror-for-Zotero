@@ -1,12 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { extractLegendItems, type LegendOptions, type LegendRect, type LegendSpan } from '../../src/reader/legendItems';
+import { extractLegendItems, type LegendOptions, type LegendRect, type LegendSpan } from 'trace-pdf/structure/legendItems';
 import { StructureCache } from '../../src/reader/structureCache';
-import { pageContentKey } from '../../src/export/pageArchive';
+import { pageContentKey } from 'trace-pdf/export/pageArchive';
 
 const fixture = JSON.parse(readFileSync('tests/fixtures/regression/kitagawa-legend-p8.spans.json', 'utf8')) as LegendOptions & { items: LegendSpan[] };
-const values = ['0.65', '0.74', '0.81', '0.85', '0.70', '0.73', '0.80', '0.84'];
 function synthetic(): { items: LegendSpan[]; options: LegendOptions } {
 	const items: LegendSpan[] = [], segments: LegendRect[] = [];
 	for (let index = 0; index < 4; index++) {
@@ -17,23 +16,6 @@ function synthetic(): { items: LegendSpan[]; options: LegendOptions } {
 	}
 	return { items, options: { pageIndex: 2, pageWidth: 600, pageHeight: 800, segments } };
 }
-
-test('real PDF gives eight separately anchored legend entries, retaining all labels and AUC values', () => {
-	const result = extractLegendItems(fixture.items, fixture);
-	assert.equal(result.blocks.length, 8);
-	assert.deepEqual(result.blocks.map(b => b.lineRectsPdf!.length), [2, 3, 2, 3, 2, 3, 2, 3]);
-	for (const [index, block] of result.blocks.entries()) {
-		assert.ok(block.sourceText.endsWith(values[index]!));
-		assert.equal((block.sourceText.match(/Area Under the Curve/g) ?? []).length, 1);
-		assert.equal(block.sourceRegion!.kind, 'legend-item');
-		assert.equal(block.sourceRegion!.evidence, 'marker-aligned-lines');
-		assert.equal(typeof block.column, 'number');
-		assert.ok(block.sourceRegion!.markerPdf);
-		assert.equal(block.sourceRegion!.markerPdf![1], block.sourceRegion!.markerPdf![3]);
-	}
-	assert.ok(result.blocks[1]!.sourceText.includes('Angiography + Computed Tomography Perfusion:'));
-	assert.ok(result.blocks[3]!.sourceText.includes('Score + Computed Tomography Perfusion Values:'));
-});
 
 test('marker evidence survives JSON and structure-cache copies without sharing mutable arrays', () => {
 	const source = extractLegendItems(fixture.items, fixture).blocks;
@@ -161,7 +143,7 @@ test('short horizontal grid edges connected to vertical borders are excluded', (
 
 test('ordinary underlines below the text cannot become left-hand markers', () => {
 	const { items, options } = synthetic();
-	const underlines = options.segments.map((s, index) => [50, items[index * 2]!.rect[1] - 1, 155, items[index * 2]!.rect[1] - 1] as LegendRect);
+	const underlines = options.segments.map((_s, index) => [50, items[index * 2]!.rect[1] - 1, 155, items[index * 2]!.rect[1] - 1] as LegendRect);
 	assert.equal(extractLegendItems(items, { ...options, segments: underlines }).blocks.length, 0);
 });
 

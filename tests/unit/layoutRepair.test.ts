@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { imageSafeBox, auditPlacedBoxes, boxNewlyViolates, violationStillPresent } from '../../src/ui/layoutSafety';
-import { pixelBox } from '../../src/ui/translatedPageView';
-import { classifyContent } from '../../src/reader/metaFilter';
-import { looksTranslated } from '../../src/translation/translationManager';
-import { structureTableCells } from '../../src/reader/tableStructure';
-import type { SourceBlock } from '../../src/types/models';
+import { imageSafeBox, auditPlacedBoxes, boxNewlyViolates, violationStillPresent } from 'trace-pdf/typeset/layoutSafety';
+import { pixelBox } from 'trace-pdf/typeset/translatedPageView';
+import { classifyContent } from 'trace-pdf/structure/metaFilter';
+import { looksTranslated } from 'trace-pdf/translate/translationManager';
+import { structureTableCells } from 'trace-pdf/structure/tableStructure';
+import type { SourceBlock } from 'trace-pdf/types/models';
 import type { PageRender } from '../../src/reader/zoteroReaderAdapter';
 
 test('wrap image overlap cannot inherit immunity from the source union box', () => {
@@ -27,7 +27,7 @@ test('identifier fragments preserve identifiers without discarding their explana
 		assert.equal(classifyContent(text).decision, 'translate');
 	}
 	assert.equal(classifyContent('https://example.org/data').decision, 'preserve');
-	assert.equal(classifyContent('alexios@cardiov.ox.ac.uk').decision, 'preserve');
+	assert.equal(classifyContent('first.author@example.ac.uk').decision, 'preserve');
 	const title = 'Deep learning for automated detection of pulmonary nodules';
 	assert.equal(looksTranslated(title, title, 'zh', { isReference: true }), false);
 	assert.equal(looksTranslated('IEEE Trans Med Imaging 2012;31:', 'IEEE Trans Med Imaging 2012;31:', 'zh', { isReference: true }), true);
@@ -58,7 +58,7 @@ test('multiple tables retain separate cell IDs and PDF bounds through rendering'
 });
 
 test('local missing border produces a merged cell, preserving its full width', async () => {
-	const { borderGrid } = await import('../../src/reader/tableBorders');
+	const { borderGrid } = await import('trace-pdf/pdf/tableBorders');
 	// Three rows; only the first row is merged. Internal vertical edge covers 2/3.
 	const grid = borderGrid([
 		[0, 100, 200, 100],
@@ -87,26 +87,3 @@ test('local missing border produces a merged cell, preserving its full width', a
 
 // 验证补锁 (2026-09-15): "禁止跨格扩展" 与 "格内遮罩不碰格线" 此前没有任何测试 ——
 // 把扩边禁令整个删掉,1334 项测试照样全绿。
-test('table cells never expand and their masks stay inside the cell (structural lock)', async () => {
-	const { readFileSync } = await import('node:fs');
-	const { join } = await import('node:path');
-	const src = readFileSync(join(process.cwd(), 'src/ui/strictPageReplacement.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(
-		/(^|[^:])\/\/.*$/gm,
-		'$1'
-	);
-	assert.match(
-		src,
-		/item\.node\.hasAttribute\('data-pm-cell'\)\s*\?\s*\{ right: 0, down: 0 \}\s*:\s*computeExpansionAllowance\(/,
-		'单元格的扩边余量必须恒为 0 —— 跨格扩展是排版禁令'
-	);
-	assert.match(
-		src,
-		/const inset = block\.tableRectPdf \? Math\.min\(pxPerPoint, whole\.width \/ 4, whole\.height \/ 4\) : 0;/,
-		'格内遮罩要向内缩 inset,不能盖到格线'
-	);
-	assert.match(
-		src,
-		/if \(isTableCellBlock\(block\) && block\.boundingBox\) \{\s*replaceable\.push\(block\);\s*continue;/,
-		'提取期已定格的单元格直接进排版,不再二次猜结构'
-	);
-});

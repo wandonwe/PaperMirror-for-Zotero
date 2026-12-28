@@ -4,7 +4,8 @@
  * unchanged. Only this file and the other Zotero-only modules may name
  * Zotero.* / Services.* / Components.*.
  */
-import type { Platform, SecretBackend, SecretEntry } from './platform';
+import type { HttpTransport, SecretBackend, SecretEntry } from 'trace-pdf/host/platform';
+import type { Platform } from './platform';
 import { MODE_SAVE, pickerPath, RETURN_OK, RETURN_REPLACE, type PickerHandle } from '../export/picker';
 
 const ORIGIN = 'chrome://zotero-bilingual-reader';
@@ -160,14 +161,79 @@ function promptService(): PromptService | undefined {
 	return typeof Services === 'undefined' ? undefined : (Services as unknown as { prompt?: PromptService }).prompt;
 }
 
+/** Every preference lives under extensions.zotero.bilingualReader.*; the engine and the plugin use the bare key. */
+const NS = 'bilingualReader.';
+
+interface ZoteroHTTP {
+	request(
+		method: string,
+		url: string,
+		options: Record<string, unknown>
+	): Promise<{ status: number; responseText?: string; response?: unknown; responseURL?: string; getResponseHeader?(name: string): string | null }>;
+}
+
+/** Zotero.HTTP, read when asked; undefined outside Zotero (the engine then uses XMLHttpRequest). */
+function zoteroHTTP(): ZoteroHTTP | undefined {
+	const http = (globalThis as { Zotero?: { HTTP?: ZoteroHTTP } }).Zotero?.HTTP;
+	return typeof http?.request === 'function' ? http : undefined;
+}
+
+const transport: HttpTransport = {
+	async request(method, url, { headers, body, timeoutMs, signal }) {
+		let xhr: { abort?: () => void } | null = null;
+		const abort = (): void => {
+			try {
+				xhr?.abort?.();
+			}
+			catch { /* already gone */ }
+		};
+		signal?.addEventListener('abort', abort, { once: true });
+		try {
+			const r = await zoteroHTTP()!.request(method, url, {
+				headers,
+				body: body ?? undefined,
+				timeout: timeoutMs,
+				responseType: 'text',
+				// Status codes are mapped by the engine, not thrown by Zotero.
+				successCodes: false,
+				// PRIVACY: request bodies (paper text) never reach Zotero's debug log.
+				logBodyLength: 0,
+				noCache: true,
+				requestObserver: (x: { abort?: () => void }) => {
+					xhr = x;
+					if (signal?.aborted) abort();
+				}
+			});
+			let retryAfter: string | null = null;
+			try {
+				retryAfter = r.getResponseHeader?.('Retry-After') ?? null;
+			}
+			catch { /* header access can throw across compartments */ }
+			return {
+				status: r.status,
+				text: typeof r.responseText === 'string' ? r.responseText : String(r.response ?? ''),
+				finalURL: typeof r.responseURL === 'string' ? r.responseURL : undefined,
+				retryAfter
+			};
+		}
+		finally {
+			signal?.removeEventListener('abort', abort);
+		}
+	}
+};
+
 export function zoteroPlatform(): Platform {
 	return {
 		id: 'zotero',
+		name: 'PaperMirror',
+		get http() {
+			return zoteroHTTP() ? transport : undefined;
+		},
 		prefs: {
-			get: key => Zotero.Prefs.get(key),
-			set: (key, value) => Zotero.Prefs.set(key, value as never),
-			clear: key => Zotero.Prefs.clear(key),
-			observe: (key, handler) => Zotero.Prefs.registerObserver(key, handler),
+			get: key => Zotero.Prefs.get(NS + key),
+			set: (key, value) => Zotero.Prefs.set(NS + key, value as never),
+			clear: key => Zotero.Prefs.clear(NS + key),
+			observe: (key, handler) => Zotero.Prefs.registerObserver(NS + key, handler),
 			unobserve: id => Zotero.Prefs.unregisterObserver(id)
 		},
 		log: {

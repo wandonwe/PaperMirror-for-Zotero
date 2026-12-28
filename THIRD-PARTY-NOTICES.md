@@ -10,21 +10,10 @@ required notices.
 - Author 作者: wxyhgk and the RetainPDF contributors
 - License 协议: MIT
 
-诚挚致谢:PaperMirror 的多项核心算法参照并移植自 RetainPDF 的实现与设计,
-包括(不限于):
-
-- 译文质量判定规则(copy-dominance 表面相似度、截断判定、混合英文残留跨度、
-  数据密集片段豁免、作者署名行豁免、协议壳输出检测)——移植自
-  `backend/scripts/services/translation/llm/validation/english_residue.py`、
-  `quality.py`、`protocol_shell.py`,对应本项目
-  `src/translation/residueRules.ts` 与 `src/translation/responseValidator.ts`
-  的部分逻辑;
-- 公式密集风险评分与慢道路由(触发短语、占位符计数/密度/位置加分)——移植自
-  `segment_risk.py`,对应本项目 `src/reader/formulaGuard.ts` 中的
-  `formulaRiskScore`;
-- 设计层面的参照:占位符保护与清单校验、batched_fast/single_slow 分道调度、
-  纯文本兜底重译与 keep-origin 止损、matched 模式术语/记忆注入、跨页
-  continuation hint、页面基准字号(role_min)思想。
+诚挚致谢。5.7.1 及以前的版本移植了它的译文质量判定规则、公式密集风险评分和协议壳
+检测;6.0 起这些由 [TRACE PDF](https://github.com/wandonwe/trace-pdf) 里独立重写的
+实现代替。设计层面仍有参照:难块单独请求、纯文本兜底重译、逐块记录保留原因、文档内
+术语记忆、页面基准字号、单段重译。
 
 The following is the complete license text of RetainPDF, as required by the
 MIT License:
@@ -67,36 +56,37 @@ SOFTWARE.
 - Project 项目: [funstory-ai/BabelDOC](https://github.com/funstory-ai/BabelDOC)
 - License 协议: AGPL-3.0(与本项目同协议)
 
-参照其 `document_il/utils/formular_helper.py`(公式起始/中间字符分类、纯数字
-公式降级)、`midend/il_translator.py`(占位符碰撞规避、幻觉占位符清理、
-RichTextPlaceholder 成对样式占位符)、`midend/detect_scanned_file.py`
-(扫描件检测思想)与 ImplementationDetails 设计文档:ParagraphFinding
-(中位行宽短行分段、连点号目录行)、Typesetting(排版算法 2/3:行距-缩放
-梯子与边界扩展)。对应本项目 `src/reader/glyphFormula.ts`、
-`src/reader/paragraphHeuristics.ts` 的 shortLine/leaderDots 信号、
-`src/reader/formulaGuard.ts` 的碰撞规避与变体归一、`src/reader/styleRuns.ts`
-的成对样式标记,及 strict 排版扩展。诚挚致谢。
+`src/reader/glyphFormula.ts` 的公式起始/中间字符分类与纯数字公式降级移植自其
+`document_il/utils/formular_helper.py`;扫描件检测的思想来自
+`midend/detect_scanned_file.py`。5.7.1 及以前的版本还移植或参照了占位符规避与归一、
+成对样式占位符、短行分段、目录行和边界扩展;6.0 起由 TRACE PDF 里独立重写的实现
+代替。诚挚致谢。
 
 ## MinerU
 
 - Project 项目: [opendatalab/MinerU](https://github.com/opendatalab/MinerU)
-- License 协议: Apache-2.0(附加条款约束其模型权重;本项目仅参照其纯代码启发式)
+- License 协议: 5.7.1 及以前的版本移植时(2026-08)为 MinerU Open Source License(以
+  Apache-2.0 为基础,附加商业规模门槛与署名条款)。本文件曾写作“Apache-2.0”,不准确,
+  特此更正。
 
-列表块检测(≥80% 行以列表终止符结尾)与跨页段落合并的几何条件参照其
-`backend/pipeline/para_split.py`。对应本项目 `src/reader/blockBuilder.ts`
-的列表分类与跨页续接判定。诚挚致谢。
+5.7.1 及以前版本的列表块检测与跨页续接的几何条件参照其
+`backend/pipeline/para_split.py`;6.0 起不再含有,由 TRACE PDF 里独立重写的实现代替。
+诚挚致谢。
 
 ## old-immersive-translate
 
 - Project: [immersive-translate/old-immersive-translate](https://github.com/immersive-translate/old-immersive-translate)
-- Scope: the free Bing and Google machine-translation engine adapters are
-  ported from this project.
+- License: Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/)
+- Scope: the free Bing and Google engines are ported from this project:
+  `src/translation/providers/bingFree.ts`, `googleFree.ts` and `freeEngineUtils.ts`.
+  These files stay under the MPL-2.0; their source is in this repository.
 
 ## Noto Sans SC
 
 - The bundled CJK font is a subset of
   [Noto Sans SC](https://fonts.google.com/noto/specimen/Noto+Sans+SC),
-  licensed under the SIL Open Font License 1.1.
+  Copyright 2014-2021 Adobe, licensed under the
+  SIL Open Font License 1.1 (https://openfontlicense.org).
 
 ## lobe-icons
 
@@ -104,9 +94,8 @@ RichTextPlaceholder 成对样式占位符)、`midend/detect_scanned_file.py`
   [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons) (MIT). Each mark
   is a trademark of its respective owner, used only to identify the service.
 
-## PDF.js (iOS app)
+## TRACE PDF
 
-- The iOS app bundles [PDF.js](https://github.com/mozilla/pdf.js)
-  (`pdfjs-dist`: the library, its worker, CMaps and standard font data),
-  Copyright Mozilla Foundation, licensed under the Apache License 2.0. The
-  Zotero plugin uses the copy that comes with Zotero.
+- The layout and translation engine: [TRACE PDF](https://github.com/wandonwe/trace-pdf),
+  Copyright 2026 Dongwei Wang, Apache License 2.0. What it brings along (pdf-lib and
+  others, all MIT-style) is listed below; the build appends it to the copy in the XPI.

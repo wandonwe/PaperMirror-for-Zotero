@@ -1,18 +1,19 @@
-import { looksLikeReferencePage, looksLikeReferenceText } from './referenceDetect';
-import { imageCaptionRegions, withinCaption, markImageCaptions } from './imageCaption';
-import { extractLegendItems } from './legendItems';
+import { looksLikeReferencePage, looksLikeReferenceText } from 'trace-pdf/structure/referenceDetect';
+import { imageCaptionRegions, withinCaption, markImageCaptions } from 'trace-pdf/structure/imageCaption';
+import { extractLegendItems } from 'trace-pdf/structure/legendItems';
 /**
  * Pure logic that turns the char stream from Zotero's PDF.js fork
  * (pdfDocument.getPageData -> chars with break flags) into structured
  * SourceBlocks. No Zotero APIs here — fully unit-testable.
  */
 
-import type { BlockType, BoundingBox, PdfChar, SourceBlock } from '../types/models';
-import { insideObstacle, obstacleBetween } from './figureBarriers';
-import { isDecorativeTextRule } from './textRules';
+import type { BlockType, BoundingBox, PdfChar, SourceBlock } from 'trace-pdf/types/models';
+import { insideObstacle, obstacleBetween } from 'trace-pdf/structure/figureBarriers';
+import { isDecorativeTextRule } from 'trace-pdf/structure/textRules';
 import { detectGlyphFormulaRuns } from './glyphFormula';
-import { detectStyleRuns } from './styleRuns';
-import { isIdentifierLabel, isJournalFurniture, classifyContent, isPublisherBoilerplateLine } from './metaFilter';
+import { detectStyleRuns } from './styleDetection';
+import { isItemList, isLeaderLine } from 'trace-pdf/structure/lineCues';
+import { isIdentifierLabel, isJournalFurniture, classifyContent, isPublisherBoilerplateLine } from 'trace-pdf/structure/metaFilter';
 import {
 	columnOf,
 	detectColumns,
@@ -23,7 +24,6 @@ import {
 	LINE_HYPHENS,
 	linesShareColumn,
 	looksLikeListStart,
-	hasLeaderDots,
 	startsContinuation,
 	isOrderedListStart,
 	isSectionNumberHeading,
@@ -32,7 +32,7 @@ import {
 	shouldBreak,
 	type ColumnBand,
 	type Rect
-} from './paragraphHeuristics';
+} from 'trace-pdf/structure/paragraphHeuristics';
 
 export interface BuildOptions {
 	/** Reuses the page's existing painted-path scan; never guesses from prose gaps. */
@@ -284,7 +284,7 @@ export function buildParagraphs(
 			shortLine: medianLineWidth > 0
 				&& (line.rect[2] - line.rect[0]) < medianLineWidth * 0.7
 				&& !startsContinuation(textForRange(chars, next.start, next.end)),
-			leaderDots: hasLeaderDots(textForRange(chars, line.start, line.end))
+			leaderDots: isLeaderLine(textForRange(chars, line.start, line.end))
 		});
 		if (explicitBreak || styleBreak) {
 			flush();
@@ -422,16 +422,9 @@ export function classifyBlock(p: Paragraph, bodyFontSize: number, pageWidth: num
 	if (/^[•▪◦‣·o*-]\s+/.test(text) || (isOrderedListStart(text) && fontRatio < 1.1)) {
 		return 'list';
 	}
-	// 列表块检测 — 移植自 MinerU `backend/pipeline/para_split.py::__is_list_or_
-	// index_block` (https://github.com/opendatalab/MinerU, Apache-2.0):
-	// ≥80% 的行以列表终止符 (.。;;) 结尾 → 列表块,防止参考文献式列表被
-	// planMerges 当正文并段。
-	if (chars && p.lines.length >= 3) {
-		const lineTexts = p.lines.map(l => textForRange(chars, l.start, l.end).trim()).filter(Boolean);
-		const listEnded = lineTexts.filter(t => /[.。;;]$/.test(t)).length;
-		if (lineTexts.length >= 3 && listEnded / lineTexts.length >= 0.8) {
-			return 'list';
-		}
+	// Several entries set as one block: only the first marker is at its start.
+	if (chars && isItemList(p.lines.map(l => ({ text: textForRange(chars, l.start, l.end) })), looksLikeListStart)) {
+		return 'list';
 	}
 	if (p.lines.length <= 2 && fontRatio >= 1.35 && text.length < 250) {
 		return 'title';
@@ -560,7 +553,7 @@ export function buildBlocks(chars: PdfChar[], options: BuildOptions): BuildResul
 			}
 		}
 		const formulaRuns = detectGlyphFormulaRuns(paraChars, p.fontSize);
-		// 段内粗/斜体跨度 (BabelDOC RichTextPlaceholder 思想,styleRuns.ts)。
+		// 段内粗/斜体跨度 (styleDetection.ts)。
 		const styleRuns = detectStyleRuns(paraChars);
 		blocks.push({
 			id: `page-${pageIndex}-block-${order}`,

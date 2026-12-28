@@ -40,13 +40,7 @@ jobs:
           npm i --no-save playwright
           npx playwright install --with-deps firefox
       - name: Run the enforced gate
-        run: node scripts/browser-gate.mjs --browser firefox --dpr 2 --min-committed 417 --max-clipped-pixels 0 --enforce-floors --enforce-suite
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: release-browser-gate
-          path: output/browser-gate
-          if-no-files-found: warn
+        run: node scripts/browser-gate.mjs --browser firefox
 
   release:
     needs: gate

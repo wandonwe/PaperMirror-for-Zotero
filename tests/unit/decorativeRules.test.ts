@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBlocksFromSpans, removeDecorativeTextRules, type SpanItem } from '../../src/reader/spanBlockBuilder';
-import { orderBlocksForReading } from '../../src/reader/readingOrder';
-import { structureTableCells } from '../../src/reader/tableStructure';
-import { finalizePageRegions } from '../../src/reader/pageRegions';
-import { coalesceRegions } from '../../src/reader/regionCoalescer';
+import { buildBlocksFromSpans, removeDecorativeTextRules, type SpanItem } from 'trace-pdf/structure/spanBlockBuilder';
+import { orderBlocksForReading } from 'trace-pdf/structure/readingOrder';
+import { structureTableCells } from 'trace-pdf/structure/tableStructure';
+import { finalizePageRegions } from 'trace-pdf/structure/pageRegions';
+import { coalesceRegions } from 'trace-pdf/structure/regionCoalescer';
 import { buildBlocks } from '../../src/reader/blockBuilder';
-import type { PdfChar, SourceBlock } from '../../src/types/models';
+import type { PdfChar, SourceBlock } from 'trace-pdf/types/models';
 
 const span = (text: string, x: number, top: number, width: number, size = 9): SpanItem => ({ text, rect: [x, top - size, x + width, top], fontSize: size });
 

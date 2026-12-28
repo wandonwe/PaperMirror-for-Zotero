@@ -33,8 +33,8 @@
  * All undocumented reader access goes through zoteroReaderAdapter.
  */
 
-import type { SourceBlock } from '../types/models';
-import * as logger from '../utils/logger';
+import type { SourceBlock } from 'trace-pdf/types/models';
+import * as logger from 'trace-pdf/host/logger';
 import { groupLineRects, rectToCssBox, type PdfRect } from './overlayLayout';
 import * as adapter from './zoteroReaderAdapter';
 import { platform, type PageSource } from '../platform';
@@ -42,9 +42,10 @@ import { platform, type PageSource } from '../platform';
 /** The reader's pages: the platform's (iOS), else Zotero's reader (TRACE 6.0 iOS M1b). */
 const readerPages = (): PageSource => platform().reader ?? adapter;
 import type { ReaderLike } from './zoteroReaderAdapter';
-import { overlayGeometry, type OverlayGeometry } from './overlayGeometry';
+import { overlayGeometry, type OverlayGeometry } from 'trace-pdf/pdf/overlayGeometry';
 import { StatusCapsule, CAPSULE_CSS, capsuleStateFor, type OverlayProgress, type OverlayPhase } from '../ui/statusCapsule';
 import type { PageRenderResult } from '../ui/translationPane';
+import pageCSS from 'trace-pdf/typeset/page.css';
 import paneCSS from '../ui/styles/translationPane.css';
 
 // Re-exported so existing importers (readerSession, tests) keep their paths.
@@ -214,7 +215,7 @@ export class PdfOverlay {
 			this.paperColour.clear();
 			// 严格页的样式表与面板同源 (3.1.0):.pm-repage* 规则全部按类名限定,
 			// 注入 PDF.js 文档不会碰到它自己的任何东西。
-			readerPages().injectPdfStyle(this.reader, REPAGE_STYLE_ID, paneCSS);
+			readerPages().injectPdfStyle(this.reader, REPAGE_STYLE_ID, pageCSS + paneCSS);
 			readerPages().injectPdfStyle(this.reader, STYLE_ID, OVERLAY_CSS);
 			this.subscribe();
 			this.scheduleRedraw();

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { insideObstacle, obstacleBetween } from '../../src/reader/figureBarriers';
+import { insideObstacle, obstacleBetween } from 'trace-pdf/structure/figureBarriers';
 import { buildLines, buildParagraphs } from '../../src/reader/blockBuilder';
-import { canMerge } from '../../src/reader/regionCoalescer';
-import type { PdfChar, SourceBlock } from '../../src/types/models';
+import { canMerge } from 'trace-pdf/structure/regionCoalescer';
+import type { PdfChar, SourceBlock } from 'trace-pdf/types/models';
 
 // Radiology-page geometry: a figure occupying [54, 500, 340, 700].
 const FIG: [number, number, number, number] = [54, 500, 340, 700];

@@ -9,8 +9,9 @@
  * removes only our own nodes (spec 4.1 / §6 cleanup requirements).
  */
 
-import * as logger from '../utils/logger';
+import * as logger from 'trace-pdf/host/logger';
 import { getPref, setPref } from '../utils/prefs';
+import pageCSS from 'trace-pdf/typeset/page.css';
 import paneCSS from '../ui/styles/translationPane.css';
 
 const MODULE = 'splitView';
@@ -42,7 +43,7 @@ export function ensureStyleInjected(doc: Document): void {
 	}
 	const style = doc.createElementNS(HTML_NS, 'style') as HTMLStyleElement;
 	style.id = STYLE_ID;
-	style.textContent = paneCSS;
+	style.textContent = pageCSS + paneCSS;
 	(doc.documentElement ?? doc).appendChild(style);
 }
 

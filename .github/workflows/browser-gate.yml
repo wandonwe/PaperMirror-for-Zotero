@@ -1,11 +1,8 @@
 name: Browser gate
 
-# Real layout and real text rasterisation of the placement code, in the engine
-# Zotero is built on. The numbers are printed as `GATE` lines and uploaded.
-# The first macOS job uses the same system fonts (PingFang SC) and text
-# rasteriser as the Zotero the on-device acceptance runs in, and is enforced.
-# The others are report only: Linux has different fonts, Chromium a different
-# engine, and the tuned run measures two corrections that are not enabled.
+# The plugin's own surfaces (toolbar, side pane, overlay, scroll sync) in the
+# engine Zotero is built on. How translations are placed on the page is the
+# TRACE PDF engine's, and its repository runs the placement gate.
 
 on:
   workflow_dispatch:
@@ -18,14 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Enforced: Firefox on macOS is the closest stand-in for Zotero on a Mac.
-          # 417 shown blocks and no clipped pixel at 4.10.1; raise, never lower.
-          # 5.2: also every scene at its own floor and every browser check passing;
-          # known exceptions, each with a reason and an expiry: tests/browser/gate/allowlist.json.
-          - { label: enforced-macos-firefox, os: macos-latest, browser: firefox, args: '--min-committed 417 --max-clipped-pixels 0 --enforce-floors --enforce-suite' }
-          - { label: tuned-macos-firefox, os: macos-latest, browser: firefox, args: '--bleed 0.0625 --tie 0.05' }
-          - { label: linux-firefox, os: ubuntu-latest, browser: firefox, args: '' }
-          - { label: linux-chromium, os: ubuntu-latest, browser: chromium, args: '' }
+          - { label: enforced-macos-firefox, os: macos-latest, browser: firefox }
+          - { label: linux-firefox, os: ubuntu-latest, browser: firefox }
     runs-on: ${{ matrix.os }}
     # Stable names: the enforced one is a required status check on main.
     name: gate (${{ matrix.label }})
@@ -49,11 +40,4 @@ jobs:
           npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Run the gate
-        run: node scripts/browser-gate.mjs --browser ${{ matrix.browser }} --dpr 2 ${{ matrix.args }}
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: browser-gate-${{ matrix.os }}-${{ matrix.browser }}-${{ strategy.job-index }}
-          path: output/browser-gate
-          if-no-files-found: warn
+        run: node scripts/browser-gate.mjs --browser ${{ matrix.browser }}

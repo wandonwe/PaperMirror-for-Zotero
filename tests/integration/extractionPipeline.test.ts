@@ -8,9 +8,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBlocks } from '../../src/reader/blockBuilder';
-import { TranslationManager, type TranslationDeps } from '../../src/translation/translationManager';
-import type { SourceBlock, TranslationRequest, TranslationResponse } from '../../src/types/models';
-import { PaperMirrorError } from '../../src/types/models';
+import { TranslationManager, type TranslationDeps } from 'trace-pdf/translate/translationManager';
+import type { SourceBlock, TranslationRequest, TranslationResponse } from 'trace-pdf/types/models';
+import { EngineError } from 'trace-pdf/types/models';
 import * as fixtures from '../fixtures/pageFixtures';
 
 function blocksFor(chars: typeof fixtures.englishSingleColumn, includeReferences = false): SourceBlock[] {
@@ -118,7 +118,7 @@ test('Scanned page (no chars) yields no blocks (caller surfaces OCR notice)', as
 test('Provider failure surfaces as error status, not a blank pane', async () => {
 	const blocks = blocksFor(fixtures.englishSingleColumn);
 	const manager = managerFor(blocks, async () => {
-		throw new PaperMirrorError('RATE_LIMITED', 'slow down', { retryable: false });
+		throw new EngineError('RATE_LIMITED', 'slow down', { retryable: false });
 	});
 	await manager.ensurePage(0, 10);
 	assert.equal(manager.getPageState(0)!.status, 'error');

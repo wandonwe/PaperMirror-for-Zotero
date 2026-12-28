@@ -1,3 +1,4 @@
+import '../../src/platform';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasCustomBingBase } from '../../src/translation/providers/bingFree';

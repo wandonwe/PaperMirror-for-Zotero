@@ -25,8 +25,8 @@
  */
 
 import { platform } from '../platform';
-import * as logger from '../utils/logger';
-import { ExportStageError, type JsonlSink } from './jsonlWriter';
+import * as logger from 'trace-pdf/host/logger';
+import { ExportStageError, type JsonlSink } from 'trace-pdf/export/jsonlWriter';
 import { getString } from '../utils/l10n';
 
 const MODULE = 'exportFileSink';

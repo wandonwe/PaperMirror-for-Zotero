@@ -1,3 +1,6 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+ * If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ * Ported from old-immersive-translate (https://github.com/immersive-translate/old-immersive-translate) and changed since. */
 /**
  * Free Google Translate engine (no API key), ported from
  * old-immersive-translate's googleService:
@@ -11,11 +14,11 @@
  * provided for that case.
  */
 
-import type { ProviderSettings, TranslationRequest, TranslationResponse, ValidationResult } from '../../types/models';
-import { PaperMirrorError } from '../../types/models';
+import type { ProviderSettings, TranslationRequest, TranslationResponse, ValidationResult } from 'trace-pdf/types/models';
+import { EngineError } from 'trace-pdf/types/models';
 import { calcGoogleTk, cleanGoogleAnnotatedText, escapeHTML, joinTranslatedParts, mapGoogleLang, runPool, splitLongText } from './freeEngineUtils';
-import { requestJSON } from './httpClient';
-import type { TranslateOptions, TranslationProvider } from './types';
+import { requestJSON } from 'trace-pdf/translate/providers/httpClient';
+import type { TranslateOptions, TranslationProvider } from 'trace-pdf/translate/providers/types';
 
 const BASE = 'https://translate.googleapis.com';
 const PATH = '/translate_a/t?anno=3&client=te&v=1.0&format=html';
@@ -80,10 +83,10 @@ export function parseGoogleEntries(json: unknown, expected: number): string[] {
 		}
 	}
 	else {
-		throw new PaperMirrorError('BAD_RESPONSE', 'Unexpected Google response shape.');
+		throw new EngineError('BAD_RESPONSE', 'Unexpected Google response shape.');
 	}
 	if (entries.length !== expected) {
-		throw new PaperMirrorError('BAD_RESPONSE', `Google returned ${entries.length} results for ${expected} inputs.`);
+		throw new EngineError('BAD_RESPONSE', `Google returned ${entries.length} results for ${expected} inputs.`);
 	}
 	return entries.map((entry) => {
 		if (typeof entry === 'string') {
@@ -92,7 +95,7 @@ export function parseGoogleEntries(json: unknown, expected: number): string[] {
 		if (Array.isArray(entry) && typeof entry[0] === 'string') {
 			return entry[0];
 		}
-		throw new PaperMirrorError('BAD_RESPONSE', 'Unexpected Google response entry.');
+		throw new EngineError('BAD_RESPONSE', 'Unexpected Google response entry.');
 	});
 }
 
@@ -150,7 +153,7 @@ export const googleFreeProvider: TranslationProvider = {
 			return { ok: text.length > 0, httpStatus: 200, modelAvailable: true, elapsedMs: Date.now() - started };
 		}
 		catch (e) {
-			const err = e instanceof PaperMirrorError ? e : new PaperMirrorError('UNKNOWN', String(e));
+			const err = e instanceof EngineError ? e : new EngineError('UNKNOWN', String(e));
 			return { ok: false, message: err.code, httpStatus: err.httpStatus };
 		}
 	},
@@ -164,7 +167,7 @@ export const googleFreeProvider: TranslationProvider = {
 		// a small pool instead of one-after-another.
 		const results = await runPool(batchPieces(pieces), 3, async (batch) => {
 			if (options.signal?.aborted) {
-				throw new PaperMirrorError('CANCELLED', 'Cancelled.');
+				throw new EngineError('CANCELLED', 'Cancelled.');
 			}
 			return translateBatch(batch, sl, tl, settings, options.signal);
 		});

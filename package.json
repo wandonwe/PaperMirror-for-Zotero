@@ -9,26 +9,25 @@
 		"typecheck": "tsc --noEmit",
 		"typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
 		"build": "node scripts/build.mjs",
-		"build:web": "node scripts/build-web.mjs",
 		"test": "npm run typecheck:tests && node scripts/test.mjs",
 		"package": "node scripts/package.mjs",
 		"verify:xpi": "node scripts/verify-xpi.mjs",
-		"bench": "node scripts/bench.mjs",
 		"gen:updates": "node scripts/gen-updates.mjs",
 		"dev-install": "node scripts/dev-install.mjs",
 		"format": "dprint fmt",
-		"format:check": "dprint check"
+		"format:check": "dprint check",
+		"engine": "node scripts/engine.mjs"
 	},
 	"devDependencies": {
 		"@dprint/typescript": "0.101.0",
 		"@types/node": "^22.20.1",
 		"dprint": "0.50.2",
-		"esbuild": "^0.24.0",
+		"esbuild": "^0.28.2",
+		"pdf-lib": "^1.17.1",
 		"pdfjs-dist": "^4.10.38",
 		"typescript": "^5.6.0"
 	},
 	"dependencies": {
-		"@pdf-lib/fontkit": "^1.1.1",
-		"pdf-lib": "^1.17.1"
+		"trace-pdf": "file:vendor/trace-pdf-1.0.0.tgz"
 	}
 }

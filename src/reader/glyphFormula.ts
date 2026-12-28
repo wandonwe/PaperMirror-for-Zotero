@@ -13,7 +13,7 @@
  * Pure module — no DOM, unit-testable.
  */
 
-import type { PdfChar } from '../types/models';
+import type { PdfChar } from 'trace-pdf/types/models';
 
 /**
  * 数学/易碎字体名 (pdf2zh vflag 原样): LaTeX 族 (CM 非 Roman、MS.M、XY、MT、

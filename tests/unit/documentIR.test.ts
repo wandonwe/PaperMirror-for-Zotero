@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePageIR, type PageIR } from '../../src/ir/documentIR';
+import { validatePageIR, type PageIR } from 'trace-pdf/structure/documentIR';
 import { buildBlocks } from '../../src/reader/blockBuilder';
-import { orderBlocksForReading } from '../../src/reader/readingOrder';
-import { structureTableCells } from '../../src/reader/tableStructure';
-import { coalesceRegions } from '../../src/reader/regionCoalescer';
-import type { SourceBlock } from '../../src/types/models';
+import { orderBlocksForReading } from 'trace-pdf/structure/readingOrder';
+import { structureTableCells } from 'trace-pdf/structure/tableStructure';
+import { coalesceRegions } from 'trace-pdf/structure/regionCoalescer';
+import type { SourceBlock } from 'trace-pdf/types/models';
 import * as fixtures from '../fixtures/pageFixtures';
 
 function block(partial: Partial<SourceBlock> & { id: string }): SourceBlock {

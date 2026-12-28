@@ -18,6 +18,12 @@ exist because breaking them has already cost real debugging time.
    installs are keyed by it.
 6. **Keep reader internals in one file.** Anything undocumented that Zotero
    might change lives in `src/reader/zoteroReaderAdapter.ts`.
+7. **Shared work goes into the engine.** Page structure, translation and typesetting belong in
+   [TRACE PDF](https://github.com/wandonwe/trace-pdf) (Apache-2.0); a fix is made and released there, then taken in with
+   `npm run engine -- <version>`. Code that comes from an AGPL, GPL or MPL project stays here and never goes there.
+8. **No pages of published papers.** Fixtures are synthetic, or keep the geometry with invented words.
+
+By contributing you agree that your contribution is under AGPL-3.0-or-later.
 
 ## Getting set up
 
@@ -27,9 +33,9 @@ npm test
 npm run dev-install   # builds and installs into a local Zotero profile
 ```
 
-Zotero 9.0.x is the target. The plugin is a bootstrap extension running inside
+Zotero 9, 10 and 11 are the targets. The plugin is a bootstrap extension running inside
 `Cu.Sandbox`, which has a fixed global whitelist — `AbortController` is absent,
-for instance, and is polyfilled in `src/utils/abortPolyfill.ts`.
+for instance, and is polyfilled by the engine (`trace-pdf/host/abortPolyfill`).
 
 ## Tests
 

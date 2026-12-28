@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBlocksFromSpans, groupIntoLines, lineText, type SpanItem } from '../../src/reader/spanBlockBuilder';
+import { buildBlocksFromSpans, groupIntoLines, lineText, type SpanItem } from 'trace-pdf/structure/spanBlockBuilder';
 import { distributeText, groupLineRects, splitSentences } from '../../src/reader/overlayLayout';
 
 const PAGE_W = 612;
@@ -148,7 +148,7 @@ test('a single unbroken sentence still falls back to a safe character split', ()
 
 // ---- RSNA-page regression: centered footer must not bridge the columns ------
 
-import { detectColumns, type Rect } from '../../src/reader/paragraphHeuristics';
+import { detectColumns, type Rect } from 'trace-pdf/structure/paragraphHeuristics';
 
 test('a centered page-bottom footer does not bridge the two columns', () => {
 	// Real failure (RSNA reprint): "This copy is for personal use only…" is a
@@ -207,7 +207,7 @@ test('text-layer path stamps column on emitted blocks', () => {
 
 // ---- page-1 boilerplate: content-based removal, position-independent --------
 
-import { isPublisherBoilerplateLine } from '../../src/reader/metaFilter';
+import { isPublisherBoilerplateLine } from 'trace-pdf/structure/metaFilter';
 
 test('isPublisherBoilerplateLine matches reprint/download notices, not prose', () => {
 	assert.equal(isPublisherBoilerplateLine('This copy is for personal use only. To order copies, contact reprints@rsna.org'), true);
@@ -237,11 +237,11 @@ test('a MID-PAGE centered reprint notice does not bridge the columns (page-1 cas
 
 // ---- zebra-page regressions: interleaved stream order + bogus break flags ---
 
-import { orderBlocksForReading } from '../../src/reader/readingOrder';
+import { orderBlocksForReading } from 'trace-pdf/structure/readingOrder';
 import { buildLines, buildParagraphs } from '../../src/reader/blockBuilder';
-import type { PdfChar } from '../../src/types/models';
-import { coalesceRegions } from '../../src/reader/regionCoalescer';
-import type { SourceBlock } from '../../src/types/models';
+import type { PdfChar } from 'trace-pdf/types/models';
+import { coalesceRegions } from 'trace-pdf/structure/regionCoalescer';
+import type { SourceBlock } from 'trace-pdf/types/models';
 
 function colBlock(id: string, column: number, top: number, text: string): SourceBlock {
 	const x1 = column === 0 ? LEFT_X : RIGHT_X;

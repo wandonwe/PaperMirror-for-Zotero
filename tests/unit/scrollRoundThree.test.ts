@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SyncGuard, createSyncController } from '../../src/reader/scrollSynchronizer';
-import { sourceFlowRegions } from '../../src/ui/layoutSafety';
+import { sourceFlowRegions } from 'trace-pdf/typeset/layoutSafety';
 
 test('explicit input changes scroll ownership within the echo window', () => {
 	const g = new SyncGuard({ now: () => 100 });

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { looksTranslated } from '../../src/translation/translationManager';
-import { isMetadataBlock } from '../../src/reader/metaFilter';
-import { selectInkObstacleBlocks, selectGeometricBlocks } from '../../src/ui/strictPageReplacement';
+import { looksTranslated } from 'trace-pdf/translate/translationManager';
+import { isMetadataBlock } from 'trace-pdf/structure/metaFilter';
+import { selectInkObstacleBlocks, selectGeometricBlocks } from 'trace-pdf/typeset/strictPageReplacement';
 
 /**
  * 内容保留规则审核 (2.12.12) —— 用户 2026-09-13 交来的审核里,七条发现在当前代码
@@ -112,17 +112,6 @@ test('开了参考文献翻译的块进排版;仍保留的参考文献才是墨�
 
 import { readFileSync } from 'node:fs';
 
-test('排版只在**没有译文**时才按元数据规则跳过 —— 上游决定翻译的块不许在显示阶段被二次过滤 (结构闸, 2.12.12)', () => {
-	// 审核第 5 条:提取路径给标题/图注/表题的豁免,排版这一侧的 isMetadataBlock(纯文本)
-	// 并不知道 —— 一个块通过提取、拿到了译文,显示时仍可能被这里丢掉。
-	// 这一版只走第一步:有译文就不再重判。彻底统一(下游继承上游决策)留到下一步。
-	const src = readFileSync('src/ui/strictPageReplacement.ts', 'utf8');
-	const i = src.indexOf('for (const block of translatable)');
-	const loop = src.slice(i, i + 1600);
-	assert.ok(/if \(text === undefined && isMetadataBlock\(block\.sourceText\)\)/.test(loop), '排版侧的元数据判定必须以"没有译文"为前提');
-	assert.ok(!/if \(isMetadataBlock\(block\.sourceText\)\) \{/.test(loop), '不许退回无条件重判');
-});
-
 // ================================================================ 2.12.13:译文侧默认全文翻译
 
 /**
@@ -131,11 +120,12 @@ test('排版只在**没有译文**时才按元数据规则跳过 —— 上游�
  * 不允许自然语言内容因为元素分类而无提示缺失。
  */
 
-import { classifyContent } from '../../src/reader/metaFilter';
-import { protectFormulas, restoreFormulas } from '../../src/reader/formulaGuard';
+import { classifyContent } from 'trace-pdf/structure/metaFilter';
+import { protectFormulas } from 'trace-pdf/translate/formulaGuard';
+import { restoreTokens as restoreFormulas } from 'trace-pdf/translate/markers';
 import { buildBlocks } from '../../src/reader/blockBuilder';
-import type { PdfChar } from '../../src/types/models';
-import { digestRows, diagnosticRows } from '../../src/translation/pageBlockDigest';
+import type { PdfChar } from 'trace-pdf/types/models';
+import { digestRows, diagnosticRows } from 'trace-pdf/translate/pageBlockDigest';
 
 test('classifyContent:自然语言一律翻译,标识保留并带原因,几何位置不决定翻不翻 (2.12.13)', () => {
 	const T = (s: string, rect?: [number, number, number, number]) => classifyContent(s, rect, 600, { fontSize: 7, bodySize: 10 });
@@ -251,7 +241,7 @@ test('3.0.0:参考文献默认翻译(prefs.js 与运行时默认值一致)', () 
 });
 
 test('3.0.0:整列多数是数据,不再把有词的格一并保留', async () => {
-	const { buildTableModel } = await import('../../src/reader/tableStructure');
+	const { buildTableModel } = await import('trace-pdf/structure/tableStructure');
 	const cell = (id: string, left: number, top: number, width: number, height: number, text: string) => ({
 		id,
 		box: { left, top, width, height },
@@ -276,32 +266,8 @@ test('3.0.0:整列多数是数据,不再把有词的格一并保留', async () =
 	assert.equal(notReported!.kind, 'text', '"Not reported" 有词就翻译 —— 同列邻居是数字证明不了它不用翻');
 });
 
-test('3.0.1:小型大写字的标题(文本层全小写)不许被当成碎片吸进摘要 —— Goenka 2016 p1', async () => {
-	// 真机 3.0.0:右页标题框里放的是"标题 + 整段摘要"合成的 2246 字符,摘要四格全空。
-	// 2.12.15 同样如此,不是 3.0 的回归:isShard 把小写开头的块一律当续句碎片,canAbsorb 不查字号。
-	const { buildBlocksFromSpans } = await import('../../src/reader/spanBlockBuilder');
-	const { orderBlocksForReading } = await import('../../src/reader/readingOrder');
-	const { structureTableCells } = await import('../../src/reader/tableStructure');
-	const { coalesceRegions } = await import('../../src/reader/regionCoalescer');
-	const d = JSON.parse(readFileSync('tests/fixtures/layout/goenka2016-p1.spans.json', 'utf8'));
-	const r = buildBlocksFromSpans(d.items, {
-		pageIndex: 0,
-		pageWidth: d.pageWidth,
-		pageHeight: d.pageHeight,
-		includeReferences: true,
-		referencesAlreadyStarted: false,
-		imageRectsPdf: []
-	});
-	const prose = coalesceRegions(structureTableCells(orderBlocksForReading(r.blocks), 0, 10).filter(b => b.translationMode === undefined), []);
-	const title = prose.find(b => /^image noise, cnr/i.test(b.sourceText.trim()));
-	assert.ok(title, '标题块存在');
-	assert.ok(title!.sourceText.length < 300, `标题不该吞掉摘要:${title!.sourceText.length} 字符`);
-	const abstract = prose.find(b => /^To assess image noise/.test(b.sourceText.trim()));
-	assert.ok(abstract && abstract.sourceText.length > 1500, '摘要四段仍合成一个区域');
-});
-
 test('3.0.1:微小碎片(≤12 字符,角标/引用号)仍可跨字号被吸收', async () => {
-	const { canAbsorb } = await import('../../src/reader/regionCoalescer');
+	const { canAbsorb } = await import('trace-pdf/structure/regionCoalescer');
 	const host = {
 		id: 'h',
 		pageIndex: 0,

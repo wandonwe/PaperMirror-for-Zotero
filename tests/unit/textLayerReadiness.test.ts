@@ -20,8 +20,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TextExtractor } from '../../src/reader/textExtractor';
-import { TranslationManager, type TranslationDeps } from '../../src/translation/translationManager';
-import { PaperMirrorError, type SourceBlock, type TranslationRequest } from '../../src/types/models';
+import { TranslationManager, type TranslationDeps } from 'trace-pdf/translate/translationManager';
+import { EngineError, type SourceBlock, type TranslationRequest } from 'trace-pdf/types/models';
 
 // ---- 1. 等稳定,不是"有就读" -------------------------------------------------
 
@@ -202,7 +202,7 @@ function blankPageReader(layerOnPage1: boolean): unknown {
 
 test('抽不出字时先问层在不在: 层不在是可重试的错,层在且文档有字才判"这页无可译内容" (2.8.13)', async () => {
 	const unseen = new TextExtractor(blankPageReader(false) as never, { includeReferences: true });
-	await assert.rejects(unseen.extractPage(1), (e: unknown) => e instanceof PaperMirrorError && e.code === 'EXTRACTION_FAILED' && e.retryable === true);
+	await assert.rejects(unseen.extractPage(1), (e: unknown) => e instanceof EngineError && e.code === 'EXTRACTION_FAILED' && e.retryable === true);
 	assert.notEqual(unseen.extractPathFor(1), 'empty', '没渲染的页不许被判成 empty —— 判了就再也不会重抽');
 	const blank = new TextExtractor(blankPageReader(true) as never, { includeReferences: true });
 	assert.deepEqual(await blank.extractPage(1), []);
@@ -214,7 +214,7 @@ function managerFailing(failPage: number, times: number): TranslationManager {
 	const deps: TranslationDeps = {
 		extractPage: async (pageIndex): Promise<SourceBlock[]> => {
 			if (pageIndex === failPage && ++attempts <= times) {
-				throw new PaperMirrorError('EXTRACTION_FAILED', 'text layer not rendered', { retryable: true });
+				throw new EngineError('EXTRACTION_FAILED', 'text layer not rendered', { retryable: true });
 			}
 			return [{ id: `p${pageIndex}`, pageIndex, order: 0, type: 'paragraph', sourceText: 'A synthetic paragraph that is long enough to translate.' }];
 		},

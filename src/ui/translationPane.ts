@@ -1,4 +1,4 @@
-import { pageContentKey } from '../export/pageArchive';
+import { pageContentKey } from 'trace-pdf/export/pageArchive';
 import { createBrandMark } from './brandMark';
 import { createAppIcons } from './appIcon';
 /**
@@ -18,20 +18,20 @@ import { createAppIcons } from './appIcon';
  * Model/remote content is NEVER assigned to innerHTML.
  */
 
-import { isFormulaRun } from '../reader/formulaGuard';
-import { stripStyleMarkers } from '../reader/styleRuns';
-import * as logger from '../utils/logger';
+import { isFormulaRun } from 'trace-pdf/translate/formulaGuard';
+import { stripStyleMarkers } from 'trace-pdf/translate/markers';
+import * as logger from 'trace-pdf/host/logger';
 import { RenderPump } from './renderPump';
 import { CachedPageIndex, anchorFractionOf, anchorScrollTarget, toScrollTop, type PageOffsetIndex } from './pageOffsetIndex';
 import { shortLangLabel } from './barLabels';
 // 回声抑制窗口与 SyncGuard 共用同一个常量 (2.9.8) —— 两处各写各的会留出缝隙。
 import { SYNC_ECHO_MS, onScrollIntent } from '../reader/scrollSynchronizer';
 import { getPref } from '../utils/prefs';
-import type { ExplanationSection } from '../translation/explainer';
-import type { PageTranslationState } from '../translation/translationManager';
-import type { SourceBlock } from '../types/models';
+import type { ExplanationSection } from 'trace-pdf/translate/explainer';
+import type { PageTranslationState } from 'trace-pdf/translate/translationManager';
+import type { SourceBlock } from 'trace-pdf/types/models';
 import { StatusCapsule, CAPSULE_CSS, type OverlayProgress } from './statusCapsule';
-import { flashKeptIndicator } from './strictPageReplacement';
+import { flashKeptIndicator } from 'trace-pdf/typeset/strictPageReplacement';
 // Official brand marks (vendored from lobe-icons, MIT — see brandIcons/README).
 import svgMicrosoft from './brandIcons/microsoft.svg';
 import svgGoogle from './brandIcons/google.svg';

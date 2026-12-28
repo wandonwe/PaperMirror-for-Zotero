@@ -4,6 +4,7 @@
  * loader; we read them through a sync Localization instance.
  */
 
+import { setMessages } from 'trace-pdf/host/messages';
 import enUS from '../../locale/en-US/papermirror.ftl';
 
 declare const Localization: new(resourceIds: string[], sync?: boolean) => { formatValueSync(id: string, args?: Record<string, unknown>): string | null };
@@ -69,3 +70,9 @@ export function getString(id: string, args?: Record<string, unknown>): string {
 	const fallback = FALLBACKS[id];
 	return fallback === undefined ? id : format(fallback, args);
 }
+
+// The engine's few sentences come from the same FTL files, under papermirror-<id>.
+setMessages((id, args) => {
+	const key = `papermirror-${id}`, text = getString(key, args);
+	return text === key ? undefined : text;
+});

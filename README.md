@@ -263,15 +263,17 @@ are ignored; an already‑released version is skipped.
 
 ```
 src/
+├── platform/     What the engine asks of Zotero: settings, files, secrets, HTTP
 ├── reader/       Reader integration: toolbar, split view, overlay, extraction
-├── translation/  Providers, scheduling, prompts, glossary, validation
-├── ui/           Translation pane, rebuilt page, flow layout, brand icons
-├── pdfgen/       In-plugin translated-PDF generation (pdf-lib)
-├── cache/        Persistent per-page translation cache
-├── security/     Credential store, log sanitiser
-└── utils/        Preferences, localisation, logging
+├── ui/           Translation pane, brand icons
+├── preferences/  Settings page
+└── translation/  The free Bing and Google engines
+vendor/           The pinned release of the TRACE PDF engine
 docs/             Architecture, specification, privacy
 ```
+
+Page structure, translation and typesetting are in [TRACE PDF](https://github.com/wandonwe/trace-pdf), an
+independent engine under Apache-2.0. `npm run engine -- <version>` takes another version of it.
 
 Everything that touches Zotero's undocumented reader internals is confined to
 [`src/reader/zoteroReaderAdapter.ts`](src/reader/zoteroReaderAdapter.ts), so a
@@ -298,17 +300,16 @@ for layout problems, a screenshot.
 
 [AGPL-3.0-or-later](LICENSE).
 
-Several core algorithms are ported from or designed after
-[RetainPDF](https://github.com/wxyhgk/retain-pdf) (MIT) by wxyhgk and the
-RetainPDF contributors — translation-quality validation (copy-dominance,
-truncation, mixed-residue rules), formula-risk routing, and the overall
-placeholder-protection / repair-chain / scheduling design. 诚挚致谢原项目与
-作者;完整声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The engine, [TRACE PDF](https://github.com/wandonwe/trace-pdf), is under Apache-2.0. The per-character formula
+detection comes from [PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) and
+[BabelDOC](https://github.com/funstory-ai/BabelDOC) (AGPL-3.0). [RetainPDF](https://github.com/wxyhgk/retain-pdf) (MIT) by
+wxyhgk and contributors inspired the repair chain and the scheduling; versions up to 5.7.1 also carry code
+ported from it. 诚挚致谢原项目与作者;完整声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 The bundled CJK font is a subset of
 [Noto Sans SC](https://fonts.google.com/noto/specimen/Noto+Sans+SC)
 (SIL Open Font License 1.1). The free Bing and Google engine adapters are ported
-from [old-immersive-translate](https://github.com/immersive-translate/old-immersive-translate).
+from [old-immersive-translate](https://github.com/immersive-translate/old-immersive-translate) (MPL-2.0).
 Provider brand marks are from [lobe-icons](https://github.com/lobehub/lobe-icons)
 (MIT); each mark is a trademark of its respective owner, used only to identify
 the service.

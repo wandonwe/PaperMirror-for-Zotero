@@ -6,8 +6,8 @@
 import { startup as runStartup, toolbarController, type StartupParams } from './lifecycle/startup';
 import { addDisposer, shutdown as runShutdown } from './lifecycle/shutdown';
 import { disposeAllWindows, onMainWindowLoad, onMainWindowUnload } from './lifecycle/windowManager';
-import { installAbortPolyfill } from './utils/abortPolyfill';
-import * as logger from './utils/logger';
+import { installAbortPolyfill } from 'trace-pdf/host/abortPolyfill';
+import * as logger from 'trace-pdf/host/logger';
 
 // The plugin sandbox has no AbortController — install the polyfill as early
 // as possible (idempotent; never overwrites a native implementation).

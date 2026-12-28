@@ -1,4 +1,4 @@
-import type { SourceBlock } from '../types/models';
+import type { SourceBlock } from 'trace-pdf/types/models';
 
 /** Match actual source lines, avoiding gutters and neighbouring columns. */
 export function sourceBlockAtPoint(blocks: SourceBlock[], x: number, y: number, toCss: (x: number, y: number) => [number, number]): SourceBlock | undefined {

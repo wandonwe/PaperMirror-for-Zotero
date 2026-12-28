@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as cache from '../../src/cache/cacheManager';
+import * as cache from 'trace-pdf/cache/cacheManager';
 import { confirmDestructive } from '../../src/utils/confirmDestructive';
-import { TranslationManager, type TranslationDeps } from '../../src/translation/translationManager';
-import type { SourceBlock } from '../../src/types/models';
+import { TranslationManager, type TranslationDeps } from 'trace-pdf/translate/translationManager';
+import type { SourceBlock } from 'trace-pdf/types/models';
 
 const deferred = <T>() => {
 	let resolve!: (v: T) => void;

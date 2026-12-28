@@ -13,7 +13,7 @@ import {
 	splitLongText
 } from '../../src/translation/providers/freeEngineUtils';
 import { parseGoogleEntries } from '../../src/translation/providers/googleFree';
-import { PaperMirrorError } from '../../src/types/models';
+import { EngineError } from 'trace-pdf/types/models';
 
 test('calcGoogleTk is deterministic and shaped like tk', () => {
 	const a = calcGoogleTk('Hello world');
@@ -51,7 +51,7 @@ test('parseGoogleEntries aligns strings and [text,lang] pairs', () => {
 });
 
 test('parseGoogleEntries rejects count mismatches', () => {
-	assert.throws(() => parseGoogleEntries(['只有一条'], 2), PaperMirrorError);
+	assert.throws(() => parseGoogleEntries(['只有一条'], 2), EngineError);
 });
 
 test('splitLongText respects limit and prefers sentence boundaries', () => {
@@ -186,7 +186,7 @@ test('raceSignal: 一个调用者取消只影响自己,共享结果继续供别�
 	const waiterA = raceSignal(shared, ctrlA.signal);
 	const waiterB = raceSignal(shared, new AbortController().signal);
 	ctrlA.abort(); // 标签页 A 取消(关页/翻页)
-	await assert.rejects(waiterA, (e: unknown) => e instanceof PaperMirrorError && e.code === 'CANCELLED');
+	await assert.rejects(waiterA, (e: unknown) => e instanceof EngineError && e.code === 'CANCELLED');
 	resolveShared('session-token'); // 共享请求没有被 A 的取消打断
 	assert.equal(await waiterB, 'session-token', 'B 必须照常拿到共享结果');
 });
@@ -195,7 +195,7 @@ test('raceSignal: 预先已取消 → 立即 CANCELLED;无 signal → 原样透�
 	const { raceSignal } = await import('../../src/translation/providers/bingFree');
 	const aborted = new AbortController();
 	aborted.abort();
-	await assert.rejects(raceSignal(Promise.resolve('x'), aborted.signal), (e: unknown) => e instanceof PaperMirrorError && e.code === 'CANCELLED');
+	await assert.rejects(raceSignal(Promise.resolve('x'), aborted.signal), (e: unknown) => e instanceof EngineError && e.code === 'CANCELLED');
 	assert.equal(await raceSignal(Promise.resolve('y'), undefined), 'y');
 });
 
@@ -203,25 +203,25 @@ test('raceSignal: 预先已取消 → 立即 CANCELLED;无 signal → 原样透�
 
 test('combineChannelError: 429 的 RATE_LIMITED + retryAfterMs 必须存活到组合错误', async () => {
 	const { combineChannelError } = await import('../../src/translation/providers/bingFree');
-	const scrape = new PaperMirrorError('RATE_LIMITED', 'too many requests', { httpStatus: 429, retryable: true });
-	(scrape as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs = 7000;
+	const scrape = new EngineError('RATE_LIMITED', 'too many requests', { httpStatus: 429, retryable: true });
+	(scrape as EngineError & { retryAfterMs?: number }).retryAfterMs = 7000;
 	const combined = combineChannelError(scrape, 'Bing通道: 429 ｜ Edge通道: 熔断中');
 	assert.equal(combined.code, 'RATE_LIMITED', '洗成 BAD_RESPONSE 会让 lane 自适应限流失明');
 	assert.equal(combined.httpStatus, 429);
 	assert.equal(combined.retryable, true);
-	assert.equal((combined as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs, 7000, 'Retry-After 丢失会退回 400ms 盲重试,真实限流下继续锤打');
+	assert.equal((combined as EngineError & { retryAfterMs?: number }).retryAfterMs, 7000, 'Retry-After 丢失会退回 400ms 盲重试,真实限流下继续锤打');
 	assert.match(combined.message, /Bing通道/);
 });
 
 test('combineChannelError: TIMEOUT 保留 (「只试一次」止损才生效);不可重试属性不被洗掉', async () => {
 	const { combineChannelError } = await import('../../src/translation/providers/bingFree');
-	const timeout = combineChannelError(new PaperMirrorError('TIMEOUT', 't', { retryable: true }), 'msg');
+	const timeout = combineChannelError(new EngineError('TIMEOUT', 't', { retryable: true }), 'msg');
 	assert.equal(timeout.code, 'TIMEOUT');
-	const invalid = combineChannelError(new PaperMirrorError('INVALID_API_KEY', 'k', { retryable: false }), 'msg');
+	const invalid = combineChannelError(new EngineError('INVALID_API_KEY', 'k', { retryable: false }), 'msg');
 	assert.equal(invalid.retryable, false, '不可重试错误被洗成可重试会白烧请求');
 });
 
-test('combineChannelError: 非 PaperMirrorError 主通道错误退回 BAD_RESPONSE 可重试', async () => {
+test('combineChannelError: 非 EngineError 主通道错误退回 BAD_RESPONSE 可重试', async () => {
 	const { combineChannelError } = await import('../../src/translation/providers/bingFree');
 	const fallback = combineChannelError(null, 'Bing通道: weird ｜ Edge通道: down');
 	assert.equal(fallback.code, 'BAD_RESPONSE');

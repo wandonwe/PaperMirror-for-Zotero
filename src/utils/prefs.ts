@@ -1,11 +1,9 @@
 /**
  * Typed access to plugin preferences.
  * All keys live under extensions.zotero.bilingualReader.*
- * Stored through the platform (TRACE 6.0 iOS M1a): Zotero.Prefs in the plugin.
+ * The Zotero platform adds that prefix (src/platform/zotero.ts); the engine reads the same keys.
  */
 import { platform } from '../platform';
-
-const NS = 'bilingualReader.';
 
 export type PrefKey =
 	'provider'
@@ -52,7 +50,7 @@ export type PrefKey =
 
 export function getPref<T = unknown>(key: PrefKey, fallback?: T): T {
 	try {
-		const value = platform().prefs.get(NS + key);
+		const value = platform().prefs.get(key);
 		if (value === undefined || value === null) {
 			return fallback as T;
 		}
@@ -64,12 +62,12 @@ export function getPref<T = unknown>(key: PrefKey, fallback?: T): T {
 }
 
 export function setPref(key: PrefKey, value: unknown): void {
-	platform().prefs.set(NS + key, value);
+	platform().prefs.set(key, value);
 }
 
 export function clearPref(key: PrefKey): void {
 	try {
-		platform().prefs.clear(NS + key);
+		platform().prefs.clear(key);
 	}
 	catch {
 		// ignore
@@ -77,7 +75,7 @@ export function clearPref(key: PrefKey): void {
 }
 
 export function registerPrefObserver(key: PrefKey, handler: (value: unknown) => void): symbol | string {
-	return platform().prefs.observe(NS + key, handler);
+	return platform().prefs.observe(key, handler);
 }
 
 export function unregisterPrefObserver(id: symbol | string): void {

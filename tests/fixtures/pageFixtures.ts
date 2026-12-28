@@ -4,7 +4,7 @@
  * captions, references). Used by tests/integration.
  */
 
-import type { PdfChar } from '../../src/types/models';
+import type { PdfChar } from 'trace-pdf/types/models';
 
 export interface Token {
 	text: string;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isFaintPageBackground, imageRectsFromOperatorList } from '../../src/reader/imageObstacles';
+import { isFaintPageBackground, imageRectsFromOperatorList } from 'trace-pdf/pdf/imageObstacles';
 import pixels from '../fixtures/regression/faint-background-pixels.json';
 const box: [number, number, number, number] = [100, 300, 460, 465];
 test('repeated faint background requires repetition, behind-text placement and large geometry', () => {
@@ -18,32 +18,9 @@ test('ignoring an identified background keeps later figure obstacles and graphic
 	assert.equal(imageRectsFromOperatorList(fn, args).length, 2);
 });
 
-test('watermarked body text is extracted in full after removing only background obstacles', async () => {
-	const { default: fixture } = await import('../fixtures/regression/bell2026-extraction.json');
-	const { buildBlocksFromSpans } = await import('../../src/reader/spanBlockBuilder');
-	for (const page of fixture.pages) {
-		const blocks =
-			buildBlocksFromSpans(page.items as any, {
-				pageIndex: page.page - 1,
-				pageWidth: page.view[2]!,
-				pageHeight: page.view[3]!,
-				imageRectsPdf: page.imageRects as any,
-				includeReferences: true
-			}).blocks;
-		const text = blocks.map(b => b.sourceText).join(' ');
-		if (page.page === 3) {
-			assert.ok(text.includes('Total occlusions were categorized as FFR-CT ≤0.50'));
-			assert.ok(text.includes('Deidentified participant data'));
-			assert.ok(text.includes('digital hospital episode statistics'));
-			assert.ok(text.includes('All statistical analyses were performed'));
-		}
-		assert.ok(blocks.length > 0);
-	}
-});
-
 test('PDF byte bridge does not depend on the content promise carrying parsed privileged objects', async () => {
 	const { PDFDocument, PDFName } = await import('pdf-lib');
-	const { repeatedImageRefs } = await import('../../src/reader/legacyTextEncoding');
+	const { repeatedImageRefs } = await import('trace-pdf/pdf/legacyTextEncoding');
 	const pdf = await PDFDocument.create();
 	const image = pdf.context.register(
 		pdf.context.stream(new Uint8Array([255]), { Type: 'XObject', Subtype: 'Image', Width: 1, Height: 1, BitsPerComponent: 8, ColorSpace: 'DeviceGray' })

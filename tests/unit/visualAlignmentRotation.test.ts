@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalPagePoint, overlayGeometry, pageQuarterTurn } from '../../src/reader/overlayGeometry';
+import { canonicalPagePoint, overlayGeometry, pageQuarterTurn } from 'trace-pdf/pdf/overlayGeometry';
 import { getPageIntrinsicRotation, getPageRender, getPageView } from '../../src/reader/zoteroReaderAdapter';
 import { PdfOverlay } from '../../src/reader/pdfOverlay';
 import { ReaderSession } from '../../src/reader/readerSession';
-import { uprightVerticalBounds, verticalInkFits } from '../../src/ui/textInkBounds';
+import { uprightVerticalBounds, verticalInkFits } from 'trace-pdf/typeset/textInkBounds';
 
 const turns = [0, 90, 180, 270] as const;
 

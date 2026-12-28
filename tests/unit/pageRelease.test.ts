@@ -28,8 +28,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TranslationManager, MAX_RELEASES, MAX_RENDER_RETRIES, RELEASE_RETRY_RADIUS, type TranslationDeps } from '../../src/translation/translationManager';
-import { PaperMirrorError, type SourceBlock, type TranslationRequest, type TranslationResponse } from '../../src/types/models';
+import { TranslationManager, MAX_RELEASES, MAX_RENDER_RETRIES, RELEASE_RETRY_RADIUS, type TranslationDeps } from 'trace-pdf/translate/translationManager';
+import { EngineError, type SourceBlock, type TranslationRequest, type TranslationResponse } from 'trace-pdf/types/models';
 
 function blocksFor(pageIndex: number): SourceBlock[] {
 	return [{ id: `page-${pageIndex}-block-0`, pageIndex, order: 0, type: 'paragraph' as const, sourceText: `Paragraph on page ${pageIndex}.` }];
@@ -44,7 +44,7 @@ function depsFailing(failPage: number, times: number): { deps: TranslationDeps; 
 			if (pageIndex === failPage) {
 				attempts++;
 				if (attempts <= times) {
-					throw new PaperMirrorError('EXTRACTION_FAILED', `第 ${pageIndex + 1} 页的文字层尚未渲染,稍后重试。`, { retryable: true });
+					throw new EngineError('EXTRACTION_FAILED', `第 ${pageIndex + 1} 页的文字层尚未渲染,稍后重试。`, { retryable: true });
 				}
 			}
 			return blocksFor(pageIndex);
@@ -175,35 +175,6 @@ test('用户亲手重译能清掉释放计数 (2.9.0)', async () => {
 });
 
 // ---- 4. 结构闸: 五处删除必须全都走同一个出口 ----------------------------------
-
-test('页状态的删除只剩两个合法出口: releasePage 与用户重译 (结构性回归闸, 2.9.0)', () => {
-	const raw = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	// 注释里提到这个调用是可以的(本文件的注释就在讲它),只数**语句**:
-	// 行首缩进后直接是它,且这一行不是注释。
-	const src = raw.split('\n').map(line => /^\s*(\*|\/\/)/.test(line) ? '' : line).join('\n');
-	// `this.pages.delete(` 允许出现的地方只有两处: releasePage 自己,和
-	// retranslatePage(用户亲手发起的重置,不是"释放等重试")。
-	const sites = [...src.matchAll(/this\.pages\.delete\(/g)].map(m => m.index!);
-	assert.equal(sites.length, 2, '多出来的每一处裸 delete 都是一页可能从诊断里凭空消失 —— 真机第 36/41/45 页就是这么没的');
-	const funnel = src.indexOf('private releasePage(');
-	const funnelEnd = src.indexOf('\n\t}', funnel);
-	const inFunnel = sites.filter(i => i > funnel && i < funnelEnd).length;
-	assert.equal(inFunnel, 1, '其中一处必须在 releasePage 里');
-	// 另一处在用户重译里,且必须同时清掉释放计数。
-	assert.ok(/this\.unstableFired\.delete\(pageIndex\);[\s\S]{0,200}this\.released\.delete\(pageIndex\);/.test(src), '用户重译要清掉释放计数');
-});
-
-test('补回有界、低优先级、不与当前页抢 (结构性回归闸, 2.9.0)', () => {
-	const src = readFileSync(join(process.cwd(), 'src/translation/translationManager.ts'), 'utf8');
-	const fn = src.slice(src.indexOf('private retryReleasedPages()'), src.indexOf('\n\t}', src.indexOf('private retryReleasedPages()')));
-	assert.ok(/record\.count >= MAX_RELEASES/.test(fn), '必须有次数闸');
-	assert.ok(/Math\.abs\(pageIndex - this\.currentPage\) > RELEASE_RETRY_RADIUS/.test(fn), '必须有距离闸');
-	assert.ok(/PRIORITY\.RELEASED_RETRY/.test(fn) && /foreground: false/.test(fn), '补回是最低优先级的后台工作 —— 绝不跟当前页抢');
-	assert.ok(/this\.pages\.has\(pageIndex\) \|\| this\.scheduler\.isScheduled/.test(fn), '已经被别的路径接手的页不重复入队');
-	// 顺序: 补回必须排在预取之后,否则它会占掉预取的位置。
-	const setCurrent = src.slice(src.indexOf('setCurrentPage(pageIndex: number): void'));
-	assert.ok(setCurrent.indexOf('this.retryReleasedPages();') > setCurrent.indexOf('this.schedulePrefetch();'), '补回排在预取之后');
-});
 
 // ---- 5. 2.9.2: 事件驱动补回,别再靠翻页去猜 ------------------------------------
 //
@@ -356,7 +327,7 @@ function depsCancelling(failPage: number): { deps: TranslationDeps; attempts: ()
 			extractPage: async (pageIndex: number) => {
 				if (pageIndex === failPage) {
 					attempts++;
-					throw new PaperMirrorError('CANCELLED', 'Superseded by navigation.');
+					throw new EngineError('CANCELLED', 'Superseded by navigation.');
 				}
 				return blocksFor(pageIndex);
 			}

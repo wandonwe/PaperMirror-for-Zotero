@@ -7,10 +7,10 @@
  */
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { TranslationManager, STALL_NOTICE_MS, type PageTranslationState } from '../../src/translation/translationManager';
+import { TranslationManager, STALL_NOTICE_MS, type PageTranslationState } from 'trace-pdf/translate/translationManager';
 import { userFailureMessage } from '../../src/translation/failureMessage';
 import { capsuleStateFor } from '../../src/ui/statusCapsule';
-import { PaperMirrorError } from '../../src/types/models';
+import { EngineError } from 'trace-pdf/types/models';
 import { getString } from '../../src/utils/l10n';
 
 interface Watchdog {
@@ -74,21 +74,18 @@ test('the capsule says which service is slow while still translating', () => {
 });
 
 test('failures from the service are localized and name it; localized messages are kept', () => {
-	const timeout = new PaperMirrorError('TIMEOUT', 'The request timed out after 60000 ms.', { retryable: true });
+	const timeout = new EngineError('TIMEOUT', 'The request timed out after 60000 ms.', { retryable: true });
 	assert.equal(userFailureMessage(timeout, 'DeepSeek'), getString('papermirror-error-unresponsive', { provider: 'DeepSeek' }));
 	assert.match(userFailureMessage(timeout, 'DeepSeek')!, /DeepSeek/);
-	const network = new PaperMirrorError('NETWORK', 'Network error: the request did not complete.', { retryable: true });
+	const network = new EngineError('NETWORK', 'Network error: the request did not complete.', { retryable: true });
 	assert.equal(userFailureMessage(network, 'Qwen'), getString('papermirror-error-unreachable', { provider: 'Qwen' }));
 	assert.equal(
-		userFailureMessage(new PaperMirrorError('INVALID_API_KEY', 'Authentication failed (HTTP 401).'), 'x'),
+		userFailureMessage(new EngineError('INVALID_API_KEY', 'Authentication failed (HTTP 401).'), 'x'),
 		getString('papermirror-error-invalid-api-key')
 	);
-	assert.equal(
-		userFailureMessage(new PaperMirrorError('QUOTA_EXCEEDED', 'insufficient quota (HTTP 429).'), 'x'),
-		getString('papermirror-error-quota-exceeded')
-	);
+	assert.equal(userFailureMessage(new EngineError('QUOTA_EXCEEDED', 'insufficient quota (HTTP 429).'), 'x'), getString('papermirror-error-quota-exceeded'));
 	// Already-localized errors keep their own, more specific message.
-	assert.equal(userFailureMessage(new PaperMirrorError('EXTRACTION_FAILED', 'localized text'), 'x'), undefined);
-	assert.equal(userFailureMessage(new PaperMirrorError('UNKNOWN', 'temperature message'), 'x'), undefined);
+	assert.equal(userFailureMessage(new EngineError('EXTRACTION_FAILED', 'localized text'), 'x'), undefined);
+	assert.equal(userFailureMessage(new EngineError('UNKNOWN', 'temperature message'), 'x'), undefined);
 	assert.equal(userFailureMessage(undefined, 'x'), undefined);
 });

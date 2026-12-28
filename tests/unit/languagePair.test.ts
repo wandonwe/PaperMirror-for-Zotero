@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ReaderSession } from '../../src/reader/readerSession';
-import { SourceLanguageLatch } from '../../src/utils/languageDetector';
+import { SourceLanguageLatch } from 'trace-pdf/host/languageDetector';
 test('explicit source language controls both request and toolbar even when document detection differs', () => {
 	const old = (globalThis as any).Zotero;
 	const prefs: Record<string, string> = { 'bilingualReader.sourceLanguage': 'de', 'bilingualReader.targetLanguage': 'ko' };
