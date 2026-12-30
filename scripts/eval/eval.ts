@@ -34,7 +34,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { readEdges, readImages, readSpans, structureDocument, type Extracted } from '../corpus/docPipeline';
 import { validateGold, type GoldPage } from '../../src/eval/gold';
-import { goldAsBlocks, linksWithin, scoreLinks, scorePage, summarize, type LinkScore, type PageScore } from '../../src/eval/score';
+import { goldAsBlocks, linksWithin, scoreLinks, scorePage, summarize, type LinkScore, type LinkVerdict, type PageScore } from '../../src/eval/score';
 import { prelabelPage } from '../../src/eval/prelabel';
 import { continuityLinks } from '../../src/translation/sourceContinuity';
 import type { PageStructure } from '../../src/reader/pagePipeline';
@@ -53,6 +53,17 @@ function arg(name: string): string | undefined {
 const BLIND = process.argv.includes('--validation') || process.argv.includes('--blind');
 const BY = arg('by');
 const CONFUSION = process.argv.includes('--confusion');
+/** 5.7: `--links` prints every missed and false sentence link with the text at its seam. Development set only: it shows pages. */
+const LINKS = process.argv.includes('--links');
+/**
+ * `--disputes <file.json>`: writes the seams where the prediction and the gold
+ * disagree, with the text on both sides, for a reader to judge in
+ * link-review.mjs. Adds to the file if it exists, so two versions of the rules
+ * can be pooled and judged without saying which one drew a link. Prints the
+ * count only, so it is allowed on the validation set.
+ */
+const DISPUTES = arg('disputes');
+if (LINKS && BLIND) throw new Error('--links lists pages; it is not allowed on the validation set');
 /**
  * TRACE 6.0 (A1): scored as the plugin runs by default (src/eval/config.ts).
  * Pre-labels (`--prelabel`) keep the rules-only, image-free pipeline the
@@ -115,12 +126,52 @@ async function prelabel(spec: string, pdfDir: string, cache: string, out: string
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
+function printLinkErrors(doc: string, l: LinkScore, results: readonly PageStructure[]): void {
+	const at = (id: string | undefined) => {
+		for (const r of results) {
+			const i = r.blocks.findIndex(b => b.id === id);
+			if (i >= 0) return { b: r.blocks[i]!, i };
+		}
+		return undefined;
+	};
+	const show = (id: string | undefined, end: boolean) => {
+		const hit = at(id);
+		if (!hit) return `${id ?? 'no block'}`;
+		const { b, i } = hit, t = b.sourceText.replace(/\s+/g, ' ').trim(), box = b.boundingBox;
+		const where = box ? `x${Math.round(box.x)} y${Math.round(box.y)} w${Math.round(box.width)} h${Math.round(box.height)}` : '';
+		return `[${b.id} #${i} ${b.type} ${b.sourceRegion?.kind ?? '-'} col ${b.column ?? '-'} ${where} ${b.fontSize ?? '-'}pt] ${end ? '…' + t.slice(-60) : t.slice(0, 60) + '…'}`;
+	};
+	for (const e of l.details ?? []) console.log(`LINK ${e.kind} ${doc} ${e.goldFrom}>${e.goldTo}\n    ${show(e.from, true)}\n    ${show(e.to, false)}`);
+}
+
+interface Dispute {
+	set: string;
+	doc: string;
+	from: string;
+	to: string;
+	before: string;
+	after: string;
+}
+function addDisputes(out: Record<string, Dispute>, set: string, doc: string, l: LinkScore, gold: readonly GoldPage[], extracted: readonly Extracted[]): void {
+	const text = (q: string) => {
+		const m = /^p(\d+):(.+)$/.exec(q)!;
+		const block = gold.find(g => g.page === Number(m[1]))?.blocks.find(b => b.id === m[2]);
+		return block?.spans.map(s => extracted[Number(m[1]) - 1]![s]?.text ?? '').join(' ').replace(/\s+/g, ' ').trim() ?? '';
+	};
+	for (const e of l.details ?? []) {
+		out[`${set} ${doc} ${e.goldFrom}>${e.goldTo}`] ??= { set, doc, from: e.goldFrom, to: e.goldTo, before: text(e.goldFrom).slice(-260), after: text(e.goldTo).slice(0, 260) };
+	}
+}
+
 async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise<void> {
 	const gold = readdirSync(goldDir).filter(f => f.endsWith('.gold.json')).sort().map(f => JSON.parse(readFileSync(join(goldDir, f), 'utf8')) as GoldPage);
 	const byDoc = new Map<string, GoldPage[]>();
 	for (const g of gold) byDoc.set(g.doc, [...(byDoc.get(g.doc) ?? []), g].sort((a, b) => a.page - b.page));
 	const scores: PageScore[] = [];
 	const links: LinkScore = { tp: 0, fp: 0, fn: 0, merged: 0, unjudged: 0 };
+	const reviewFile = join(goldDir, 'link-review.json');
+	const verdicts = existsSync(reviewFile) ? JSON.parse(readFileSync(reviewFile, 'utf8')) as LinkVerdict[] : [];
+	const disputes: Record<string, Dispute> = DISPUTES && existsSync(DISPUTES) ? JSON.parse(readFileSync(DISPUTES, 'utf8')) as Record<string, Dispute> : {};
 	let invalid = 0;
 	const status: Record<string, number> = {};
 	const perDoc: DocScore[] = [], perDocVs: DocScore[] = [];
@@ -132,7 +183,7 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 			perDocVs.push({
 				doc,
 				pages: ok.map(g => scorePage(g, other.extracted[g.page - 1]!, other.results[g.page - 1]!.blocks)),
-				links: scoreLinks(ok, new Map(ok.map(g => [g.page, other.results[g.page - 1]!.blocks])), continuityLinks(other.results.map(x => x.blocks)))
+				links: scoreLinks(ok, new Map(ok.map(g => [g.page, other.results[g.page - 1]!.blocks])), continuityLinks(other.results.map(x => x.blocks)), verdicts.filter(v => v.doc === doc))
 			});
 			useConfig(CONFIG);
 		}
@@ -162,12 +213,14 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 				}
 			}
 		}
-		const l = scoreLinks(valid, new Map(valid.map(g => [g.page, results[g.page - 1]!.blocks])), continuityLinks(results.map(x => x.blocks)));
+		const l = scoreLinks(valid, new Map(valid.map(g => [g.page, results[g.page - 1]!.blocks])), continuityLinks(results.map(x => x.blocks)), verdicts.filter(v => v.doc === doc));
+		if (DISPUTES) addDisputes(disputes, goldDir, doc, l, valid, extracted);
 		links.tp += l.tp;
 		links.fp += l.fp;
 		links.fn += l.fn;
 		links.merged! += l.merged ?? 0;
 		links.unjudged! += l.unjudged ?? 0;
+		if (LINKS) printLinkErrors(doc, l, results);
 		scores.push(...docScores);
 		perDoc.push({ doc, pages: docScores, links: l });
 		if (!BLIND) {
@@ -177,6 +230,11 @@ async function evaluate(goldDir: string, pdfDir: string, cache: string): Promise
 			}
 		}
 	}
+	if (DISPUTES) {
+		writeFileSync(DISPUTES, JSON.stringify(disputes));
+		console.log(`disputed seams in ${DISPUTES}: ${Object.keys(disputes).length}`);
+	}
+	if (verdicts.length) console.log(`links judged with ${verdicts.length} verdicts from link-review.json`);
 	const s = summarize(scores, links);
 	console.log(`\nconfig: ${evalConfig()}`);
 	console.log(`${BLIND ? 'validation set' : 'gold set'}: ${s.pages} pages scored${invalid ? `, ${invalid} invalid (not scored)` : ''}; status ${JSON.stringify(status)}`);
