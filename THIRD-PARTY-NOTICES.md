@@ -47,20 +47,17 @@ SOFTWARE.
 - Project 项目: [PDFMathTranslate/PDFMathTranslate](https://github.com/PDFMathTranslate/PDFMathTranslate)
 - License 协议: AGPL-3.0(与本项目同协议)
 
-字形级公式判定移植自其 `pdf2zh/converter.py::vflag`:数学字体名正则
-(CM/TeX/Sym/Math/Mono/Ital 族)、Unicode 类别与希腊区码位、同段字号 <0.79×
-判角标、公式括号配平。对应本项目 `src/reader/glyphFormula.ts`。诚挚致谢。
+5.7.1 及以前的版本移植了它 `pdf2zh/converter.py::vflag` 的字形级公式判定(`src/reader/glyphFormula.ts`);6.0 起这段
+代码已删除,不再含有。诚挚致谢。
 
 ## BabelDOC
 
 - Project 项目: [funstory-ai/BabelDOC](https://github.com/funstory-ai/BabelDOC)
 - License 协议: AGPL-3.0(与本项目同协议)
 
-`src/reader/glyphFormula.ts` 的公式起始/中间字符分类与纯数字公式降级移植自其
-`document_il/utils/formular_helper.py`;扫描件检测的思想来自
-`midend/detect_scanned_file.py`。5.7.1 及以前的版本还移植或参照了占位符规避与归一、
-成对样式占位符、短行分段、目录行和边界扩展;6.0 起由 TRACE PDF 里独立重写的实现
-代替。诚挚致谢。
+5.7.1 及以前的版本移植了它 `document_il/utils/formular_helper.py` 的公式字符分类与纯数字公式降级,还移植或参照了
+占位符规避与归一、成对样式占位符、短行分段、目录行和边界扩展;6.0 起前者已删除,其余由 TRACE PDF 里独立重写的实现
+代替。扫描件检测的思想仍参照其 `midend/detect_scanned_file.py`。诚挚致谢。
 
 ## MinerU
 

@@ -2,7 +2,7 @@
 # 5.7.0: PaperMirror in a real Zotero on Linux (CI), in a throw-away profile.
 #   scripts/zotero/smoke/run.sh <zotero folder> <PaperMirror xpi> <out folder>
 set -uo pipefail
-HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../../.."
+HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$1"; XPI="$(realpath "$2")"; mkdir -p "$3"; OUT="$(realpath "$3")"
 PROFILE="$(mktemp -d)"; DATA="$(mktemp -d)"
 mkdir -p "$PROFILE/extensions"
@@ -18,8 +18,8 @@ user_pref("extensions.zotero.firstRunGuidance", false);
 user_pref("extensions.zotero.debug.log", true);
 user_pref("app.update.enabled", false);
 P
-node "$ROOT/scripts/ios/sample-pdf.mjs" "$OUT/sample.pdf"
-node "$ROOT/scripts/ios/mock-server.mjs" 8787 & MOCK=$!
+node "$HERE/sample-pdf.mjs" "$OUT/sample.pdf"
+node "$HERE/mock-server.mjs" 8787 & MOCK=$!
 export PM_SMOKE_OUT="$OUT" PM_SMOKE_PDF="$OUT/sample.pdf" PM_SMOKE_MOCK="http://127.0.0.1:8787" DISPLAY="${DISPLAY:-:99}"
 rm -f "$OUT/result.json"
 "$APP/zotero" -profile "$PROFILE" -ZoteroDebugText > "$OUT/zotero.log" 2>&1 & ZOTERO=$!

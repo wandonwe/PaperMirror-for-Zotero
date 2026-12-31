@@ -1,5 +1,4 @@
 papermirror-prefpane-label = PaperMirror
-papermirror-toolbar-toggle = Bilingual reading
 papermirror-explain = Explain
 papermirror-explain-selection = Explain
 papermirror-explain-tip = Explain the text selected in the PDF (select first, then click here)
@@ -15,9 +14,6 @@ papermirror-status-done-page = Page %n% translated
 papermirror-page-suffix = {""}
 papermirror-toast-copied = Translation copied to clipboard
 papermirror-toast-saved = Saved as a child note of the current item
-papermirror-toast-retranslated = This page's translation was updated
-papermirror-pane-direction = Direction
-papermirror-status-idle = Ready
 papermirror-status-translating = Translating…
 papermirror-status-done = Done
 papermirror-status-cached = Loaded from cache
@@ -37,19 +33,8 @@ papermirror-privacy-accept = I understand, continue
 papermirror-error-no-api-key = No API key configured. Open PaperMirror settings to add one.
 papermirror-error-invalid-api-key = The API key was rejected. Check it in PaperMirror settings.
 papermirror-error-invalid-model = The model name or endpoint is wrong.
-papermirror-error-network = Network error. Check your connection.
-papermirror-error-timeout = The request timed out.
 papermirror-error-rate-limited = The API is rate-limiting requests; retrying automatically.
 papermirror-error-quota-exceeded = API quota or credits exhausted.
-papermirror-error-bad-response = The service returned an invalid response.
-papermirror-error-no-text-layer = This PDF has no text layer (needs OCR).
-papermirror-error-pdf-encrypted = This PDF is encrypted.
-papermirror-error-extraction-failed = Text extraction failed.
-papermirror-error-reader-api-changed = The Zotero Reader API changed; this feature is unavailable.
-papermirror-error-cache-corrupt = The cache entry was corrupt and has been discarded.
-papermirror-error-cancelled = Translation cancelled.
-papermirror-error-http-insecure = Insecure HTTP endpoint blocked. Enable it explicitly in settings.
-papermirror-error-unknown = Unexpected error.
 
 papermirror-prefs-provider = Provider
 papermirror-prefs-baseurl = API Base URL
@@ -89,7 +74,7 @@ papermirror-peek-hover-tip = Hovering a translated paragraph reveals its source;
 papermirror-dim-original = Dim original
 papermirror-dim-original-tip = Translucent masks — the original stays faintly visible
 
-# Full-PDF translation (local BabelDOC service)
+# Page view and the export of the translated PDF
 papermirror-view-article = Article flow
 papermirror-view-page = Page view
 papermirror-export-running = Generating translated PDF (%n%%)…
@@ -417,18 +402,3 @@ papermirror-error-unreachable = Could not reach { $provider }. Check your connec
 papermirror-capsule-slow = { $provider } is slow to respond — still waiting
 papermirror-kept-mark-unfit = Kept in the original ({ $reason }). The full translation is in Article flow.
 papermirror-kept-mark-failed = Not translated — the service returned nothing for this paragraph. Use Re-translate this page on the ring to try again.
-
-# TRACE 6.0 (iOS reading view)
-papermirror-article-page = Page { $page }
-papermirror-article-explain = Explain
-papermirror-article-again = Translate again
-papermirror-article-on-page = On the page
-papermirror-article-missing = Not translated; the original is shown
-papermirror-article-retry = Retry
-papermirror-article-as-printed = This page is shown as printed
-papermirror-article-working = One moment…
-papermirror-article-failed = That did not work; try again later
-papermirror-article-picture = Figure or table from the page
-papermirror-article-page-busy = The service is busy; this page shows the original for now
-papermirror-article-page-offline = The service can’t be reached; this page shows the original for now
-papermirror-article-page-failed = This page was not translated; the original is shown

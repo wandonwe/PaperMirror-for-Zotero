@@ -1,51 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE_LADDER, estimateHeight, fontSizeBounds, MIN_READABLE_PX } from '../../src/reader/textFitter';
 import { groupLineRects, type PdfRect } from '../../src/reader/overlayLayout';
 import { isRunningHeadOrFoot, isMetadataBlock } from 'trace-pdf/structure/metaFilter';
-
-// ---- the type ladder --------------------------------------------------------
-
-test('the ladder relaxes leading before letter-spacing, and never loosens', () => {
-	for (let i = 1; i < TYPE_LADDER.length; i++) {
-		const prev = TYPE_LADDER[i - 1]!;
-		const step = TYPE_LADDER[i]!;
-		assert.ok(step.lineHeight <= prev.lineHeight, `rung ${i} loosened the leading`);
-		assert.ok(step.letterSpacingEm <= prev.letterSpacingEm, `rung ${i} loosened the tracking`);
-	}
-	// The first rung is the comfortable default — nothing tightened yet.
-	assert.equal(TYPE_LADDER[0]!.letterSpacingEm, 0);
-});
-
-test('walking the ladder buys real height back at the same font size', () => {
-	const chars = 120;
-	const size = 11;
-	const width = 240;
-	const loose = estimateHeight(chars, size, width, TYPE_LADDER[0]!);
-	const tight = estimateHeight(chars, size, width, TYPE_LADDER[TYPE_LADDER.length - 1]!);
-	assert.ok(tight < loose, 'the tightest rung should be shorter than the loosest');
-	// It must be a meaningful saving, or the ladder is not worth the complexity.
-	assert.ok(tight <= loose * 0.86, `expected ≥14% saving, got ${(1 - tight / loose) * 100}%`);
-});
-
-test('the ladder alone absorbs a one-line overshoot', () => {
-	// A box holding exactly 5 lines of 11px text at default leading.
-	const size = 11;
-	const width = 240;
-	const perLine = Math.floor(width / size);
-	const boxHeight = 5 * size * TYPE_LADDER[0]!.lineHeight;
-	// Six lines' worth of characters: the classic "one line too many".
-	const chars = perLine * 6;
-	assert.ok(estimateHeight(chars, size, width, TYPE_LADDER[0]!) > boxHeight);
-	const tightest = estimateHeight(chars, size, width, TYPE_LADDER[TYPE_LADDER.length - 1]!);
-	assert.ok(tightest <= boxHeight, 'tightening should fit it without shrinking the type');
-});
-
-test('the readable floor is never crossed by the size bounds', () => {
-	const { min, max } = fontSizeBounds(9, 3, MIN_READABLE_PX);
-	assert.equal(min, MIN_READABLE_PX);
-	assert.ok(max >= min, 'max must not fall below the floor even in a tiny box');
-});
 
 // ---- per-line masking -------------------------------------------------------
 

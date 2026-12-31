@@ -1,21 +1,18 @@
 /**
  * Integration tests: run the full extraction + translation pipeline against
  * synthetic fixtures for each required document type, using a fake in-memory
- * provider. Exercises blockBuilder -> TranslationManager -> formula guard ->
+ * provider. Exercises the page's structure -> TranslationManager -> formula guard ->
  * cache, without Zotero.
  */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBlocks } from '../../src/reader/blockBuilder';
 import { TranslationManager, type TranslationDeps } from 'trace-pdf/translate/translationManager';
 import type { SourceBlock, TranslationRequest, TranslationResponse } from 'trace-pdf/types/models';
 import { EngineError } from 'trace-pdf/types/models';
 import * as fixtures from '../fixtures/pageFixtures';
 
-function blocksFor(chars: typeof fixtures.englishSingleColumn, includeReferences = false): SourceBlock[] {
-	return buildBlocks(chars, { pageIndex: 0, pageWidth: 600, pageHeight: 792, includeReferences }).blocks;
-}
+const blocksFor = fixtures.blocksOf;
 
 function fakeProvider(): TranslationDeps['translateRequest'] {
 	// A realistic mock: a predominantly-Chinese translation that PRESERVES the
@@ -64,6 +61,7 @@ test('English two-column: left column ordered before right', async () => {
 	const l1 = order.findIndex(t => t.startsWith('Left column'));
 	const r1 = order.findIndex(t => t.startsWith('Right column'));
 	assert.ok(l1 !== -1 && r1 !== -1 && l1 < r1);
+	assert.ok(blocks.every(b => !(/Left column/.test(b.sourceText) && /Right column/.test(b.sourceText))), 'no block runs over both columns');
 });
 
 test('Chinese paper: extracted (direction handled upstream)', async () => {

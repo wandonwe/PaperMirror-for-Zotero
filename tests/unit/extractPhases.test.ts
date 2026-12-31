@@ -113,9 +113,9 @@ test('路径 1 已移除:抽取不再调 getPageData,只有 diagnose 还探它 (
 	assert.ok(/readerPages\(\)\.getPageData/.test(diagnose), 'diagnose 仍然探路径 1,平台修好时能看见');
 });
 
-test('两个探针都是同步的,不发 RPC (2.9.6)', () => {
+test('出路探针是同步的,不发 RPC (2.9.6)', () => {
 	const src = read('src/reader/zoteroReaderAdapter.ts');
-	for (const name of ['probePageDataApi', 'probeTextContentApi']) {
+	for (const name of ['probeTextContentApi']) {
 		const fn = src.slice(src.indexOf(`export function ${name}`), src.indexOf('\n}', src.indexOf(`export function ${name}`)));
 		assert.ok(fn.length > 0, `${name} 必须存在`);
 		assert.ok(!/await|async|\.then\(/.test(fn), `${name} 只看对象和函数在不在 —— 探针本身绝不能变成新的等待`);
@@ -147,25 +147,4 @@ test('结局分布进了导出 (结构性回归闸, 2.9.5;路径 1 在 6.0 移�
 	const src = read('src/reader/readerSession.ts');
 	assert.ok(/textContentPath: this\.extractor\.textContentOutcomes\(\)/.test(src), '不进导出就等于没量');
 	assert.ok(!/charsPathOutcomes/.test(src), '路径 1 已移除');
-});
-
-test('两个探针都按"是不是函数"判,不按"真不真" (2.9.6)', async () => {
-	const { probePageDataApi, probeTextContentApi } = await import('../../src/reader/zoteroReaderAdapter');
-	const reader = (app: unknown): never => ({ _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: app } } } }) as never;
-
-	assert.equal(probePageDataApi(reader(undefined)), 'no-app');
-	assert.equal(probePageDataApi(reader({})), 'no-pdfdocument');
-	assert.equal(probePageDataApi(reader({ pdfDocument: {} })), 'api-missing');
-	assert.equal(probePageDataApi(reader({ pdfDocument: { getPageData: () => {} } })), 'present');
-	// 属性存在但不是函数 —— fork 换实现时很容易留下一个占位值。
-	assert.equal(
-		probePageDataApi(reader({ pdfDocument: { getPageData: true } })),
-		'api-missing',
-		'"有这个属性"不等于"能调用" —— 判据必须是 typeof === function'
-	);
-
-	assert.equal(probeTextContentApi(reader({})), 'no-pdfdocument');
-	assert.equal(probeTextContentApi(reader({ pdfDocument: {} })), 'no-getpage');
-	assert.equal(probeTextContentApi(reader({ pdfDocument: { getPage: () => {} } })), 'available');
-	assert.equal(probeTextContentApi(reader({ pdfDocument: { getPage: 1 } })), 'no-getpage', '同上 —— 这条探针决定下一步往哪走,报错了比不报更糟');
 });

@@ -123,8 +123,6 @@ import { readFileSync } from 'node:fs';
 import { classifyContent } from 'trace-pdf/structure/metaFilter';
 import { protectFormulas } from 'trace-pdf/translate/formulaGuard';
 import { restoreTokens as restoreFormulas } from 'trace-pdf/translate/markers';
-import { buildBlocks } from '../../src/reader/blockBuilder';
-import type { PdfChar } from 'trace-pdf/types/models';
 import { digestRows, diagnosticRows } from 'trace-pdf/translate/pageBlockDigest';
 
 test('classifyContent:自然语言一律翻译,标识保留并带原因,几何位置不决定翻不翻 (2.12.13)', () => {
@@ -174,25 +172,6 @@ test('片段保护:邮箱、网址、DOI、注册号被掩蔽后原样还原 (2.
 	assert.equal(restoreFormulas(text, placeholders), src, '还原后逐字节相同');
 });
 
-test('提取阶段不再整块丢弃:不译的块以 preserve + preserveReason 保留 (2.12.13)', () => {
-	const cs = charsFor([
-		{ text: 'Body paragraph text that is long enough to be a paragraph here.', y: 700 },
-		{ text: 'Department of Radiology, University Hospital, Zurich, Switzerland', y: 660 },
-		{ text: 'Received: 3 March 2024; Accepted: 5 May 2024', y: 620 },
-		{ text: 'doi:10.1093/eurheartj/ehae177', y: 580 }
-	]);
-	const result = buildBlocks(cs, { pageIndex: 0, pageWidth: 600, pageHeight: 800, includeReferences: false });
-	const by = (frag: string) => result.blocks.find(b => b.sourceText.includes(frag));
-	assert.ok(by('Department of Radiology'), '作者单位必须在 blocks 里');
-	assert.notEqual(by('Department of Radiology')!.translationMode, 'preserve', '作者单位要翻译');
-	const dates = by('Received');
-	assert.ok(dates, '日期行不再丢弃');
-	assert.equal(dates!.translationMode, 'preserve');
-	assert.equal(dates!.preserveReason, 'dates');
-	const doi = by('doi:10.1093');
-	assert.ok(doi && doi.translationMode === 'preserve' && doi.preserveReason === 'identifier', 'DOI 行保留并带原因');
-});
-
 test('逐块摘要带 preserveReason (2.12.13)', () => {
 	const rows = digestRows({
 		blocks: [
@@ -209,27 +188,6 @@ test('逐块摘要带 preserveReason (2.12.13)', () => {
 	assert.equal(diag[0]!.preserveReason, 'dates', '诊断导出行必须带原因');
 	assert.equal(diag[1]!.preserveReason, undefined);
 });
-
-function charsFor(lines: { text: string; y: number }[]) {
-	const out: PdfChar[] = [];
-	for (const l of lines) {
-		const glyphs = [...l.text];
-		glyphs.forEach((g, i) => {
-			out.push(
-				{
-					c: g,
-					rect: [10 + i * 5, l.y, 15 + i * 5, l.y + 10],
-					fontSize: 10,
-					fontName: 'Body',
-					spaceAfter: false,
-					lineBreakAfter: false,
-					paragraphBreakAfter: i === glyphs.length - 1
-				} as PdfChar
-			);
-		});
-	}
-	return out;
-}
 
 // ================================================================ 3.0.0:拿不准就翻译
 

@@ -1,10 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validatePageIR, type PageIR } from 'trace-pdf/structure/documentIR';
-import { buildBlocks } from '../../src/reader/blockBuilder';
-import { orderBlocksForReading } from 'trace-pdf/structure/readingOrder';
-import { structureTableCells } from 'trace-pdf/structure/tableStructure';
-import { coalesceRegions } from 'trace-pdf/structure/regionCoalescer';
 import type { SourceBlock } from 'trace-pdf/types/models';
 import * as fixtures from '../fixtures/pageFixtures';
 
@@ -41,14 +37,8 @@ test('validatePageIR: each invariant fires on its violation', () => {
 });
 
 test('IR contract: the real extraction pipeline output satisfies every invariant', () => {
-	// Same composition as TextExtractor.extractPage path 1: buildBlocks →
-	// order → structureTableCells → coalesce prose → final order.
 	for (const [name, chars] of [['englishSingleColumn', fixtures.englishSingleColumn], ['englishTwoColumn', fixtures.englishTwoColumn]] as const) {
-		const result = buildBlocks(chars, { pageIndex: 0, pageWidth: 600, pageHeight: 792, includeReferences: false });
-		const structured = structureTableCells(orderBlocksForReading(result.blocks), 0, 10);
-		const tableCells = structured.filter(b => b.translationMode !== undefined);
-		const prose = coalesceRegions(structured.filter(b => b.translationMode === undefined), []);
-		const blocks = orderBlocksForReading([...prose, ...tableCells]);
+		const blocks = fixtures.blocksOf(chars);
 		const violations = validatePageIR({ pageIndex: 0, blocks });
 		assert.deepEqual(violations, [], `${name}: ${JSON.stringify(violations.slice(0, 3))}`);
 	}

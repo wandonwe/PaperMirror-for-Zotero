@@ -292,26 +292,6 @@ test('a rotation during an async overlay render discards the stale layer', async
 	}
 });
 
-test('releasing a page cancels its render and releases pending geometry references', async () => {
-	const h = harness();
-	let finish!: (result: string) => void;
-	h.overlay.renderer = () =>
-		new Promise(resolve => {
-			finish = resolve;
-		});
-	try {
-		h.overlay.drawPage(0);
-		h.overlay.clearPage(0);
-		finish('translated');
-		await microtasks();
-		assert.equal(h.overlay.inFlight.size, 0);
-		assert.equal(h.overlay.inFlightGeometry.size, 0);
-		assert.equal(h.div.querySelector('.pm-overlay-layer'), null);
-	} finally {
-		h.overlay.destroy();
-	}
-});
-
 test('geometry events abort stale fitting before its next asynchronous commit', async () => {
 	const h = harness();
 	let finish!: (result: string) => void;

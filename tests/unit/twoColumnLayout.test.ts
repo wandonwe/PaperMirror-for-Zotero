@@ -6,7 +6,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBlocksFromSpans, groupIntoLines, lineText, type SpanItem } from 'trace-pdf/structure/spanBlockBuilder';
-import { distributeText, groupLineRects, splitSentences } from '../../src/reader/overlayLayout';
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -105,47 +104,6 @@ test('a superscript citation does not split the line it sits on', () => {
 	assert.equal(blocks.length, 3, 'the superscript did not create extra blocks');
 });
 
-// ---- overlay text distribution ---------------------------------------------
-
-test('splitSentences keeps abbreviations and decimals intact', () => {
-	assert.deepEqual(splitSentences('Reported by Smith et al. in 2020. Then it stopped.'), ['Reported by Smith et al. in 2020.', 'Then it stopped.']);
-	assert.deepEqual(splitSentences('准确率为 0.75。随后下降。'), ['准确率为 0.75。', '随后下降。']);
-});
-
-test('a paragraph spanning two columns splits at a sentence, not mid-clause', () => {
-	// Bottom of the left column (2 lines) continuing at the top of the right (4).
-	const rects = [
-		[LEFT_X, 120, LEFT_RIGHT, 131],
-		[LEFT_X, 108, LEFT_RIGHT, 119],
-		[RIGHT_X, 700, RIGHT_RIGHT, 711],
-		[RIGHT_X, 688, RIGHT_RIGHT, 699],
-		[RIGHT_X, 676, RIGHT_RIGHT, 687],
-		[RIGHT_X, 664, RIGHT_RIGHT, 675]
-	] as [number, number, number, number][];
-	const runs = groupLineRects(rects);
-	assert.equal(runs.length, 2);
-	const text = '我们在两个机器翻译任务上进行了实验。结果表明这些模型在质量上更优。同时它们的并行度更高，训练所需时间也显著更少。';
-	const parts = distributeText(text, runs);
-	assert.equal(parts.length, 2);
-	// Neither part may end mid-sentence.
-	assert.ok(/[。！？]$/.test(parts[0]!), `left part ends mid-sentence: "${parts[0]}"`);
-	assert.ok(/[。！？]$/.test(parts[1]!));
-	// Nothing is lost.
-	assert.equal(parts.join('').replace(/\s/g, ''), text.replace(/\s/g, ''));
-});
-
-test('a single unbroken sentence still falls back to a safe character split', () => {
-	const rects = [[LEFT_X, 120, LEFT_RIGHT, 131], [RIGHT_X, 700, RIGHT_RIGHT, 711]] as [number, number, number, number][];
-	const runs = groupLineRects(rects);
-	const text = 'a single very long clause with no terminal punctuation anywhere inside of it at all';
-	const parts = distributeText(text, runs);
-	assert.equal(parts.length, 2);
-	assert.ok(parts.every(p => p.length > 0));
-	// The split landed on a word boundary, not inside a word.
-	assert.ok(text.replace(/\s+/g, ' ').includes(parts[0]!));
-	assert.ok(text.replace(/\s+/g, ' ').includes(parts[1]!));
-});
-
 // ---- RSNA-page regression: centered footer must not bridge the columns ------
 
 import { detectColumns, type Rect } from 'trace-pdf/structure/paragraphHeuristics';
@@ -238,8 +196,6 @@ test('a MID-PAGE centered reprint notice does not bridge the columns (page-1 cas
 // ---- zebra-page regressions: interleaved stream order + bogus break flags ---
 
 import { orderBlocksForReading } from 'trace-pdf/structure/readingOrder';
-import { buildLines, buildParagraphs } from '../../src/reader/blockBuilder';
-import type { PdfChar } from 'trace-pdf/types/models';
 import { coalesceRegions } from 'trace-pdf/structure/regionCoalescer';
 import type { SourceBlock } from 'trace-pdf/types/models';
 
@@ -308,33 +264,6 @@ test('a mid-page full-width block separates bands and keeps its position', () =>
 	];
 	const ordered = orderBlocksForReading(blocks);
 	assert.deepEqual(ordered.map(b => b.id), ['L1', 'R1', 'W', 'L2', 'R2']);
-});
-
-test('bogus per-line paragraphBreakAfter flags are ignored (geometry wins)', () => {
-	// Every line carries the break flag — a real PDF pathology. The wrapped-line
-	// geometry must override it so the paragraph survives as ONE block.
-	const mkChar = (text: string, y: number, last: boolean): PdfChar[] =>
-		[...text].map((c, i) => ({
-			c,
-			rect: [54 + i * 5.5, y, 54 + i * 5.5 + 5.5, y + 10] as [number, number, number, number],
-			fontSize: 10,
-			fontName: 'Body',
-			lineBreakAfter: false,
-			paragraphBreakAfter: i === text.length - 1 // EVERY line flagged
-		} as PdfChar));
-	const lines = [
-		'The quick brown fox jumps over the lazy dog and',
-		'continues running through the field toward the barn',
-		'until it finally reaches the shaded resting place.',
-		'Another line follows to reach the eight line minimum',
-		'needed for the sanity check to consider the page and',
-		'the flags statistically meaningless rather than real',
-		'paragraph boundaries that a normal document carries',
-		'somewhere in the middle of the extracted text flow.'
-	];
-	const cs = lines.flatMap((t, i) => mkChar(t, 700 - i * 12, i === lines.length - 1));
-	const paras = buildParagraphs(cs, buildLines(cs), 612, 792);
-	assert.equal(paras.length, 1, 'flags on every line are distrusted; geometry keeps one paragraph');
 });
 
 // ---------------------------------------------------------------------------

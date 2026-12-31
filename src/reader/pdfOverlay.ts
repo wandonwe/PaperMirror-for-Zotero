@@ -237,11 +237,6 @@ export class PdfOverlay {
 		}
 	}
 
-	/** Superseded by setProgress; kept as a no-op for older callers. */
-	setRefreshBusy(_busy: boolean): void {
-		/* progress now flows through setProgress */
-	}
-
 	/** Mirror the session-owned collapsed state onto this surface's capsule. */
 	setCollapsed(collapsed: boolean): void {
 		if (!this.destroyed) {
@@ -285,16 +280,6 @@ export class PdfOverlay {
 		if (this.enabled) {
 			this.scheduleRedraw(pageIndex);
 		}
-	}
-
-	clearPage(pageIndex: number): void {
-		this.inFlight.get(pageIndex)?.abort();
-		this.inFlight.delete(pageIndex);
-		this.inFlightGeometry.delete(pageIndex);
-		this.pages.delete(pageIndex);
-		this.paperColour.delete(pageIndex);
-		this.drawnSignature.delete(pageIndex);
-		this.removeLayer(pageIndex);
 	}
 
 	// ---- lifecycle ----------------------------------------------------------

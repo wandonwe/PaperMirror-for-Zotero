@@ -197,39 +197,12 @@
 	min-width: 0;
 }
 
-.pm-title-col {
-	min-width: 0;
-}
-
-.pm-eyebrow {
-	font-size: 9px;
-	font-weight: 800;
-	letter-spacing: .16em;
-	color: var(--pm-accent);
-}
-
-.pm-live-dot {
-	display: inline-block;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: #43b784;
-	margin-right: 5px;
-	box-shadow: 0 0 0 3px rgba(67, 183, 132, .12);
-}
-
 .pm-title {
 	font: 700 21px/1.2 Georgia, "Noto Serif SC", "Songti SC", serif;
 	margin: 3px 0 0;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-
-.pm-header-actions {
-	display: flex;
-	gap: 3px;
-	flex: none;
 }
 
 .pm-icon-button {
@@ -265,49 +238,6 @@
 	min-width: 0;
 }
 
-.pm-pill {
-	height: 32px;
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	padding: 0 10px;
-	border: 1px solid var(--pm-line);
-	border-radius: 7px;
-	background: var(--pm-panel);
-	font-size: 11px;
-	min-width: 0;
-	white-space: nowrap;
-	overflow: hidden;
-}
-
-.pm-pill:hover {
-	border-color: var(--pm-pill-hover);
-}
-
-.pm-pill span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.pm-pill i {
-	font-style: normal;
-	color: var(--pm-pill-arrow);
-	flex: none;
-}
-
-.pm-pill b {
-	font-size: 10px;
-	color: var(--pm-pill-caret);
-	margin-left: 3px;
-	font-weight: 400;
-	flex: none;
-}
-
-.pm-pill.pm-provider {
-	margin-left: auto;
-	max-width: 48%;
-}
-
 /* 服务标记 (2.10.0)。原为 `bold italic 16px Georgia` + 硬编码 `#198c86` ——
    一排无衬线线条图标里混进一个青色斜体衬线字母,既不是同一套视觉语言,
    深色下也不跟着主题走。有品牌图标的服务走 SVG(providerBadge),
@@ -317,13 +247,6 @@
 	font-weight: 600;
 	color: inherit;
 	flex: none;
-}
-
-.pm-icon-button.pm-soft {
-	background: var(--pm-soft);
-	border: 1px solid var(--pm-line);
-	width: 32px;
-	height: 32px;
 }
 
 .pm-refreshing .pm-refresh svg {
@@ -729,11 +652,6 @@
 	transform: translateX(11px);
 }
 
-.pm-footer-spacer {
-	flex: 1;
-	min-width: 0;
-}
-
 .pm-footer-button {
 	height: 30px;
 	padding: 0 11px;
@@ -830,9 +748,6 @@
 		padding: 8px 12px;
 		gap: 10px;
 	}
-	.pm-footer-spacer {
-		display: none;
-	}
 }
 
 /* ==========================================================================
@@ -881,18 +796,6 @@
 	text-transform: uppercase;
 }
 
-.pm-repage-pending {
-	margin: 14px auto 20px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 9px;
-	background: #fff;
-	color: #8a93a0;
-	font: 400 13px/1.5 Inter, system-ui, sans-serif;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
-}
-
 .pm-bilingual-pane[data-pm-theme="dark"] .pm-scroll[data-pm-view="page"] {
 	--pm-page-backdrop: #1b1d21;
 }
@@ -923,13 +826,8 @@
 
 /* The old stacked rows flatten into the one flex line. */
 .pm-title-row,
-.pm-title-col,
 .pm-controls-row {
 	display: contents;
-}
-
-.pm-eyebrow {
-	display: none;
 }
 
 .pm-title {
@@ -938,20 +836,9 @@
 	flex: none;
 }
 
-.pm-controls-row .pm-pill,
-.pm-pill {
-	height: 26px;
-	padding: 0 9px;
-	font-size: 11px;
-}
-
 .pm-header .pm-icon-button {
 	width: 26px;
 	height: 26px;
-}
-.pm-header-actions {
-	order: 2;
-	margin-left: auto;
 }
 
 @media (max-width: 430px) {
@@ -972,16 +859,6 @@
 .pm-header .pm-switch-label {
 	font-size: 11px;
 	gap: 5px;
-	white-space: nowrap;
-}
-
-.pm-header-actions {
-	align-items: center;
-	gap: 6px;
-}
-
-/* 完整文章流 ⇄ 整页对照 — the pane's two readings of the same translation. */
-.pm-viewkind {
 	white-space: nowrap;
 }
 
@@ -1040,17 +917,6 @@
 	display: block;
 }
 
-.pm-bar .pm-pill {
-	height: 26px;
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: 132px;
-}
-
-.pm-bar .pm-pill.pm-provider {
-	margin-left: 0;
-}
-
 /* The status text takes the slack, so the controls stay pinned right. */
 .pm-bar .pm-switch-label {
 	flex: none;
@@ -1065,11 +931,6 @@
 	width: 26px;
 	height: 26px;
 	flex: none;
-}
-
-.pm-bar .pm-icon-button.pm-soft {
-	width: 26px;
-	height: 26px;
 }
 
 /* Layout toggle: the icon draws the current arrangement — two panels, the
@@ -1282,13 +1143,6 @@
 	color: var(--pm-ink);
 }
 
-/* 「诊断」+「语料」共用一个显隐开关(debugLogging)但必须各自是独立按钮
-   (审核 P0-2)。display:contents 让包裹层不成为 flex item —— 两个按钮仍是
-   .pm-bar 的直接可见子项,继承同一个 gap,视觉上与其他动作按钮一致。 */
-.pm-bar-actions-group {
-	display: contents;
-}
-
 /* The sync switch sits between the two, so it stays quiet until it is on. */
 .pm-bar .pm-switch-label {
 	height: 28px;
@@ -1397,59 +1251,6 @@
 	background: #fff;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, .16), 0 6px 22px rgba(0, 0, 0, .1);
 	overflow: hidden;
-}
-
-/* Continuation sheet: blocks pushed past the footer leave the absolute
-   layout and re-flow here, in reading order, after the original page —
-   real pagination instead of fragments scattered below the footer. */
-.pm-continuation {
-	position: absolute;
-	left: 4%;
-	width: 92%;
-	padding: 8px 0 4px;
-	border-top: 1px dashed rgba(0, 0, 0, .28);
-	font: 400 13px/1.7 -apple-system, "PingFang SC", "Hiragino Sans GB",
-		"Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
-	color: var(--pm-repage-ink, #1b1d21);
-}
-.pm-continuation-label {
-	margin-bottom: 6px;
-	font: 500 10px/1 Inter, system-ui, sans-serif;
-	letter-spacing: .05em;
-	color: #97a0ad;
-	text-transform: uppercase;
-}
-.pm-continuation-para {
-	margin: 0 0 .7em;
-	text-align: justify;
-	overflow-wrap: break-word;
-}
-.pm-continuation-para[data-pm-strong="true"] {
-	font-weight: 700;
-	margin-top: 1em;
-}
-
-/* Degraded rendering for a page whose layout failed the final visual check:
-   the untouched original page with the full translation flowed underneath. */
-.pm-repage-fallback {
-	height: auto;
-}
-.pm-fallback-flow {
-	padding: 14px 26px 20px;
-	border-top: 1px dashed rgba(0, 0, 0, .25);
-	background: #fff;
-	font: 400 13.5px/1.75 -apple-system, "PingFang SC", "Hiragino Sans GB",
-		"Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
-	color: #1b1d21;
-}
-.pm-fallback-para {
-	margin: 0 0 .8em;
-	text-align: justify;
-	overflow-wrap: break-word;
-}
-.pm-fallback-para[data-pm-strong="true"] {
-	font-weight: 700;
-	margin-top: 1.1em;
 }
 
 /* Inside a slot the page fills it exactly; the slot carries the frame. */

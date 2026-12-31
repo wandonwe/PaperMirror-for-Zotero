@@ -30,7 +30,7 @@ import { hashSourceTexts } from 'trace-pdf/cache/cacheSchema';
 import type { SourceBlock } from 'trace-pdf/types/models';
 import { EngineError } from 'trace-pdf/types/models';
 import * as logger from 'trace-pdf/host/logger';
-import { buildBlocksFromPlainText, medianFontSize } from './blockBuilder';
+import { buildBlocksFromPlainText } from './blockBuilder';
 import { sidewaysBodyChars, ROTATED_TABLE_MIN_CHARS } from 'trace-pdf/structure/spanBlockBuilder';
 import { structureSpanPage } from 'trace-pdf/structure/pagePipeline';
 import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from 'trace-pdf/structure/documentStyle';
@@ -324,12 +324,6 @@ export class TextExtractor implements PageParser {
 		}
 		catch {
 			return [];
-		}
-	}
-
-	setIncludeReferences(include: boolean): void {
-		if (this.includeReferences !== include) {
-			this.includeReferences = include;
 		}
 	}
 
@@ -1000,8 +994,6 @@ export class TextExtractor implements PageParser {
 		}
 	}
 }
-
-export { medianFontSize };
 
 /** 5.5: the page's structure confidence as diagnostics numbers (no text, no ids). */
 export function confidencePhases(c: StructureConfidence): Partial<ExtractPhases> {

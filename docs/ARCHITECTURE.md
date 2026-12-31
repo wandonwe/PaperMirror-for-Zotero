@@ -13,8 +13,7 @@ src/（会话、对照与覆盖界面、设置页、工具栏）
 vendor/trace-pdf-<版本>.tgz
 ```
 
-- **留在插件里**：阅读器会话与逐页状态（`src/reader`）、界面（`src/ui`）、设置（`src/preferences`）、免费的 Bing / Google 适配（MPL-2.0），
-  以及来自 PDFMathTranslate / BabelDOC 的逐字公式识别 `src/reader/glyphFormula.ts`（AGPL-3.0）。这些不能搬进引擎。
+- **留在插件里**：阅读器会话与逐页状态（`src/reader`）、界面（`src/ui`）、设置（`src/preferences`）、免费的 Bing / Google 适配（MPL-2.0，不能搬进引擎）。
 - **在引擎里**：下文提到的其余模块。旧路径与新路径的对照见引擎的 `docs/PROVENANCE.md`。
 - **升级引擎**：`npm run engine -- <版本>`，跑 `npm test`、浏览器检查和真机检查，一次提交；退回就是撤销这次提交。
 - `tests/unit/platformBoundary60.test.ts` 检查插件不另存一份引擎里已有的模块。
@@ -78,7 +77,7 @@ flowchart LR
 
 `src/reader/textExtractor.ts` 按可用性尝试字符接口、PDF.js `getTextContent`、文本层；纯文本回退不具备可靠的逐块版面几何。不同路径共用段落与结构处理，但证据丰富程度不同。
 
-`spanBlockBuilder.ts`、`blockBuilder.ts` 和 `paragraphHeuristics.ts` 将字符或跨度组成行、段落与栏位。`captionOwnership.ts` 在普通段落合并前识别有充分标签和行对齐证据的图注。`twoColumnTable.ts` 同样在散文分组前认领带表题、双表头、重复左侧标签和右侧连续说明的两列表格；标签换行仍属同一行，点状分隔线只作为装饰。`tableBorders.ts` 与 `tableStructure.ts` 提供边框/文本表格结构；`src/ir/tableModel.ts` 描述单元格及其对应关系。
+`spanBlockBuilder.ts` 和 `paragraphHeuristics.ts` 将跨度组成行、段落与栏位；插件的 `src/reader/blockBuilder.ts` 只剩纯文本回退。`captionOwnership.ts` 在普通段落合并前识别有充分标签和行对齐证据的图注。`twoColumnTable.ts` 同样在散文分组前认领带表题、双表头、重复左侧标签和右侧连续说明的两列表格；标签换行仍属同一行，点状分隔线只作为装饰。`tableBorders.ts` 与 `tableStructure.ts` 提供边框/文本表格结构；`src/ir/tableModel.ts` 描述单元格及其对应关系。
 
 `semanticSpans.ts` 根据相邻字形的基线、大小和位置表达上下标语义，避免把上标数字直接接成普通整数或误当成跨栏跨度；不依据特定论文、数字或单位命中。`embeddedFontSymbols.ts` 与 `symbolFontSemantics.ts` 结合实际嵌入字体的简单字形证据恢复部分关系符号；字体名或表面字符名不足以授权替换。
 

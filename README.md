@@ -300,11 +300,10 @@ for layout problems, a screenshot.
 
 [AGPL-3.0-or-later](LICENSE).
 
-The engine, [TRACE PDF](https://github.com/wandonwe/trace-pdf), is under Apache-2.0. The per-character formula
-detection comes from [PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) and
-[BabelDOC](https://github.com/funstory-ai/BabelDOC) (AGPL-3.0). [RetainPDF](https://github.com/wxyhgk/retain-pdf) (MIT) by
-wxyhgk and contributors inspired the repair chain and the scheduling; versions up to 5.7.1 also carry code
-ported from it. 诚挚致谢原项目与作者;完整声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The engine, [TRACE PDF](https://github.com/wandonwe/trace-pdf), is under Apache-2.0. [RetainPDF](https://github.com/wxyhgk/retain-pdf)
+(MIT) by wxyhgk and contributors inspired the repair chain and the scheduling. Versions up to 5.7.1 also carry code
+ported from it, from [PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) and from
+[BabelDOC](https://github.com/funstory-ai/BabelDOC) (AGPL-3.0). 诚挚致谢原项目与作者;完整声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 The bundled CJK font is a subset of
 [Noto Sans SC](https://fonts.google.com/noto/specimen/Noto+Sans+SC)

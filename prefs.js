@@ -45,11 +45,6 @@ pref('extensions.zotero.bilingualReader.viewMode', 'split');
 // 右侧面板呈现方式: page = 整页对照(默认, 版面级重排的整页译文,
 // 左原文右译文), article = 结构化文章流(备选, 纯文本完整无删减)
 pref('extensions.zotero.bilingualReader.paneView', 'page');
-// 完整 PDF 翻译的本地桥接服务 (BabelDOC/pdf2zh), 仅允许 localhost
-pref('extensions.zotero.bilingualReader.pdfServiceURL', 'http://127.0.0.1:11017');
-// 译文PDF生成方式: builtin = 插件内置(默认, 无需任何外部依赖),
-// service = 本地 BabelDOC 服务(完整版面重排, 需自行启动)
-pref('extensions.zotero.bilingualReader.pdfExportMode', 'builtin');
 // dim-original | translation-only | hover — 默认原文淡化:
 // 译文遮罩半透明, 原文隐约可见, 对照阅读不需要任何操作
 pref('extensions.zotero.bilingualReader.overlayDisplayMode', 'dim-original');
