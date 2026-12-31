@@ -1058,6 +1058,9 @@ export class ReaderSession {
 		return caps.length ? caps : [{ id: 'bing-free', requiresApiKey: false, local: false }];
 	}
 
+	/** The language pages are translated into now; the page sets its fonts and line breaks by it. */
+	private pageLanguage: string | undefined;
+
 	private resolveLanguages(sample: string): { source: string; target: string } {
 		const prefSource = getPref<string>('sourceLanguage', 'auto');
 		const prefTarget = getPref<string>('targetLanguage', 'auto');
@@ -1066,6 +1069,7 @@ export class ReaderSession {
 		this.detectedSource = this.sourceLatch.resolve(sample);
 		const source = prefSource !== 'auto' ? prefSource : this.detectedSource;
 		const target = prefTarget !== 'auto' ? prefTarget : defaultTargetFor(/^zh(?:-|$)/i.test(source) ? 'zh' : source === 'en' ? 'en' : 'other');
+		this.pageLanguage = target;
 		// Display the same effective pair sent to providers; explicit choices win.
 		this.pane?.setLanguagePair(languageLabel(source), languageLabel(target));
 		return { source, target };
@@ -1830,6 +1834,7 @@ export class ReaderSession {
 					render,
 					imageRectsPdf: this.imageRects.get(pageIndex) ?? undefined,
 					noTranslate: readNoTranslateList(),
+					...(this.pageLanguage ? { lang: this.pageLanguage } : {}),
 					final: !partial
 				});
 			}

@@ -1,7 +1,7 @@
 /**
  * Takes a version of the TRACE PDF engine into vendor/ and pins it in package.json.
  *   npm run engine -- 1.2.0           from its GitHub release (checked against SHA256SUMS)
- *   npm run engine -- ../trace-pdf    a working copy, packed as it is
+ *   npm run engine -- ../trace-pdf    a working copy, packed as it is; the archive is named after its commit
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -22,7 +22,10 @@ if (existsSync(join(resolve(what), 'package.json'))) {
 	const dir = resolve(what);
 	run('npm', ['run', '-s', 'build'], dir);
 	file = JSON.parse(run('npm', ['pack', '--json'], dir))[0].filename;
-	renameSync(join(dir, file), join(vendor, file));
+	// Between releases the version number stays: the commit tells one archive from another ("-work": not committed).
+	const git = (...args) => run('git', args, dir).trim(), packed = file;
+	file = packed.replace(/\.tgz$/, git('status', '--porcelain') ? '-work.tgz' : `-g${git('rev-parse', '--short=10', 'HEAD')}.tgz`);
+	renameSync(join(dir, packed), join(vendor, file));
 }
 else {
 	file = `trace-pdf-${what}.tgz`;

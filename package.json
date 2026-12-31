@@ -28,6 +28,6 @@
 		"typescript": "^5.6.0"
 	},
 	"dependencies": {
-		"trace-pdf": "file:vendor/trace-pdf-1.0.0.tgz"
+		"trace-pdf": "file:vendor/trace-pdf-1.0.0-g347d663e22.tgz"
 	}
 }
