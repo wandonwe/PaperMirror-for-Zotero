@@ -25,6 +25,8 @@ pref('extensions.zotero.bilingualReader.customPrompt', '');
 pref('extensions.zotero.bilingualReader.translateCaptions', true);
 pref('extensions.zotero.bilingualReader.translateReferences', true);
 pref('extensions.zotero.bilingualReader.useContext', true);
+// 跨栏、跨页的句子是否相接,交给大模型判断;需要大模型服务,默认关
+pref('extensions.zotero.bilingualReader.judgeSentences', false);
 pref('extensions.zotero.bilingualReader.autoPrefetch', true);
 pref('extensions.zotero.bilingualReader.paneSide', 'right');
 pref('extensions.zotero.bilingualReader.syncScroll', true);

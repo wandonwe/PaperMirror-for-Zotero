@@ -32,6 +32,7 @@ import {
 	type ProviderCapability
 } from 'trace-pdf/translate/providerPool';
 import { endpointHost, supportsCharBudget } from 'trace-pdf/translate/providers/types';
+import { sentenceJudge, type JudgeHost } from './sentenceJudge';
 import { canExplain, explainText, parseExplanationSections, type ExplanationSection } from 'trace-pdf/translate/explainer';
 import {
 	TranslationManager,
@@ -756,6 +757,8 @@ export class ReaderSession {
 			'glossaryGlobal',
 			'noTranslateList',
 			'useContext',
+			// Not part of any cache key: only sentences it joins otherwise are asked again.
+			'judgeSentences',
 			'parallelProviders',
 			'provider',
 			'apiBaseURL',
@@ -843,7 +846,12 @@ export class ReaderSession {
 
 	/** startTranslatingWithPool 拆出: 翻译管理器依赖的宿主能力(抽取、请求、缓存、调度)。 */
 	private translationDeps(): TranslationDeps {
+		const judge = this.judgeHost();
 		return {
+			// Read anew each time: the switch works without opening the paper again.
+			get judgeSeams() {
+				return sentenceJudge(judge);
+			},
 			extractPage: pageIndex => this.extractor.extractPage(pageIndex),
 			extractRenderedPage: pageIndex => this.extractor.extractRenderedPage(pageIndex),
 			extractPathOf: pageIndex => this.extractor.extractPathFor(pageIndex),
@@ -917,6 +925,21 @@ export class ReaderSession {
 			// 5.0 对冲: 只找测得最快、且不是当前这家的大模型;没有数据就不对冲。
 			hedgeProviderFor: (_pageIndex: number, current: string) =>
 				this.pool.length > 1 ? fastestProvider(this.pool, this.manager?.providerThroughput() ?? {}, current) : ''
+		};
+	}
+
+	/** Pages whose translation is looked up for an export: the model is not asked for them. */
+	private lookedUp = new Set<number>();
+
+	private judgeHost(): JudgeHost {
+		return {
+			enabled: () => getPref<boolean>('judgeSentences', false),
+			providerIds: pageIndex => [...new Set([this.canonicalProviderForPage(pageIndex), ...this.pool])],
+			provider: id => getProvider(id),
+			settings: id => this.providerSettingsFor(id),
+			assertAllowed: (settings, base) => this.assertProviderEndpointAllowed(settings, base),
+			readOnly: pageIndex => this.lookedUp.has(pageIndex),
+			closed: () => this.destroyed
 		};
 	}
 
@@ -3480,7 +3503,8 @@ export class ReaderSession {
 			// Rebuilt display text alone cannot identify a translated continuation.
 			// Recover the same source-only evidence as the normal cache read path.
 			if (!this.manager) return { translations: null, translationsMissing: 'missing:cache-miss' };
-			const contextual = await this.manager.contextualizeSource(pageIndex, rebuilt);
+			this.lookedUp.add(pageIndex);
+			const contextual = await this.manager.contextualizeSource(pageIndex, rebuilt).finally(() => this.lookedUp.delete(pageIndex));
 			const parts = await this.cacheKey(
 				pageIndex,
 				contextual.map(contextualSourceText),

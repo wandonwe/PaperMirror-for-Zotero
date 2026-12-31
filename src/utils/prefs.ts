@@ -21,6 +21,7 @@ export type PrefKey =
 	| 'translateCaptions'
 	| 'translateReferences'
 	| 'useContext'
+	| 'judgeSentences'
 	| 'autoPrefetch'
 	| 'paneSide'
 	| 'syncScroll'
