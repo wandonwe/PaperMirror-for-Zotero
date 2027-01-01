@@ -5,7 +5,7 @@
  */
 
 import { build } from 'esbuild';
-import { cpSync, mkdirSync, rmSync, copyFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,7 +48,14 @@ export async function buildAddon() {
 	copyFileSync(join(root, 'bootstrap.js'), join(addonDir, 'bootstrap.js'));
 	copyFileSync(join(root, 'prefs.js'), join(addonDir, 'prefs.js'));
 	copyFileSync(join(root, 'LICENSE'), join(addonDir, 'LICENSE'));
-	copyFileSync(join(root, 'THIRD-PARTY-NOTICES.md'), join(addonDir, 'THIRD-PARTY-NOTICES.md'));
+	// The engine's licence and what it ships travel with it.
+	const engine = join(root, 'node_modules', 'trace-pdf');
+	const text = f => readFileSync(f, 'utf8').trim();
+	writeFileSync(
+		join(addonDir, 'THIRD-PARTY-NOTICES.md'),
+		[text(join(root, 'THIRD-PARTY-NOTICES.md')), text(join(engine, 'NOTICE')), text(join(engine, 'THIRD-PARTY-NOTICES.md')), text(join(engine, 'LICENSE'))]
+			.join('\n\n---\n\n') + '\n'
+	);
 	copyFileSync(join(root, 'src', 'preferences', 'preferences.xhtml'), join(addonDir, 'content', 'preferences.xhtml'));
 	cpSync(join(root, 'locale'), join(addonDir, 'locale'), { recursive: true, filter: distributable });
 

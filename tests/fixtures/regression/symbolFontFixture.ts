@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { PDFDocument, PDFName, type PDFRef } from 'pdf-lib';
 import outlines from './symbol-font-outline-cases.json';
-import type { GlyphPathCommand } from '../../../src/reader/symbolFontSemantics';
+import type { GlyphPathCommand } from 'trace-pdf/pdf/symbolFontSemantics';
 
 // Tiny generated Type2/CFF programs contain only .notdef and test glyphs.
 // Tests do not load installed fonts or a user's PDF from an absolute path.

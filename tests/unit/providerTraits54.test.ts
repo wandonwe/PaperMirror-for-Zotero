@@ -8,15 +8,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { listProviders } from '../../src/translation/providers/registry';
-import { providerNeedsModel } from '../../src/translation/providers/modelCatalog';
+import { providerNeedsModel } from 'trace-pdf/translate/providers/modelCatalog';
 import { ZERO_SETUP_PROVIDERS } from '../../src/translation/providerAvailability';
-import { isFreeMt, laneBandFor } from '../../src/translation/providerPool';
+import { isFreeMt, laneBandFor } from 'trace-pdf/translate/providerPool';
 import {
 	isFreeMachineTranslation,
 	isMachineTranslationEngine,
 	isPaidMachineTranslation,
 	MACHINE_TRANSLATION_ENGINES
-} from '../../src/translation/providers/providerTraits';
+} from 'trace-pdf/translate/providers/providerTraits';
 
 // The old lists: NO_MODEL_PROVIDERS / session raw path = bing, google, deepl;
 // ZERO_SETUP_PROVIDERS / FREE_MT = bing, google; PAID_MT = deepl.

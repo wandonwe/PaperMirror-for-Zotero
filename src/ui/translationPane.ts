@@ -1,4 +1,4 @@
-import { pageContentKey } from '../export/pageArchive';
+import { pageContentKey } from 'trace-pdf/export/pageArchive';
 import { createBrandMark } from './brandMark';
 import { createAppIcons } from './appIcon';
 /**
@@ -18,20 +18,19 @@ import { createAppIcons } from './appIcon';
  * Model/remote content is NEVER assigned to innerHTML.
  */
 
-import { isFormulaRun } from '../reader/formulaGuard';
-import { stripStyleMarkers } from '../reader/styleRuns';
-import * as logger from '../utils/logger';
+import { isFormulaRun } from 'trace-pdf/translate/formulaGuard';
+import { stripStyleMarkers } from 'trace-pdf/translate/markers';
+import * as logger from 'trace-pdf/host/logger';
 import { RenderPump } from './renderPump';
 import { CachedPageIndex, anchorFractionOf, anchorScrollTarget, toScrollTop, type PageOffsetIndex } from './pageOffsetIndex';
 import { shortLangLabel } from './barLabels';
 // 回声抑制窗口与 SyncGuard 共用同一个常量 (2.9.8) —— 两处各写各的会留出缝隙。
 import { SYNC_ECHO_MS, onScrollIntent } from '../reader/scrollSynchronizer';
 import { getPref } from '../utils/prefs';
-import type { ExplanationSection } from '../translation/explainer';
-import type { PageTranslationState } from '../translation/translationManager';
-import type { SourceBlock } from '../types/models';
+import type { ExplanationSection } from 'trace-pdf/translate/explainer';
+import type { PageTranslationState } from 'trace-pdf/translate/translationManager';
+import type { SourceBlock } from 'trace-pdf/types/models';
 import { StatusCapsule, CAPSULE_CSS, type OverlayProgress } from './statusCapsule';
-import { flashKeptIndicator } from './strictPageReplacement';
 // Official brand marks (vendored from lobe-icons, MIT — see brandIcons/README).
 import svgMicrosoft from './brandIcons/microsoft.svg';
 import svgGoogle from './brandIcons/google.svg';
@@ -2203,50 +2202,6 @@ export class TranslationPane {
 
 	scrollToBlock(blockId: string): void {
 		this.articleHost.querySelector(`[data-pm-block="${CSS.escape(blockId)}"]`)?.scrollIntoView({ block: 'center' });
-	}
-
-	/**
-	 * 查看保留原文: scroll to `pageIndex` and briefly flash the segments whose
-	 * translation could not be placed — the strict `[data-pm-unfit]` boxes in
-	 * page view, or the still-pending blocks in article view. Returns true only
-	 * if at least one segment was VISIBLY flashed (P2-19).
-	 */
-	revealKeptOriginal(pageIndex: number): boolean {
-		this.scrollToPage(pageIndex);
-		const scope = this.articleHost;
-		const kept = Array.from(
-			scope.querySelectorAll(
-				`[data-pm-page="${pageIndex}"] [data-pm-unfit="true"],`
-					+ ` [data-pm-page="${pageIndex}"][data-pm-unfit="true"],`
-					+ ` [data-pm-page="${pageIndex}"][data-pm-pending="true"]`
-			)
-		) as HTMLElement[];
-		if (!kept.length) {
-			return false;
-		}
-		let flashed = 0;
-		for (const node of kept) {
-			// P2-19 (2.0.5): unfit 节点是 visibility:hidden 的译文 div —— 加
-			// 动画类描的是隐藏节点,用户什么也看不到。改为按其几何画独立的
-			// 可见标记层;仍然可见的节点 (article view 的 pending 块) 继续用
-			// 原动画类。
-			if (node.getAttribute('data-pm-unfit') === 'true') {
-				if (flashKeptIndicator(node)) {
-					flashed++;
-				}
-				continue;
-			}
-			node.classList.remove('pm-kept-flash');
-			// Force reflow so re-adding the class restarts the animation.
-			void node.offsetWidth;
-			node.classList.add('pm-kept-flash');
-			this.doc.defaultView?.setTimeout(() => node.classList.remove('pm-kept-flash'), 2000);
-			flashed++;
-		}
-		if (flashed > 0) {
-			kept[0]?.scrollIntoView({ block: 'center' });
-		}
-		return flashed > 0;
 	}
 
 	private handleScroll(): void {

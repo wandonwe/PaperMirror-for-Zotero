@@ -1,3 +1,6 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+ * If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ * Ported from old-immersive-translate (https://github.com/immersive-translate/old-immersive-translate) and changed since. */
 /**
  * Free Bing (Microsoft) Translator engine (no API key), ported from
  * old-immersive-translate's bingService:
@@ -11,9 +14,9 @@
  * split at sentence boundaries and re-joined. Reachable from mainland China.
  */
 
-import type { ProviderSettings, TranslationRequest, TranslationResponse, ValidationResult } from '../../types/models';
-import { PaperMirrorError } from '../../types/models';
-import * as logger from '../../utils/logger';
+import type { ProviderSettings, TranslationRequest, TranslationResponse, ValidationResult } from 'trace-pdf/types/models';
+import { EngineError } from 'trace-pdf/types/models';
+import * as logger from 'trace-pdf/host/logger';
 import {
 	escapeHTML,
 	mapBingLang,
@@ -25,8 +28,8 @@ import {
 	unescapeHTML,
 	type BingSession
 } from './freeEngineUtils';
-import { requestJSON, requestText, requestTextWithURL } from './httpClient';
-import type { TranslateOptions, TranslationProvider } from './types';
+import { requestJSON, requestText, requestTextWithURL } from 'trace-pdf/translate/providers/httpClient';
+import type { TranslateOptions, TranslationProvider } from 'trace-pdf/translate/providers/types';
 import { getString } from '../../utils/l10n';
 
 const MODULE = 'bingFree';
@@ -163,19 +166,19 @@ let lastEdgeError: string | null = null;
 /**
  * 双通道组合错误的分类继承 (2.0.8, 审核 P2-12) — pure, unit-tested。
  * 最终错误继承主通道 (scrape) 的 code/httpStatus/retryAfterMs/retryable,
- * 双通道摘要只进 message;主通道错误不是 PaperMirrorError 时退回
+ * 双通道摘要只进 message;主通道错误不是 EngineError 时退回
  * BAD_RESPONSE{retryable:true}(旧行为)。
  */
-export function combineChannelError(scrapeErr: PaperMirrorError | null, message: string): PaperMirrorError {
+export function combineChannelError(scrapeErr: EngineError | null, message: string): EngineError {
 	if (scrapeErr) {
-		const err = new PaperMirrorError(scrapeErr.code, message, { httpStatus: scrapeErr.httpStatus, retryable: scrapeErr.retryable });
-		const retryAfter = (scrapeErr as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs;
+		const err = new EngineError(scrapeErr.code, message, { httpStatus: scrapeErr.httpStatus, retryable: scrapeErr.retryable });
+		const retryAfter = (scrapeErr as EngineError & { retryAfterMs?: number }).retryAfterMs;
 		if (retryAfter !== undefined) {
-			(err as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs = retryAfter;
+			(err as EngineError & { retryAfterMs?: number }).retryAfterMs = retryAfter;
 		}
 		return err;
 	}
-	return new PaperMirrorError('BAD_RESPONSE', message, { retryable: true });
+	return new EngineError('BAD_RESPONSE', message, { retryable: true });
 }
 
 /** 没有 Retry-After 时 Bing 限流的默认退避 —— 有界,不是无限重试。 */
@@ -188,9 +191,9 @@ export const BING_RATE_LIMIT_BACKOFF_MS = 2000;
  * 快速重试继续锤;只有把它们标成 RATE_LIMITED + retryAfterMs,调度器才会给这条
  * 车道降并发、按退避等待。
  */
-export function bingRateLimited(message: string, retryAfterMs = BING_RATE_LIMIT_BACKOFF_MS): PaperMirrorError {
-	const err = new PaperMirrorError('RATE_LIMITED', message, { httpStatus: 429, retryable: true });
-	(err as PaperMirrorError & { retryAfterMs?: number }).retryAfterMs = retryAfterMs;
+export function bingRateLimited(message: string, retryAfterMs = BING_RATE_LIMIT_BACKOFF_MS): EngineError {
+	const err = new EngineError('RATE_LIMITED', message, { httpStatus: 429, retryable: true });
+	(err as EngineError & { retryAfterMs?: number }).retryAfterMs = retryAfterMs;
 	return err;
 }
 
@@ -199,10 +202,10 @@ export function raceSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promis
 		return promise;
 	}
 	if (signal.aborted) {
-		return Promise.reject(new PaperMirrorError('CANCELLED', 'Cancelled.'));
+		return Promise.reject(new EngineError('CANCELLED', 'Cancelled.'));
 	}
 	return new Promise<T>((resolve, reject) => {
-		const onAbort = (): void => reject(new PaperMirrorError('CANCELLED', 'Cancelled.'));
+		const onAbort = (): void => reject(new EngineError('CANCELLED', 'Cancelled.'));
 		signal.addEventListener('abort', onAbort, { once: true } as AddEventListenerOptions);
 		promise.then((v) => {
 			signal.removeEventListener('abort', onAbort);
@@ -224,14 +227,14 @@ async function getEdgeToken(timeoutMs: number, signal?: AbortSignal, force = fal
 			// 404 here means the ANONYMOUS AUTH ENDPOINT is gone, not that
 			// some model does not exist — mapHTTPError's generic 404 text
 			// ("model not found") was actively misleading in this spot.
-			if (e instanceof PaperMirrorError && e.httpStatus === 404) {
-				throw new PaperMirrorError('BAD_RESPONSE', getString('papermirror-error-edge-auth'), { httpStatus: 404, retryable: true });
+			if (e instanceof EngineError && e.httpStatus === 404) {
+				throw new EngineError('BAD_RESPONSE', getString('papermirror-error-edge-auth'), { httpStatus: 404, retryable: true });
 			}
 			throw e;
 		}).then((text) => {
 			const token = text.trim();
 			if (token.split('.').length !== 3) {
-				throw new PaperMirrorError('BAD_RESPONSE', 'Edge auth did not return a JWT.', { retryable: true });
+				throw new EngineError('BAD_RESPONSE', 'Edge auth did not return a JWT.', { retryable: true });
 			}
 			edgeToken = token;
 			edgeTokenAt = Date.now();
@@ -265,19 +268,19 @@ async function translateViaEdge(
 		}));
 	}
 	catch (e) {
-		if (allowRetry && e instanceof PaperMirrorError && (e.httpStatus === 401 || e.httpStatus === 403)) {
+		if (allowRetry && e instanceof EngineError && (e.httpStatus === 401 || e.httpStatus === 403)) {
 			await getEdgeToken(settings.timeoutMs, signal, true);
 			return translateViaEdge(texts, sl, tl, settings, signal, false);
 		}
 		throw e;
 	}
 	if (!Array.isArray(json)) {
-		throw new PaperMirrorError('BAD_RESPONSE', 'Unexpected Edge translator response shape.', { retryable: true });
+		throw new EngineError('BAD_RESPONSE', 'Unexpected Edge translator response shape.', { retryable: true });
 	}
 	return json.map((entry) => {
 		const text = (entry as BingApiResult)?.translations?.[0]?.text;
 		if (typeof text !== 'string') {
-			throw new PaperMirrorError('BAD_RESPONSE', 'Edge translator entry missing text.', { retryable: true });
+			throw new EngineError('BAD_RESPONSE', 'Edge translator entry missing text.', { retryable: true });
 		}
 		return text;
 	});
@@ -310,7 +313,7 @@ async function fetchSession(timeoutMs: number, signal?: AbortSignal): Promise<Bi
 	});
 	const session = parseBingTranslatorPage(html);
 	if (!session) {
-		throw new PaperMirrorError('BAD_RESPONSE', 'Could not obtain a Bing Translator session (page layout changed?).', { retryable: true });
+		throw new EngineError('BAD_RESPONSE', 'Could not obtain a Bing Translator session (page layout changed?).', { retryable: true });
 	}
 	try {
 		cachedOrigin = new URL(finalURL).origin;
@@ -355,7 +358,7 @@ async function translateOne(
 	// Edge anonymous auth (observed returning 404) is the fallback, behind a
 	// 5-minute breaker so a dead endpoint costs one probe, not one per block.
 	let scrapeError: string | null = null;
-	let scrapeErrObj: PaperMirrorError | null = null;
+	let scrapeErrObj: EngineError | null = null;
 	// 组合错误保留底层分类 (2.0.8, 审核 P2-12): 此前双通道摘要被统一包成
 	// BAD_RESPONSE{retryable:true} —— 抓取通道真实的 429 (RATE_LIMITED +
 	// retryAfterMs)、TIMEOUT、NETWORK 全部被洗掉: laneFeedback 收不到
@@ -363,15 +366,15 @@ async function translateOne(
 	// 重试而非 Retry-After 路径,真实限流下继续锤打;TIMEOUT「只试一次」
 	// 的止损也被绕过。现在最终错误继承主通道 (scrape) 的 code/httpStatus/
 	// retryAfterMs/retryable,双通道摘要只进 message。
-	const combined = (message: string): PaperMirrorError => combineChannelError(scrapeErrObj, message);
+	const combined = (message: string): EngineError => combineChannelError(scrapeErrObj, message);
 	try {
 		return await translateViaScrape(text, sl, tl, settings, signal, allowRetry);
 	}
 	catch (e) {
-		if (e instanceof PaperMirrorError && e.code === 'CANCELLED') {
+		if (e instanceof EngineError && e.code === 'CANCELLED') {
 			throw e;
 		}
-		scrapeErrObj = e instanceof PaperMirrorError ? e : null;
+		scrapeErrObj = e instanceof EngineError ? e : null;
 		scrapeError = e instanceof Error ? e.message : String(e);
 		logger.debug(MODULE, 'Bing web channel failed; trying Edge auth fallback', e);
 	}
@@ -392,7 +395,7 @@ async function translateOne(
 			return translated!;
 		}
 		catch (e) {
-			if (e instanceof PaperMirrorError && e.code === 'CANCELLED') {
+			if (e instanceof EngineError && e.code === 'CANCELLED') {
 				throw e;
 			}
 			lastEdgeError = e instanceof Error ? e.message : String(e);
@@ -438,10 +441,7 @@ async function translateViaScrape(
 	}
 	catch (e) {
 		// Expired session → refresh once and retry
-		if (
-			allowRetry && e instanceof PaperMirrorError &&
-			(e.httpStatus === 400 || e.httpStatus === 401 || e.httpStatus === 403 || e.code === 'BAD_RESPONSE')
-		) {
+		if (allowRetry && e instanceof EngineError && (e.httpStatus === 400 || e.httpStatus === 401 || e.httpStatus === 403 || e.code === 'BAD_RESPONSE')) {
 			// A silent-empty 200 is Bing rate-limiting/flagging THIS host for
 			// this client; the sibling host (www ↔ cn) often still answers.
 			if (/empty body/i.test(e.message)) {
@@ -455,7 +455,7 @@ async function translateViaScrape(
 			return translateViaScrape(text, sl, tl, settings, signal, false);
 		}
 		// 换过主机再来一次仍是空 200 → 这是限流,不是坏响应 (3.1.9)。
-		if (e instanceof PaperMirrorError && e.code === 'BAD_RESPONSE' && /empty body/i.test(e.message)) {
+		if (e instanceof EngineError && e.code === 'BAD_RESPONSE' && /empty body/i.test(e.message)) {
 			throw bingRateLimited(getString('papermirror-error-bing-empty', { error: e.message }));
 		}
 		throw e;
@@ -472,12 +472,12 @@ async function translateViaScrape(
 			await getSession(settings.timeoutMs, signal, true);
 			return translateViaScrape(text, sl, tl, settings, signal, false);
 		}
-		throw new PaperMirrorError('BAD_RESPONSE', `Bing returned status ${statusCode}.`, { retryable: true });
+		throw new EngineError('BAD_RESPONSE', `Bing returned status ${statusCode}.`, { retryable: true });
 	}
 	const first = Array.isArray(json) ? (json[0] as BingApiResult | undefined) : undefined;
 	const translated = first?.translations?.[0]?.text;
 	if (typeof translated !== 'string') {
-		throw new PaperMirrorError('BAD_RESPONSE', 'Unexpected Bing response shape.');
+		throw new EngineError('BAD_RESPONSE', 'Unexpected Bing response shape.');
 	}
 	return unescapeHTML(translated);
 }
@@ -544,7 +544,7 @@ async function translateGroup(texts: string[], sl: string, tl: string, settings:
 	const out: string[] = [];
 	for (const text of texts) {
 		if (signal?.aborted) {
-			throw new PaperMirrorError('CANCELLED', 'Cancelled.');
+			throw new EngineError('CANCELLED', 'Cancelled.');
 		}
 		out.push(await translateOne(text, sl, tl, settings, signal));
 	}
@@ -565,7 +565,7 @@ export const bingFreeProvider: TranslationProvider = {
 			return { ok: text.length > 0, httpStatus: 200, modelAvailable: true, elapsedMs: Date.now() - started };
 		}
 		catch (e) {
-			const err = e instanceof PaperMirrorError ? e : new PaperMirrorError('UNKNOWN', String(e));
+			const err = e instanceof EngineError ? e : new EngineError('UNKNOWN', String(e));
 			return { ok: false, message: `${err.code}: ${err.message}`, httpStatus: err.httpStatus };
 		}
 	},
@@ -603,7 +603,7 @@ export const bingFreeProvider: TranslationProvider = {
 		const groups = groupTasks(tasks);
 		const perGroup = await runPool(groups, 3, async (group) => {
 			if (options.signal?.aborted) {
-				throw new PaperMirrorError('CANCELLED', 'Cancelled.');
+				throw new EngineError('CANCELLED', 'Cancelled.');
 			}
 			return translateGroup(group.map(i => tasks[i]!.text), sl, tl, settings, options.signal);
 		});

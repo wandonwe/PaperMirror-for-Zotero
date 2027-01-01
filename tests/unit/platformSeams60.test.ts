@@ -7,9 +7,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setPlatform, type Platform, type SecretEntry } from '../../src/platform';
 import { getPref, setPref } from '../../src/utils/prefs';
-import * as logger from '../../src/utils/logger';
-import { clearKeyCache, getApiKey, setApiKey } from '../../src/security/credentialStore';
-import { requestJSON } from '../../src/translation/providers/httpClient';
+import * as logger from 'trace-pdf/host/logger';
+import { clearKeyCache, getApiKey, setApiKey } from 'trace-pdf/host/credentialStore';
+import { requestJSON } from 'trace-pdf/translate/providers/httpClient';
 import { ReaderSession } from '../../src/reader/readerSession';
 import { confirmDestructive } from '../../src/utils/confirmDestructive';
 import { getString } from '../../src/utils/l10n';
@@ -68,7 +68,7 @@ test('preferences and logs go to the platform', () => {
 	setPlatform(t.p);
 	try {
 		setPref('targetLanguage', 'zh-CN');
-		assert.equal(t.prefs.get('bilingualReader.targetLanguage'), 'zh-CN', 'the full key, namespaced as in Zotero');
+		assert.equal(t.prefs.get('targetLanguage'), 'zh-CN', 'the bare key; the Zotero platform adds its namespace');
 		assert.equal(getPref('targetLanguage'), 'zh-CN');
 		assert.equal(getPref('model', 'fallback'), 'fallback');
 		logger.error('seam', 'boom');

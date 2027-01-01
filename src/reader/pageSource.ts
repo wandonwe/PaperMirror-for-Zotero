@@ -4,9 +4,9 @@
  * implements it; the iOS app implements it over PDF.js in a WKWebView.
  * Types only, so the platform can name it without importing either reader.
  */
-import type { PageData } from '../types/models';
-import type { PageQuarterTurn } from './overlayGeometry';
-import type { SegmentScanStats } from './tableBorders';
+import type { PageData } from 'trace-pdf/types/models';
+import type { PageQuarterTurn } from 'trace-pdf/pdf/overlayGeometry';
+import type { SegmentScanStats } from 'trace-pdf/pdf/tableBorders';
 
 export interface ReaderLike {
 	itemID?: number;

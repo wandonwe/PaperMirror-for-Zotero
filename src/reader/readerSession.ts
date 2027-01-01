@@ -1,20 +1,20 @@
-import { noTranslateTerms } from '../translation/noTranslateList';
+import { noTranslateTerms } from 'trace-pdf/translate/noTranslateList';
 import { platform } from '../platform';
-import { contextualSourceText } from '../translation/sourceContinuity';
-import { ContinuationUnitStore } from '../translation/continuationUnitStore';
+import { contextualSourceText } from 'trace-pdf/translate/sourceContinuity';
+import { ContinuationUnitStore } from 'trace-pdf/translate/continuationUnitStore';
 import { sourceBlockAtPoint } from './sourceBlockAtPoint';
 import { idleProgressFor, rotatedTableNote } from '../ui/statusCapsule';
-import { temporaryPageArchive, pageContentKey } from '../export/pageArchive';
-import { showUnplacedTranslations } from '../ui/unplacedTranslations';
+import { temporaryPageArchive, pageContentKey } from 'trace-pdf/export/pageArchive';
+import { showUnplacedTranslations } from 'trace-pdf/typeset/unplacedTranslations';
 /**
  * Per-reader-tab session: split view + pane + extraction + translation +
  * sync + notes, with complete teardown.
  */
 
-import * as cacheManager from '../cache/cacheManager';
-import { hashSourceTexts, type CacheKeyParts, type SegmentContextParts } from '../cache/cacheSchema';
+import * as cacheManager from 'trace-pdf/cache/cacheManager';
+import { hashSourceTexts, type CacheKeyParts, type SegmentContextParts } from 'trace-pdf/cache/cacheSchema';
 import { buildAttachmentSelectURI, explanationToPlainText, saveExplanationNote, saveTranslationNote } from '../notes/noteService';
-import { getApiKey, providersWithSavedKeys } from '../security/credentialStore';
+import { getApiKey, providersWithSavedKeys } from 'trace-pdf/host/credentialStore';
 import { configuredProviderIds } from '../translation/providerAvailability';
 import { getProvider, listProviders } from '../translation/providers/registry';
 import {
@@ -30,9 +30,10 @@ import {
 	DEFAULT_PERF_MODE,
 	GLOBAL_MAX_DEFAULT,
 	type ProviderCapability
-} from '../translation/providerPool';
-import { endpointHost, supportsCharBudget } from '../translation/providers/types';
-import { canExplain, explainText, parseExplanationSections, type ExplanationSection } from '../translation/explainer';
+} from 'trace-pdf/translate/providerPool';
+import { endpointHost, supportsCharBudget } from 'trace-pdf/translate/providers/types';
+import { sentenceJudge, type JudgeHost } from './sentenceJudge';
+import { canExplain, explainText, parseExplanationSections, type ExplanationSection } from 'trace-pdf/translate/explainer';
 import {
 	TranslationManager,
 	displayTranslations,
@@ -40,26 +41,26 @@ import {
 	type PageTranslationState,
 	type TranslateHooks,
 	type TranslationDeps
-} from '../translation/translationManager';
-import { PROMPT_VERSION } from '../translation/promptBuilder';
+} from 'trace-pdf/translate/translationManager';
+import { PROMPT_VERSION } from 'trace-pdf/translate/promptBuilder';
 import { PageLedger } from './pageLedger';
 import { joinPlacementOutcome } from './diagnosticsJoin';
 import { engineExportRow, type EngineExportRow } from '../export/endpointKind';
 import type { DiagnosticsExportSource } from '../export/diagnosticsJsonl';
-import type { CorpusExportSource, CorpusPageRecord, TranslationSource, TranslationMissing } from '../export/corpusJsonl';
-import { checkStructure, changedExtractInputs } from '../export/structureMatch';
-import { writeCorpusJsonl, type CorpusExportResult } from '../export/corpusJsonl';
+import type { CorpusExportSource, CorpusPageRecord, TranslationSource, TranslationMissing } from 'trace-pdf/export/corpusJsonl';
+import { checkStructure, changedExtractInputs } from 'trace-pdf/export/structureMatch';
+import { writeCorpusJsonl, type CorpusExportResult } from 'trace-pdf/export/corpusJsonl';
 import { writeDiagnosticsJsonl, ExportStageError } from '../export/diagnosticsJsonl';
 import { exportFileName, type ExportKind } from '../export/exportNaming';
 import { pluginVersion } from '../export/pluginVersion';
 import { FileJsonlSink, pickSavePath, prepareTarget, ensureNoOverwrite, uniquePathIn, revealFile, stageLabel, type PickerHandle } from '../export/fileSink';
-import { parseGlossaryJSON, serializeGlossary, dedupeLearnedTerms } from '../translation/glossary';
-import { parseProviderProfiles } from '../translation/providerProfiles';
-import { providerSettingsFromPrefs } from '../translation/providerSettings';
-import type { GlossaryRule, ProviderSettings, SourceBlock, TranslatedBlock, TranslationRequest, TranslationResponse } from '../types/models';
-import { PaperMirrorError } from '../types/models';
+import { parseGlossaryJSON, serializeGlossary, dedupeLearnedTerms } from 'trace-pdf/translate/glossary';
+import { parseProviderProfiles } from 'trace-pdf/translate/providerProfiles';
+import { providerSettingsFromPrefs } from 'trace-pdf/translate/providerSettings';
+import type { GlossaryRule, ProviderSettings, SourceBlock, TranslatedBlock, TranslationRequest, TranslationResponse } from 'trace-pdf/types/models';
+import { EngineError } from 'trace-pdf/types/models';
 import { TranslationPane, type PageRenderResult, type PaneStrings } from '../ui/translationPane';
-import { buildOriginalPage } from '../ui/translatedPageView';
+import { buildOriginalPage } from 'trace-pdf/typeset/translatedPageView';
 import {
 	buildStrictPage,
 	revertStrictBlocks,
@@ -76,12 +77,12 @@ import {
 	strictAbandonedBlocks,
 	flashKeptIndicator,
 	type UnfitBlock
-} from '../ui/strictPageReplacement';
-import { buildTranslatedPdf, type PageTranslationData } from '../pdfgen/translatedPdfBuilder';
+} from 'trace-pdf/typeset/strictPageReplacement';
+import { buildTranslatedPdf, type PageTranslationData } from 'trace-pdf/export/translatedPdfBuilder';
 import { getString } from '../utils/l10n';
-import * as logger from '../utils/logger';
+import * as logger from 'trace-pdf/host/logger';
 import { getPref, setPref, registerPrefObserver, unregisterPrefObserver } from '../utils/prefs';
-import { defaultTargetFor, SourceLanguageLatch } from '../utils/languageDetector';
+import { defaultTargetFor, SourceLanguageLatch } from 'trace-pdf/host/languageDetector';
 import { createSyncController, type SyncController } from './scrollSynchronizer';
 import { PdfOverlay, type OverlayDisplayMode, type OverlayProgress } from './pdfOverlay';
 import { taskPriority } from '../ui/statusCapsule';
@@ -102,8 +103,8 @@ import {
 	unitNamespace,
 	type ConfigIdentity,
 	type IdentityInput
-} from './cacheIdentity';
-import { assertProviderEndpointAllowed, providerEndpointAllowed, sendTranslationRequest, type TranslateRaw } from './requestExit';
+} from 'trace-pdf/structure/cacheIdentity';
+import { assertProviderEndpointAllowed, providerEndpointAllowed, sendTranslationRequest, type TranslateRaw } from 'trace-pdf/translate/requestExit';
 import { providerDisplayName } from '../translation/providers/providerName';
 import { userFailureMessage } from '../translation/failureMessage';
 import { sliceEach, yieldToWindow } from '../ui/timeSlice';
@@ -338,10 +339,10 @@ export class ReaderSession {
 	/** 排版失败提示每页只弹一次 (2.5.2) —— 这条路径现在会自动重试。 */
 	private strictFailNoticeShown = this.ledger.flag('strictFailNoticeShown');
 	/** 几何安全复核结果按页留档(进诊断导出;只计数,无文本)。 */
-	private geometryAudits = this.ledger.view<import('../ui/strictPageReplacement').GeometryAuditResult>('geometryAudits');
+	private geometryAudits = this.ledger.view<import('trace-pdf/typeset/strictPageReplacement').GeometryAuditResult>('geometryAudits');
 	/** 每页最近一次 placement 统计 (2.0.10, 审核 P3): imageExcluded 等
 	 *  「有意保留」类目此前不进任何诊断 —— 阈值收紧后该类目变大也无从发现。 */
-	private placementStats = this.ledger.view<import('../ui/strictPageReplacement').StrictPageStats>('placementStats');
+	private placementStats = this.ledger.view<import('trace-pdf/typeset/strictPageReplacement').StrictPageStats>('placementStats');
 	/** 每页 placement 探针 (审核: 封面标题空洞定位): 每块的 base 位图/遮罩取样
 	 *  (baseInk/maskOpaque),分辨「底图缺字」与「遮罩误盖」。只几何+布尔,无文本。 */
 	private pageArchive = temporaryPageArchive();
@@ -349,9 +350,9 @@ export class ReaderSession {
 	private placementKeys = this.ledger.view<string>('placementKeys');
 	/** 5.4: the queued placement run per strict page element (see resolveStrictUnfit). */
 	private readonly placementRuns = new WeakMap<HTMLElement, Promise<void>>();
-	private placementProbe = this.ledger.view<import('../ui/strictPageReplacement').StrictProbeRow[]>('placementProbe');
+	private placementProbe = this.ledger.view<import('trace-pdf/typeset/strictPageReplacement').StrictProbeRow[]>('placementProbe');
 	/** 放弃清单 (2.7.0, 审核 B-1): 页索引 → 放弃块 id + 原因枚举串,无文本。 */
-	private abandonedBlocks = this.ledger.view<import('../ui/strictPageReplacement').AbandonedBlock[]>('abandonedBlocks');
+	private abandonedBlocks = this.ledger.view<import('trace-pdf/typeset/strictPageReplacement').AbandonedBlock[]>('abandonedBlocks');
 	/**
 	 * 导出中的逐页短时保护 (2.8.6, 导出方案 P1)。
 	 *
@@ -756,6 +757,8 @@ export class ReaderSession {
 			'glossaryGlobal',
 			'noTranslateList',
 			'useContext',
+			// Not part of any cache key: only sentences it joins otherwise are asked again.
+			'judgeSentences',
 			'parallelProviders',
 			'provider',
 			'apiBaseURL',
@@ -843,7 +846,12 @@ export class ReaderSession {
 
 	/** startTranslatingWithPool 拆出: 翻译管理器依赖的宿主能力(抽取、请求、缓存、调度)。 */
 	private translationDeps(): TranslationDeps {
+		const judge = this.judgeHost();
 		return {
+			// Read anew each time: the switch works without opening the paper again.
+			get judgeSeams() {
+				return sentenceJudge(judge);
+			},
 			extractPage: pageIndex => this.extractor.extractPage(pageIndex),
 			extractRenderedPage: pageIndex => this.extractor.extractRenderedPage(pageIndex),
 			extractPathOf: pageIndex => this.extractor.extractPathFor(pageIndex),
@@ -917,6 +925,21 @@ export class ReaderSession {
 			// 5.0 对冲: 只找测得最快、且不是当前这家的大模型;没有数据就不对冲。
 			hedgeProviderFor: (_pageIndex: number, current: string) =>
 				this.pool.length > 1 ? fastestProvider(this.pool, this.manager?.providerThroughput() ?? {}, current) : ''
+		};
+	}
+
+	/** Pages whose translation is looked up for an export: the model is not asked for them. */
+	private lookedUp = new Set<number>();
+
+	private judgeHost(): JudgeHost {
+		return {
+			enabled: () => getPref<boolean>('judgeSentences', false),
+			providerIds: pageIndex => [...new Set([this.canonicalProviderForPage(pageIndex), ...this.pool])],
+			provider: id => getProvider(id),
+			settings: id => this.providerSettingsFor(id),
+			assertAllowed: (settings, base) => this.assertProviderEndpointAllowed(settings, base),
+			readOnly: pageIndex => this.lookedUp.has(pageIndex),
+			closed: () => this.destroyed
 		};
 	}
 
@@ -1058,6 +1081,9 @@ export class ReaderSession {
 		return caps.length ? caps : [{ id: 'bing-free', requiresApiKey: false, local: false }];
 	}
 
+	/** The language pages are translated into now; the page sets its fonts and line breaks by it. */
+	private pageLanguage: string | undefined;
+
 	private resolveLanguages(sample: string): { source: string; target: string } {
 		const prefSource = getPref<string>('sourceLanguage', 'auto');
 		const prefTarget = getPref<string>('targetLanguage', 'auto');
@@ -1066,6 +1092,7 @@ export class ReaderSession {
 		this.detectedSource = this.sourceLatch.resolve(sample);
 		const source = prefSource !== 'auto' ? prefSource : this.detectedSource;
 		const target = prefTarget !== 'auto' ? prefTarget : defaultTargetFor(/^zh(?:-|$)/i.test(source) ? 'zh' : source === 'en' ? 'en' : 'other');
+		this.pageLanguage = target;
 		// Display the same effective pair sent to providers; explicit choices win.
 		this.pane?.setLanguagePair(languageLabel(source), languageLabel(target));
 		return { source, target };
@@ -1184,11 +1211,11 @@ export class ReaderSession {
 			writeUnit: async (key, translations) => {
 				if (!this.identityWriteGate.writesAllowed) return; // 5.2 (D-01): settings changed mid-flight
 				const parts = await this.segmentContext(0);
-				if (!parts) throw new PaperMirrorError('CACHE_CORRUPT', getString('papermirror-error-unit-not-saved'), { retryable: true });
+				if (!parts) throw new EngineError('CACHE_CORRUPT', getString('papermirror-error-unit-not-saved'), { retryable: true });
 				const encoded = JSON.stringify(translations);
 				await cacheManager.writeSegments(parts, [{ hash: key, translatedText: encoded }]);
 				const persisted = (await cacheManager.readSegments(parts, [key])).get(key);
-				if (persisted !== encoded) throw new PaperMirrorError('CACHE_CORRUPT', getString('papermirror-error-unit-not-saved'), { retryable: true });
+				if (persisted !== encoded) throw new EngineError('CACHE_CORRUPT', getString('papermirror-error-unit-not-saved'), { retryable: true });
 			}
 		});
 	}
@@ -1830,6 +1857,7 @@ export class ReaderSession {
 					render,
 					imageRectsPdf: this.imageRects.get(pageIndex) ?? undefined,
 					noTranslate: readNoTranslateList(),
+					...(this.pageLanguage ? { lang: this.pageLanguage } : {}),
 					final: !partial
 				});
 			}
@@ -2313,7 +2341,7 @@ export class ReaderSession {
 	private async samplePlacementPixels(pageIndex: number, element: HTMLElement): Promise<void> {
 		const key = this.placementKeys.get(pageIndex);
 		const live = (): boolean => !this.destroyed && element.isConnected && this.placementKeys.get(pageIndex) === key;
-		const rows: import('../ui/strictPageReplacement').StrictProbeRow[] = [];
+		const rows: import('trace-pdf/typeset/strictPageReplacement').StrictProbeRow[] = [];
 		try {
 			const done = await sliceEach(strictItemIds(element), (id) => {
 				rows.push(...(probeStrictPlacement(element, true, new Set([id])) ?? []));
@@ -2497,7 +2525,7 @@ export class ReaderSession {
 			this.pushExport('done', { message: getString('papermirror-export-done') });
 		}
 		catch (e) {
-			const message = e instanceof PaperMirrorError ? e.message : String(e);
+			const message = e instanceof EngineError ? e.message : String(e);
 			logger.warn(MODULE, 'exportTranslatedPdf failed', e);
 			this.setCapsuleCollapsed(false); // 失败必须可见,即使用户中途又把胶囊折叠了
 			this.pushExport('failed', { message: `${getString('papermirror-export-failed')}: ${message}` });
@@ -2552,7 +2580,7 @@ export class ReaderSession {
 		}
 		const count = adapter.getPageCount(this.reader);
 		if (count <= 0) {
-			throw new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-page-count'), { retryable: false });
+			throw new EngineError('EXTRACTION_FAILED', getString('papermirror-error-page-count'), { retryable: false });
 		}
 		const pages = new Map<number, PageTranslationData>();
 		for (let p = 0; p < count; p++) {
@@ -2564,7 +2592,7 @@ export class ReaderSession {
 			report((p + 1) / count * 70);
 		}
 		if (!pages.size) {
-			throw new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-no-page-translated'), { retryable: true });
+			throw new EngineError('EXTRACTION_FAILED', getString('papermirror-error-no-page-translated'), { retryable: true });
 		}
 		const built = await buildTranslatedPdf(sourceBytes, pages, { dual: true, onProgress: (done, total) => report(70 + (done / total) * 28) });
 		if (built.keptOriginal > 0) {
@@ -3027,7 +3055,7 @@ export class ReaderSession {
 		}
 		catch (e) {
 			if (!live()) return;
-			const error = e instanceof PaperMirrorError ? e : new PaperMirrorError('UNKNOWN', String(e));
+			const error = e instanceof EngineError ? e : new EngineError('UNKNOWN', String(e));
 			const message = error.code === 'NO_API_KEY' ? getString('papermirror-error-no-api-key') : error.message;
 			this.pane.showExplanation({ error: message });
 			logger.warn(MODULE, 'explainSelection failed', e);
@@ -3095,7 +3123,7 @@ export class ReaderSession {
 	async diagnosticsExportSource(pluginVersion: string): Promise<DiagnosticsExportSource> {
 		const manager = this.manager;
 		if (!manager) {
-			throw new PaperMirrorError('UNKNOWN', 'No translation session to export.', { retryable: false });
+			throw new EngineError('UNKNOWN', 'No translation session to export.', { retryable: false });
 		}
 		const engines = await this.engineSelfCheck();
 		return {
@@ -3152,7 +3180,7 @@ export class ReaderSession {
 				}
 				const row = manager.exportPageDiagnostics(pageIndex);
 				if (!row) {
-					throw new PaperMirrorError('UNKNOWN', 'page state is gone', { retryable: false });
+					throw new EngineError('UNKNOWN', 'page state is gone', { retryable: false });
 				}
 				// 块级口径联表 (2.7.0, 审核 B-1): 排版放弃的块 state → 'unplaced'
 				// + abandonReason —— 与一次性诊断走同一个 joinPlacementOutcome。
@@ -3368,7 +3396,7 @@ export class ReaderSession {
 	async corpusExportSource(pluginVersion: string): Promise<CorpusExportSource> {
 		const manager = this.manager;
 		if (!manager) {
-			throw new PaperMirrorError('UNKNOWN', 'No translation session to export.', { retryable: false });
+			throw new EngineError('UNKNOWN', 'No translation session to export.', { retryable: false });
 		}
 		const engines = await this.engineSelfCheck();
 		return {
@@ -3475,7 +3503,8 @@ export class ReaderSession {
 			// Rebuilt display text alone cannot identify a translated continuation.
 			// Recover the same source-only evidence as the normal cache read path.
 			if (!this.manager) return { translations: null, translationsMissing: 'missing:cache-miss' };
-			const contextual = await this.manager.contextualizeSource(pageIndex, rebuilt);
+			this.lookedUp.add(pageIndex);
+			const contextual = await this.manager.contextualizeSource(pageIndex, rebuilt).finally(() => this.lookedUp.delete(pageIndex));
 			const parts = await this.cacheKey(
 				pageIndex,
 				contextual.map(contextualSourceText),

@@ -197,39 +197,12 @@
 	min-width: 0;
 }
 
-.pm-title-col {
-	min-width: 0;
-}
-
-.pm-eyebrow {
-	font-size: 9px;
-	font-weight: 800;
-	letter-spacing: .16em;
-	color: var(--pm-accent);
-}
-
-.pm-live-dot {
-	display: inline-block;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: #43b784;
-	margin-right: 5px;
-	box-shadow: 0 0 0 3px rgba(67, 183, 132, .12);
-}
-
 .pm-title {
 	font: 700 21px/1.2 Georgia, "Noto Serif SC", "Songti SC", serif;
 	margin: 3px 0 0;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-
-.pm-header-actions {
-	display: flex;
-	gap: 3px;
-	flex: none;
 }
 
 .pm-icon-button {
@@ -265,49 +238,6 @@
 	min-width: 0;
 }
 
-.pm-pill {
-	height: 32px;
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	padding: 0 10px;
-	border: 1px solid var(--pm-line);
-	border-radius: 7px;
-	background: var(--pm-panel);
-	font-size: 11px;
-	min-width: 0;
-	white-space: nowrap;
-	overflow: hidden;
-}
-
-.pm-pill:hover {
-	border-color: var(--pm-pill-hover);
-}
-
-.pm-pill span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.pm-pill i {
-	font-style: normal;
-	color: var(--pm-pill-arrow);
-	flex: none;
-}
-
-.pm-pill b {
-	font-size: 10px;
-	color: var(--pm-pill-caret);
-	margin-left: 3px;
-	font-weight: 400;
-	flex: none;
-}
-
-.pm-pill.pm-provider {
-	margin-left: auto;
-	max-width: 48%;
-}
-
 /* 服务标记 (2.10.0)。原为 `bold italic 16px Georgia` + 硬编码 `#198c86` ——
    一排无衬线线条图标里混进一个青色斜体衬线字母,既不是同一套视觉语言,
    深色下也不跟着主题走。有品牌图标的服务走 SVG(providerBadge),
@@ -317,13 +247,6 @@
 	font-weight: 600;
 	color: inherit;
 	flex: none;
-}
-
-.pm-icon-button.pm-soft {
-	background: var(--pm-soft);
-	border: 1px solid var(--pm-line);
-	width: 32px;
-	height: 32px;
 }
 
 .pm-refreshing .pm-refresh svg {
@@ -729,11 +652,6 @@
 	transform: translateX(11px);
 }
 
-.pm-footer-spacer {
-	flex: 1;
-	min-width: 0;
-}
-
 .pm-footer-button {
 	height: 30px;
 	padding: 0 11px;
@@ -830,9 +748,6 @@
 		padding: 8px 12px;
 		gap: 10px;
 	}
-	.pm-footer-spacer {
-		display: none;
-	}
 }
 
 /* ==========================================================================
@@ -860,117 +775,6 @@
 	margin: 0;
 }
 
-.pm-repage {
-	position: relative;
-	/* NOT auto margins. Centring inside a max-content host pushed the page
-	   sideways and off the visible area; the page starts at the pane's left
-	   edge, exactly like the original does on the other side. */
-	margin: 14px 0 20px;
-	background: #fff;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, .16), 0 6px 22px rgba(0, 0, 0, .1);
-	overflow: hidden;
-	/* 5.4: the page always carries its own pixel width and height, so its
-	   size never depends on its content. Saying so lets a measurement inside
-	   it (font-size tries during placement) reflow just this page instead of
-	   the whole Zotero window — those reflows were 100–400 ms on device. */
-	contain: size layout style;
-	--pm-repage-ink: #14171a;
-}
-
-.pm-repage-canvas {
-	display: block;
-	width: 100%;
-	height: auto;
-	/* Artwork copied from the rendered page; text areas are blanked. */
-	user-select: none;
-	pointer-events: none;
-}
-
-.pm-repage-text {
-	position: absolute;
-	inset: 0;
-}
-
-/* 5.3: marks beside paragraphs kept in the original. The layer never takes
-   the pointer; each mark is a 7px hover strip just left of its paragraph with
-   a 2px line in it — solid: did not fit, dashed: not translated. Shape, not
-   colour, carries the difference. */
-.pm-repage-marks {
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-}
-.pm-kept-mark {
-	position: absolute;
-	width: 7px;
-	pointer-events: auto;
-	cursor: help;
-}
-.pm-kept-mark::before {
-	content: "";
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	left: 3px;
-	border-left: 2px solid rgba(110, 116, 125, .9);
-}
-.pm-kept-mark[data-pm-kept="failed"]::before {
-	border-left-style: dashed;
-}
-.pm-repage[data-pm-compare="true"] .pm-repage-marks {
-	opacity: 0;
-}
-
-.pm-repage-block {
-	position: absolute;
-	box-sizing: border-box;
-	/* No fixed height: the flow pass measures what the Chinese needs and moves
-	   whatever is below. Overflow must stay visible for the same reason. */
-	overflow: visible;
-	/* Regions carry their paragraph structure as \n\n — Background / Methods
-	   and Results / Conclusions / Key Words render as separate paragraphs,
-	   not one wall of text. */
-	white-space: pre-line;
-	color: var(--pm-repage-ink);
-	/* A UI sans face stays even at small sizes; a serif turns to mush. */
-	font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-		"Noto Sans CJK SC", "Source Han Sans SC", "Segoe UI", system-ui, sans-serif;
-	line-height: calc(1.5 * var(--pm-line-scale, 1));
-	text-align: justify;
-	text-justify: inter-ideograph;
-	word-break: normal;
-	overflow-wrap: break-word;
-	user-select: text;
-	transition: background-color .12s ease;
-}
-
-.pm-repage-block[data-pm-strong="true"] {
-	font-weight: 600;
-	line-height: calc(1.36 * var(--pm-line-scale, 1));
-}
-
-/* 段内样式跨度 (BabelDOC RichTextPlaceholder 思想, styleRuns.ts): fillStyled
-   生成的 <b>/<i> 子元素——显式声明,不赌 UA 默认样式。 */
-.pm-repage-block b { font-weight: 700; }
-.pm-repage-block i { font-style: italic; }
-
-/* 表标题(type="table" 指的是标题行,不是表格主体)与图注同一套行距 —— 2.8.14
-   起表题也参与原位替换,样式要跟上,否则它按正文行距排进一个矮盒里。 */
-.pm-repage-block[data-pm-type="caption"],
-.pm-repage-block[data-pm-type="table"] {
-	line-height: calc(1.4 * var(--pm-line-scale, 1));
-}
-
-.pm-repage-block:hover {
-	background: rgba(64, 122, 255, .09);
-	border-radius: 2px;
-}
-
-.pm-repage-block.pm-focused {
-	background: rgba(64, 122, 255, .15);
-	border-radius: 2px;
-}
-
 /* 重译此段: the block pulses while its single-segment request is in flight. */
 .pm-retranslating {
 	animation: pm-retranslating 1.1s ease-in-out infinite;
@@ -979,24 +783,6 @@
 @keyframes pm-retranslating {
 	0%, 100% { opacity: 1; }
 	50% { opacity: .45; }
-}
-
-/* 查看保留原文: a brief highlight on segments kept in the source language. */
-.pm-kept-flash {
-	animation: pm-kept-flash 2s ease;
-	border-radius: 2px;
-}
-
-@keyframes pm-kept-flash {
-	0%, 70% {
-		background: rgba(240, 173, 78, .35);
-		box-shadow: 0 0 0 2px rgba(240, 173, 78, .95);
-	}
-
-	100% {
-		background: transparent;
-		box-shadow: 0 0 0 2px rgba(240, 173, 78, 0);
-	}
 }
 
 .pm-repage-page-label {
@@ -1010,52 +796,8 @@
 	text-transform: uppercase;
 }
 
-.pm-repage-pending {
-	margin: 14px auto 20px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 9px;
-	background: #fff;
-	color: #8a93a0;
-	font: 400 13px/1.5 Inter, system-ui, sans-serif;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
-}
-
 .pm-bilingual-pane[data-pm-theme="dark"] .pm-scroll[data-pm-view="page"] {
 	--pm-page-backdrop: #1b1d21;
-}
-
-/* --- 整页对照: mask layer & compare toggle ------------------------------- */
-
-.pm-repage {
-	/* NEVER clamp this. The page carries pixel geometry for its text layer; a
-	   max-width squashes the bitmap out from under the text and produces the
-	   oversized-overlapping-cut-off mess. The scroll body scrolls instead —
-	   the same thing the PDF viewer on the left does at the same zoom. */
-	max-width: none;
-	flex: 0 0 auto;
-}
-
-.pm-repage-mask {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: auto;
-	pointer-events: none;
-	transition: opacity .12s ease;
-}
-
-/* 显示原文对照 on — lift the mask and fade the translation, so the original
-   page underneath can be read directly. */
-.pm-repage[data-pm-compare="true"] .pm-repage-mask {
-	opacity: 0;
-}
-.pm-repage[data-pm-compare="true"] .pm-repage-text {
-	opacity: 0;
-}
-.pm-repage[data-pm-compare="true"] .pm-repage-block:hover {
-	background: none;
 }
 
 .pm-repage-host {
@@ -1084,13 +826,8 @@
 
 /* The old stacked rows flatten into the one flex line. */
 .pm-title-row,
-.pm-title-col,
 .pm-controls-row {
 	display: contents;
-}
-
-.pm-eyebrow {
-	display: none;
 }
 
 .pm-title {
@@ -1099,20 +836,9 @@
 	flex: none;
 }
 
-.pm-controls-row .pm-pill,
-.pm-pill {
-	height: 26px;
-	padding: 0 9px;
-	font-size: 11px;
-}
-
 .pm-header .pm-icon-button {
 	width: 26px;
 	height: 26px;
-}
-.pm-header-actions {
-	order: 2;
-	margin-left: auto;
 }
 
 @media (max-width: 430px) {
@@ -1134,43 +860,6 @@
 	font-size: 11px;
 	gap: 5px;
 	white-space: nowrap;
-}
-
-.pm-header-actions {
-	align-items: center;
-	gap: 6px;
-}
-
-/* 完整文章流 ⇄ 整页对照 — the pane's two readings of the same translation. */
-.pm-viewkind {
-	white-space: nowrap;
-}
-
-/* Strict-containment blocks: a translation that cannot fit its source rect
-   even at the minimum font size shows a subtle edge fade and expands over the
-   page on hover, in its own local paper colour. */
-/* Re-flowed blocks are no longer clipped, so the overflow marker means "this
-   column ran long", not "text was cut". Kept subtle. */
-.pm-repage-block[data-pm-overflow="true"]::after {
-	content: "";
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: 12px;
-	background: linear-gradient(180deg, transparent, var(--pm-block-paper, #fff));
-	pointer-events: none;
-}
-.pm-repage-block[data-pm-overflow="true"]:hover {
-	height: auto !important;
-	min-height: 0;
-	overflow: visible;
-	z-index: 9;
-	background: var(--pm-block-paper, #fff);
-	box-shadow: 0 2px 14px rgba(0, 0, 0, .28);
-}
-.pm-repage-block[data-pm-overflow="true"]:hover::after {
-	content: none;
 }
 
 /* ==========================================================================
@@ -1228,17 +917,6 @@
 	display: block;
 }
 
-.pm-bar .pm-pill {
-	height: 26px;
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: 132px;
-}
-
-.pm-bar .pm-pill.pm-provider {
-	margin-left: 0;
-}
-
 /* The status text takes the slack, so the controls stay pinned right. */
 .pm-bar .pm-switch-label {
 	flex: none;
@@ -1253,11 +931,6 @@
 	width: 26px;
 	height: 26px;
 	flex: none;
-}
-
-.pm-bar .pm-icon-button.pm-soft {
-	width: 26px;
-	height: 26px;
 }
 
 /* Layout toggle: the icon draws the current arrangement — two panels, the
@@ -1470,13 +1143,6 @@
 	color: var(--pm-ink);
 }
 
-/* 「诊断」+「语料」共用一个显隐开关(debugLogging)但必须各自是独立按钮
-   (审核 P0-2)。display:contents 让包裹层不成为 flex item —— 两个按钮仍是
-   .pm-bar 的直接可见子项,继承同一个 gap,视觉上与其他动作按钮一致。 */
-.pm-bar-actions-group {
-	display: contents;
-}
-
 /* The sync switch sits between the two, so it stays quiet until it is on. */
 .pm-bar .pm-switch-label {
 	height: 28px;
@@ -1585,59 +1251,6 @@
 	background: #fff;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, .16), 0 6px 22px rgba(0, 0, 0, .1);
 	overflow: hidden;
-}
-
-/* Continuation sheet: blocks pushed past the footer leave the absolute
-   layout and re-flow here, in reading order, after the original page —
-   real pagination instead of fragments scattered below the footer. */
-.pm-continuation {
-	position: absolute;
-	left: 4%;
-	width: 92%;
-	padding: 8px 0 4px;
-	border-top: 1px dashed rgba(0, 0, 0, .28);
-	font: 400 13px/1.7 -apple-system, "PingFang SC", "Hiragino Sans GB",
-		"Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
-	color: var(--pm-repage-ink, #1b1d21);
-}
-.pm-continuation-label {
-	margin-bottom: 6px;
-	font: 500 10px/1 Inter, system-ui, sans-serif;
-	letter-spacing: .05em;
-	color: #97a0ad;
-	text-transform: uppercase;
-}
-.pm-continuation-para {
-	margin: 0 0 .7em;
-	text-align: justify;
-	overflow-wrap: break-word;
-}
-.pm-continuation-para[data-pm-strong="true"] {
-	font-weight: 700;
-	margin-top: 1em;
-}
-
-/* Degraded rendering for a page whose layout failed the final visual check:
-   the untouched original page with the full translation flowed underneath. */
-.pm-repage-fallback {
-	height: auto;
-}
-.pm-fallback-flow {
-	padding: 14px 26px 20px;
-	border-top: 1px dashed rgba(0, 0, 0, .25);
-	background: #fff;
-	font: 400 13.5px/1.75 -apple-system, "PingFang SC", "Hiragino Sans GB",
-		"Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
-	color: #1b1d21;
-}
-.pm-fallback-para {
-	margin: 0 0 .8em;
-	text-align: justify;
-	overflow-wrap: break-word;
-}
-.pm-fallback-para[data-pm-strong="true"] {
-	font-weight: 700;
-	margin-top: 1.1em;
 }
 
 /* Inside a slot the page fills it exactly; the slot carries the frame. */
@@ -1762,16 +1375,6 @@
 	white-space: normal;
 	line-height: 1.35;
 }
-
-/* The union wrapper includes image holes: highlight only occupied pieces. */
-.pm-repage-block[data-pm-flow="true"],
-.pm-repage-block[data-pm-flow="true"]:hover,
-.pm-repage-block[data-pm-flow="true"].pm-focused {
- background: transparent !important;
- box-shadow: none !important;
-}
-.pm-flow-piece:hover,
-.pm-repage-block.pm-focused .pm-flow-piece { background: rgba(64, 122, 255, .09); }
 
 /* Page labels are metadata, not extra height in the synchronized page stack. */
 .pm-scroll[data-pm-view="page"] .pm-repage-page-label { display: none; }

@@ -1,4 +1,4 @@
-import type { SourceBlock } from '../types/models';
+import type { SourceBlock } from 'trace-pdf/types/models';
 /** Bounded by both pages and serialized bytes. No mutable block arrays escape. */
 export class StructureCache {
 	private pages = new Map<string, string>();

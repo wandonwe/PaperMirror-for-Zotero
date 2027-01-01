@@ -14,9 +14,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { digestRows, buildPageDigest, diagnosticRows, type DigestSource } from '../../src/translation/pageBlockDigest';
-import { TranslationManager, type TranslationDeps } from '../../src/translation/translationManager';
-import type { SourceBlock } from '../../src/types/models';
+import { digestRows, buildPageDigest, diagnosticRows, type DigestSource } from 'trace-pdf/translate/pageBlockDigest';
+import { TranslationManager, type TranslationDeps } from 'trace-pdf/translate/translationManager';
+import type { SourceBlock } from 'trace-pdf/types/models';
 
 const SRC = 'UNPUBLISHED_MANUSCRIPT_SENTINEL_TEXT';
 const TGT = '未发表稿件译文哨兵';

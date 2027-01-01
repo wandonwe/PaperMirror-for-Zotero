@@ -9,9 +9,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { zoteroPlatform } from '../../src/platform/zotero';
-import { setPlatform } from '../../src/platform/platform';
+import { setPlatform } from 'trace-pdf/host/platform';
 import { ReaderToolbarController } from '../../src/reader/readerToolbar';
-import { clearKeyCache, getApiKey, setApiKey } from '../../src/security/credentialStore';
+import { clearKeyCache, getApiKey, setApiKey } from 'trace-pdf/host/credentialStore';
 
 type Login = { username: string; password: string; init(...a: string[]): void };
 const g = globalThis as Record<string, unknown>;

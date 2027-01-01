@@ -4,9 +4,9 @@
  * and the reader DOM is restored without restarting Zotero.
  */
 
-import * as logger from '../utils/logger';
-import { clearSecrets } from '../security/logSanitizer';
-import { clearKeyCache } from '../security/credentialStore';
+import * as logger from 'trace-pdf/host/logger';
+import { clearSecrets } from 'trace-pdf/host/logSanitizer';
+import { clearKeyCache } from 'trace-pdf/host/credentialStore';
 import { disposeL10n } from '../utils/l10n';
 
 const MODULE = 'shutdown';

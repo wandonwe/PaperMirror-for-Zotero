@@ -249,7 +249,7 @@ test('导出模块不碰抽取/结构/排版,也不发请求 (结构性回归闸
 // ---- 与一次性诊断同源 --------------------------------------------------------
 
 test('逐页导出与整份导出走同一条口径 (2.8.6 P1)', async () => {
-	const { TranslationManager } = await import('../../src/translation/translationManager');
+	const { TranslationManager } = await import('trace-pdf/translate/translationManager');
 	const cache = new Map<number, { id: string; translatedText: string }[]>();
 	const manager = new TranslationManager(
 		{

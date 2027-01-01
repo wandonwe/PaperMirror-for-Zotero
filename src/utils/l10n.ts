@@ -4,6 +4,7 @@
  * loader; we read them through a sync Localization instance.
  */
 
+import { setMessages } from 'trace-pdf/host/messages';
 import enUS from '../../locale/en-US/papermirror.ftl';
 
 declare const Localization: new(resourceIds: string[], sync?: boolean) => { formatValueSync(id: string, args?: Record<string, unknown>): string | null };
@@ -16,14 +17,6 @@ let l10n: InstanceType<typeof Localization> | null = null;
  * a mix of languages (5.2.1: the old hand-written table was half bilingual).
  */
 let FALLBACKS: Record<string, string> = parseFtlValues(enUS);
-
-/**
- * Outside Zotero (no Fluent; TRACE 6.0 iOS): use this FTL's messages, English
- * for any it lacks. Zotero never calls it.
- */
-export function useStrings(ftl: string): void {
-	FALLBACKS = { ...parseFtlValues(enUS), ...parseFtlValues(ftl) };
-}
 
 /** Plain `key = value` messages of an FTL file (attributes and terms are skipped). */
 export function parseFtlValues(ftl: string): Record<string, string> {
@@ -69,3 +62,9 @@ export function getString(id: string, args?: Record<string, unknown>): string {
 	const fallback = FALLBACKS[id];
 	return fallback === undefined ? id : format(fallback, args);
 }
+
+// The engine's few sentences come from the same FTL files, under papermirror-<id>.
+setMessages((id, args) => {
+	const key = `papermirror-${id}`, text = getString(key, args);
+	return text === key ? undefined : text;
+});

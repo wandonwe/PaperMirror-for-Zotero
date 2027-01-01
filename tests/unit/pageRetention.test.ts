@@ -9,8 +9,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TranslationManager, type TranslationDeps } from '../../src/translation/translationManager';
-import { pagesToEvict, RETAIN_LIMIT, KEEP_RADIUS, type RetainCandidate } from '../../src/translation/pageRetention';
+import { TranslationManager, type TranslationDeps } from 'trace-pdf/translate/translationManager';
+import { pagesToEvict, RETAIN_LIMIT, KEEP_RADIUS, type RetainCandidate } from 'trace-pdf/translate/pageRetention';
 
 function page(pageIndex: number, over: Partial<RetainCandidate> = {}): RetainCandidate {
 	return { pageIndex, status: 'done', cached: true, inUse: false, touchedAt: pageIndex, evicted: false, ...over };

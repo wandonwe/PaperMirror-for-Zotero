@@ -19,10 +19,10 @@
  * 价值全在"这就是当时的全貌",少一页而不说,比导出失败更坏。
  */
 
-import { LineWriter, readPinned, requireVersion, sortedScope, statusTally, type JsonlSink, type PageScopeEntry } from './jsonlWriter';
+import { LineWriter, readPinned, requireVersion, sortedScope, statusTally, type JsonlSink, type PageScopeEntry } from 'trace-pdf/export/jsonlWriter';
 
 // 既有调用方(与 P1 的测试)按这个模块名引这几个符号 —— 继续从这里导出。
-export { ExportStageError, type ExportStage, type JsonlSink, type PageScopeEntry } from './jsonlWriter';
+export { ExportStageError, type ExportStage, type JsonlSink, type PageScopeEntry } from 'trace-pdf/export/jsonlWriter';
 
 export interface DiagnosticsExportSource {
 	/** 运行中的插件版本。空值直接拒绝导出(见 prepare 阶段)。 */

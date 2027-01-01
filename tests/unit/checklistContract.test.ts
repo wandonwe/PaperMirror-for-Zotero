@@ -1,21 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageTables, auditTableModel } from '../../src/ir/tableModel';
-import { semanticBoundary } from '../../src/reader/semanticBoundary';
-import { extractAbbreviationTables } from '../../src/reader/abbreviationTable';
-import fixture from '../fixtures/regression/stroke2026-e321.json';
-import type { SpanItem } from '../../src/reader/spanBlockBuilder';
+import { semanticBoundary } from 'trace-pdf/structure/semanticBoundary';
 
-test('table model is a shared ordered view with evidence, and catches switched columns', () => {
-	const { cells } = extractAbbreviationTables(fixture.items as SpanItem[], 5, 585, 783);
-	assert.deepEqual(auditTableModel(cells), []);
-	assert.equal(pageTables(cells)[0]?.evidence, 'paired-headers');
-	const a = cells.find(c => c.tableRow === 1 && c.tableCol === 0)!, b = cells.find(c => c.tableId === a.tableId && c.tableRow === 1 && c.tableCol === 1)!;
-	const broken = cells.map(c =>
-		c === a ? { ...a, tableContentRectPdf: b.tableContentRectPdf } : c === b ? { ...b, tableContentRectPdf: a.tableContentRectPdf } : c
-	);
-	assert.ok(auditTableModel(broken).some(s => s.startsWith('table-column-order:')));
-});
 test('semantic boundaries separate section headings and endorsement from credentialed byline', () => {
 	for (const [a, b] of [
 		['Endorsed by the society.', 'Guideline Writing Group'],
@@ -27,7 +13,7 @@ test('semantic boundaries separate section headings and endorsement from credent
 });
 
 test('rejection diagnostics distinguish echo, truncation and success without exposing text', async () => {
-	const { translationRejectReason } = await import('../../src/translation/translationManager');
+	const { translationRejectReason } = await import('trace-pdf/translate/translationManager');
 	const s =
 		'The treatment was associated with a significant improvement in clinical outcomes and the observed benefit remained consistent across all groups.';
 	assert.equal(translationRejectReason(s, s, 'zh-CN'), 'echo');
@@ -67,7 +53,7 @@ test('completed page notifications do not rebuild an unchanged rendered page, bu
 });
 
 test('mixed byline/prose paragraphs validate independently without permitting an echoed prose paragraph', async () => {
-	const { looksTranslated } = await import('../../src/translation/translationManager');
+	const { looksTranslated } = await import('trace-pdf/translate/translationManager');
 	const author = 'John A. Smith, Maria García, Wei Zhang, and Pierre Dubois';
 	const prose =
 		'The measurement protocol was applied to every cohort in the study and the resulting attenuation values were subsequently normalized against baseline scans acquired before contrast injection.';
@@ -100,7 +86,7 @@ test('structure cache is bounded, input-version keyed, and immune to caller muta
 });
 
 test('measurement cache invalidates for text, geometry and font loading, and never caches detached nodes', async () => {
-	const { RenderMeasurementCache } = await import('../../src/ui/measurementCache');
+	const { RenderMeasurementCache } = await import('trace-pdf/typeset/measurementCache');
 	const events: Record<string, () => void> = {};
 	const doc: any = {
 		fonts: { status: 'loaded', addEventListener: (n: string, fn: () => void) => events[n] = fn },
@@ -130,16 +116,6 @@ test('measurement cache invalidates for text, geometry and font loading, and nev
 	assert.equal(reads, 6);
 });
 
-test('saved translations belong to the PDF page used for their visual background', async () => {
-	const { default: pages } = await import('../fixtures/regression/real-translations.json');
-	const normalized = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-	for (const page of pages) {
-		const original = normalized(page.originalPdfText);
-		const snippets = page.blocks.map(b => normalized(b.sourceText)).filter(s => s.length >= 40).map(s => s.slice(0, 40));
-		assert.ok(snippets.filter(s => original.includes(s)).length / snippets.length >= .75, `wrong PDF background: ${page.origin}, page ${page.page}`);
-	}
-});
-
 test('extractor coalesces concurrent work, reuses stable structure and invalidates changed options', async () => {
 	const { TextExtractor } = await import('../../src/reader/textExtractor');
 	const { StructureCache } = await import('../../src/reader/structureCache');
@@ -150,7 +126,7 @@ test('extractor coalesces concurrent work, reuses stable structure and invalidat
 	x.pathByPage = new Map();
 	x.phasesByPage = new Map();
 	x.legendSegments = new Map([[0, []]]); // Confirmed empty painted-path evidence is stable.
-	x.refiners = (await import('../../src/reader/refine/registry')).NO_REFINERS; // TRACE B2: each reader holds its own.
+	x.refiners = (await import('trace-pdf/structure/refine/registry')).NO_REFINERS; // TRACE B2: each reader holds its own.
 	let option = false, calls = 0;
 	x.currentExtractInputs = () => ({ includeReferences: option });
 	x.extractPageUncached = async (page: number) => {

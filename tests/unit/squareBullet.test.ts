@@ -1,16 +1,11 @@
 import test from 'node:test';
-import { createHash } from 'node:crypto';
-import inventory from '../fixtures/baseline/content-inventory.json';
 import assert from 'node:assert/strict';
 import fixture from '../fixtures/regression/square-bullet-outline-cases.json';
-import spans from '../fixtures/regression/bae2010-p2-essentials.spans.json';
-import { squareBulletFromGlyphPath, hasSymbolCandidate, repairSymbolText, type GlyphPathCommand } from '../../src/reader/symbolFontSemantics';
-import { embeddedSymbolRepairs } from '../../src/reader/embeddedFontSymbols';
+import { squareBulletFromGlyphPath, hasSymbolCandidate, repairSymbolText, type GlyphPathCommand } from 'trace-pdf/pdf/symbolFontSemantics';
+import { embeddedSymbolRepairs } from 'trace-pdf/pdf/embeddedFontSymbols';
 import { cff, oneFont, font, source, ge, eq } from '../fixtures/regression/symbolFontFixture';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import { getPageData, getTextContentItems, repairTextLayerSymbols, type ReaderLike } from '../../src/reader/zoteroReaderAdapter';
-import { buildBlocksFromSpans } from '../../src/reader/spanBlockBuilder';
-import { coalesceRegions } from '../../src/reader/regionCoalescer';
 
 const square = fixture.positive.commands;
 const transform = (commands: readonly GlyphPathCommand[], scale: number, x: number, y: number): GlyphPathCommand[] =>
@@ -129,31 +124,6 @@ test('source-font evidence reaches text content, reader chars and DOM without ch
 		'mixed original fonts prohibit global n replacement'
 	);
 	assert.equal(JSON.stringify(raw), before);
-});
-
-test('five real Bae Essentials markers retain five independent list items and all prose after font repair', () => {
-	const items = spans.items.map(i => ({
-		...i,
-		rect: i.rect as [number, number, number, number],
-		text: i.fontName === 'g_d0_f4' ? repairSymbolText(i.text, new Map([['n', '▪']])) : i.text
-	}));
-	const blocks = coalesceRegions(buildBlocksFromSpans(items, { pageIndex: 1, pageWidth: spans.pageWidth, pageHeight: spans.pageHeight }).blocks);
-	const bullets = blocks.filter(b => b.sourceText.startsWith('▪'));
-	assert.equal(bullets.length, 5, JSON.stringify(blocks.map(b => b.sourceText)));
-	for (const text of [
-		'Use of lower CT tube voltages',
-		'The most important patient',
-		'Injection duration is the most',
-		'Contrast material arrival time',
-		'We propose an empiric scheme'
-	]) assert.equal(bullets.filter(b => b.sourceText.includes(text)).length, 1, text);
-	assert.ok(bullets.every(b => (b.sourceText.match(/▪/g) ?? []).length === 1), 'no item absorbs another marker');
-	const chars = [...blocks.map(b => b.sourceText).join('').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')].sort().join('');
-	assert.equal(
-		createHash('sha256').update(chars).digest('hex'),
-		inventory['bae2010-p2-essentials.spans.json'],
-		'all original prose and numbers survive independently of block grouping'
-	);
 });
 
 test('ambiguous composite n glyphs block letter replacement without disabling proven relations', async () => {

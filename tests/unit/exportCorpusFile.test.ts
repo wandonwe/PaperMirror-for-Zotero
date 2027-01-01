@@ -16,10 +16,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkStructure, mayAttachTranslations, BOX_TOLERANCE_PX, type UnverifiableReason } from '../../src/export/structureMatch';
-import { writeCorpusJsonl, type CorpusExportSource, type CorpusPageRecord } from '../../src/export/corpusJsonl';
-import type { JsonlSink, PageScopeEntry } from '../../src/export/jsonlWriter';
-import type { SourceBlock } from '../../src/types/models';
+import { checkStructure, mayAttachTranslations, BOX_TOLERANCE_PX, type UnverifiableReason } from 'trace-pdf/export/structureMatch';
+import { writeCorpusJsonl, type CorpusExportSource, type CorpusPageRecord } from 'trace-pdf/export/corpusJsonl';
+import type { JsonlSink, PageScopeEntry } from 'trace-pdf/export/jsonlWriter';
+import type { SourceBlock } from 'trace-pdf/types/models';
 
 const SRC = 'Photon-counting CT improves spatial resolution.';
 const TGT = '光子计数 CT 提升了空间分辨率。';
@@ -359,17 +359,6 @@ test('manifest 说清 spans 与重解析都依赖文本层 (2.8.12 真机修正)
 });
 
 // ---- 结构闸 ------------------------------------------------------------------
-
-test('导出期间不发翻译请求,不碰缓存写入 (结构性回归闸, 2.8.7)', () => {
-	for (const file of ['src/export/corpusJsonl.ts', 'src/export/structureMatch.ts', 'src/export/jsonlWriter.ts']) {
-		const src = readFileSync(join(process.cwd(), file), 'utf8');
-		assert.ok(!/translateRequest|httpJSON|fetch\(|writeCache|writePage\(/.test(src), `${file}: 导出只读不写,更不发请求`);
-	}
-	// 扣译文这条闸必须在写出器里 —— 交给数据源自觉,迟早有一条路径漏掉。
-	const corpus = readFileSync(join(process.cwd(), 'src/export/corpusJsonl.ts'), 'utf8');
-	assert.ok(/const allowed = mayAttachTranslations\(record\.check\);/.test(corpus));
-	assert.ok(/\.\.\.\(attach \? \{ translations: record\.translations \} : \{\}\)/.test(corpus), '译文只在 attach 为真时才进文件');
-});
 
 test('宿主接线: 内存里有原件就用原件,没有才重解析 (结构性回归闸, 2.8.12 真机修正)', () => {
 	const src = readFileSync(join(process.cwd(), 'src/reader/readerSession.ts'), 'utf8');

@@ -3,20 +3,20 @@
  * the preferences pane. Registers every disposer with the shutdown registry.
  */
 
-import * as cacheManager from '../cache/cacheManager';
+import * as cacheManager from 'trace-pdf/cache/cacheManager';
 import { setPluginVersion } from '../export/pluginVersion';
 import { ReaderToolbarController } from '../reader/readerToolbar';
-import { deleteApiKey, getApiKey, setApiKey } from '../security/credentialStore';
-import { sanitize, registerUrlCredentials } from '../security/logSanitizer';
+import { deleteApiKey, getApiKey, setApiKey } from 'trace-pdf/host/credentialStore';
+import { sanitize, registerUrlCredentials } from 'trace-pdf/host/logSanitizer';
 import { getProvider, listProviders } from '../translation/providers/registry';
-import { parseProviderProfiles, serializeProviderProfiles, effectiveProviderConfig, migrateLegacyGlobals } from '../translation/providerProfiles';
-import { catalogModelsFor, recommendedModelFor, providerNeedsModel } from '../translation/providers/modelCatalog';
-import { parseGlossaryJSON, parseGlossaryLines, serializeGlossary, serializeGlossaryLines } from '../translation/glossary';
-import type { ProviderSettings, ValidationResult } from '../types/models';
+import { parseProviderProfiles, serializeProviderProfiles, effectiveProviderConfig, migrateLegacyGlobals } from 'trace-pdf/translate/providerProfiles';
+import { catalogModelsFor, recommendedModelFor, providerNeedsModel } from 'trace-pdf/translate/providers/modelCatalog';
+import { parseGlossaryJSON, parseGlossaryLines, serializeGlossary, serializeGlossaryLines } from 'trace-pdf/translate/glossary';
+import type { ProviderSettings, ValidationResult } from 'trace-pdf/types/models';
 import { getString, initL10n } from '../utils/l10n';
-import { installAbortPolyfill } from '../utils/abortPolyfill';
-import { setFontSource } from '../pdfgen/translatedPdfBuilder';
-import * as logger from '../utils/logger';
+import { installAbortPolyfill } from 'trace-pdf/host/abortPolyfill';
+import { setFontSource } from 'trace-pdf/export/translatedPdfBuilder';
+import * as logger from 'trace-pdf/host/logger';
 import { getPref, registerPrefObserver, setPref, unregisterPrefObserver } from '../utils/prefs';
 import { addDisposer } from './shutdown';
 
@@ -97,6 +97,25 @@ function migrateProviderConfig(): void {
 	}
 }
 
+/** rootURI may be file:// or jar:file://…!/ — Zotero.HTTP treats those differently across versions, so fetch is the second way. */
+async function loadBundledFont(url: string): Promise<ArrayBuffer> {
+	let first: unknown = 'empty response';
+	try {
+		const r = await Zotero.HTTP.request('GET', url, { responseType: 'arraybuffer', timeout: 30000, successCodes: false, logBodyLength: 0 });
+		const data = r?.response as ArrayBuffer | undefined;
+		if (data && data.byteLength >= 1000) return data;
+	}
+	catch (e) {
+		first = e;
+	}
+	try {
+		return await (await fetch(url)).arrayBuffer();
+	}
+	catch (e) {
+		throw new Error(`${String(first)}; ${String(e)}`);
+	}
+}
+
 export async function startup(params: StartupParams): Promise<void> {
 	// The Zotero plugin sandbox lacks AbortController; install our
 	// cooperative-cancellation polyfill before anything can request one.
@@ -115,7 +134,7 @@ export async function startup(params: StartupParams): Promise<void> {
 	initL10n();
 
 	// The in-plugin PDF builder embeds this bundled CJK font (subset).
-	setFontSource(params.rootURI + 'content/fonts/NotoSansSC-PM.ttf');
+	setFontSource(() => loadBundledFont(params.rootURI + 'content/fonts/NotoSansSC-PM.ttf'));
 
 	migrateToOverlayArchitecture();
 	migrateProviderConfig();

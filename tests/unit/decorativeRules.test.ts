@@ -1,12 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBlocksFromSpans, removeDecorativeTextRules, type SpanItem } from '../../src/reader/spanBlockBuilder';
-import { orderBlocksForReading } from '../../src/reader/readingOrder';
-import { structureTableCells } from '../../src/reader/tableStructure';
-import { finalizePageRegions } from '../../src/reader/pageRegions';
-import { coalesceRegions } from '../../src/reader/regionCoalescer';
-import { buildBlocks } from '../../src/reader/blockBuilder';
-import type { PdfChar, SourceBlock } from '../../src/types/models';
+import { buildBlocksFromSpans, removeDecorativeTextRules, type SpanItem } from 'trace-pdf/structure/spanBlockBuilder';
+import { orderBlocksForReading } from 'trace-pdf/structure/readingOrder';
+import { structureTableCells } from 'trace-pdf/structure/tableStructure';
+import { finalizePageRegions } from 'trace-pdf/structure/pageRegions';
 
 const span = (text: string, x: number, top: number, width: number, size = 9): SpanItem => ({ text, rect: [x, top - size, x + width, top], fontSize: size });
 
@@ -32,37 +29,6 @@ test('ordinary ellipses, decimal values, labelled leaders and missing-value tabl
 		span('.'.repeat(20), 35, 570, 12)
 	];
 	assert.deepEqual(removeDecorativeTextRules(items), items);
-});
-
-test('char extraction and JSON-restored blocks retain a hard dotted-rule boundary', () => {
-	const chars: PdfChar[] = [];
-	for (const row of [
-		span('The first independent section ends in a clause,', 50, 600, 400),
-		span('. '.repeat(80), 50, 588, 500),
-		span('the following section stays independent despite its lowercase start.', 50, 576, 400)
-	]) {
-		[...row.text].forEach((c, i) =>
-			chars.push({
-				c,
-				fontSize: 9,
-				fontName: 'Body',
-				rect: [
-					row.rect[0] + i * (row.rect[2] - row.rect[0]) / row.text.length,
-					row.rect[1],
-					row.rect[0] + (i + 1) * (row.rect[2] - row.rect[0]) / row.text.length,
-					row.rect[3]
-				],
-				lineBreakAfter: i === row.text.length - 1
-			})
-		);
-	}
-	const blocks = buildBlocks(chars, { pageIndex: 29, pageWidth: 600, pageHeight: 800 }).blocks;
-	assert.equal(blocks.length, 2);
-	assert.ok(blocks.every(b => b.layoutBarriersPdf?.length === 1));
-	const restored = JSON.parse(JSON.stringify(blocks)) as SourceBlock[];
-	const coalesced = coalesceRegions(restored);
-	assert.equal(coalesced.length, 2, 'archived geometry must still prevent a continuation merge');
-	assert.ok(coalesced.every(b => !b.sourceText.includes('. . .')));
 });
 
 for (const [factor, shift, pageIndex] of [[1, 0, 17], [1.35, 27, 38]] as const) {

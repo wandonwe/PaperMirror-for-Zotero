@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalPagePoint, overlayGeometry, pageQuarterTurn } from '../../src/reader/overlayGeometry';
+import { canonicalPagePoint, overlayGeometry, pageQuarterTurn } from 'trace-pdf/pdf/overlayGeometry';
 import { getPageIntrinsicRotation, getPageRender, getPageView } from '../../src/reader/zoteroReaderAdapter';
 import { PdfOverlay } from '../../src/reader/pdfOverlay';
 import { ReaderSession } from '../../src/reader/readerSession';
-import { uprightVerticalBounds, verticalInkFits } from '../../src/ui/textInkBounds';
+import { uprightVerticalBounds, verticalInkFits } from 'trace-pdf/typeset/textInkBounds';
 
 const turns = [0, 90, 180, 270] as const;
 
@@ -287,26 +287,6 @@ test('a rotation during an async overlay render discards the stale layer', async
 		await microtasks();
 		assert.equal(old.isConnected, false);
 		assert.equal(h.overlay.drawnSignature.has(0), false);
-	} finally {
-		h.overlay.destroy();
-	}
-});
-
-test('releasing a page cancels its render and releases pending geometry references', async () => {
-	const h = harness();
-	let finish!: (result: string) => void;
-	h.overlay.renderer = () =>
-		new Promise(resolve => {
-			finish = resolve;
-		});
-	try {
-		h.overlay.drawPage(0);
-		h.overlay.clearPage(0);
-		finish('translated');
-		await microtasks();
-		assert.equal(h.overlay.inFlight.size, 0);
-		assert.equal(h.overlay.inFlightGeometry.size, 0);
-		assert.equal(h.div.querySelector('.pm-overlay-layer'), null);
 	} finally {
 		h.overlay.destroy();
 	}

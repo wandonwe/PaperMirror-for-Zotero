@@ -1,8 +1,8 @@
-import type { StructureConfidence } from './structureConfidence';
+import type { StructureConfidence } from 'trace-pdf/structure/structureConfidence';
 import { StructureCache } from './structureCache';
-import { NO_REFINERS, refinerSignature, type RefinerSet } from './refine/registry';
-import { builtinRefiners, DEFAULT_REFINERS, parseRefinerList } from './refine/builtin';
-import type { RefineMode } from './refine/types';
+import { NO_REFINERS, refinerSignature, type RefinerSet } from 'trace-pdf/structure/refine/registry';
+import { builtinRefiners, DEFAULT_REFINERS, parseRefinerList } from 'trace-pdf/structure/refine/builtin';
+import type { RefineMode } from 'trace-pdf/structure/refine/types';
 import { getPref } from '../utils/prefs';
 /**
  * Per-page text extraction.
@@ -26,23 +26,23 @@ import { getPref } from '../utils/prefs';
  * extractable text — never because one path came back empty.
  */
 
-import { hashSourceTexts } from '../cache/cacheSchema';
-import type { SourceBlock } from '../types/models';
-import { PaperMirrorError } from '../types/models';
-import * as logger from '../utils/logger';
-import { buildBlocksFromPlainText, medianFontSize } from './blockBuilder';
-import { sidewaysBodyChars, ROTATED_TABLE_MIN_CHARS } from './spanBlockBuilder';
-import { structureSpanPage } from './pagePipeline';
-import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from './documentStyle';
-import { borderGrid, borderGrids, columnOfX, rowOfTop, type BorderGrid } from './tableBorders';
+import { hashSourceTexts } from 'trace-pdf/cache/cacheSchema';
+import type { SourceBlock } from 'trace-pdf/types/models';
+import { EngineError } from 'trace-pdf/types/models';
+import * as logger from 'trace-pdf/host/logger';
+import { buildBlocksFromPlainText } from './blockBuilder';
+import { sidewaysBodyChars, ROTATED_TABLE_MIN_CHARS } from 'trace-pdf/structure/spanBlockBuilder';
+import { structureSpanPage } from 'trace-pdf/structure/pagePipeline';
+import { buildSampledDocumentStyle, documentStyleSample, referencesContinueOnto, type DocumentStyle } from 'trace-pdf/structure/documentStyle';
+import { borderGrid, borderGrids, columnOfX, rowOfTop, type BorderGrid } from 'trace-pdf/pdf/tableBorders';
 import * as adapter from './zoteroReaderAdapter';
 import { platform, type PageSource } from '../platform';
 
 /** The reader's pages: the platform's (iOS), else Zotero's reader (TRACE 6.0 iOS M1b). */
 const readerPages = (): PageSource => platform().reader ?? adapter;
 import type { ReaderLike } from './zoteroReaderAdapter';
-import { validatePageIR, type PageParser } from '../ir/documentIR';
-import { normalizeItems } from './pageOrigin';
+import { validatePageIR, type PageParser } from 'trace-pdf/structure/documentIR';
+import { normalizeItems } from 'trace-pdf/pdf/pageOrigin';
 import { getString } from '../utils/l10n';
 
 const MODULE = 'textExtractor';
@@ -327,12 +327,6 @@ export class TextExtractor implements PageParser {
 		}
 	}
 
-	setIncludeReferences(include: boolean): void {
-		if (this.includeReferences !== include) {
-			this.includeReferences = include;
-		}
-	}
-
 	private referencesAlreadyStarted(pageIndex: number): boolean {
 		// 5.0: 全篇样式就位时与翻页顺序无关,且参考文献会结束(之后的表格、
 		// 图注、附录不再按参考文献处理)。没有时退回旧取法:前面已抽过的页。
@@ -604,15 +598,13 @@ export class TextExtractor implements PageParser {
 		// 重试。真机 19 页里有 6 页栽在这上面 —— 而导出时那几页重解析出了
 		// 12–14 个块、约 200 个 span,证明文字一直都在。
 		if (!readerPages().textLayerExists(this.reader, pageIndex)) {
-			throw new PaperMirrorError('EXTRACTION_FAILED', getString('papermirror-error-text-layer-not-rendered', { page: pageIndex + 1 }), {
-				retryable: true
-			});
+			throw new EngineError('EXTRACTION_FAILED', getString('papermirror-error-text-layer-not-rendered', { page: pageIndex + 1 }), { retryable: true });
 		}
 		if (await this.documentHasText(pageIndex)) {
 			this.pathByPage.set(pageIndex, 'empty');
 			return [];
 		}
-		throw new PaperMirrorError('NO_TEXT_LAYER', 'This PDF has no text layer and needs OCR.');
+		throw new EngineError('NO_TEXT_LAYER', 'This PDF has no text layer and needs OCR.');
 	}
 
 	/**
@@ -815,7 +807,7 @@ export class TextExtractor implements PageParser {
 			return this.fullText;
 		}
 		catch (e) {
-			if (e instanceof PaperMirrorError && e.code === 'PDF_ENCRYPTED') {
+			if (e instanceof EngineError && e.code === 'PDF_ENCRYPTED') {
 				throw e;
 			}
 			logger.warn(MODULE, 'PDFWorker full text unavailable', e);
@@ -1002,8 +994,6 @@ export class TextExtractor implements PageParser {
 		}
 	}
 }
-
-export { medianFontSize };
 
 /** 5.5: the page's structure confidence as diagnostics numbers (no text, no ids). */
 export function confidencePhases(c: StructureConfidence): Partial<ExtractPhases> {

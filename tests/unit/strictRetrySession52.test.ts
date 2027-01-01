@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ReaderSession } from '../../src/reader/readerSession';
 import { PageLedger } from '../../src/reader/pageLedger';
 import { listProviders } from '../../src/translation/providers/registry';
-import { pageContentKey } from '../../src/export/pageArchive';
+import { pageContentKey } from 'trace-pdf/export/pageArchive';
 import { rotatedTableNote } from '../../src/ui/statusCapsule';
 
 /**

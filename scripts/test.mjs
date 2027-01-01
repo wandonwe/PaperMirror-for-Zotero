@@ -1,16 +1,22 @@
 /**
  * Test runner: bundle each tests/unit/*.test.ts with esbuild, then execute
  * with the Node built-in test runner.
+ *   node scripts/test.mjs            this repository's tests
+ *   node scripts/test.mjs --papers   tests over the original pages of papers, in a private folder
+ *                                    ($TRACE_PDF_PAPERS/plugin): their texts may not be published
  */
 
 import { build } from 'esbuild';
-import { readdirSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const testDirs = [join(root, 'tests', 'unit'), join(root, 'tests', 'integration')];
+const papers = process.argv.includes('--papers');
+if (papers && !process.env.TRACE_PDF_PAPERS) throw new Error('Set TRACE_PDF_PAPERS to the folder with the paper tests.');
+const base = papers ? resolve(process.env.TRACE_PDF_PAPERS, 'plugin') : root;
+const testDirs = [join(base, 'tests', 'unit'), join(base, 'tests', 'integration')].filter(existsSync);
 const outDir = join(root, 'build', 'tests');
 
 async function main() {
@@ -30,6 +36,8 @@ async function main() {
 		target: 'node20',
 		loader: { '.css': 'text', '.svg': 'text', '.ftl': 'text' },
 		outExtension: { '.js': '.mjs' },
+		alias: { papermirror: join(root, 'src') },
+		nodePaths: [join(root, 'node_modules')],
 		external: ['node:*']
 	});
 	// List the compiled files explicitly instead of passing a glob: `node
@@ -52,7 +60,7 @@ async function main() {
 		console.error('No compiled test files found.');
 		process.exit(1);
 	}
-	const result = spawnSync(process.execPath, ['--test', ...compiled], { stdio: 'inherit', shell: false });
+	const result = spawnSync(process.execPath, ['--test', ...compiled], { stdio: 'inherit', shell: false, cwd: base });
 	process.exit(result.status ?? 1);
 }
 

@@ -4,7 +4,8 @@
  * captions, references). Used by tests/integration.
  */
 
-import type { PdfChar } from '../../src/types/models';
+import { structureSpanPage } from 'trace-pdf/structure/pagePipeline';
+import type { PdfChar, SourceBlock } from 'trace-pdf/types/models';
 
 export interface Token {
 	text: string;
@@ -36,6 +37,28 @@ export function toChars(tokens: Token[]): PdfChar[] {
 	return out;
 }
 
+/** The blocks of a page as the reader makes them: a run of text for each line, divided by the engine. */
+export function blocksOf(chars: readonly PdfChar[], includeReferences = false): SourceBlock[] {
+	const items: { text: string; rect: [number, number, number, number]; fontSize: number }[] = [];
+	let open = false;
+	for (const c of chars) {
+		const last = items.at(-1);
+		if (open && last) {
+			last.text += c.c;
+			last.rect = [
+				Math.min(last.rect[0], c.rect[0]),
+				Math.min(last.rect[1], c.rect[1]),
+				Math.max(last.rect[2], c.rect[2]),
+				Math.max(last.rect[3], c.rect[3])
+			];
+		}
+		else items.push({ text: c.c, rect: [...c.rect] as [number, number, number, number], fontSize: c.fontSize ?? 10 });
+		open = !c.lineBreakAfter && !c.paragraphBreakAfter && !c.spaceAfter;
+	}
+	return structureSpanPage({ items, pageWidth: 600, pageHeight: 792 }, { pageIndex: 0, includeReferences, referencesAlreadyStarted: false, bodyFontSize: 10 })
+		.blocks;
+}
+
 export const englishSingleColumn: PdfChar[] = toChars([
 	{ text: 'Abstract', x: 50, y: 740, size: 14, font: 'Bold', br: 'para' },
 	{ text: 'This retrospective study aims to evaluate the overall survival of', x: 50, y: 710, br: 'line' },
@@ -44,11 +67,16 @@ export const englishSingleColumn: PdfChar[] = toChars([
 	{ text: 'We retrospectively enrolled 128 patients between 2015 and 2020.', x: 50, y: 632, br: 'para' }
 ]);
 
+/** Two columns that keep clear of each other: 5 pt a glyph, so 46 of them end at 280 and the right side starts at 320. */
 export const englishTwoColumn: PdfChar[] = toChars([
-	{ text: 'Left column first paragraph with enough length to be body text here.', x: 50, y: 700, br: 'para' },
-	{ text: 'Right column first paragraph with enough length to be body text here.', x: 320, y: 700, br: 'para' },
-	{ text: 'Left column second paragraph continues down the left side of page.', x: 50, y: 640, br: 'para' },
-	{ text: 'Right column second paragraph continues down the right side too.', x: 320, y: 640, br: 'para' }
+	{ text: 'Left column opens with a paragraph of body', x: 50, y: 700, br: 'line' },
+	{ text: 'text that goes on over a second line here.', x: 50, y: 688, br: 'para' },
+	{ text: 'Left column then has another paragraph and', x: 50, y: 640, br: 'line' },
+	{ text: 'it continues down the left side of a page.', x: 50, y: 628, br: 'para' },
+	{ text: 'Right column opens with a paragraph of its', x: 320, y: 700, br: 'line' },
+	{ text: 'own that goes on over a second line there.', x: 320, y: 688, br: 'para' },
+	{ text: 'Right column then has another one and this', x: 320, y: 640, br: 'line' },
+	{ text: 'continues down the right side of the page.', x: 320, y: 628, br: 'para' }
 ]);
 
 export const chinesePaper: PdfChar[] = toChars([

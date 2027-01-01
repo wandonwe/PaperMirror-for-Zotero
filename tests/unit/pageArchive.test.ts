@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PageArchive, pageContentKey } from '../../src/export/pageArchive';
-import type { CorpusPageRecord } from '../../src/export/corpusJsonl';
+import { PageArchive, pageContentKey } from 'trace-pdf/export/pageArchive';
+import type { CorpusPageRecord } from 'trace-pdf/export/corpusJsonl';
 const record = (): CorpusPageRecord => ({
 	spans: null,
 	blocks: [{ id: 'a', sourceText: 'source' }],

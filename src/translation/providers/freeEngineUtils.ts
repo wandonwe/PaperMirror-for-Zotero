@@ -1,3 +1,6 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+ * If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ * Ported from old-immersive-translate (https://github.com/immersive-translate/old-immersive-translate) and changed since. */
 /**
  * Shared helpers for the free MT engines, ported from
  * immersive-translate/old-immersive-translate (MPL-2.0 heritage via
@@ -10,7 +13,7 @@
  * Pure module (unit-tested).
  */
 
-import { abbreviation } from '../sentenceBoundaries';
+import { abbreviation } from 'trace-pdf/translate/sentenceBoundaries';
 
 export function escapeHTML(unsafe: string): string {
 	return unsafe.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');

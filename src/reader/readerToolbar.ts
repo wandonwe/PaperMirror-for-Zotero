@@ -18,7 +18,7 @@ import { appIconCss, createAppIcons } from '../ui/appIcon';
 import { createBrandMark } from '../ui/brandMark';
 import { getString } from '../utils/l10n';
 import { getPref, setPref } from '../utils/prefs';
-import * as logger from '../utils/logger';
+import * as logger from 'trace-pdf/host/logger';
 import { ReaderSession, type ViewMode } from './readerSession';
 import { TextExtractor } from './textExtractor';
 import * as adapter from './zoteroReaderAdapter';

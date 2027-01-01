@@ -1,9 +1,9 @@
-import { decodeLegacyText, legacyFontEncodings, resolvedPdfFont, repeatedImageRefs } from './legacyTextEncoding';
-import { isBoldFontName } from './paragraphHeuristics';
-import { embeddedSymbolRepairs, type SymbolGlyphObservation } from './embeddedFontSymbols';
-import { OPERATOR_SLOTS, hasSymbolCandidate, repairSymbolText } from './symbolFontSemantics';
+import { decodeLegacyText, legacyFontEncodings, resolvedPdfFont, repeatedImageRefs } from 'trace-pdf/pdf/legacyTextEncoding';
+import { isBoldFontName } from 'trace-pdf/structure/paragraphHeuristics';
+import { embeddedSymbolRepairs, type SymbolGlyphObservation } from 'trace-pdf/pdf/embeddedFontSymbols';
+import { OPERATOR_SLOTS, hasSymbolCandidate, repairSymbolText } from 'trace-pdf/pdf/symbolFontSemantics';
 import { onScrollIntent } from './scrollSynchronizer';
-import { canonicalPagePoint, pageQuarterTurn, type PageQuarterTurn } from './overlayGeometry';
+import { canonicalPagePoint, pageQuarterTurn, type PageQuarterTurn } from 'trace-pdf/pdf/overlayGeometry';
 /**
  * ============================================================================
  * Zotero Reader adapter — THE ONLY module allowed to touch undocumented
@@ -53,10 +53,10 @@ export type {
 	TextLayerPage,
 	ImageBackgroundDiagnostics
 } from './pageSource';
-import { PaperMirrorError } from '../types/models';
-import * as logger from '../utils/logger';
-import { imageRectsFromOperatorList, isFaintPageBackground } from './imageObstacles';
-import { segmentsFromOperatorList, type SegmentScanStats } from './tableBorders';
+import { EngineError } from 'trace-pdf/types/models';
+import * as logger from 'trace-pdf/host/logger';
+import { imageRectsFromOperatorList, isFaintPageBackground } from 'trace-pdf/pdf/imageObstacles';
+import { segmentsFromOperatorList, type SegmentScanStats } from 'trace-pdf/pdf/tableBorders';
 
 /**
  * 最近一次取线段的计数 (2.12.7)。模块级单值 —— 取数是逐页串行的,调用方
@@ -118,7 +118,7 @@ export function getReaderItem(reader: ReaderLike): ZoteroItem | null {
 export function getTabContainer(reader: ReaderLike): Element {
 	const container = reader._tabContainer;
 	if (!container || !container.appendChild) {
-		throw new PaperMirrorError('READER_API_CHANGED', 'ReaderTab._tabContainer is unavailable; the Zotero Reader API may have changed.');
+		throw new EngineError('READER_API_CHANGED', 'ReaderTab._tabContainer is unavailable; the Zotero Reader API may have changed.');
 	}
 	return container as Element;
 }
@@ -127,7 +127,7 @@ export function getTabContainer(reader: ReaderLike): Element {
 export function getReaderBrowser(reader: ReaderLike): Element {
 	const iframe = reader._iframe;
 	if (!iframe) {
-		throw new PaperMirrorError('READER_API_CHANGED', 'ReaderTab._iframe is unavailable; the Zotero Reader API may have changed.');
+		throw new EngineError('READER_API_CHANGED', 'ReaderTab._iframe is unavailable; the Zotero Reader API may have changed.');
 	}
 	return iframe as Element;
 }
@@ -233,7 +233,7 @@ function pdfWindow(reader: ReaderLike): any {
 function getPdfApplication(reader: ReaderLike): any {
 	const app = waive(pdfWindow(reader)?.PDFViewerApplication);
 	if (!app) {
-		throw new PaperMirrorError('READER_API_CHANGED', 'PDFViewerApplication is not reachable; the Zotero Reader internals may have changed.');
+		throw new EngineError('READER_API_CHANGED', 'PDFViewerApplication is not reachable; the Zotero Reader internals may have changed.');
 	}
 	return app;
 }
@@ -390,45 +390,6 @@ export async function repairTextLayerSymbols(reader: ReaderLike, pageIndex: numb
 }
 
 /**
- * 路径 1(`pdfDocument.getPageData`)到底断在哪一环 (2.9.6)。
- *
- * 真机第八轮给了一个决定性的数字:`charsPath = { "threw:EXTRACTION_FAILED": 98 }`
- * —— **98/98 页,每一页都抛错**。不是慢、不是字体编码,是整条路根本走不通。
- * 而 `EXTRACTION_FAILED` 是个笼统的 code:调用抛错、返回的 chars 不是数组,
- * 都归它。**分不出是哪一种,就分不清是"这篇 PDF 不行"还是"这个 API 没了"**,
- * 而这两件事的修法完全不同。
- *
- * 这个探针是同步的、不发 RPC 的:只看对象和函数在不在。
- */
-export type PageDataApiState =
-	/** 连 PDFViewerApplication 都够不着。 */
-	| 'no-app'
-	/** 有 app,没有 pdfDocument(文档还没加载完?)。 */
-	| 'no-pdfdocument'
-	/** **有 pdfDocument,但它没有 `getPageData` 这个方法** —— fork 的私有 API 没了。 */
-	| 'api-missing'
-	/** 方法在,那失败就出在调用本身。 */
-	| 'present';
-
-export function probePageDataApi(reader: ReaderLike): PageDataApiState {
-	try {
-		// 2.9.9: 穿过 Xray 再看 —— 此前看的是 Xray 视角,它对普通 JS 对象的
-		// 自定义方法要么藏、要么调用时跨 compartment 出问题。
-		const app = waive(pdfWindow(reader)?.PDFViewerApplication) as { pdfDocument?: { getPageData?: unknown } } | undefined;
-		if (!app) {
-			return 'no-app';
-		}
-		if (!app.pdfDocument) {
-			return 'no-pdfdocument';
-		}
-		return typeof waive(app.pdfDocument).getPageData === 'function' ? 'present' : 'api-missing';
-	}
-	catch {
-		return 'no-app';
-	}
-}
-
-/**
  * 标准 PDF.js 的 `getPage(n).getTextContent()` 在不在 (2.9.6)。
  *
  * 这是**出路探针**,不是诊断:`getTextContent` 是 PDF.js 的**公开标准 API**,
@@ -440,8 +401,8 @@ export function probePageDataApi(reader: ReaderLike): PageDataApiState {
  */
 
 // TRACE 6.0 (iOS M2b): textContentItemRect moved to ./textContentRect (pure; shared with the iOS reader).
-export { textContentItemRect } from './textContentRect';
-import { textContentItemRect } from './textContentRect';
+export { textContentItemRect } from 'trace-pdf/pdf/textContentRect';
+import { textContentItemRect } from 'trace-pdf/pdf/textContentRect';
 
 /**
  * 读一页的文字 —— **不依赖这一页有没有被渲染** (2.9.7)。
@@ -664,7 +625,7 @@ export async function getPageData(reader: ReaderLike, pageIndex: number): Promis
 		app = getPdfApplication(reader);
 	}
 	catch (e) {
-		throw e instanceof PaperMirrorError ? e : new PaperMirrorError('READER_API_CHANGED', String(e));
+		throw e instanceof EngineError ? e : new EngineError('READER_API_CHANGED', String(e));
 	}
 	let pageData: any;
 	try {
@@ -673,13 +634,13 @@ export async function getPageData(reader: ReaderLike, pageIndex: number): Promis
 	catch (e) {
 		const message = e instanceof Error ? e.message : String(e);
 		if (/password/i.test(message)) {
-			throw new PaperMirrorError('PDF_ENCRYPTED', 'This PDF is encrypted and cannot be read.');
+			throw new EngineError('PDF_ENCRYPTED', 'This PDF is encrypted and cannot be read.');
 		}
-		throw new PaperMirrorError('EXTRACTION_FAILED', `Failed to read page ${pageIndex + 1}: ${message}`);
+		throw new EngineError('EXTRACTION_FAILED', `Failed to read page ${pageIndex + 1}: ${message}`);
 	}
 	const chars = pageData?.chars;
 	if (!Array.isArray(chars) && !(chars && typeof chars.length === 'number')) {
-		throw new PaperMirrorError('EXTRACTION_FAILED', 'getPageData returned no chars array.');
+		throw new EngineError('EXTRACTION_FAILED', 'getPageData returned no chars array.');
 	}
 	// Page dimensions from the viewport (fallback: viewBox)
 	let pageWidth = 612;
@@ -758,9 +719,9 @@ export async function getFullTextInfo(itemID: number): Promise<FullTextInfo> {
 	catch (e) {
 		const message = e instanceof Error ? e.message : String(e);
 		if (/password/i.test(message)) {
-			throw new PaperMirrorError('PDF_ENCRYPTED', 'This PDF is encrypted and cannot be read.');
+			throw new EngineError('PDF_ENCRYPTED', 'This PDF is encrypted and cannot be read.');
 		}
-		throw new PaperMirrorError('EXTRACTION_FAILED', `Full-text extraction failed: ${message}`);
+		throw new EngineError('EXTRACTION_FAILED', `Full-text extraction failed: ${message}`);
 	}
 }
 
@@ -1164,17 +1125,8 @@ export function getPageBackground(reader: ReaderLike, pageIndex: number): [numbe
  * and nothing has to be re-rasterised.
  * ------------------------------------------------------------------------ */
 
-export interface PageRender {
-	/** The live PDF.js canvas. Read-only — never draw into this. */
-	canvas: HTMLCanvasElement;
-	/** Page box in CSS px at the current zoom (rotation-aware). */
-	viewportWidth: number;
-	viewportHeight: number;
-	/** CSS px per PDF point at the current zoom. */
-	scale: number;
-	/** PDF point -> CSS px inside the viewport box. */
-	toViewport(x: number, y: number): [number, number];
-}
+export type { PageRender } from 'trace-pdf/typeset/translatedPageView';
+import type { PageRender } from 'trace-pdf/typeset/translatedPageView';
 
 export function getPageRender(reader: ReaderLike, pageIndex: number): PageRender | null {
 	try {

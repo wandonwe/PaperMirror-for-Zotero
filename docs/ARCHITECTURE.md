@@ -1,6 +1,28 @@
-# PaperMirror 5.0.0 架构
+# PaperMirror 架构
 
-本文对应 5.0.0 的实际代码（4.7.0 起的各节仍然有效，5.0 的变化集中在「5.0 结构层」与「翻译与状态」两节）。框架围绕“保存原文结构、翻译内容、在边界内显示”组织；区域归属是约束与诊断信息，不是新的翻译过滤条件。4.7 在既有链路中补充字符语义、跨栏跨页完整源句和图例标记归属，不引入新的阅读模式或外部排版服务。
+## 插件与引擎
+
+2026-12-28 起，识别版面、翻译和排版的公共部分在独立项目 [TRACE PDF](https://github.com/wandonwe/trace-pdf)（Apache-2.0）里，iPhone / iPad 版也用它。
+本仓库只保留 Zotero 的部分，许可仍是 AGPL-3.0-or-later。
+
+```
+Zotero ⇄ src/platform/zotero.ts、src/reader/zoteroReaderAdapter.ts
+             │ setPlatform、setMessages、registerProviders
+src/（会话、对照与覆盖界面、设置页、工具栏）
+             │ trace-pdf/<目录>/<模块>
+vendor/trace-pdf-<版本>.tgz
+```
+
+- **留在插件里**：阅读器会话与逐页状态（`src/reader`）、界面（`src/ui`）、设置（`src/preferences`）、免费的 Bing / Google 适配（MPL-2.0，不能搬进引擎）。
+- **在引擎里**：下文提到的其余模块。旧路径与新路径的对照见引擎的 `docs/PROVENANCE.md`。
+- **升级引擎**：`npm run engine -- <版本>`，跑 `npm test`、浏览器检查和真机检查，一次提交；退回就是撤销这次提交。
+- `tests/unit/platformBoundary60.test.ts` 检查插件不另存一份引擎里已有的模块。
+
+下面各节写于拆分之前，说明的机制没有变。
+
+---
+
+以下对应 5.0.0 的实际代码（4.7.0 起的各节仍然有效，5.0 的变化集中在「5.0 结构层」与「翻译与状态」两节）。框架围绕“保存原文结构、翻译内容、在边界内显示”组织；区域归属是约束与诊断信息，不是新的翻译过滤条件。4.7 在既有链路中补充字符语义、跨栏跨页完整源句和图例标记归属，不引入新的阅读模式或外部排版服务。
 
 ## 主链路
 
@@ -49,13 +71,13 @@ flowchart LR
 - **参考文献识别**集中在 `referenceDetect.ts`（条目开头、年份、姓氏前缀、索引页），全篇样式、建块和译文验收共用同一份词表。
 - **符号**：`embeddedFontSymbols.ts` 只凭嵌入字体的字形轮廓恢复关系符号、方块项目符号，以及数学字体画在 , . 1 2 3 位置上的 < > + − ×（`operatorFromGlyphPath`）；运算符位只在本页画字很少的字体中检查，不做整页替换。
 
-离线语料工具 `scripts/corpus/corpus.mjs` 按文档顺序跑本机 PDF（`--edges` 读边框线），逐页与基线比较。PDF 与输出放仓库外；仓库里的回归夹具只用合成文本或把字母遮成 x/X 的版面几何。
+离线语料工具在引擎仓库的 `scripts/corpus/corpus.mjs`。PDF 与输出放仓库外；仓库里的回归夹具只用合成文本或把单词换成虚构词的版面几何。
 
 ## 提取与结构
 
 `src/reader/textExtractor.ts` 按可用性尝试字符接口、PDF.js `getTextContent`、文本层；纯文本回退不具备可靠的逐块版面几何。不同路径共用段落与结构处理，但证据丰富程度不同。
 
-`spanBlockBuilder.ts`、`blockBuilder.ts` 和 `paragraphHeuristics.ts` 将字符或跨度组成行、段落与栏位。`captionOwnership.ts` 在普通段落合并前识别有充分标签和行对齐证据的图注。`twoColumnTable.ts` 同样在散文分组前认领带表题、双表头、重复左侧标签和右侧连续说明的两列表格；标签换行仍属同一行，点状分隔线只作为装饰。`tableBorders.ts` 与 `tableStructure.ts` 提供边框/文本表格结构；`src/ir/tableModel.ts` 描述单元格及其对应关系。
+`spanBlockBuilder.ts` 和 `paragraphHeuristics.ts` 将跨度组成行、段落与栏位；插件的 `src/reader/blockBuilder.ts` 只剩纯文本回退。`captionOwnership.ts` 在普通段落合并前识别有充分标签和行对齐证据的图注。`twoColumnTable.ts` 同样在散文分组前认领带表题、双表头、重复左侧标签和右侧连续说明的两列表格；标签换行仍属同一行，点状分隔线只作为装饰。`tableBorders.ts` 与 `tableStructure.ts` 提供边框/文本表格结构；`src/ir/tableModel.ts` 描述单元格及其对应关系。
 
 `semanticSpans.ts` 根据相邻字形的基线、大小和位置表达上下标语义，避免把上标数字直接接成普通整数或误当成跨栏跨度；不依据特定论文、数字或单位命中。`embeddedFontSymbols.ts` 与 `symbolFontSemantics.ts` 结合实际嵌入字体的简单字形证据恢复部分关系符号；字体名或表面字符名不足以授权替换。
 

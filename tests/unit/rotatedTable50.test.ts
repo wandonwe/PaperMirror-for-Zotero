@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sidewaysBodyChars, ROTATED_TABLE_MIN_CHARS, buildBlocksFromSpans, type SpanItem } from '../../src/reader/spanBlockBuilder';
+import { sidewaysBodyChars, ROTATED_TABLE_MIN_CHARS, buildBlocksFromSpans, type SpanItem } from 'trace-pdf/structure/spanBlockBuilder';
 import { capsuleStateFor, idleProgressFor, rotatedTableNote } from '../../src/ui/statusCapsule';
 
 /** A run printed sideways: its box is tall and narrow. */

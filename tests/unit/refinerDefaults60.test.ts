@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { builtinRefiners, DEFAULT_REFINERS, parseRefinerList } from '../../src/reader/refine/builtin';
-import { refinerSignature } from '../../src/reader/refine/registry';
+import { builtinRefiners, DEFAULT_REFINERS, parseRefinerList } from 'trace-pdf/structure/refine/builtin';
+import { refinerSignature } from 'trace-pdf/structure/refine/registry';
 
 test('table-spill and rotated-table run by default; figure-labels does not', () => {
 	assert.deepEqual([...DEFAULT_REFINERS].sort(), ['rotated-table', 'table-spill']);

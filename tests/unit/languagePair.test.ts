@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ReaderSession } from '../../src/reader/readerSession';
-import { SourceLanguageLatch } from '../../src/utils/languageDetector';
+import { SourceLanguageLatch } from 'trace-pdf/host/languageDetector';
 test('explicit source language controls both request and toolbar even when document detection differs', () => {
 	const old = (globalThis as any).Zotero;
 	const prefs: Record<string, string> = { 'bilingualReader.sourceLanguage': 'de', 'bilingualReader.targetLanguage': 'ko' };
@@ -15,6 +15,7 @@ test('explicit source language controls both request and toolbar even when docum
 		const sample = 'The patients were enrolled in the study and the results of the treatment were compared with the control group.';
 		assert.deepEqual(session.resolveLanguages(sample), { source: 'de', target: 'ko' });
 		assert.deepEqual(pairs.at(-1), ['Deutsch', '한국어']);
+		assert.equal(session.pageLanguage, 'ko', 'the page is set in the fonts and line breaks of the translation');
 		prefs['bilingualReader.sourceLanguage'] = 'auto';
 		assert.equal(session.resolveLanguages(sample).source, 'en');
 		assert.deepEqual(pairs.at(-1), ['English', '한국어']);

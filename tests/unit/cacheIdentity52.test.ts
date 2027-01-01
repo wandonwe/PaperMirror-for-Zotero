@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ReaderSession } from '../../src/reader/readerSession';
-import { blockSegmentHash, pageTableHeaders } from '../../src/translation/translationManager';
-import { unitNamespace } from '../../src/reader/cacheIdentity';
-import type { SourceBlock } from '../../src/types/models';
+import { blockSegmentHash, pageTableHeaders } from 'trace-pdf/translate/translationManager';
+import { unitNamespace } from 'trace-pdf/structure/cacheIdentity';
+import type { SourceBlock } from 'trace-pdf/types/models';
 
 function withPrefs<T>(prefs: Record<string, unknown>, fn: () => T): T {
 	const g = globalThis as Record<string, any>, old = g.Zotero;

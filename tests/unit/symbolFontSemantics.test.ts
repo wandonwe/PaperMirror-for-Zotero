@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fixture from '../fixtures/regression/symbol-font-outline-cases.json';
-import { relationFromGlyphPath, repairSymbolText, type GlyphPathCommand } from '../../src/reader/symbolFontSemantics';
+import { relationFromGlyphPath, repairSymbolText, type GlyphPathCommand } from 'trace-pdf/pdf/symbolFontSemantics';
 import { PDFDocument, PDFName, type PDFRef } from 'pdf-lib';
 import { cff, font, source } from '../fixtures/regression/symbolFontFixture';
 import { getPageData, getTextContentItems, repairTextLayerSymbols, type ReaderLike, type TextLayerPage } from '../../src/reader/zoteroReaderAdapter';

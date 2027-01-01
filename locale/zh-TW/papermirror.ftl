@@ -1,5 +1,4 @@
 papermirror-prefpane-label = PaperMirror 文鏡
-papermirror-toolbar-toggle = 中英對照閱讀
 papermirror-explain = 解析
 papermirror-explain-selection = 解析
 papermirror-explain-tip = 解析 PDF 中選取的文字（先選取，再點這裡）
@@ -15,9 +14,6 @@ papermirror-status-done-page = 第 %n% 頁已翻譯
 papermirror-page-suffix = 頁
 papermirror-toast-copied = 譯文已複製到剪貼簿
 papermirror-toast-saved = 已儲存為目前條目的子筆記
-papermirror-toast-retranslated = 本頁譯文已更新
-papermirror-pane-direction = 翻譯方向
-papermirror-status-idle = 就緒
 papermirror-status-translating = 正在翻譯…
 papermirror-status-done = 完成
 papermirror-status-cached = 已從快取載入
@@ -37,19 +33,8 @@ papermirror-privacy-accept = 我已了解，繼續
 papermirror-error-no-api-key = 尚未設定 API 金鑰，請在 PaperMirror 設定中新增。
 papermirror-error-invalid-api-key = API 金鑰 被拒絕，請在設定中檢查。
 papermirror-error-invalid-model = 模型名稱或介面位址有誤。
-papermirror-error-network = 網路錯誤，請檢查網路連線。
-papermirror-error-timeout = 請求逾時。
 papermirror-error-rate-limited = API 正在限流，將自動重試。
 papermirror-error-quota-exceeded = API 配額或餘額不足。
-papermirror-error-bad-response = 服務回傳了無效的回應。
-papermirror-error-no-text-layer = 該 PDF 沒有文字層（需要 OCR）。
-papermirror-error-pdf-encrypted = 該 PDF 已加密。
-papermirror-error-extraction-failed = 文字擷取失敗。
-papermirror-error-reader-api-changed = Zotero 閱讀器介面發生變化，該功能暫不可用。
-papermirror-error-cache-corrupt = 快取條目已損壞並被清除。
-papermirror-error-cancelled = 翻譯已取消。
-papermirror-error-http-insecure = 已阻止不安全的 HTTP 介面，如需使用請在設定中明確開啟。
-papermirror-error-unknown = 發生未知錯誤。
 
 papermirror-prefs-provider = 服務商
 papermirror-prefs-baseurl = API Base URL
@@ -89,7 +74,7 @@ papermirror-peek-hover-tip = 滑鼠停在譯文段落上時顯示該段原文；
 papermirror-dim-original = 原文淡化
 papermirror-dim-original-tip = 譯文半透明，原文始終隱約可見
 
-# 完整 PDF 翻譯 (BabelDOC 本地服務)
+# 整頁檢視與譯文 PDF 匯出
 papermirror-view-article = 完整文章流
 papermirror-view-page = 整頁對照
 papermirror-export-running = 正在產生譯文PDF (%n%%)…
@@ -161,6 +146,9 @@ papermirror-prefs-lang-auto-pair =
 papermirror-prefs-use-context =
     .label = 攜帶上下文翻譯（把鄰近段落一起傳送，譯文銜接更連貫）
 papermirror-prefs-use-context-desc = 關閉可少傳一些文字（省流量、更私密）；變更會使已快取譯文失效、逐步重譯。
+papermirror-prefs-judge-sentences =
+    .label = 用大型模型判斷跨欄、跨頁的句子是否相接（試用）
+papermirror-prefs-judge-sentences-desc = 句子在欄尾或頁尾斷開時，請翻譯所用的大型模型選出後半句，兩半的譯文更連貫。部分頁面會多送一次很短的請求，內容是幾段文字的結尾和開頭，依你的服務商計費。需要開啟上面的上下文選項；免費翻譯和 DeepL 不支援。模型沒有答上來時，照常按版面規則處理。
 papermirror-prefs-no-translate =
     .value = 不譯詞清單（每行一個）
 papermirror-prefs-no-translate-desc = 這些詞和短語在傳送給翻譯服務前會被佔位符遮蔽、譯後原樣還原，比在提示詞裡要求「不要翻譯」可靠得多。適合產品名、演算法名、專有縮寫等必須逐字保留的內容。
@@ -414,18 +402,3 @@ papermirror-error-unreachable = 無法連線 { $provider }。請檢查網路後�
 papermirror-capsule-slow = { $provider } 回應較慢，仍在等待
 papermirror-kept-mark-unfit = 此段保留原文（{ $reason }）。完整譯文見「完整文章流」。
 papermirror-kept-mark-failed = 此段沒有譯文：服務沒有回傳結果。可點圓環「重新翻譯本頁」再試。
-
-# TRACE 6.0 (iOS reading view)
-papermirror-article-page = 第 { $page } 頁
-papermirror-article-explain = 解釋
-papermirror-article-again = 重譯
-papermirror-article-on-page = 看版面
-papermirror-article-missing = 這段沒譯成，先顯示原文
-papermirror-article-retry = 重試
-papermirror-article-as-printed = 這一頁按原樣顯示
-papermirror-article-working = 請稍候…
-papermirror-article-failed = 沒有成功，稍後再試
-papermirror-article-picture = 原頁上的圖表
-papermirror-article-page-busy = 服務太忙，這一頁先顯示原文
-papermirror-article-page-offline = 連不上服務商，這一頁先顯示原文
-papermirror-article-page-failed = 這一頁沒譯成，先顯示原文

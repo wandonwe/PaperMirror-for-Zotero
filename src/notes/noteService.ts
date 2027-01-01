@@ -3,8 +3,8 @@
  * Note HTML is built exclusively from escaped text — no remote HTML executes.
  */
 
-import * as logger from '../utils/logger';
-import { stripStyleMarkers } from '../reader/styleRuns';
+import * as logger from 'trace-pdf/host/logger';
+import { stripStyleMarkers } from 'trace-pdf/translate/markers';
 import { getString } from '../utils/l10n';
 
 const MODULE = 'noteService';
