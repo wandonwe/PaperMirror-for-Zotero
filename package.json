@@ -27,6 +27,6 @@
 		"typescript": "^5.6.0"
 	},
 	"dependencies": {
-		"trace-pdf": "file:vendor/trace-pdf-2.0.0-g2946940ea6.tgz"
+		"trace-pdf": "file:vendor/trace-pdf-2.1.0.tgz"
 	}
 }
