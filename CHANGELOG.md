@@ -7,7 +7,7 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-- 识别版面、翻译和排版的公共部分搬到独立项目 [TRACE PDF](https://github.com/wandonwe/trace-pdf) 2.0.0（Apache-2.0），插件通过固定版本引用它；插件仍是 AGPL-3.0-or-later。
+- 识别版面、翻译和排版的公共部分搬到独立项目 [TRACE PDF](https://github.com/wandonwe/trace-pdf) 2.1.0（Apache-2.0），插件通过固定版本引用它；插件仍是 AGPL-3.0-or-later。
 - 占位符、译文检查、断段依据和译文框伸展四处算法重新编写，不再含移植自 RetainPDF、BabelDOC 的代码。
 - 与正文字号相近的小标题更少并进下面的段落；相邻的参考文献条目更少粘在一起。分段有变化的页面，对不上的段落会重新翻译。
 - **曲线图不再被当成表格**：坐标轴上的数字和分图编号保持原样，坐标轴名称等文字单独翻译。对齐排列的公式也不再拼成表格。
